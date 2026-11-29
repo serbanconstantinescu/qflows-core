@@ -6,7 +6,7 @@
     since, subs }); the first check reads to the end and only notes where it is. How often (setting Receive):
 	poll           on the step's schedule (models\wf\WfSchedule, every 5 minutes by default)
 	notifications  Graph's change notifications: the step subscribes to users and / or groups (notificationUrl /entra/<token>, clientState the step's secret; renewed by
-	               the step's hourly check before they end, at most 3 days ahead); each notification makes the check run at once (controllers\EntraController queues it)
+	               the step's hourly check before they end, at most 3 days ahead); each notification makes the check run at once (controllers\triggers\Entra queues it)
     The variable (default `change`): { kind (userCreated, userUpdated, userDeleted, memberAdded, memberRemoved), user: { id, displayName, upn, mail, enabled, … }, group: { id,
     displayName } (members), at }
 */

@@ -5,7 +5,7 @@
     sign-ins, …), by event type and outcome. How they are noticed (setting Receive):
 	poll  the step reads the System Log on its schedule (GET /api/v1/logs since the last check, the types as its filter; models\TriggerState: { since, seen }); the first check
 	      only notes the time
-	hook  an event hook of the org posts the events to the step's address /okta/<token> (controllers\OktaController), with the step's secret as its Authorization header;
+	hook  an event hook of the org posts the events to the step's address /okta/<token> (controllers\triggers\Okta), with the step's secret as its Authorization header;
 	      Okta's one-time verification (x-okta-verification-challenge) answered. The hook's own event types are what Okta sends; the step's types filter them again
     Each event once (its uuid). The variable (default `event`): { type, outcome, reason, severity, message, actor: { id, login, name, type }, target: { id, login, name, type } (the
     first user, else the first), targets, client: { ip, device, city, country }, uuid, published, data }

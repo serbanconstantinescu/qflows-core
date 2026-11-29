@@ -2,7 +2,7 @@
 
 /*
     CLD: 2026-11-20T12:00:00+02:00: Synology notification - starts the workflow when DSM sends a notification (Control Panel > Notification > Webhooks, a custom webhook:
-    POST, JSON, its message in a body parameter, to the step's address /synology/<token>?key=<secret>; SynologyController::receive). Both are made when the step is added;
+    POST, JSON, its message in a body parameter, to the step's address /synology/<token>?key=<secret>; triggers/synology.php). Both are made when the step is added;
     the step shows how to set the webhook up (`setup`, read-only). DSM's messages are text: each is given a category from its words (English DSM messages; categorize()):
 	storage, disk, backup, security, power, update, test (DSM's test message), other
     and `problem` (its words say something failed or is wrong). Only the categories chosen start runs (the others answered 200 all the same). The variable: { text, title

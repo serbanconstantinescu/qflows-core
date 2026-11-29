@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-13T00:30:00+02:00: Infobip message - starts the workflow when Infobip posts to the step's address /infobip/<token> (InfobipController::receive): messages received
+    CLD: 2026-11-13T00:30:00+02:00: Infobip message - starts the workflow when Infobip posts to the step's address /infobip/<token> (controllers\triggers\Infobip): messages received
     (SMS on a number whose forwarding is this address, WhatsApp and other channels on a sender whose inbound webhook is it) and delivery reports (of messages sent with
     Delivery reports to = this address). Infobip does not sign its posts: the address's token is the secret (keep it private; a new step gets a new one).
     A post holds { results: [ … ] }: one run per result of the kinds chosen (or one per post with them all); the others are answered 200 and start nothing.

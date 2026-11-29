@@ -39,12 +39,7 @@ class ExecutionLog extends \sys\BaseModel {
 	//killed by a user (WfExecution::kill, the Overview)
 	'execution.cancel' => 'Execution killed',
 	'webhook.refused' => 'Webhook refused',
-	//CLD: 2026-11-12T10:00:00+02:00: a Shopify webhook refused (ShopifyController)
-	'shopify.refused' => 'Shopify event refused',
-	//CLD: 2026-11-12T23:30:00+02:00: a Yousign webhook refused (YousignController)
-	'yousign.refused' => 'Yousign event refused',
-	//CLD: 2026-11-13T00:30:00+02:00: an Infobip post refused (InfobipController)
-	'infobip.refused' => 'Infobip message refused',
+	//CLD: 2026-11-29T12:00:00+02:00: the vendor triggers' refusals (<vendor>.refused): added by controllers\TriggerController::register
 	'job.failed' => 'Job failed',
 	//an AI step's tool calls sent for approval; the decisions applied (approved, rejected, not decided in time)
 	'ai.approval.ask' => 'Agent action awaiting approval',

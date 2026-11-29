@@ -2,7 +2,7 @@
 
 /*
     CLD: 2026-11-12T23:30:00+02:00: Yousign event - starts the workflow when Yousign posts a webhook of the events chosen (a signature request done, declined, expired; a signer
-    done, ...) to the step's address /yousign/<token> (YousignController::receive). Yousign signs each one (X-Yousign-Signature-256: sha256=<HMAC-SHA256 of the body>) with the
+    done, ...) to the step's address /yousign/<token> (controllers\triggers\Yousign). Yousign signs each one (X-Yousign-Signature-256: sha256=<HMAC-SHA256 of the body>) with the
     subscription's secret key: the step's Secret key (made for it, 32 characters).
     Connect (on, with a credential): publishing the workflow subscribes this address to the events chosen (POST /webhooks with the step's secret key; one with this address is
     updated), unpublishing deletes the subscriptions to it: onPublish / onUnpublish (WorkflowController::publish / unpublish). Off: a webhook made in Yousign's app

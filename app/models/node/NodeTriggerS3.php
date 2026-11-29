@@ -7,7 +7,7 @@
 	      S3-compatible service, nothing to set up. models\TriggerState keeps what it has seen ({ seen: [ [ md5(key), etag ] ] }, locked during a check): the first check only
 	      notes the objects there; later ones start runs for new objects (and, with "New or changed", those whose ETag changed); at most MAX_RUNS per check (the others: the
 	      next check), MAX_OBJECTS read (more: not watched, logged)
-	sns   Amazon S3's event notifications through an SNS topic subscribed to the step's address /s3/<token> (controllers\S3Controller): at once. Each post's signature is
+	sns   Amazon S3's event notifications through an SNS topic subscribed to the step's address /s3/<token> (controllers\triggers\S3): at once. Each post's signature is
 	      checked (util\vendor\Sns), its topic must be the step's Topic ARN; the subscription is confirmed by itself; each SNS message is taken once
     The variable: the object ({ bucket, key, name, folder, size, modified, etag, storageClass, url, change: new | changed | removed, event (sns: S3's event name) }), or
     { objects, count } per check / post
@@ -338,7 +338,7 @@ class NodeTriggerS3 extends \models\wf\WfNode {
     }
 
     // ------------------------------------------------------------------------------------
-    //event notifications (S3Controller)
+    //event notifications (controllers\triggers\S3)
 
     //the objects of S3 event message $event (SNS's Message, decoded) the step starts on: [ object + change, event ]
     public static function objectsOfEvent(array $cfg, $bucket, array $event) {

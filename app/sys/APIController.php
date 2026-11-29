@@ -4,7 +4,7 @@
     the controllers called by other systems or by pages without a session, not by a signed-in browser: POSTs carry no CSRF token,
     each controller checks its own credential (a token in the URL, a secret, a bearer token, a conversation's key).
 
-    The endpoints of the triggers set $wf once the workflow is known and name their execution log event in REFUSED.
+    The endpoints of the triggers set $wf once the workflow is known and name their execution log event in $refused.
 */
 
 namespace sys;
@@ -12,8 +12,8 @@ namespace sys;
 class APIController extends BaseController {
     //levels kept of the data a caller sends (clean)
     const MAX_DEPTH = 32;
-    //the execution log event of a refused call (models\ExecutionLog::ACTIONS)
-    const REFUSED = '';
+    //the execution log event of a refused call (models\ExecutionLog's actions)
+    protected $refused = '';
 
     //the workflow of the call, once known: refusals are written to its account's execution log
     protected $wf = null;
@@ -24,7 +24,7 @@ class APIController extends BaseController {
     //a refused call: the JSON { error } answer, and, for a known workflow, an execution log entry (unknown tokens: no account to write to)
     protected function refuse($status, $error) {
 	if ($this->wf)
-	    \models\ExecutionLog::record(static::REFUSED, $this->wf, $status . ': ' . $error . ' (' . ($_SERVER['REQUEST_METHOD'] ?? '') . ' from ' . \V::app()->request->userIP . ')');
+	    \models\ExecutionLog::record($this->refused, $this->wf, $status . ': ' . $error . ' (' . ($_SERVER['REQUEST_METHOD'] ?? '') . ' from ' . \V::app()->request->userIP . ')');
 	\V::app()->response->sendJSON([ 'error' => $error ], true, $status);
     }
 

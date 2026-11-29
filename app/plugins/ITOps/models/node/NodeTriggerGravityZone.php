@@ -2,7 +2,7 @@
 
 /*
     GravityZone event - starts the workflow when Bitdefender GravityZone's Event Push Service sends events (JSON-RPC: params.events).
-    The step's address /gravityzone/<token> (GravityzoneController::receive) and a secret GravityZone sends as `Authorization: Bearer <secret>` (made when the step is added).
+    The step's address /gravityzone/<token> (the core's controllers\TriggerController: triggers/gravityzone.php) and a secret GravityZone sends as `Authorization: Bearer <secret>` (made when the step is added).
     Connect (on): publishing the workflow sets the push service of the credential's key to this address (push.setPushEventSettings: jsonRPC, the event types chosen, all when none),
     unpublishing turns it off (when it still points here): onPublish / onUnpublish (WorkflowController::publish / unpublish). A GravityZone key has one push service: connecting
     replaces what it had. Runs: one per event (the variable: the event as GravityZone sends it, with its `module`) or one per batch ({ events, count }); events of other types
@@ -21,6 +21,9 @@ class NodeTriggerGravityZone extends \models\wf\WfNode {
     public static $outputs = 1;
 
     const RUNS = [ 'each' => 'One run per event', 'batch' => 'One run per batch of events' ];
+    //a push request's largest body and most runs (triggers/gravityzone.php)
+    const MAX_BODY = 10 * 1024 * 1024;
+    const MAX_RUNS = 500;
 
     //GravityZone's event types (push service: subscribeToEventTypes)
     const EVENT_TYPES = [
@@ -224,5 +227,11 @@ class NodeTriggerGravityZone extends \models\wf\WfNode {
 	    return 'GravityZone event: the push service was not turned off: ' . $e->getMessage();
 	}
 	return 'GravityZone no longer sends its events here';
+    }
+
+    //the events of a push request: params.events (JSON-RPC), a list, or { events }; null when there are none to read
+    public static function eventsOf(array $data) {
+	$events = $data['params']['events'] ?? ($data['events'] ?? (array_is_list($data) ? $data : null));
+	return is_array($events) && array_is_list($events) ? $events : null;
     }
 }

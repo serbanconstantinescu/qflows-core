@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-25T18:00:00+02:00: Amazon SNS messages posted to an HTTPS subscription (the S3 object trigger's /s3/<token>, controllers\S3Controller): their signature and the
+    CLD: 2026-11-25T18:00:00+02:00: Amazon SNS messages posted to an HTTPS subscription (the S3 object trigger's /s3/<token>, controllers\triggers\S3): their signature and the
     subscription's confirmation.
 	verify($m)    the message's signature: SignatureVersion 1 (SHA1; refused where the crypto policy refuses SHA1, as RHEL 9's: the topic's SignatureVersion 2 then) or 2 (SHA256)
 	              with the certificate at SigningCertURL, which must be AWS's

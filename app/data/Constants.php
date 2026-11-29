@@ -30,7 +30,7 @@ class Constants {
     const TIME_UNITS_ALL = [ 'seconds' => 'Seconds' ] + self::TIME_UNITS;
     const TIME_UNIT_SECONDS_ALL = [ 'seconds' => 1 ] + self::TIME_UNIT_SECONDS;
 
-    //the largest request body accepted by the public endpoints (bytes): webhooks (HookController), MCP (McpController), the FortiGate push (plugins\ITOps\controllers\FortigateController)
+    //the largest request body accepted by the public endpoints (bytes): webhooks (HookController), MCP (McpController), the vendor triggers (TriggerController)
     const MAX_REQUEST_BODY = 1048576;
 
     //CLD: 2026-11-22T00:00:00Z: the largest response body kept by the HTTP request step (bytes; models\node\NodeAppHttp)

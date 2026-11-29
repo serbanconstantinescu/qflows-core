@@ -10,7 +10,7 @@ class HookController extends \sys\APIController {
 
     //limits of the request variable: headers kept, levels of query / body data
     const MAX_HEADERS = 100;
-    const REFUSED = 'webhook.refused';
+    protected $refused = 'webhook.refused';
 
     //called by other systems: no CSRF token, the URL's secret token is the credential
     public function receive($req, $resp) {

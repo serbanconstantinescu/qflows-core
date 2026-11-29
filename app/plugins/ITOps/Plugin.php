@@ -26,9 +26,8 @@
 	Domains & DNS     namecheap    Namecheap (util\Namecheap)
       The polling triggers keep their state in the core's models\TriggerState; the clients use the core's util\Http (private addresses: the account's allow_private_addresses)
       and util\Ip.
-    the endpoints of the push triggers (controllers/, ENDPOINTS): /gravityzone/<token> -> GravityzoneController::receive, /fortigate/<token> -> FortigateController::receive,
-	/synology/<token> -> SynologyController::receive; callers are not users: no session; their refusals in the execution log (gravityzone.refused, fortigate.refused,
-	synology.refused)
+    the push triggers (TRIGGERS, triggers/<product>.php): /gravityzone/<token>, /fortigate/<token>, /synology/<token>, served by the core's controllers\TriggerController
+	(hook trigger:vendors); their refusals in the execution log (gravityzone.refused, fortigate.refused, synology.refused)
     the steps as the tools of AI steps (the core's util\agent\Tools, hook agent:families): one family per product, named as the product (PRODUCTS' family: the prefix of the tools'
 	names); the core's agent suites (agenttools, agentapproval, agentguard, agenttrace) use the GravityZone and FortiGate ones
     its checks in the core's check suite (hook check:suites, outside the web): checks.php, one suite per product (hyperV: hyperv) against its fake server in tests/
@@ -592,14 +591,15 @@ class Plugin {
 	],
     ];
 
-    //the push triggers' endpoints: product => the execution log's action of a refused call and its label
-    const ENDPOINTS = [
-	//GravityZone's Event Push Service: a push refused, or events left out (GravityzoneController)
-	'gravityzone' => [ 'gravityzone.refused', 'GravityZone event refused' ],
-	//a FortiGate automation stitch's webhook: an event refused (FortigateController)
-	'fortigate' => [ 'fortigate.refused', 'FortiGate event refused' ],
-	//CLD: 2026-11-20T12:00:00+02:00: a DSM webhook's notification refused (SynologyController)
-	'synology' => [ 'synology.refused', 'Synology notification refused' ],
+    //CLD: 2026-11-29T12:00:00+02:00: the push triggers (the core's controllers\TriggerController, hook trigger:vendors): product => the step's type, the label of a refused
+    //call in the execution log (<product>.refused); handled by triggers/<product>.php
+    const TRIGGERS = [
+	//GravityZone's Event Push Service: a push refused, or events left out
+	'gravityzone' => [ 'trigger' => 'trigger::gravityzone', 'label' => 'GravityZone event refused' ],
+	//a FortiGate automation stitch's webhook
+	'fortigate' => [ 'trigger' => 'trigger::fortigate', 'label' => 'FortiGate event refused' ],
+	//a DSM webhook's notification
+	'synology' => [ 'trigger' => 'trigger::synology-notification', 'label' => 'Synology notification refused' ],
     ];
 
     private static $products = null;
@@ -634,9 +634,11 @@ class Plugin {
 		$families[$p] = [ 'label' => self::PRODUCTS[$p]['label'] ] + self::PRODUCTS[$p]['family'];
 	});
 
-	//the refusals of the push triggers' endpoints, in the execution log
-	foreach(array_intersect_key(self::ENDPOINTS, array_flip($chosen)) as [ $action, $label ])
-	    \models\ExecutionLog::$pluginActions[$action] = $label;
+	//the chosen products' push triggers
+	\V::app()->hooks->addHook('trigger:vendors', function(\ArrayObject $vendors) use ($chosen) {
+	    foreach(array_intersect_key(self::TRIGGERS, array_flip($chosen)) as $product => $def)
+		$vendors[$product] = $def + [ 'file' => __DIR__ . "/triggers/{$product}.php" ];
+	});
 
 	//this plugin's checks in the core's check suite (commands\CheckCommand, hook check:suites; checks.php): the chosen products'
 	if (\V::app()->config('app.mode') != 'web') {
@@ -646,12 +648,6 @@ class Plugin {
 			$suites[$name] = $fn;
 	    });
 	    return;
-	}
-
-	//the push triggers' endpoints: `/<product>/<32 hex token>`; no session
-	foreach(array_intersect(array_keys(self::ENDPOINTS), $chosen) as $c) {
-	    \V::app()->session->noSessionFor("/{$c}/");
-	    \V::app()->router->add_rule("{$c}/<id:[a-f0-9]{32}>", "ITOps/{$c}/receive", true);
 	}
     }
 }
