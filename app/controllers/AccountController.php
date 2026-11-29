@@ -16,13 +16,12 @@ class AccountController extends \sys\BaseController {
     //several tabs (?__tab=):
     // general (the settings, Account::update) and usage (Account::usage); the first one the user may see by default
     // services (the installation's services, util\Services): without the MultiTenant plugin, for the account's owners (with it: the super-admins' page /services/index)
-    // access (Data access: the projects' MCP server, what the Assistant may read; Account::update, the owners)
-    //     the MCP server only (what the Assistant may read: its settings)
     // inbound (the account's inbound mail prefix, InboundMailSettings): for who may change the account, where Haraka is found
     // tools (the installation's tool servers, util\ToolServers): without the MultiTenant plugin, for the owners (with it: /toolservers/index)
-    // ai (what the agents may do: models\agent\AgentPolicy): for the owners (util\Services::ownerSignedIn: the role `owner`)
+    // ai: what the agents may do (models\agent\AgentPolicy), for the owners (util\Services::ownerSignedIn: the role `owner`),
+    //     and the projects' MCP server (Account::mcp_projects), for who may change the account (Account::update)
     public function settings($req, $resp) {
-	$tabs = array_keys(array_filter([ 'general' => \V::app()->user->can('Account::update'), 'access' => \V::app()->user->can('Account::update'), 'ai' => \util\Services::ownerSignedIn(),
+	$tabs = array_keys(array_filter([ 'general' => \V::app()->user->can('Account::update'), 'ai' => \util\Services::ownerSignedIn() || \V::app()->user->can('Account::update'),
 	    'inbound' => \V::app()->user->can('Account::update') && \util\InboundMail::found(), 'usage' => \V::app()->user->can('Account::usage'),
 	    'services' => !\util\Services::adminPlugin() && \util\Services::allowed(),
 	    'tools' => !\util\Services::adminPlugin() && \util\Services::allowed() ]));
@@ -50,23 +49,46 @@ class AccountController extends \sys\BaseController {
 	    return;
 	}
 
-	//the AI policy: the switches name the families allowed (denied_families: the others); a new document saved only when something is posted
+	//the AI policy (the owners): the switches name the families allowed (denied_families: the others); a new document saved only when something is posted
+	//the MCP server (Account::update): the projects whose server is on (switches: mcp_projects[]; only the account's projects are kept)
 	if ($tab === 'ai') {
-	    $policy = \models\agent\AgentPolicy::ofAccount($account->_id);
+	    $canPolicy = \util\Services::ownerSignedIn();
+	    $canMcp = \V::app()->user->can('Account::update');
+	    $policy = $canPolicy ? \models\agent\AgentPolicy::ofAccount($account->_id) : null;
+	    $projects = [];
+	    if ($canMcp)
+		foreach(\V::app()->om->find('Project', [], [ 'sort' => [ 'name' => 1 ] ]) as $p)
+		    $projects[(string)$p->_id] = $p;
 	    if ($req->is('post')) {
 		$data = $req->data;
-		$data['denied_families'] = array_values(array_diff(array_keys(\util\agent\Tools::families()), array_map('strval', (array)($data['allowed_families'] ?? []))));
-		$data['allowed_writes'] = array_map('strval', (array)($data['allowed_writes'] ?? []));
-		unset($data['allowed_families']);
-		$policy->assign($data, true);
-		$policy->aid = $account->_id;
-		if ($policy->validates() && $policy->save())
-		    $this->addToast('success', 'OK', 'AI policy saved');
+		$ok = true;
+		if ($canPolicy) {
+		    $data['denied_families'] = array_values(array_diff(array_keys(\util\agent\Tools::families()), array_map('strval', (array)($data['allowed_families'] ?? []))));
+		    $data['allowed_writes'] = array_map('strval', (array)($data['allowed_writes'] ?? []));
+		    unset($data['allowed_families'], $data['mcp_projects']);
+		    $policy->assign($data, true);
+		    $policy->aid = $account->_id;
+		    $ok = $policy->validates() && $policy->save();
+		}
+		if ($canMcp) {
+		    $account->mcp_projects = array_values(array_intersect(array_map('strval', (array)($req->data['mcp_projects'] ?? [])), array_keys($projects)));
+		    if ($account->validates() && $account->save())
+			$this->addEvent('sidebar::refresh');
+		    else
+			$ok = false;
+		}
+		if ($ok)
+		    $this->addToast('success', 'OK', 'AI settings saved');
 		else
 		    $this->addToast('error', 'Not saved', 'Check the settings marked in the form');
 	    }
-	    $spent = \models\agent\AgentUsage::spent($account->_id);
-	    $this->render('settings', compact('account', 'tab', 'tabs', 'policy', 'spent'));
+	    $owners = [];
+	    $ownerIds = array_values(array_filter(array_map(fn($p) => $p->personal ? $p->owner : null, $projects)));
+	    if ($ownerIds)
+		foreach(\V::app()->om->find('User', [ '_id' => [ '$in' => $ownerIds ] ]) as $u)
+		    $owners[(string)$u->_id] = $u;
+	    $spent = $canPolicy ? \models\agent\AgentUsage::spent($account->_id) : 0;
+	    $this->render('settings', compact('account', 'tab', 'tabs', 'canPolicy', 'canMcp', 'policy', 'spent', 'projects', 'owners'));
 	    return;
 	}
 
@@ -81,28 +103,6 @@ class AccountController extends \sys\BaseController {
 	if ($tab === 'services') {
 	    $services = \util\Services::withStatus();
 	    $this->render('settings', compact('account', 'tab', 'tabs', 'services'));
-	    return;
-	}
-
-	//Data access: the projects whose MCP server is on (switches: mcp_projects[]; only the account's projects are kept)
-	if ($tab === 'access') {
-	    $projects = [];
-	    foreach(\V::app()->om->find('Project', [], [ 'sort' => [ 'name' => 1 ] ]) as $p)
-		$projects[(string)$p->_id] = $p;
-	    if ($req->is('post')) {
-		$on = array_values(array_intersect(array_map('strval', (array)($req->data['mcp_projects'] ?? [])), array_keys($projects)));
-		$account->mcp_projects = $on;
-		if ($account->validates() && $account->save()) {
-		    $this->addToast('success', 'OK', 'Data access saved');
-		    $this->addEvent('sidebar::refresh');
-		}
-	    }
-	    $owners = [];
-	    $ownerIds = array_values(array_filter(array_map(fn($p) => $p->personal ? $p->owner : null, $projects)));
-	    if ($ownerIds)
-		foreach(\V::app()->om->find('User', [ '_id' => [ '$in' => $ownerIds ] ]) as $u)
-		    $owners[(string)$u->_id] = $u;
-	    $this->render('settings', compact('account', 'tab', 'tabs', 'projects', 'owners'));
 	    return;
 	}
 

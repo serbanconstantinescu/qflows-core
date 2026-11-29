@@ -27,7 +27,7 @@ class TokenController extends \sys\BaseController {
 	    \V::app()->error(404, 'No current project');
 	//the tokens only of a project whose MCP server is on (Account::mcpEnabled)
 	if (!$this->account->mcpEnabled($this->project->_id))
-	    \V::app()->error(403, 'The MCP server of this project is off: the account\'s owners turn it on in Account settings, Data access');
+	    \V::app()->error(403, 'The MCP server of this project is off: the account\'s owners turn it on in Account settings, AI');
     }
 
     public function list($req, $resp) {

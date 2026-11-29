@@ -22,11 +22,10 @@ $this->pageTitle = 'Account::Settings';
     </div>
     <?php
     //the tabs besides Settings and Usage: Services (_services.php: $services) and Tool servers (_tools.php: $servers, $open, $enabled)
-    //without the MultiTenant plugin; Data access (_access.php: $projects); Inbound mail (_inbound.php: $settings, $domain; where Haraka is found); AI (_ai.php:
-    //$policy, $spent; the owners)
+    //without the MultiTenant plugin; Inbound mail (_inbound.php: $settings, $domain; where Haraka is found); AI (_ai.php: $policy, $spent for the owners;
+    //$projects, $owners for who may change the account)
     $labels = [
 	'general' => 'Settings',
-	'access' => 'Data access',
 	'ai' => 'AI',
 	'inbound' => 'Inbound mail',
 	'usage' => 'Usage',

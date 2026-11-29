@@ -1,7 +1,12 @@
 <?php
-//the AI tab of the account's settings (AccountController::settings, the owners): what the agents may do (models\agent\AgentPolicy: $policy), the month's spending ($spent, models\agent\AgentUsage)
+/*
+    the AI tab of the account's settings (AccountController::settings), one form:
+	for the owners ($canPolicy): what the agents may do (models\agent\AgentPolicy: $policy), the month's spending ($spent, models\agent\AgentUsage)
+	for who may change the account ($canMcp, Account::update): the projects whose MCP server is on (switches mcp_projects[]: Account::mcpEnabled)
+    $account, $projects (id => Project), $owners (id => User): the owners of the personal projects
+*/
 $families = '';
-foreach(\util\agent\Tools::families() as $key => $fam) {
+foreach($canPolicy ? \util\agent\Tools::families() : [] as $key => $fam) {
     if (!\util\agent\Tools::operations($key))
 	continue;
     $families .= \util\VString::insert('<div class="col-md-6"><div class="form-check form-switch mb-1"><input class="form-check-input" type="checkbox" role="switch" name="allowed_families[]" value="{:key}" id="fam-{:key}"{:checked}>'
@@ -9,6 +14,20 @@ foreach(\util\agent\Tools::families() as $key => $fam) {
 	'key' => \V::app()->html->escape($key),
 	'label' => \V::app()->html->escape($fam['label']),
 	'checked' => $policy->familyAllowed($key) ? ' checked' : '',
+    ]);
+}
+$on = array_map('strval', (array)($account->mcp_projects ?? []));
+$rows = '';
+foreach($projects as $id => $p) {
+    //a personal project: its owner's name, as every user's is named "Personal"
+    $who = $p->personal ? (isset($owners[(string)$p->owner]) ? trim((string)$owners[(string)$p->owner]) : 'a removed user') : '';
+    $rows .= \util\VString::insert('<tr><td class="align-middle">{:name}{:owner}</td><td class="text-end"><div class="form-check form-switch d-inline-block mb-0">'
+	. '<input class="form-check-input" type="checkbox" role="switch" name="mcp_projects[]" value="{:id}" id="mcp-{:id}" aria-label="MCP server of {:label}"{:checked}></div></td></tr>', [
+	'name' => \V::app()->html->escape((string)$p->name),
+	'owner' => $p->personal ? \util\VString::insert(' <span class="text-muted">({:who})</span>', [ 'who' => \V::app()->html->escape($who) ]) : '',
+	'label' => \V::app()->html->escape((string)$p->name . ($p->personal ? ' (' . $who . ')' : '')),
+	'id' => \V::app()->html->escape($id),
+	'checked' => in_array($id, $on, true) ? ' checked' : '',
     ]);
 }
 \V::app()->cs->addPageScript("
@@ -23,17 +42,34 @@ foreach(\util\agent\Tools::families() as $key => $fam) {
 }();
 ");
 ?>
-    <?= \V::app()->form->create($policy, [ 'action' => \V::app()->createUrl('/account/settings', [ '__tab' => 'ai' ]) ]) ?>
+    <?= \V::app()->form->create($policy ?? $account, [ 'action' => \V::app()->createUrl('/account/settings', [ '__tab' => 'ai' ]) ]) ?>
 	<div class="row">
 	    <div class="col-xl-6">
+		<?php if ($canPolicy): ?>
 		<div class="pt-4">
 		    <h6>Integrations agents may use</h6>
 		    <div class="row"><?= $families ?></div>
 		    <div class="form-text">The AI steps' agents only. A step that names one that is off is refused when saved, and does not get its tools when it runs.</div>
 		</div>
+		<?php endif; ?>
 
+		<?php if ($canMcp): ?>
+		<div class="pt-4">
+		    <h6>MCP server</h6>
+		    <div class="form-text mb-2">AI clients (Claude Desktop, Claude Code, Cursor, ...) can work with a project through its MCP server: its data tables, files and workflows, with the rights of the user who made the token. When it is on, the project's menu shows <strong>MCP server</strong>, where its members make their tokens. When it is off, the project's tokens stop working.</div>
+		    <?php if ($rows === ''): ?>
+			<div class="text-muted small">The account has no projects yet.</div>
+		    <?php else: ?>
+			<table class="table table-sm mb-0">
+			    <thead><tr><th class="fw-normal text-muted small">Project</th><th class="fw-normal text-muted small text-end">MCP server</th></tr></thead>
+			    <tbody><?= $rows ?></tbody>
+			</table>
+		    <?php endif; ?>
+		</div>
+		<?php endif; ?>
 	    </div>
 
+	    <?php if ($canPolicy): ?>
 	    <div class="col-xl-6">
 		<div class="pt-4">
 		    <h6>Tools that change something</h6>
@@ -50,6 +86,7 @@ foreach(\util\agent\Tools::families() as $key => $fam) {
 		</div>
 
 	    </div>
+	    <?php endif; ?>
 	</div>
 
 	<div class="pt-4">

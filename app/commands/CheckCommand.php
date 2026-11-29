@@ -10057,7 +10057,7 @@ class CheckCommand extends \sys\BaseController {
 	}
     }
 
-    //the account's Data access: the MCP server per project (Account::mcpEnabled; /mcp refuses the tokens of a project whose server is off: a POST to this installation's
+    //the account's MCP server per project (Account::mcpEnabled; /mcp refuses the tokens of a project whose server is off: a POST to this installation's
     //web server, skipped when it cannot be reached), what the designer's Assistant may read (structure only: the structure tools, a data tool refused, the variables without values,
     //the system prompt says so; structure and data: every tool);
     //the user's role in a project decides what they may do there (models\Project::checkAccess): the account role's project scope gives nothing by itself, global scope passes
