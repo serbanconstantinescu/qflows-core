@@ -1,15 +1,16 @@
 #!/bin/bash
 
-#the Playwright MCP server (the web browser of the AI steps) as a system service, one per installation (several on one server: e.g. /home/app live,
-#/home/dev development), each with its own:
-#  - unit nfn-playwright-<the app's user>, user pwmcp-<user> (no login), folder /var/lib/playwright-mcp-<user> (the only one it writes)
+#the Playwright MCP server (the web browser of the AI steps) as a system service.
+#CLD: 2026-11-29T12:00:00Z: one per server, the installation that wrote its unit (another one, e.g. a development copy, runs its browser by hand):
+#another installation's unit is left as it is
+#  - unit qflows-playwright, user qflows-playwright (no login), folder /var/lib/qflows-playwright (the only one it writes)
 #  - port: --port, else PLAYWRIGHT_MCP_PORT of app.env, else 8931; on 127.0.0.1 only (Streamable HTTP: http://localhost:<port>/mcp), headless,
 #    a fresh in-memory browser profile per session; --allowed-hosts takes localhost:<port> and 127.0.0.1:<port> (otherwise 403 for 127.0.0.1)
-#  - firewall table playwright_mcp_<user> (nftables, /etc/playwright-mcp/egress-<user>.nft): the user's new connections to private, loopback and
+#  - firewall table qflows_playwright (nftables, /etc/qflows-playwright/egress.nft): the user's new connections to private, loopback and
 #    link-local addresses (169.254.169.254 too) are refused, the browser reaches only the public internet (Playwright's --blocked-origins is not
 #    a security boundary: a second layer only)
-#Shared by the installations: the @playwright/mcp package and the Chromium its Playwright was built for (in /opt/playwright/browsers), with its system libraries.
-#install also: the polkit rule again when the app's services are installed (scripts/setup_daemon.sh rule) (the Services page controls the unit), the server in mcp.json
+#  - the @playwright/mcp package and the Chromium its Playwright was built for (in /opt/playwright/browsers), with its system libraries
+#install also (the polkit rule of scripts/setup_daemon.sh lets the Services page control the unit): the server in mcp.json
 #(scripts/playwright/mcp-server.json, its url with the port; an entry changed by hand is written again), a test; uninstall takes it out of mcp.json first.
 #Run as root:
 #   sudo scripts/playwright-mcp.sh install [--version=<x.y.z>] [--port=<n>]   install / update, start at boot, start now
@@ -27,17 +28,15 @@ VERSION="0.0.83"
 #the port of app.env (PLAYWRIGHT_MCP_PORT), else 8931; --port before both
 PORT=$(sed -n "s/^PLAYWRIGHT_MCP_PORT=['\"]\{0,1\}\([0-9]*\).*/\1/p" "$BASE/app.env" 2>/dev/null | tail -1 || true)
 PORT=${PORT:-8931}
-#the installation's unit, user, folder and table
-SERVICE=nfn-playwright-$APP_USER
-#its former names: removed by install / uninstall when this installation wrote them (playwright-mcp: any)
-OLD_SERVICES="playwright-mcp nfn-playwright"
-SVC_USER=pwmcp-$APP_USER
-HOME_DIR=/var/lib/playwright-mcp-$APP_USER
-CONF_DIR=/etc/playwright-mcp
-NFT_FILE=$CONF_DIR/egress-$APP_USER.nft
+#the unit, user, folder and table
+SERVICE=qflows-playwright
+SVC_USER=qflows-playwright
+HOME_DIR=/var/lib/qflows-playwright
+CONF_DIR=/etc/qflows-playwright
+NFT_FILE=$CONF_DIR/egress.nft
 BROWSERS_PATH=/opt/playwright/browsers
 UNIT=/etc/systemd/system/$SERVICE.service
-NFT_TABLE=playwright_mcp_${APP_USER//-/_}
+NFT_TABLE=qflows_playwright
 
 command="${1:-}"
 [ -n "$command" ] && shift || true
@@ -57,6 +56,11 @@ usage() {
 
 need_root() {
     [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo $0 $command"; exit 1; }
+}
+
+#the unit is this installation's (written by one of its scripts), or not there
+need_own_unit() {
+    [ ! -f "$UNIT" ] || [[ $(head -n1 "$UNIT") == "#written by $BASE/scripts/"* ]] || { echo "$SERVICE.service is another installation's ($(head -n1 "$UNIT")): left as it is"; exit 1; }
 }
 
 #the app's console as the app's user (mcp.json is its file); the server's entry in mcp.json
@@ -128,25 +132,6 @@ write_nft() {
     chmod 644 "$NFT_FILE"
 }
 
-#the units of its former names stopped and removed (they hold the same port): playwright-mcp always, nfn-playwright only when this installation wrote it
-remove_old_unit() {
-    local name old
-    for name in $OLD_SERVICES; do
-        old=/etc/systemd/system/$name.service
-        [ -f "$old" ] || continue
-        [ "$name" = "playwright-mcp" ] || [ "$(head -n1 "$old")" = "#written by $SELF" ] || continue
-        echo "- the unit's former name: $name.service removed"
-        systemctl disable --now "$name" 2>/dev/null || true
-        rm -f "$old"
-        systemctl daemon-reload
-    done
-}
-
-#the other installations' browser units (they share the package)
-other_units() {
-    ls /etc/systemd/system/nfn-playwright-*.service 2>/dev/null | grep -v -x "$UNIT" || true
-}
-
 write_unit() {
     local chrome="$1"
     cat > "$UNIT" <<EOF
@@ -192,6 +177,7 @@ EOF
 case "$command" in
     install)
         need_root
+        need_own_unit
         system_node
         #the package first, then the Chromium of its Playwright and the browser's libraries
         npm install -g "@playwright/mcp@$VERSION"
@@ -211,17 +197,13 @@ case "$command" in
         install -d -m 755 "$CONF_DIR"
         write_nft
         /usr/sbin/nft -c -f "$NFT_FILE"
-        remove_old_unit
         write_unit "$chrome"
         systemctl daemon-reload
         systemctl enable "$SERVICE"
         systemctl restart "$SERVICE"
         sleep 3
         systemctl --no-pager --lines=5 status "$SERVICE" || true
-        #the Services page controls it (the rule of this installation's units, when they are installed), the server in mcp.json, a test
-        if [ -f "/etc/polkit-1/rules.d/49-qflows-services-$APP_USER.rules" ]; then
-            "$BASE/scripts/setup_daemon.sh" rule
-        fi
+        #the server in mcp.json, a test
         if [ -f "$BASE/app.env" ]; then
             as_app mcpserver::add --id=playwright --file="$MCP_ENTRY" --url="http://localhost:$PORT/mcp"
             as_app mcpserver::test --server=playwright || echo "! the test failed: sudo $SELF status"
@@ -232,6 +214,7 @@ case "$command" in
         ;;
     start|stop|restart)
         need_root
+        need_own_unit
         systemctl "$command" "$SERVICE"
         ;;
     status)
@@ -241,6 +224,7 @@ case "$command" in
         ;;
     uninstall)
         need_root
+        need_own_unit
         #the server out of mcp.json first (the AI steps no longer open sessions)
         if [ -f "$BASE/app.env" ]; then
             as_app mcpserver::remove --id=playwright --managed-by=scripts/playwright-mcp.sh || true
@@ -249,15 +233,9 @@ case "$command" in
         systemctl disable --now "$SERVICE" 2>/dev/null || true
         rm -f "$UNIT"
         systemctl daemon-reload
-        remove_old_unit
         /usr/sbin/nft delete table inet "$NFT_TABLE" 2>/dev/null || true
-        #the package only when no other installation's browser uses it
-        if [ -z "$(other_units)" ]; then
-            npm uninstall -g @playwright/mcp || true
-            echo "Removed the service and the package; kept: user $SVC_USER, $HOME_DIR, $NFT_FILE (remove them by hand when no longer needed)"
-        else
-            echo "Removed the service (the package stays: $(other_units | xargs -n1 basename | tr '\n' ' ')use it); kept: user $SVC_USER, $HOME_DIR, $NFT_FILE"
-        fi
+        npm uninstall -g @playwright/mcp || true
+        echo "Removed the service and the package; kept: user $SVC_USER, $HOME_DIR, $NFT_FILE (remove them by hand when no longer needed)"
         ;;
     *)
         usage

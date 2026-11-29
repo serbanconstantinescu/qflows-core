@@ -12,7 +12,7 @@
 	    "tools": [ "browser_navigate", ... ],   the tools the model may use (the server may list more; null or missing: all of them)
 	    "maxSessions": 4,                       most sessions at once on the whole installation (each run of an AI step opens one)
 	    "maxSessionsPerAccount": 2,             most at once per account
-	    "service": "playwright",                its systemd unit, nfn-<service>-<the app's user>.service: on the Services page (sys\Boot, hook app:services)
+	    "service": "playwright",                its systemd unit, qflows-<service>.service: on the Services page (sys\Boot, hook app:services)
 	    "managedBy": "scripts/playwright-mcp.sh"   written by an installer (e.g. sudo scripts/playwright-mcp.sh install): shown, not edited or removed in the app
 	} } }
     Written only through put() / remove(): Settings > Tool servers (controllers\ToolserversController: the account's owners, or the MultiTenant plugin's super-admins), and
@@ -133,7 +133,7 @@ class ToolServers {
 	$service = trim((string)($in['service'] ?? ''));
 	if ($service !== '') {
 	    if (!preg_match('/^[a-z][a-z0-9]{0,30}$/', $service))
-		return [ null, 'Service: the name in its unit nfn-<service>-<user>.service (lowercase letters and digits)' ];
+		return [ null, 'Service: the name in its unit qflows-<service>.service (lowercase letters and digits)' ];
 	    $entry['service'] = $service;
 	}
 	$by = trim((string)($in['managedBy'] ?? $in['managed_by'] ?? ''));

@@ -71,7 +71,7 @@ class Boot {
 	    $services['daemon'] = [
 		'label' => 'Workflow daemon',
 		'description' => 'Runs the queued jobs: scheduled and background workflow runs, emails, timers',
-		//the installation's own unit (util\Services::unit: nfn-daemon-<user>)
+		//the installation's own unit (util\Services::unit: qflows-daemon)
 		'unit' => \util\Services::unit('daemon'),
 		'pidfile' => BASE . '/run/daemon.pid',
 		//on its port, 127.0.0.1:<DAEMON_PORT>
@@ -87,7 +87,7 @@ class Boot {
 	    ];
 	}, 5);
 
-	//the tool servers' services (util\ToolServers: an mcp.json entry's `service`, e.g. the web browser's nfn-playwright-<user>)
+	//the tool servers' services (util\ToolServers: an mcp.json entry's `service`, e.g. the web browser's qflows-playwright)
 	\V::app()->hooks->addHook('app:services', function(\ArrayObject $services) {
 	    foreach(\util\ToolServers::all() as $id => $s) {
 		if (empty($s['service']) || isset($services[$s['service']]))

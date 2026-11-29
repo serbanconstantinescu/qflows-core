@@ -719,10 +719,10 @@ if ! grep -qsF "listen = $socket" "$PHP_ETC"/php-fpm.d/*.conf; then
 fi
 systemctl enable "$PHP_FPM" >/dev/null 2>&1
 systemctl restart "$PHP_FPM"
-#logrotate (when none rotates its logs yet)
-if ! grep -qsF "$BASE/logs/" /etc/logrotate.d/*; then
-    sed -e "s#Q_HOME#$BASE#g" "$SCRIPTS/system/logrotate.conf" > "/etc/logrotate.d/nfn-$APP_USER"
-    echo "+ /etc/logrotate.d/nfn-$APP_USER"
+#logrotate (when none rotates its logs yet; /etc/logrotate.d/qflows of another installation is left as it is)
+if ! grep -qsF "$BASE/logs/" /etc/logrotate.d/* && [ ! -e /etc/logrotate.d/qflows ]; then
+    sed -e "s#Q_HOME#$BASE#g" "$SCRIPTS/system/logrotate.conf" > /etc/logrotate.d/qflows
+    echo "+ /etc/logrotate.d/qflows"
 fi
 
 step "nginx and the certificate"
@@ -869,13 +869,14 @@ if [ ! -f "$BASE/app/pkgs/tc-lib-pdf/autoload.php" ]; then
 fi
 
 step "The background services"
-# the daemon's unit (nfn-daemon-<user>) and the polkit rule: scripts/setup_daemon.sh install; Haraka's unit is
-#setup_haraka.sh's (above), the web browser's playwright-mcp.sh's (below)
-"$SCRIPTS/setup_daemon.sh" install
+# the daemon's unit (qflows-daemon) and the polkit rule: scripts/setup_daemon.sh install; Haraka's unit is
+#setup_haraka.sh's (above), the web browser's playwright-mcp.sh's (below). CLD: 2026-11-29T12:00:00Z: one installation per server has them: another
+#installation's unit is left as it is (this one's daemon then runs by hand)
+"$SCRIPTS/setup_daemon.sh" install || echo "! the daemon's unit was not installed (above): run the daemon by hand, or sudo $SCRIPTS/setup_daemon.sh install once fixed"
 #a plugin added or updated: the daemon running before loads it
-[ "$PLUGINS_CHANGED" -eq 0 ] || [ "$MONGO_CHANGED" -eq 1 ] || systemctl try-restart "nfn-daemon-$APP_USER.service" || true
+[ "$PLUGINS_CHANGED" -eq 0 ] || [ "$MONGO_CHANGED" -eq 1 ] || systemctl try-restart qflows-daemon.service || true
 #the services running before reconnect with the new MongoDB users
-[ "$MONGO_CHANGED" -eq 0 ] || systemctl try-restart "nfn-daemon-$APP_USER.service" $([ "$OPT_MAIL" -eq 1 ] && echo nfn-haraka.service) || true
+[ "$MONGO_CHANGED" -eq 0 ] || systemctl try-restart qflows-daemon.service $([ "$OPT_MAIL" -eq 1 ] && echo qflows-haraka.service) || true
 
 # the web browser: its Chromium, its service, its server in mcp.json (scripts/playwright-mcp.sh install)
 if [ "$OPT_BROWSER" -eq 1 ]; then

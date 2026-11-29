@@ -67,12 +67,11 @@ class Services {
 	return isset($box['allowed'], $box['require']) ? $box->getArrayCopy() : null;
     }
 
-    //the systemd unit of this installation's service $name (daemon, playwright): nfn-<name>-<the app's user> (the owner of app/, as
-    //scripts/setup_daemon.sh and scripts/playwright-mcp.sh name them), so that several installations on one server (live, development) each have theirs
+    //CLD: 2026-11-29T12:00:00Z: the systemd unit of the service $name (daemon, playwright, haraka): qflows-<name>.service, one per server (as the scripts
+    //name them); '' when another installation's unit has the name (this one runs its services by hand: their PID files)
     public static function unit($name) {
-	$owner = @fileowner(BASE . '/app');
-	$user = $owner !== false && function_exists('posix_getpwuid') ? (posix_getpwuid($owner)['name'] ?? '') : '';
-	return "nfn-{$name}-" . ($user !== '' ? $user : basename(BASE)) . '.service';
+	$unit = "qflows-{$name}.service";
+	return self::ownUnit($unit) ? $unit : '';
     }
 
     //unit $unit was written by one of this installation's scripts (its first line: #written by <app>/scripts/...), or is not there yet: a server's Haraka is one installation's

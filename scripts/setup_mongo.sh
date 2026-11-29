@@ -188,8 +188,8 @@ enable_auth() {
 
 #the app's services that are running: restarted, to reconnect with their users
 restart_clients() {
-    local units="nfn-daemon-$APP_USER.service"
-    [ -f "$HARAKA_INI" ] && units="$units nfn-haraka.service"
+    local units="qflows-daemon.service"
+    [ -f "$HARAKA_INI" ] && units="$units qflows-haraka.service"
     # shellcheck disable=SC2086
     systemctl try-restart $units 2>/dev/null || true
     echo "+ restarted when running: $units"

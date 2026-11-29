@@ -1,9 +1,11 @@
 #!/bin/bash
 
-#the workflow daemon (app/v.php daemon::run: queued jobs, schedules, timers) as a system service, nfn-daemon-<the app's user>.service, as the app's user,
-#logging to logs/daemon.log; one per installation (several on one server: e.g. /home/app live, /home/dev development).
-#the polkit rule of the installation, 49-qflows-services-<user>.rules: the app's user (the web server's PHP: the Services page) may start / stop / restart
-#its units, nfn-<name>-<user>.service (the daemon, the web browser's nfn-playwright-<user>, ...), and nfn-haraka.service when the installation has it.
+#the workflow daemon (app/v.php daemon::run: queued jobs, schedules, timers) as a system service, qflows-daemon.service, as the app's user,
+#logging to logs/daemon.log.
+#CLD: 2026-11-29T12:00:00Z: one installation per server has the units (another one, e.g. a development copy, runs its daemon by hand): a unit or rule
+#written by another installation is left as it is
+#the polkit rule, 49-qflows-services.rules: the app's user (the web server's PHP: the Services page) may start / stop / restart
+#the installation's units, qflows-<name>.service (the daemon, the web browser's qflows-playwright, Haraka's qflows-haraka, ...).
 #The other services write their own units (scripts/setup_haraka.sh, scripts/playwright-mcp.sh install) and the rule again (rule).
 #CLD: 2026-11-23T14:00:00Z: the daemon's settings are in app.env, DAEMON_<OPTION> (DAEMON_MAX_WORKER_MEMORY, DAEMON_WORKER_MEMORY_LIMIT, DAEMON_DEBUG, ...: app.env.example),
 #not in the unit: changed, the daemon is restarted (restart, or the Services page); install is needed once
@@ -22,10 +24,9 @@ SELF="$SELF_DIR/$(basename "${BASH_SOURCE[0]}")"
 BASE=$(dirname "$SELF_DIR")
 APP_USER=$(stat -c %U "$BASE/app")
 UNIT_DIR=/etc/systemd/system
-SERVICE=nfn-daemon-$APP_USER
+SERVICE=qflows-daemon
 UNIT=$UNIT_DIR/$SERVICE.service
-HARAKA_UNIT=nfn-haraka.service
-POLKIT_RULE=/etc/polkit-1/rules.d/49-qflows-services-$APP_USER.rules
+POLKIT_RULE=/etc/polkit-1/rules.d/49-qflows-services.rules
 
 usage() {
     echo "usage: sudo $0 {install | start | stop | restart | status | rule | uninstall}"
@@ -59,19 +60,25 @@ own_unit() {
     [ ! -f "$UNIT_DIR/$1" ] || [[ $(head -n1 "$UNIT_DIR/$1") == "#written by $BASE/scripts/"* ]]
 }
 
-#the installation's other units: nfn-<name>-<user>.service (e.g. the web browser's), and Haraka's when it is the installation's
+#the daemon's unit and the rule are this installation's (or not there): another installation's are left as they are
+need_own() {
+    own_unit "$SERVICE.service" || { echo "$SERVICE.service is another installation's ($(head -n1 "$UNIT")): left as it is"; exit 1; }
+    if [ -f "$POLKIT_RULE" ] && [[ $(head -n1 "$POLKIT_RULE") != "// written by $BASE/scripts/"* ]]; then
+        echo "$POLKIT_RULE is another installation's ($(head -n1 "$POLKIT_RULE")): left as it is"
+        exit 1
+    fi
+}
+
+#the installation's other units: qflows-<name>.service (e.g. the web browser's, Haraka's)
 other_units() {
     local f
-    for f in "$UNIT_DIR"/nfn-*-"$APP_USER".service; do
+    for f in "$UNIT_DIR"/qflows-*.service; do
         [ -f "$f" ] || continue
         f=$(basename "$f")
-        if [[ "$f" =~ ^nfn-[a-z0-9]+-"$APP_USER"\.service$ ]] && [ "$f" != "$SERVICE.service" ]; then
+        if [[ "$f" =~ ^qflows-[a-z0-9]+\.service$ ]] && [ "$f" != "$SERVICE.service" ] && own_unit "$f"; then
             echo "$f"
         fi
     done
-    if [ -f "$UNIT_DIR/$HARAKA_UNIT" ] && own_unit "$HARAKA_UNIT"; then
-        echo "$HARAKA_UNIT"
-    fi
     return 0
 }
 
@@ -144,23 +151,16 @@ check_env() {
     done
 }
 
-#the rule: this installation's units by their name (nfn-<name>-<user>.service, also those installed later), and Haraka's when it is the installation's
+#the rule: the installation's units by their name (qflows-<name>.service, also those installed later)
 write_rule() {
-    local units="" user_re
-    if [ -f "$UNIT_DIR/$HARAKA_UNIT" ] && own_unit "$HARAKA_UNIT"; then
-        units="\"$HARAKA_UNIT\""
-    fi
-    #the user's name in a regular expression
-    user_re=$(printf '%s' "$APP_USER" | sed 's/[][\.*^$()+?{}|/-]/\\&/g')
     cat > "$POLKIT_RULE" <<EOF
 // written by $SELF
-// the app's user (the web server's PHP: the Services page) may start / stop / restart the app's services, and nothing else: its units (nfn-<name>-$APP_USER.service)
+// the app's user (the web server's PHP: the Services page) may start / stop / restart the app's services, and nothing else: its units (qflows-<name>.service)
 polkit.addRule(function(action, subject) {
     if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "$APP_USER") {
         var unit = action.lookup("unit") || "";
-        var units = [ $units ];
         var verbs = [ "start", "stop", "restart" ];
-        if ((/^nfn-[a-z0-9]+-$user_re\.service\$/.test(unit) || units.indexOf(unit) >= 0) && verbs.indexOf(action.lookup("verb")) >= 0)
+        if (/^qflows-[a-z0-9]+\.service\$/.test(unit) && verbs.indexOf(action.lookup("verb")) >= 0)
             return polkit.Result.YES;
     }
 });
@@ -174,6 +174,7 @@ case "$command" in
     install)
         need_root
         need_polkit
+        need_own
         echo "+ app $BASE, user $APP_USER"
         check_env
         write_unit
@@ -190,11 +191,13 @@ case "$command" in
         ;;
     start|stop|restart)
         need_root
+        need_own
         systemctl "$command" "$SERVICE"
         ;;
     rule)
         need_root
         need_polkit
+        need_own
         write_rule
         ;;
     status)
@@ -215,6 +218,7 @@ case "$command" in
         ;;
     uninstall)
         need_root
+        need_own
         systemctl disable --now "$SERVICE" 2>/dev/null || true
         rm -f "$UNIT" "$POLKIT_RULE"
         systemctl daemon-reload

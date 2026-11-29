@@ -59,12 +59,12 @@ class InboundMail {
     //Haraka's service for the Services page (hook app:services, sys\Boot): when found and its unit is this installation's (not another installation's on this server)
     public static function service() {
 	//in Docker no unit to own (the host's Haraka, the operator's)
-	if (!self::found() || (!Services::docker() && !Services::ownUnit('nfn-haraka.service')))
+	if (!self::found() || (!Services::docker() && !Services::ownUnit('qflows-haraka.service')))
 	    return null;
 	return [
 	    'label' => 'Inbound mail (Haraka)',
 	    'description' => 'Receives the mail of the Email (inbound) trigger, on port 25',
-	    'unit' => 'nfn-haraka.service',
+	    'unit' => 'qflows-haraka.service',
 	    'pidfile' => BASE . '/run/haraka.pid',
 	    'health' => function() {
 		//on HARAKA_HOST

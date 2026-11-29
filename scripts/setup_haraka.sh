@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#Haraka, the inbound mail of the Email (inbound) trigger (util\InboundMail), as a system service, nfn-haraka.service. One per server (port 25):
+#Haraka, the inbound mail of the Email (inbound) trigger (util\InboundMail), as a system service, qflows-haraka.service. One per server (port 25):
 #the installation that has it wrote its unit; another installation's unit is left alone.
 #install, as the app's user (Haraka's files are its), into <app>/haraka (HARAKA_DIR of app.env, when set):
 #  node_modules/haraka      Haraka itself, a release from GitHub (github.com/haraka/Haraka; the latest by default), its dependencies by npm
@@ -8,8 +8,8 @@
 #  plugins/nfn.js, config/  qflows's plugin and configuration (scripts/haraka/: @BASE@, @DOMAIN@, @MONGO_DB@, @DAEMON_PORT@ filled from app.env), then Haraka's defaults
 #  queue/, dkim/, config/dkim/   (dkim/: dkim_key_gen.sh; config/dkim/<domain>/: the DKIM keys)
 #Nothing that is there is overwritten (listed as kept), except qflows's plugin code (plugins/nfn.js), replaced when it differs: run install again after an update of the app.
-#Then, as root: the unit (Haraka runs as root for port 25; it forks and writes run/haraka.pid), started at boot and now; the polkit rule again when the app's
-#services are installed (scripts/setup_daemon.sh rule: the Services page controls it). uninstall removes the unit only: the files stay.
+#Then, as root: the unit (Haraka runs as root for port 25; it forks and writes run/haraka.pid), started at boot and now (the polkit rule of
+#scripts/setup_daemon.sh lets the Services page control it). uninstall removes the unit only: the files stay.
 # commands, as scripts/playwright-mcp.sh
 #Run as root:
 #   sudo scripts/setup_haraka.sh install [--version=<vX.Y.Z>] [--domain=<inbound domain>] [--dir=<folder>] [--dry-run]   install / update, start at boot, start now
@@ -34,9 +34,8 @@ MONGODB_DRIVER="mongodb@^3.5.5"
 # Haraka's default configuration files that Haraka's core and the plugins of config/plugins read; the others (of plugins not
 #loaded: auth, delay_deny, rcpt_to.in_host_list, lmtp, smtp_forward / bridge / proxy, tarpit, watch, xclient) are not copied, and removed when unchanged
 HARAKA_DEFAULTS="aliases connection.ini http.ini log.ini outbound.ini outbound.bounce_message outbound.bounce_message_html outbound.bounce_message_image plugins smtp.ini tls.ini"
-SERVICE=nfn-haraka
+SERVICE=qflows-haraka
 UNIT=/etc/systemd/system/$SERVICE.service
-POLKIT_RULE=/etc/polkit-1/rules.d/49-qflows-services-$APP_USER.rules
 
 VERSION=""
 DOMAIN=""
@@ -342,13 +341,6 @@ stop_pidfile() {
     rm -f "$file"
 }
 
-#the Services page controls the unit: the polkit rule written again, when the app's services are installed
-write_rule() {
-    if [ -f "$POLKIT_RULE" ]; then
-        "$BASE/scripts/setup_daemon.sh" rule
-    fi
-}
-
 case "$command" in
     install)
         if [ -n "${NFN_HARAKA_INSTALL_AS_APP_USER:-}" ] || [ "$DRY_RUN" -eq 1 ]; then
@@ -370,7 +362,6 @@ case "$command" in
         systemctl restart "$SERVICE"
         sleep 2
         systemctl --no-pager --lines=5 status "$SERVICE" || true
-        write_rule
         echo
         echo "Done: Haraka listens on port 25 (open it in the firewall). Next:"
         if grep -q 'CHANGE_ME' "$dir/config/nfn.ini" 2>/dev/null; then
@@ -407,7 +398,6 @@ case "$command" in
         systemctl disable --now "$SERVICE" 2>/dev/null || true
         rm -f "$UNIT"
         systemctl daemon-reload
-        write_rule
         echo "Removed the service; kept: $(haraka_dir) (remove it by hand when no longer needed)"
         ;;
     *)
