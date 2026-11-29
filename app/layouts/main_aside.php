@@ -329,8 +329,8 @@ $dd_items = implode('', $dd_items);
 	    //only with the MultiTenant plugin (its super-admins' page); without it the services are a tab of the account's settings
 	    if (\util\Services::adminPlugin() && \util\Services::allowed()) {
 		echo '<a href="/services/index" class="nav-link"><i class="bi bi-gear-wide-connected"></i> Services</a>';
-		//the installation's tool servers (util\ToolServers: mcp.json), the super-admins' page; without the plugin a tab of the account's settings
-		echo '<a href="/toolservers/index" class="nav-link"><i class="bi bi-plug"></i> Tool servers</a>';
+		//the installation's MCP servers (util\mcp\Servers: mcp.json), the super-admins' page; without the plugin a tab of the account's settings
+		echo '<a href="/mcpservers/index" class="nav-link"><i class="bi bi-plug"></i> MCP servers</a>';
 	    }
 
 	    \V::app()->hooks->applyHook('layout:settings-menu');

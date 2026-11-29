@@ -1,15 +1,15 @@
 <?php
 
 /*
-    an AI step's session on a tool server (util\ToolServers): an MCP client (util\McpClient) holding a slot of the account and one of the installation
-    (models\ToolServerSlot) from open() until close(); the slots are renewed while tools are called, and freed also when the process ends without close()
+    an AI step's session on an MCP server (util\mcp\Servers): an MCP client (util\mcp\Client) holding a slot of the account and one of the installation
+    (models\mcp\McpServerSlot) from open() until close(); the slots are renewed while tools are called, and freed also when the process ends without close()
 */
 
-namespace util;
+namespace util\mcp;
 
-use models\ToolServerSlot;
+use models\mcp\McpServerSlot;
 
-class ToolServerSession extends McpClient {
+class Session extends Client {
     //how often the slots are renewed while the session is used (s)
     const RENEW = 60;
 
@@ -20,12 +20,12 @@ class ToolServerSession extends McpClient {
     public static function open($id, array $s, $aid, $timeout) {
 	$perAccount = max(1, (int)($s['max_sessions_per_account'] ?? 1));
 	$all = max(1, (int)($s['max_sessions'] ?? $perAccount));
-	$mine = ToolServerSlot::take("{$id}:{$aid}", $perAccount, $id, $aid);
+	$mine = McpServerSlot::take("{$id}:{$aid}", $perAccount, $id, $aid);
 	if ($mine === null)
 	    throw new \ErrorException("this account already has {$perAccount} session(s) open, the most at once: try again when one finishes");
-	$shared = ToolServerSlot::take($id, $all, $id, '');
+	$shared = McpServerSlot::take($id, $all, $id, '');
 	if ($shared === null) {
-	    ToolServerSlot::free([ $mine ]);
+	    McpServerSlot::free([ $mine ]);
 	    throw new \ErrorException("the server is busy ({$all} session(s) open): try again later");
 	}
 	$c = new static((string)$s['url'], (array)($s['headers'] ?? []), $timeout);
@@ -39,7 +39,7 @@ class ToolServerSession extends McpClient {
     public function callTool($name, array $arguments = []) {
 	if ($this->slots && time() - $this->renewed >= self::RENEW) {
 	    $this->renewed = time();
-	    ToolServerSlot::renew($this->slots);
+	    McpServerSlot::renew($this->slots);
 	}
 	return parent::callTool($name, $arguments);
     }
@@ -58,6 +58,6 @@ class ToolServerSession extends McpClient {
 	    return;
 	$slots = $this->slots;
 	$this->slots = [];
-	ToolServerSlot::free($slots);
+	McpServerSlot::free($slots);
     }
 }

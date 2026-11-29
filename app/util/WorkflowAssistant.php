@@ -15,7 +15,7 @@
 	tools:
 	    set_workflow: the whole new canvas (steps + connections, built by util\WorkflowSpec::nodesFrom and checked by Workflow::validates, as when saving
 	    in the designer; refused settings go back to the model with the reasons, it fixes them);
-	    the project tools of util\MCPTools, as the user (their permissions apply; structure only unless the account lets it read data), but not
+	    the project tools of util\mcp\ServerTools::forModels, as the user (their permissions apply; structure only unless the account lets it read data), but not
 	    update_workflow of this one; images in their results go to the model as images.
 
     Nothing is saved here: the designer shows the new steps, the person reviews and saves them (and publishes) as always.
@@ -50,7 +50,7 @@ class WorkflowAssistant {
     const MAX_TOOL_RESULT = 30000;
 
     private $wf;
-    //whether the account lets the Assistant read the project's data (AssistantSettings::readsData), else its structure only (McpServerTools::STRUCTURE_TOOLS)
+    //whether the account lets the Assistant read the project's data (AssistantSettings::readsData), else its structure only (ServerTools::STRUCTURE_TOOLS)
     private $readsData = false;
     private $cred;
     private $project;
@@ -389,7 +389,7 @@ TXT;
 		'relayout' => [ 'type' => 'boolean', 'default' => false, 'description' => 'Lay out every step again (else only the new ones)' ],
 	    ], 'required' => [ 'steps', 'connections' ] ],
 	] ];
-	foreach(\util\MCPTools::all() as $t) {
+	foreach(\util\mcp\ServerTools::forModels() as $t) {
 	    //every tool (the structure tools only, unless the account lets it read data: a plugin's tools then too, what they read is not known);
 	    //a plugin's set_workflow would clash with the Assistant's own
 	    if ($t['name'] !== 'set_workflow' && $this->allowed($t['name']))
@@ -400,7 +400,7 @@ TXT;
 
     //whether the Assistant may use project tool $name: any when the account lets it read data, else the structure tools
     public function allowed($name) {
-	return $this->readsData || in_array($name, \util\McpServerTools::STRUCTURE_TOOLS, true);
+	return $this->readsData || in_array($name, \util\mcp\ServerTools::STRUCTURE_TOOLS, true);
     }
 
     //call $id of tool $name ($args null: not JSON): [ id, text, isError, images: [ [ mimeType, data (base64) ] ] (a tool such as read_image) ];
@@ -415,13 +415,13 @@ TXT;
 	    //the workflow on the canvas is changed with set_workflow (update_workflow would save its draft behind the designer's back)
 	    elseif ($name === 'update_workflow' && in_array(trim((string)($args['workflow'] ?? '')), [ (string)$this->wf->_id, (string)$this->wf->name ], true))
 		throw new \ErrorException('this is the workflow on the canvas: change it with set_workflow');
-	    //a project tool (util\MCPTools), as the user, with the images of its result; a tool the account does not let it use (structure only)
-	    //is refused; a structure tool's result without the data (McpServerTools::structureOnly)
+	    //a project tool (util\mcp\ServerTools::forModels), as the user, with the images of its result; a tool the account does not let it use (structure only)
+	    //is refused; a structure tool's result without the data (ServerTools::structureOnly)
 	    elseif (!$this->allowed($name))
 		throw new \ErrorException("`{$name}` reads the project's data, which this account does not let the Assistant read (Assistant settings)");
-	    elseif ($tool = \util\MCPTools::all()[$name] ?? null) {
+	    elseif ($tool = \util\mcp\ServerTools::forModels()[$name] ?? null) {
 		$answer = ($tool['run'])($args, $this->project, true);
-		$result = $this->readsData ? $answer[0] : \util\McpServerTools::structureOnly($name, $answer[0]);
+		$result = $this->readsData ? $answer[0] : \util\mcp\ServerTools::structureOnly($name, $answer[0]);
 		$images = (array)($answer[1] ?? []);
 	    }
 	    else

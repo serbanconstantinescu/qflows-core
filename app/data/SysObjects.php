@@ -172,7 +172,7 @@ class SysObjects {
 	    ],
 	    //the project's MCP server (controllers\McpController)
 	    'McpToken' => [
-		'class' => 'models\McpToken',
+		'class' => 'models\mcp\McpToken',
 	    ],
 
 	    'Credential' => [
@@ -232,7 +232,7 @@ class SysObjects {
 		'class' => 'models\credential\CredentialGemini',
 		'variant-of' => 'Credential',
 	    ],
-	    //an MCP server whose tools the AI steps can use (util\McpClient)
+	    //an MCP server whose tools the AI steps can use (util\mcp\Client)
 	    'CredentialMcp' => [
 		'class' => 'models\credential\CredentialMcp',
 		'variant-of' => 'Credential',
@@ -1115,17 +1115,17 @@ class SysObjects {
 		'class' => 'models\agent\AgentMessage',
 		'auditLog' => false,
 	    ],
-	    //the tool servers (util\ToolServers): the servers an account may use, the sessions open;
+	    //the MCP servers (util\mcp\Servers): the servers an account may use, the sessions open;
 	    //the data migrations done in this database (util\Migrations, sys::migrate); not in the audit log: the installation's, not an account's
 	    'Migration' => [
 		'class' => 'models\Migration',
 		'auditLog' => false,
 	    ],
-	    'ToolServerAccess' => [
-		'class' => 'models\ToolServerAccess',
+	    'McpServerAccess' => [
+		'class' => 'models\mcp\McpServerAccess',
 	    ],
-	    'ToolServerSlot' => [
-		'class' => 'models\ToolServerSlot',
+	    'McpServerSlot' => [
+		'class' => 'models\mcp\McpServerSlot',
 	    ],
 	    //what a polling trigger remembers between its checks (Veeam event); an account's inbound mail prefix (the Email inbound addresses)
 	    'InboundMailSettings' => [

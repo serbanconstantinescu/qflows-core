@@ -1909,9 +1909,9 @@ window.app.smartform = (function() {
 
     //CLD: 2026-11-28T12:00:00+02:00: the AI steps' Tools picker: one field over the settings marked `tools` (`owns`: their schemas, each with
     //`tools`: { source, label, group, role, writes, public }; app.Workflow.showEditor gathers them). The sources on the left (This project: the project's tools, knowledge
-    //bases, workflows; Integrations: a credential each; Servers: MCP servers, tool servers), the chosen one's tools on the right: Use and Ask (for approval) per tool.
+    //bases, workflows; Integrations: a credential each; Servers: the project's and qflows's MCP servers), the chosen one's tools on the right: Use and Ask (for approval) per tool.
     //Roles: use (a multiple select: the tools used), credential (a family's: '' not used), mode + chosen (Ask as a family's: writes, all, none, chosen - those of chosen; the
-    //picker writes the shortest that says it), ask (a list of those used that ask: workflows), serversMode (MCP and tool servers: writes / none).
+    //picker writes the shortest that says it), ask (a list of those used that ask: workflows), serversMode (MCP servers: writes / none).
     //The form's data holds the owned keys as they are (SmartForm: ownsKey, ownedValues, setOwned); the field has no key of its own
     class ToolsField extends FieldBase {
 	constructor(schema, api) {
@@ -2184,7 +2184,7 @@ window.app.smartform = (function() {
 		});
 		head.appendChild(sel);
 	    }
-	    //MCP and tool servers: one approval setting for both
+	    //the project's and qflows's MCP servers: one approval setting for both
 	    if ((s.id === 'mcp' || s.id === 'servers') && this.serversMode) {
 		const f = this.serversMode;
 		const wrap = app.utils.el('label', 'd-flex align-items-center gap-2 small mb-0 flex-shrink-0');
@@ -2257,7 +2257,7 @@ window.app.smartform = (function() {
 	    const items = this._items(s);
 	    if (!items.length)
 		return empty({ knowledge: 'No knowledge bases in this project.', workflows: 'No workflow of this project starts with Called by a workflow.',
-		    mcp: 'No MCP server credentials in this project.', servers: 'No tool servers enabled for this account.' }[s.id] || 'None.');
+		    mcp: 'No MCP server credentials in this project.', servers: 'No qflows MCP servers enabled for this account.' }[s.id] || 'None.');
 	    const editable = this.isEditable();
 	    const hasAsk = this._hasAsk(s);
 	    const used = this._used(s);

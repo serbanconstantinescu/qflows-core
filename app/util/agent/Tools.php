@@ -96,7 +96,7 @@ class Tools {
     //the AI step's settings of the approvals (section Approvals), the argument the model gives its reason in
     const APPROVALS = 'Approvals';
     const WORKFLOWS_APPROVAL = 'workflowsApproval';
-    //the MCP servers' and tool servers' tools: those that change something ask (default), or none do
+    //the MCP servers' tools (the project's and qflows's): those that change something ask (default), or none do
     const TOOLS_APPROVAL = 'toolsApprovalMode';
     //the project's tools that ask: as a family's (APPROVAL_MODES; chosen: those of PROJECT_APPROVAL)
     const PROJECT_APPROVAL_MODE = 'projectApprovalMode';
@@ -318,9 +318,9 @@ class Tools {
 	];
     }
 
-    //the AI step's settings of the approvals: the project's tools that ask, the MCP and tool servers' rule, the workflows that ask (in the Tools picker); who approves
+    //the AI step's settings of the approvals: the project's tools that ask, the MCP servers' rule, the workflows that ask (in the Tools picker); who approves
     //(as a Human task) and the time limit (section Approvals)
-    //CLD: 2026-11-28T12:00:00+02:00: the project's tools ask per tool (projectApprovalMode / projectApproval, as a family's); Ask for approval of the MCP and tool servers only
+    //CLD: 2026-11-28T12:00:00+02:00: the project's tools ask per tool (projectApprovalMode / projectApproval, as a family's); Ask for approval of the MCP servers only
     public static function approvalFields() {
 	$project = [ 'source' => 'project', 'label' => 'Project tools', 'group' => 'This project' ];
 	return [
@@ -337,16 +337,16 @@ class Tools {
 		'key' => self::PROJECT_APPROVAL,
 		'type' => 'select',
 		'multiple' => true,
-		'choices' => array_map(fn($t) => $t['title'] ?? $t['name'], \util\MCPTools::all()),
+		'choices' => array_map(fn($t) => $t['title'] ?? $t['name'], \util\mcp\ServerTools::forModels()),
 		'label' => 'Project tools: ask for approval: these',
 		'default' => [],
 		'ui' => [ 'tools' => $project + [ 'role' => 'chosen' ] ],
 	    ],
-	    //MCP servers, Tool servers: they have no choice per tool (util\agent\Guard::govern)
+	    //the project's and qflows's MCP servers: they have no choice per tool (util\agent\Guard::govern)
 	    [
 		'key' => self::TOOLS_APPROVAL,
 		'type' => 'select',
-		'label' => 'MCP and tool servers: ask for approval',
+		'label' => 'MCP servers: ask for approval',
 		'required' => true,
 		'choices' => self::TOOLS_APPROVAL_MODES,
 		'default' => 'writes',

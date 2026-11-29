@@ -1,15 +1,15 @@
 <?php
 /*
-    the tool servers' table (util\ToolServers: mcp.json): the super-admins' page (index.php, with the MultiTenant plugin) and the account settings' tab
-    (views/account/_tools.php, the owners): $servers, $open (models\ToolServerSlot::open: [ server => [ account => n ] ]), $enabled (the account's server ids: a switch each, the owners'
-    tab; null: none, the super-admins switch them per account on the MultiTenant plugin's account page); Add, Edit, Remove, Test (ToolserversController)
+    the MCP servers' table (util\mcp\Servers: mcp.json): the super-admins' page (index.php, with the MultiTenant plugin) and the account settings' tab
+    (views/account/_tools.php, the owners): $servers, $open (models\mcp\McpServerSlot::open: [ server => [ account => n ] ]), $enabled (the account's server ids: a switch each, the owners'
+    tab; null: none, the super-admins switch them per account on the MultiTenant plugin's account page); Add, Edit, Remove, Test (McpserversController)
 */
 $csrf = '<input type="hidden" name="' . \V::app()->csrf->csrf_key . '" value="' . \V::app()->html->escape(\V::app()->csrf->getToken(false)) . '">';
-$fileError = \util\ToolServers::fileError();
+$fileError = \util\mcp\Servers::fileError();
 ?>
     <div class="d-flex align-items-start gap-3 mb-3">
 	<p class="text-muted small mb-0 flex-fill">MCP servers this installation runs (or reaches) for the AI steps of its accounts: each run of an AI step that uses one opens a session, within the limits below. They are kept in <code>mcp.json</code>, next to <code>app.env</code>. A web browser (Playwright) is added with <code>sudo scripts/setup_playwright.sh install</code>.<?= $enabled === null ? ' Switch them on for an account on its page (Accounts).' : '' ?></p>
-	<a href="<?= \V::app()->createUrl('/toolservers/edit') ?>" class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-plus-lg me-1"></i>Add server</a>
+	<a href="<?= \V::app()->createUrl('/mcpservers/edit') ?>" class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-plus-lg me-1"></i>Add server</a>
     </div>
     <?php if ($fileError !== null): ?>
 	<div class="alert alert-danger small py-2"><?= \V::app()->html->escape($fileError) ?>: no server is offered until it is fixed by hand.</div>
@@ -30,24 +30,24 @@ $fileError = \util\ToolServers::fileError();
 		    <td><?= $s['tools'] === null ? 'all' : count($s['tools']) ?></td>
 		    <td class="text-nowrap"><?= array_sum($open[$id] ?? []) ?> of <?= (int)$s['max_sessions'] ?> <span class="text-muted">(<?= (int)$s['max_sessions_per_account'] ?> per account)</span></td>
 		    <?php if ($enabled === null): ?>
-		    <td><?= count(\models\ToolServerAccess::accountsOf($id)) ?></td>
+		    <td><?= count(\models\mcp\McpServerAccess::accountsOf($id)) ?></td>
 		    <?php else:
 			$on = in_array($id, $enabled, true); ?>
 		    <td class="text-nowrap">
-			<form method="post" action="<?= \V::app()->createUrl('/toolservers/toggle') ?>" class="d-inline">
+			<form method="post" action="<?= \V::app()->createUrl('/mcpservers/toggle') ?>" class="d-inline">
 			    <?= $csrf ?><input type="hidden" name="server" value="<?= \V::app()->html->escape($id) ?>"><input type="hidden" name="on" value="<?= $on ? 0 : 1 ?>">
 			    <button type="submit" class="btn btn-sm <?= $on ? 'btn-success' : 'btn-outline-secondary' ?>" aria-pressed="<?= $on ? 'true' : 'false' ?>"><i class="bi <?= $on ? 'bi-toggle-on' : 'bi-toggle-off' ?> me-1"></i><?= $on ? 'Enabled' : 'Disabled' ?></button>
 			</form>
 		    </td>
 		    <?php endif; ?>
 		    <td class="text-end text-nowrap">
-			<form method="post" action="<?= \V::app()->createUrl('/toolservers/test') ?>" class="d-inline">
+			<form method="post" action="<?= \V::app()->createUrl('/mcpservers/test') ?>" class="d-inline">
 			    <?= $csrf ?><input type="hidden" name="id" value="<?= \V::app()->html->escape($id) ?>">
 			    <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plug me-1"></i>Test</button>
 			</form>
 			<?php if ($managed === ''): ?>
-			<a href="<?= \V::app()->createUrl('/toolservers/edit', [ 'id' => $id ]) ?>" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil me-1"></i>Edit</a>
-			<form method="post" action="<?= \V::app()->createUrl('/toolservers/remove') ?>" class="d-inline" onsubmit="return confirm('Remove <?= \V::app()->html->escape($s['label']) ?>? The AI steps that use it fail until it is removed from them.')">
+			<a href="<?= \V::app()->createUrl('/mcpservers/edit', [ 'id' => $id ]) ?>" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil me-1"></i>Edit</a>
+			<form method="post" action="<?= \V::app()->createUrl('/mcpservers/remove') ?>" class="d-inline" onsubmit="return confirm('Remove <?= \V::app()->html->escape($s['label']) ?>? The AI steps that use it fail until it is removed from them.')">
 			    <?= $csrf ?><input type="hidden" name="id" value="<?= \V::app()->html->escape($id) ?>">
 			    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Remove</button>
 			</form>
@@ -56,7 +56,7 @@ $fileError = \util\ToolServers::fileError();
 		</tr>
 	    <?php endforeach; ?>
 	    <?php if (!$servers): ?>
-		<tr><td colspan="7" class="text-muted">No tool servers yet.</td></tr>
+		<tr><td colspan="7" class="text-muted">No MCP servers yet.</td></tr>
 	    <?php endif; ?>
 	    </tbody>
 	</table>

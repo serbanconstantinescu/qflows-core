@@ -7,7 +7,7 @@
     last_used_at is written directly (om->updateMany: not an audit entry)
 */
 
-namespace models;
+namespace models\mcp;
 
 class McpToken extends \sys\BaseModel {
     protected static $collection = 'mcp_tokens';

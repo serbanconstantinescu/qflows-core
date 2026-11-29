@@ -1,20 +1,20 @@
 <?php
 /*
-    a tool server's form (ToolserversController::edit): $values (id, label, description, url, headers and tools as lines, maxSessions,
+    an MCP server's form (McpserversController::edit): $values (id, label, description, url, headers and tools as lines, maxSessions,
     maxSessionsPerAccount), $isNew; two columns, as the other settings forms (one screen)
 */
-$this->pageTitle = $isNew ? 'Tool servers::Add' : 'Tool servers::' . $values['label'];
-$back = \util\Services::adminPlugin() ? [ 'label' => 'Tool servers', 'href' => '/toolservers/index' ] : [ 'label' => 'Account settings', 'href' => '/account/settings?__tab=tools' ];
+$this->pageTitle = $isNew ? 'MCP servers::Add' : 'MCP servers::' . $values['label'];
+$back = \util\Services::adminPlugin() ? [ 'label' => 'MCP servers', 'href' => '/mcpservers/index' ] : [ 'label' => 'Account settings', 'href' => '/account/settings?__tab=mcpservers' ];
 ?>
 
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
-    <?= (new \sys\html\Breadcrumbs([ 'items' => [ [ 'label' => 'Home', 'href' => '/site/index' ], $back, [ 'label' => $isNew ? 'Add a tool server' : $values['label'] ] ] ]))->render() ?>
+    <?= (new \sys\html\Breadcrumbs([ 'items' => [ [ 'label' => 'Home', 'href' => '/site/index' ], $back, [ 'label' => $isNew ? 'Add an MCP server' : $values['label'] ] ] ]))->render() ?>
 </div>
 
 <div class="main-body p-4">
-    <h5 class="mb-3"><i class="bi bi-plug"></i> <?= $isNew ? 'Add a tool server' : \V::app()->html->escape($values['label']) ?></h5>
-    <form method="post" action="<?= \V::app()->createUrl('/toolservers/edit') ?>">
+    <h5 class="mb-3"><i class="bi bi-plug"></i> <?= $isNew ? 'Add an MCP server' : \V::app()->html->escape($values['label']) ?></h5>
+    <form method="post" action="<?= \V::app()->createUrl('/mcpservers/edit') ?>">
 	<input type="hidden" name="<?= \V::app()->csrf->csrf_key ?>" value="<?= \V::app()->html->escape(\V::app()->csrf->getToken(false)) ?>">
 	<?php if (!$isNew): ?><input type="hidden" name="existing" value="1"><?php endif; ?>
 	<div class="row g-4">

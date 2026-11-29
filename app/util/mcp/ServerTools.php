@@ -1,7 +1,7 @@
 <?php
 
 /*
-    the tools of qflows's MCP server (controllers\McpController), also run by the AI steps and the designer's Assistant through util\MCPTools.
+    the tools of qflows's MCP server (controllers\McpController), also run by the AI steps and the designer's Assistant (forModels()).
     Every tool works on one project ($project): as the current user (\V::app()->user: each object checked with the user's permissions, user->can, as the
 	pages do), or for an AI step without permission checks ($asUser false: the workflow decides; runs started as trigger `ai`, no audit entry).
 	data tables       list_tables; query_table, insert_rows, update_row, delete_row (the rules and casts of the table's columns: models\datatable\DataTableDef);
@@ -15,12 +15,15 @@
 	                  query_knowledge_base, not search_knowledge_base: that is the AI steps' own tool (their Knowledge bases setting), offered next to these
     definitions() = the MCP tool list (name, title, description, inputSchema, annotations); call() = the result (plain array) or \ErrorException for the caller.
     STRUCTURE_TOOLS / structureOnly(): what the Assistant gets when the account lets it read the project's structure only.
-    Named McpServerTools: util\McpTools would clash with util\MCPTools (PHP class names ignore case).
+    forModels() = the project's own tools a model may use (models\node\NodeAppAi: without permission checks, the workflow's own step; util\WorkflowAssistant: as the user):
+	these tools without NOT_FOR_MODELS, then the plugins' (hook `mcp:tools`: its argument is an \ArrayObject they add theirs to, $tools[name] = [ ... ]):
+	[ name => [ name, title, description, inputSchema, annotations?, run: fn(array $args, $project, bool $asUser = false) => [ result (an array), images: [ [ mimeType, data (base64) ] ] ] ] ];
+	\ErrorException when the tool fails ($asUser: the signed-in user's permissions apply)
 */
 
-namespace util;
+namespace util\mcp;
 
-class McpServerTools {
+class ServerTools {
 
     //the tools that read or change only the project's structure (tables and their columns, workflows, step types, file names, variable names: list_variables
     //without the values, see structureOnly; knowledge bases' names and descriptions): the ones the designer's Assistant gets when the account lets it read the structure only
@@ -35,8 +38,18 @@ class McpServerTools {
 	return $result;
     }
 
-    //only over the MCP server (util\MCPTools leaves them out)
+    //only over the MCP server (forModels leaves them out)
     const NOT_FOR_MODELS = [ 'run_tests', 'get_test_run' ];
+
+    //not the tools that run a workflow's tests: for people's clients over MCP, an AI step or the Assistant must not start them
+    public static function forModels() {
+	$tools = new \ArrayObject();
+	foreach(self::definitions() as $t)
+	    if (!in_array($t['name'], self::NOT_FOR_MODELS, true))
+		$tools[$t['name']] = $t + [ 'run' => fn(array $args, $project, $asUser = false) => self::images(self::call($t['name'], $args, $project, $asUser)) ];
+	\V::app()->hooks->applyHook('mcp:tools', [ $tools ]);
+	return $tools->getArrayCopy();
+    }
 
     const MAX_DEPTH = 3;
     private static $depth = 0;

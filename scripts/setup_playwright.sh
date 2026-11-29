@@ -15,7 +15,7 @@
 #Run as root:
 #   sudo scripts/setup_playwright.sh install [--version=<x.y.z>] [--port=<n>]   install / update, start at boot, start now
 #   sudo scripts/setup_playwright.sh start | stop | restart | status | uninstall
-#Then the accounts that may use it: Settings > Tool servers (or ./v mcpserver::enable --account=<id> --server=playwright)
+#Then the accounts that may use it: Settings > MCP servers (or ./v mcpserver::enable --account=<id> --server=playwright)
 
 set -euo pipefail
 
@@ -207,7 +207,7 @@ case "$command" in
         if [ -f "$BASE/app.env" ]; then
             as_app mcpserver::add --id=playwright --file="$MCP_ENTRY" --url="http://localhost:$PORT/mcp"
             as_app mcpserver::test --server=playwright || echo "! the test failed: sudo $SELF status"
-            echo "Done: http://127.0.0.1:$PORT/mcp, in mcp.json as \`playwright\`. The accounts that may use it: Settings > Tool servers (or ./v mcpserver::enable --account=<id> --server=playwright)"
+            echo "Done: http://127.0.0.1:$PORT/mcp, in mcp.json as \`playwright\`. The accounts that may use it: Settings > MCP servers (or ./v mcpserver::enable --account=<id> --server=playwright)"
         else
             echo "Done: http://127.0.0.1:$PORT/mcp. The app is not set up yet ($BASE/app.env): run this again after it, to add the server to mcp.json"
         fi

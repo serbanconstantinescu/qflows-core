@@ -4,7 +4,7 @@
     what the agents (AI steps with tools) of an account may do, one document per account, set by its owners (Account settings > AI: AccountController::settings);
     changes are in the audit log (a saved model). No document: nothing is restricted (the defaults).
 	- denied_families: the integration families no agent may use (util\agent\Tools::families())
-	- write_mode: the tools that change something: all, none, or chosen (allowed_writes: the tools by name; @workflows: workflows run as tools; @mcp: tools of MCP servers and tool servers)
+	- write_mode: the tools that change something: all, none, or chosen (allowed_writes: the tools by name; @workflows: workflows run as tools; @mcp: tools of MCP servers)
 	- writes_need_approval: a tool that changes something always waits for a person's approval
 	- budget: the most the AI steps with the account's own keys may spend per calendar month (USD; estimated from the tokens: models\agent\AgentUsage), at the list prices (data\AiProviders); the System AI uses credits instead
     Checked on the server: when a step is saved (stepErrors: the message says why) and when it runs (allowsTool: util\agent\Guard::govern, so a policy made after the step was saved holds too).
@@ -92,8 +92,8 @@ class AgentPolicy extends \sys\BaseModel {
 
     //the tools allowed_writes may name: [ name => label ], the integrations' write operations, the project's tools that change something, workflows, MCP
     public static function writeChoices() {
-	$choices = [ self::WORKFLOWS => 'Workflows run as tools', self::MCP => 'Tools of MCP servers and tool servers' ];
-	foreach(\util\MCPTools::all() as $t)
+	$choices = [ self::WORKFLOWS => 'Workflows run as tools', self::MCP => 'Tools of MCP servers' ];
+	foreach(\util\mcp\ServerTools::forModels() as $t)
 	    if (($t['annotations']['readOnlyHint'] ?? false) !== true)
 		$choices[$t['name']] = 'Project: ' . ($t['title'] ?? $t['name']);
 	foreach(\util\agent\Tools::families() as $key => $fam)
@@ -170,10 +170,10 @@ class AgentPolicy extends \sys\BaseModel {
 		    $errors[] = "{$fam['label']}: Ask for approval must cover the operations that change something: they always need approval, {$why}";
 	    }
 	}
-	//CLD: 2026-11-28T12:00:00+02:00: the project's tools that change something ask (as a family's), the MCP and tool servers' setting
+	//CLD: 2026-11-28T12:00:00+02:00: the project's tools that change something ask (as a family's), the MCP servers' setting
 	$projectWrites = [];
 	foreach((array)$step->cfg('tools', []) as $name) {
-	    $t = \util\MCPTools::all()[(string)$name] ?? null;
+	    $t = \util\mcp\ServerTools::forModels()[(string)$name] ?? null;
 	    if ($t && ($t['annotations']['readOnlyHint'] ?? false) !== true) {
 		$projectWrites[] = (string)$name;
 		if (!$policy->writeAllowed((string)$name, 'project'))
@@ -186,7 +186,7 @@ class AgentPolicy extends \sys\BaseModel {
 		$errors[] = "Project tools: ask for approval must cover those that change something: they always need approval, {$why}";
 	}
 	if ($policy->needsApproval() && ($step->cfg('mcp', []) || $step->cfg('servers', [])) && (string)$step->cfg(\util\agent\Tools::TOOLS_APPROVAL, 'writes') === 'none')
-	    $errors[] = "MCP and tool servers: ask for approval: those that change something always need approval, {$why}";
+	    $errors[] = "MCP servers: ask for approval: those that change something always need approval, {$why}";
 	$workflows = array_map('strval', (array)$step->cfg(\util\agent\Tools::WORKFLOWS, []));
 	if ($workflows) {
 	    if (!$policy->writeAllowed('', 'workflow'))

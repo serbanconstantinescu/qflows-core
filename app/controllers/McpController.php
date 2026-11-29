@@ -3,8 +3,8 @@
 /*
     the project's MCP server (Model Context Protocol, Streamable HTTP transport, JSON answers - no SSE streams):
     POST /mcp (router rule + no session: the plugin's Plugin.php).
-    Authorization: Bearer <token> (models\McpToken, made in the project): the call acts as the token's user on the token's project.
-    JSON-RPC 2.0 (a message or a batch): initialize, ping, tools/list, tools/call (util\McpServerTools), notifications (answered 202, nothing to do).
+    Authorization: Bearer <token> (models\mcp\McpToken, made in the project): the call acts as the token's user on the token's project.
+    JSON-RPC 2.0 (a message or a batch): initialize, ping, tools/list, tools/call (util\mcp\ServerTools), notifications (answered 202, nothing to do).
     Stateless: no Mcp-Session-Id.
     A request from a browser page of another site (Origin header of another host) is refused (DNS rebinding)
 */
@@ -35,7 +35,7 @@ class McpController extends \sys\APIController {
 	    $resp->sendJSON($this->fail(null, -32000, 'Origin not allowed'), true, 403, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
 	//the token: its user signs in for this request only (no session), its project is the one the tools work on
-	$token = preg_match('/^Bearer\s+(\S+)$/i', trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? '')), $m) ? \models\McpToken::findByToken($m[1]) : null;
+	$token = preg_match('/^Bearer\s+(\S+)$/i', trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? '')), $m) ? \models\mcp\McpToken::findByToken($m[1]) : null;
 	$project = $token ? \V::app()->om->findOne('Project', [ '_id' => $token->project, 'aid' => $token->aid ]) : null;
 	$identity = new \sys\Identity();
 	if (!$token || !$project || !$identity->authenticateById($token->user)) {
@@ -108,18 +108,18 @@ class McpController extends \sys\APIController {
 		return $this->ok($id, (object)[]);
 
 	    case 'tools/list':
-		return $this->ok($id, [ 'tools' => \util\McpServerTools::definitions() ]);
+		return $this->ok($id, [ 'tools' => \util\mcp\ServerTools::definitions() ]);
 
 	    case 'tools/call':
 		$name = (string)($params['name'] ?? '');
-		if (!in_array($name, array_column(\util\McpServerTools::definitions(), 'name'), true))
+		if (!in_array($name, array_column(\util\mcp\ServerTools::definitions(), 'name'), true))
 		    return $this->fail($id, -32602, "Unknown tool: {$name}");
 		$args = $params['arguments'] ?? [];
 		if (!is_array($args) || ($args && array_is_list($args)))
 		    return $this->fail($id, -32602, 'arguments: an object is expected');
 		try {
-		    $result = \util\McpServerTools::call($name, $args, $project);
-		    [ $result, $images ] = \util\McpServerTools::images($result);
+		    $result = \util\mcp\ServerTools::call($name, $args, $project);
+		    [ $result, $images ] = \util\mcp\ServerTools::images($result);
 		    $content = [ [ 'type' => 'text', 'text' => json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ] ];
 		    foreach($images as [ $mime, $data ])
 			$content[] = [ 'type' => 'image', 'data' => $data, 'mimeType' => $mime ];

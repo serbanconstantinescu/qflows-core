@@ -306,7 +306,7 @@ class Guard {
 	    }
 	    $this->access[$name] = $t['writes'] ? 'write' : 'read';
 	    //CLD: 2026-11-28T12:00:00+02:00: `ask`: the tool's own setting (the project's tools: Project tools: ask for approval; Remember asks for approval), a read one too; the MCP
-	    //and tool servers' tools that change something ask by default (MCP and tool servers: ask for approval); the policy: every one that changes something
+	    //servers' tools that change something ask by default (MCP servers: ask for approval); the policy: every one that changes something
 	    $must = !empty($t['ask']) || ($t['writes'] && ($this->policy->needsApproval() || (($t['kind'] ?? '') === 'mcp' && (string)$this->step->cfg(Tools::TOOLS_APPROVAL, 'writes') !== 'none')));
 	    if (empty($t['approval']) && ($must || ($t['writes'] && $lockdown))) {
 		$t = self::askable($t);

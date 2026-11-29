@@ -1,32 +1,32 @@
 <?php
 
 /*
-    the installation's tool servers (MCP servers, Streamable HTTP, usually on this machine), offered to the AI steps (Tool servers) of the accounts that
+    the installation's MCP servers (Streamable HTTP, usually on this machine), offered to the AI steps (qflows MCP servers) of the accounts that
     may use them.
     The servers are in mcp.json, next to app.env (not in git; the app's user's, 0640: headers may hold tokens), as other MCP clients write them:
 	{ "mcpServers": { "<id>": {
 	    "type": "http",                         the only one (a server the app would start itself, "command", is not supported)
 	    "url": "http://localhost:8931/mcp",     the server's MCP endpoint
 	    "headers": { "Authorization": "..." },  sent with each request
-	    "label": "Web browser", "description": "...",   shown in the AI step (Tool servers)
+	    "label": "Web browser", "description": "...",   shown in the AI step (qflows MCP servers)
 	    "tools": [ "browser_navigate", ... ],   the tools the model may use (the server may list more; null or missing: all of them)
 	    "maxSessions": 4,                       most sessions at once on the whole installation (each run of an AI step opens one)
 	    "maxSessionsPerAccount": 2,             most at once per account
 	    "service": "playwright",                its systemd unit, qflows-<service>.service: on the Services page (sys\Boot, hook app:services)
 	    "managedBy": "scripts/setup_playwright.sh"   written by an installer (e.g. sudo scripts/setup_playwright.sh install): shown, not edited or removed in the app
 	} } }
-    Written only through put() / remove(): Settings > Tool servers (controllers\ToolserversController: the account's owners, or the MultiTenant plugin's super-admins), and
+    Written only through put() / remove(): Settings > MCP servers (controllers\McpserversController: the account's owners, or the MultiTenant plugin's super-admins), and
     ./v mcpserver::add / remove (the installers)
     Test (test()): the server answers, its tools; a web browser (a browser_navigate tool) also opens a public page and must not open a private address
-    The plugins may add servers or change them (hook toolservers:list ($servers: \ArrayObject, id => definition); `test`: fn(\util\McpClient $c, array $tools) => [ [ text, ok ] ],
+    The plugins may add servers or change them (hook mcpservers:list ($servers: \ArrayObject, id => definition); `test`: fn(\util\mcp\Client $c, array $tools) => [ [ text, ok ] ],
     more checks run by Test)
-    Which accounts may use them: models\ToolServerAccess (Settings > Tool servers, the MultiTenant plugin's account page, ./v mcpserver::enable); the sessions open at once:
-    models\ToolServerSlot (each server's limits, per account and in all), held by util\ToolServerSession
+    Which accounts may use them: models\mcp\McpServerAccess (Settings > MCP servers, the MultiTenant plugin's account page, ./v mcpserver::enable); the sessions open at once:
+    models\mcp\McpServerSlot (each server's limits, per account and in all), held by util\mcp\Session
 */
 
-namespace util;
+namespace util\mcp;
 
-class ToolServers {
+class Servers {
     const ID = '/^[a-z][a-z0-9_]{0,30}$/';
     const MAX_SESSIONS = 4;
     const MAX_SESSIONS_PER_ACCOUNT = 2;
@@ -46,7 +46,7 @@ class ToolServers {
     //when it changed (the daemon runs for days), the plugins' additions at each call
     public static function all() {
 	$servers = new \ArrayObject(self::fromFile());
-	\V::app()->hooks->applyHook('toolservers:list', [ $servers ]);
+	\V::app()->hooks->applyHook('mcpservers:list', [ $servers ]);
 	return array_filter($servers->getArrayCopy(), fn($s, $id) => is_array($s) && preg_match(self::ID, (string)$id) && !empty($s['url']), ARRAY_FILTER_USE_BOTH);
     }
 
@@ -59,7 +59,7 @@ class ToolServers {
     public static function ofAccount($aid) {
 	if (empty($aid))
 	    return [];
-	$enabled = \models\ToolServerAccess::serversOf($aid);
+	$enabled = \models\mcp\McpServerAccess::serversOf($aid);
 	$r = [];
 	foreach(self::all() as $id => $s) {
 	    if (!in_array($id, $enabled, true))
@@ -69,7 +69,7 @@ class ToolServers {
 		'label' => (string)$s['label'],
 		'description' => (string)($s['description'] ?? ''),
 		'tools' => $s['tools'],
-		'open' => fn($timeout) => ToolServerSession::open($id, $s, $aid, (int)$timeout),
+		'open' => fn($timeout) => Session::open($id, $s, $aid, (int)$timeout),
 	    ];
 	}
 	return $r;
@@ -159,14 +159,14 @@ class ToolServers {
 	return $found;
     }
 
-    //where they are managed: with the MultiTenant plugin its super-admins' page (/toolservers/index), without it a tab of the account's settings
+    //where they are managed: with the MultiTenant plugin its super-admins' page (/mcpservers/index), without it a tab of the account's settings
     public static function pageUrl() {
-	return Services::adminPlugin() ? \V::app()->createUrl('/toolservers/index') : \V::app()->createUrl('/account/settings', [ '__tab' => 'tools' ]);
+	return \util\Services::adminPlugin() ? \V::app()->createUrl('/mcpservers/index') : \V::app()->createUrl('/account/settings', [ '__tab' => 'mcpservers' ]);
     }
 
     //whether server $s answers: [ ok, text ]
     public static function ping(array $s, $timeout = 10) {
-	$c = new McpClient((string)$s['url'], (array)($s['headers'] ?? []), $timeout);
+	$c = new Client((string)$s['url'], (array)($s['headers'] ?? []), $timeout);
 	try {
 	    $info = $c->initialize();
 	    $c->close();
@@ -180,7 +180,7 @@ class ToolServers {
     public static function test(array $s, $timeout = 90) {
 	$lines = [];
 	$failed = 0;
-	$c = new McpClient((string)$s['url'], (array)($s['headers'] ?? []), $timeout);
+	$c = new Client((string)$s['url'], (array)($s['headers'] ?? []), $timeout);
 	try {
 	    $info = $c->initialize();
 	    $tools = array_column($c->listTools(), 'name');
@@ -216,7 +216,7 @@ class ToolServers {
 
     //a web browser's checks: a public page opens (https://example.com), the cloud metadata address
     //does not (the browser service's firewall, scripts/setup_playwright.sh): [ [ text, ok ] ]
-    public static function browserTest(McpClient $c) {
+    public static function browserTest(Client $c) {
 	$r = $c->callTool('browser_navigate', [ 'url' => 'https://example.com' ]);
 	$ok = empty($r['isError']) && str_contains(json_encode($r), 'Example Domain');
 	$p = $c->callTool('browser_navigate', [ 'url' => 'http://169.254.169.254/' ]);
@@ -240,12 +240,12 @@ class ToolServers {
 	if (is_file($f)) {
 	    $d = json_decode((string)@file_get_contents($f), true);
 	    if (!is_array($d) || !is_array($d['mcpServers'] ?? []))
-		\V::app()->log->error('ToolServers: ' . (self::fileError() ?? "{$f}: not readable"));
+		\V::app()->log->error('mcp\\Servers: ' . (self::fileError() ?? "{$f}: not readable"));
 	    else
 		foreach((array)($d['mcpServers'] ?? []) as $id => $e) {
 		    [ $entry, $problem ] = is_array($e) ? self::validate((string)$id, $e) : [ null, 'not an object' ];
 		    if ($problem !== null) {
-			\V::app()->log->error("ToolServers: {$f}: server `{$id}` left out: {$problem}");
+			\V::app()->log->error("mcp\\Servers: {$f}: server `{$id}` left out: {$problem}");
 			continue;
 		    }
 		    $servers[(string)$id] = [ 'label' => $entry['label'], 'description' => $entry['description'], 'url' => $entry['url'], 'headers' => $entry['headers'],

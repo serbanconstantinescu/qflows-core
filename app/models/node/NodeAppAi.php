@@ -13,12 +13,10 @@
 	a system prompt and the prompt ({{ }} expressions),
 	the answer as text or JSON (an optional JSON schema),
 	tools the model may use
-	    - this project's tools (util\MCPTools, run directly, without permission checks: the workflow's own step) and the tools of MCP server credentials(util\McpClient) -,
-	    - this project's tools: util\MCPTools (the MCP server's tools, util\McpServerTools; plugins may add more)
-		+ the installation's tool servers (`servers`: MCP servers on this machine, e.g. a web browser: util\ToolServers), those the
-		administrator enabled for the account (hook ai:mcp-servers, localServers()); one session each per run, closed after it
-	    the tool servers are core (util\ToolServers: mcp.json, e.g. the web browser of scripts/setup_playwright.sh), those enabled for the
-	//account by its owners or the super-admins
+	    - this project's tools: util\mcp\ServerTools::forModels (qflows's MCP server's tools; plugins may add more), run directly, without permission checks: the workflow's own step
+	    - MCP servers (util\mcp\Client; one session each per run, closed after it): the project's (`mcp`: MCP server credentials) and qflows's (`servers`: the installation's,
+		usually on this machine, e.g. the web browser of scripts/setup_playwright.sh: util\mcp\Servers, mcp.json), those enabled for the account by its owners or the
+		super-admins (hook ai:mcp-servers, localServers())
 	//qflows's own steps and workflows (util\agent\Tools): a credential per integration family (`<family>Credential`: GravityZone,
 	//FortiGate, ..., a database, Gmail, ...) and the operations the model may use (`<family>Tools`; default: those that only read); Workflows (`workflows`): the project's workflows
 	//that start with Called by a workflow, run as tools
@@ -110,17 +108,17 @@ abstract class NodeAppAi extends \models\wf\WfNode {
     }
 
     public static function projectTools() {
-	return \util\MCPTools::all();
+	return \util\mcp\ServerTools::forModels();
     }
 
-    //the installation's tool servers account $aid may use: [ id => [ id, label, description, open: fn(int $timeout) => an MCP client (initialize,
-    //listTools, callTool, close: as util\McpClient), tools: the tool names the model may use (null: all the server lists) ] ]. $aid null: none (outside an account).
-    //The core's (util\ToolServers::ofAccount), then the hook `ai:mcp-servers` (its arguments
+    //qflows's MCP servers (the installation's) account $aid may use: [ id => [ id, label, description, open: fn(int $timeout) => an MCP client (initialize,
+    //listTools, callTool, close: as util\mcp\Client), tools: the tool names the model may use (null: all the server lists) ] ]. $aid null: none (outside an account).
+    //The core's (util\mcp\Servers::ofAccount), then the hook `ai:mcp-servers` (its arguments
     //are an \ArrayObject the servers are added to, and $aid; e.g. the check suite's server)
     public static function localServers($aid) {
 	if (empty($aid))
 	    return [];
-	$servers = new \ArrayObject(\util\ToolServers::ofAccount($aid));
+	$servers = new \ArrayObject(\util\mcp\Servers::ofAccount($aid));
 	\V::app()->hooks->applyHook('ai:mcp-servers', [ $servers, (string)$aid ]);
 	return $servers->getArrayCopy();
     }
@@ -260,7 +258,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	    if (($t['annotations']['readOnlyHint'] ?? false) !== true)
 		$writes[] = $t['name'];
 	}
-	//the installation's tool servers of the account (designer)
+	//qflows's MCP servers of the account (designer)
 	$servers = [];
 	foreach(static::localServers(\V::app()->config('app.mode') == 'web' ? (\V::app()->config('rt.account')->_id ?? null) : null) as $id => $srv)
 	    $servers[$id] = $srv['label'];
@@ -361,7 +359,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 		//a condition array (app.smartform evaluates it)
 		'ui' => [ 'rows' => 4, 'showIf' => [ 'key' => 'output', 'operator' => 'eq', 'value' => 'json' ] ],
 	    ],
-	    //CLD: 2026-11-28T12:00:00+02:00: what the model may use - the project's tools, knowledge bases, workflows, integrations, MCP and tool servers - in one Tools picker of the
+	    //CLD: 2026-11-28T12:00:00+02:00: what the model may use - the project's tools, knowledge bases, workflows, integrations, the project's and qflows's MCP servers - in one Tools picker of the
 	    //designer (`ui.tools`: the source and the field's role; app.smartform ToolsField), the approvals of each there too (util\agent\Tools::approvalFields)
 	    [
 		'key' => 'tools',
@@ -392,21 +390,21 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 		'type' => 'select',
 		'multiple' => true,
 		'choices' => $mcp,
-		'label' => 'MCP servers',
+		'label' => 'Project MCP servers',
 		'default' => [],
 		'help' => 'The project\'s MCP server credentials: all their tools',
-		'ui' => [ 'tools' => [ 'source' => 'mcp', 'label' => 'MCP servers', 'group' => 'Servers', 'role' => 'use' ] ],
+		'ui' => [ 'tools' => [ 'source' => 'mcp', 'label' => 'Project MCP servers', 'group' => 'Servers', 'role' => 'use' ] ],
 	    ],
-	    //the installation's tool servers (localServers)
+	    //qflows's MCP servers (localServers)
 	    [
 		'key' => 'servers',
 		'type' => 'select',
 		'multiple' => true,
 		'choices' => $servers,
-		'label' => 'Tool servers',
+		'label' => 'qflows MCP servers',
 		'default' => [],
-		'help' => 'Enabled for the account, e.g. a web browser',
-		'ui' => [ 'tools' => [ 'source' => 'servers', 'label' => 'Tool servers', 'group' => 'Servers', 'role' => 'use' ] ],
+		'help' => 'The installation\'s, enabled for the account, e.g. a web browser',
+		'ui' => [ 'tools' => [ 'source' => 'servers', 'label' => 'qflows MCP servers', 'group' => 'Servers', 'role' => 'use' ] ],
 	    ],
 	    [
 		'key' => 'knowledgeResults',
@@ -532,16 +530,16 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	}
 	foreach((array)$this->cfg('mcp', []) as $id) {
 	    if (!$this->workflow || empty(\models\Credential::findFor($this->workflow, (string)$id, 'mcp'))) {
-		$this->errors('config', 'MCP servers: one of them is not an MCP server credential of this project');
+		$this->errors('config', 'Project MCP servers: one of them is not an MCP server credential of this project');
 		$valid = false;
 		break;
 	    }
 	}
-	//the tool servers: enabled for the workflow's account
+	//qflows's MCP servers: enabled for the workflow's account
 	$enabled = static::localServers($this->workflow->aid ?? null);
 	foreach((array)$this->cfg('servers', []) as $id) {
 	    if (!isset($enabled[(string)$id])) {
-		$this->errors('config', "Tool servers: `{$id}` is not enabled for this account");
+		$this->errors('config', "qflows MCP servers: `{$id}` is not enabled for this account");
 		$valid = false;
 		break;
 	    }
@@ -909,8 +907,8 @@ abstract class NodeAppAi extends \models\wf\WfNode {
     }
 
     //the tools the model may use: [ name => [ name, description, schema (object), run: fn(args) => [ text, isError, images ] ] ];
-    //$clients gets the MCP sessions opened (closed by execute()). The project's tools, the MCP server credentials' tools (mcp<n>_<tool>), the installation's tool servers' tools
-    //(<server>_<tool>: only those the server allows), the integrations' operations (<prefix>_<step>_<operation>) and the workflows (wf_<name>): util\agent\Tools
+    //$clients gets the MCP sessions opened (closed by execute()). The project's tools, the MCP servers' tools (mcpServers: the project's mcp<n>_<tool>,
+    //qflows's <server>_<tool>, only those the server allows), the integrations' operations (<prefix>_<step>_<operation>) and the workflows (wf_<name>): util\agent\Tools
     protected function collectTools(array &$clients, $project) {
 	//the tools: [ name => [ name, description, schema (object), run: fn(args) => [ text, isError ] ] ]
 	//run: fn(args) => [ text, isError, images: [ [ mimeType, data ] ] ]
@@ -945,28 +943,15 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	$tools += \util\agent\Tools::tools($this);
 	//the long-term memory: remember, recall (util\agent\Memory)
 	$tools += \util\agent\Memory::tools($this, $project, $timeout);
-	foreach((array)$this->cfg('mcp', []) as $i => $id) {
-	    $mcp = \models\Credential::findFor($this->exec, (string)$id, 'mcp');
-	    if (empty($mcp))
-		throw new \ErrorException('an MCP server credential is no longer available');
-	    $client = $mcp->client($timeout);
-	    $clients[] = $client;
-	    //names unique and as the providers want them (letters, digits, _ -, at most 64): mcp<n>_<tool>
-	    $tools += $this->mcpTools($client, 'mcp' . ($i + 1), "MCP server `{$mcp->name}`", (string)$mcp->name, null);
-	}
-	//the installation's tool servers enabled for the account: a session each (the server's open() may refuse: too many at once)
-	$enabled = static::localServers($this->exec->aid ?? null);
-	foreach((array)$this->cfg('servers', []) as $id) {
-	    $srv = $enabled[(string)$id] ?? null;
-	    if ($srv === null)
-		throw new \ErrorException("the tool server `{$id}` is not enabled for this account");
+	//a session of each MCP server (the server's open() may refuse: too many at once)
+	foreach($this->mcpServers() as [ $prefix, $what, $label, $allow, $open ]) {
 	    try {
-		$client = ($srv['open'])($timeout);
+		$client = $open($timeout);
 	    } catch (\Exception $e) {
-		throw new \ErrorException("{$srv['label']}: " . $e->getMessage());
+		throw new \ErrorException("{$what}: " . $e->getMessage());
 	    }
 	    $clients[] = $client;
-	    $tools += $this->mcpTools($client, (string)$id, (string)$srv['label'], (string)$srv['label'], $srv['tools'] ?? null);
+	    $tools += $this->mcpTools($client, $prefix, $what, $label, $allow);
 	}
 	return $tools;
     }
@@ -1009,6 +994,27 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 		$out = array_map(fn($r) => [ 'text' => $r['text'], 'title' => $r['title'], 'document' => $r['document'], 'page' => $r['page'], 'score' => $r['score'] ], $results);
 		return [ json_encode([ 'results' => $out ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), false, [] ];
 	    } ] ];
+    }
+
+    //the MCP servers the step names: the project's (MCP server credentials, `mcp`: tools mcp<n>_<tool>, all of them) and qflows's enabled for the account
+    //(`servers`: <server>_<tool>, those the server allows): [ [ prefix, the server in errors, its label in the tools, allowed tool names (null: all), open: fn(int $timeout) => an MCP session ] ];
+    //\ErrorException naming one that is no longer there
+    protected function mcpServers() {
+	$list = [];
+	foreach((array)$this->cfg('mcp', []) as $i => $id) {
+	    $mcp = \models\Credential::findFor($this->exec, (string)$id, 'mcp');
+	    if (empty($mcp))
+		throw new \ErrorException('a project MCP server credential is no longer available');
+	    $list[] = [ 'mcp' . ($i + 1), "MCP server `{$mcp->name}`", (string)$mcp->name, null, fn($timeout) => $mcp->client($timeout) ];
+	}
+	$enabled = static::localServers($this->exec->aid ?? null);
+	foreach((array)$this->cfg('servers', []) as $id) {
+	    $srv = $enabled[(string)$id] ?? null;
+	    if ($srv === null)
+		throw new \ErrorException("the MCP server `{$id}` is not enabled for this account");
+	    $list[] = [ (string)$id, (string)$srv['label'], (string)$srv['label'], $srv['tools'] ?? null, $srv['open'] ];
+	}
+	return $list;
     }
 
     //the tools of MCP session $client (initialized here) named <$prefix>_<tool>, described with [$label];

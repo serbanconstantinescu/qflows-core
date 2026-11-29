@@ -19,7 +19,7 @@ It is built on PHP and MongoDB, with plain JavaScript and Bootstrap in the brows
 - **Safe expressions.** `{{ }}` expressions and the Code step use J, a safe JavaScript subset.
 - **Secure by design.** Credentials are kept encrypted (OAuth connections, API keys, passwords) and never appear in a workflow. Roles and permissions are per project. Sign-in supports two-factor codes, LDAP and SAML single sign-on (Entra ID, Okta, Google Workspace, ADFS, Keycloak), and every action goes to an audit log.
 - **Visible runs.** Every execution has its state, a log of what each step did, its variables and its error. Each project has a dashboard of what ran, failed, is running or is waiting.
-- **Multi-account and extensible.** Accounts, projects and members, plans and limits, and a super-admin area. Tool servers (MCP servers of the installation, such as a web browser, in `mcp.json`) are offered to the AI steps. Plugins add inbound mail, a System AI paid with credits and registration, and new step types can be written in PHP.
+- **Multi-account and extensible.** Accounts, projects and members, plans and limits, and a super-admin area. The installation's MCP servers (such as a web browser, in `mcp.json`) are offered to the AI steps. Plugins add inbound mail, a System AI paid with credits and registration, and new step types can be written in PHP.
 - **One-command install** on AlmaLinux / Rocky / RHEL 9 (below), or a setup wizard in the browser on any Linux.
 
 The full documentation is in the app, under Docs (`app/data/docs.json`).
@@ -32,7 +32,7 @@ The full documentation is in the app, under Docs (`app/data/docs.json`).
 - MongoDB (8.3 or later for knowledge bases)
 - nginx with PHP-FPM, over HTTPS
 - an SMTP server for outgoing email
-- recommended: Node.js (inbound mail, the web browser tool server), systemd and polkit (services), `ldap`, `zlib`, `bz2` and the `pdo_*` extensions of the databases you connect to
+- recommended: Node.js (inbound mail, the web browser MCP server), systemd and polkit (services), `ldap`, `zlib`, `bz2` and the `pdo_*` extensions of the databases you connect to
 
 The installer and the browser setup check these and say what is missing.
 
@@ -89,7 +89,7 @@ It shows the changes first (`--dry-run`: only that), keeps the old file as `<use
 
 ### Other files in `scripts/`
 
-- `playwright/`: the web browser's entry in `mcp.json` (`mcp-server.json`; the tool servers, next to `app.env`: `./v mcpserver::list`)
+- `playwright/`: the web browser's entry in `mcp.json` (`mcp-server.json`; the MCP servers, next to `app.env`: `./v mcpserver::list`)
 
 - `mongo_users.js`: the users and roles created by `setup_mongo.sh users`, and by the Docker `mongo` container at its first start
 - `haraka/`: qflows's Haraka plugin and configuration, copied by `setup_haraka.sh install` into `<app>/haraka` (`dkim/dkim_key_gen.sh`: DKIM keys)

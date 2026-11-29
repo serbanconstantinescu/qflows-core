@@ -1,7 +1,7 @@
 <?php
 
 /*
-    a workflow as a compact spec, for agents - and back: the MCP tools (util\McpServerTools: list_step_types, get_workflow, create_workflow, update_workflow)
+    a workflow as a compact spec, for agents - and back: the MCP tools (util\mcp\ServerTools: list_step_types, get_workflow, create_workflow, update_workflow)
 	and the designer's Assistant (util\WorkflowAssistant).
 	steps:       [ { id, type (fqname, e.g. app::set), title, config, parent (a loop's id) } ]
 	connections: [ { from, to, output (the output's label, e.g. true / otherwise / error, or its number; default 0), input (default 0) } ]

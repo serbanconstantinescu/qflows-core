@@ -5,16 +5,16 @@
     JSON-RPC requests by POST, answers as JSON or as an SSE stream (text/event-stream: the message with the request's id is taken),
     the server's Mcp-Session-Id kept and sent back, MCP-Protocol-Version sent after initialize. initialize() first, then listTools() / callTool(); close() ends the session. Errors: \Exception with a message for the user
 
-    $c = new \util\McpClient('https://host/mcp', [ 'Authorization' => 'Bearer ...' ]);
+    $c = new \util\mcp\Client('https://host/mcp', [ 'Authorization' => 'Bearer ...' ]);
     $info = $c->initialize();
     $tools = $c->listTools();
     $result = $c->callTool('name', [ ... ]);
     $c->close();
 */
 
-namespace util;
+namespace util\mcp;
 
-class McpClient {
+class Client {
     const PROTOCOL_VERSION = '2025-06-18';
     //largest answer read (bytes)
     const MAX_RESPONSE = 5242880;
@@ -166,11 +166,11 @@ class McpClient {
 	$o = [ 'headers' => $lines, 'timeout' => $this->timeout, 'maxBytes' => self::MAX_RESPONSE ];
 	if ($msg !== null)
 	    $o['json'] = $msg;
-	$r = Http::request($method, $this->url, $o);
+	$r = \util\Http::request($method, $this->url, $o);
 	if ($r['tooLarge'])
 	    throw new \Exception('the MCP server answered more than ' . (self::MAX_RESPONSE / 1048576) . ' MB');
 	if ($r['error'] !== null)
-	    throw new \Exception('no answer from ' . Http::shown($this->url) . ": {$r['error']}");
+	    throw new \Exception('no answer from ' . \util\Http::shown($this->url) . ": {$r['error']}");
 	[ $status, $body, $respHeaders ] = [ $r['status'], $r['body'], $r['headers'] ];
 	//the credential named only when one was sent (an Authorization or another header given); the server's reason added (e.g. a server that refuses the Host header,
 	//Playwright MCP: "Access is only allowed at localhost:8931")

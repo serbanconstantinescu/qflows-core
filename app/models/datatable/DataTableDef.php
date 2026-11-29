@@ -159,7 +159,7 @@ class DataTableDef extends \sys\BaseModel {
     }
 
     // ------------------------------------------------------------------------------------
-    //rows, shared by the Data Table step (models\node\NodeAppTable) and the MCP server's data table tools (util\McpServerTools);
+    //rows, shared by the Data Table step (models\node\NodeAppTable) and the MCP server's data table tools (util\mcp\ServerTools);
     //messages are \ErrorException for the user
 
     //the table's columns: [ key => Field ] (its row model's schema, without the system fields)

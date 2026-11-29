@@ -1,7 +1,7 @@
 <?php
 
 /*
-    the access tokens of the project's MCP server (models\McpToken; the server: McpController, POST /mcp).
+    the access tokens of the project's MCP server (models\mcp\McpToken; the server: McpController, POST /mcp).
     list (the page; with ?data=1 the grid's data, as FileController::list), create (a name; the token is shown once, then only its first characters), delete (= revoke).
     A token acts as the user who made it
 */

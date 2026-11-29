@@ -87,18 +87,18 @@ class Boot {
 	    ];
 	}, 5);
 
-	//the tool servers' services (util\ToolServers: an mcp.json entry's `service`, e.g. the web browser's qflows-playwright)
+	//the MCP servers' services (util\mcp\Servers: an mcp.json entry's `service`, e.g. the web browser's qflows-playwright)
 	\V::app()->hooks->addHook('app:services', function(\ArrayObject $services) {
-	    foreach(\util\ToolServers::all() as $id => $s) {
+	    foreach(\util\mcp\Servers::all() as $id => $s) {
 		if (empty($s['service']) || isset($services[$s['service']]))
 		    continue;
 		$services[$s['service']] = [
-		    'label' => $s['label'] . ' (tool server)',
-		    'description' => 'The MCP server `' . $id . '` the AI steps use (Tool servers)',
+		    'label' => $s['label'] . ' (MCP server)',
+		    'description' => 'The MCP server `' . $id . '` the AI steps use (qflows MCP servers)',
 		    'unit' => \util\Services::unit($s['service']),
 		    'pidfile' => null,
 		    'health' => function() use ($s) {
-			[ $ok, $text ] = \util\ToolServers::ping($s, 5);
+			[ $ok, $text ] = \util\mcp\Servers::ping($s, 5);
 			return $ok ? [ true, 'MCP answers: ' . $text ] : [ false, 'MCP does not answer' ];
 		    },
 		];

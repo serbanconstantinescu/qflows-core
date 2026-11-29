@@ -5,7 +5,7 @@
 	its URL and how to authenticate (none, a bearer token, or a header such as X-Api-Key; secrets encrypted).
     Provides `mcp`;
     
-    client() = a util\McpClient for it.
+    client() = a util\mcp\Client for it.
 
     Test: connects (initialize) and lists the tools. qflows's own server: https://<host>/mcp with a token of the project (menu: MCP server)
 */
@@ -82,7 +82,7 @@ class CredentialMcp extends \models\Credential {
     }
 
     public function client($timeout = 30) {
-	return new \util\McpClient((string)$this->url, $this->httpHeaders(), $timeout);
+	return new \util\mcp\Client((string)$this->url, $this->httpHeaders(), $timeout);
     }
 
     //connects and lists the tools

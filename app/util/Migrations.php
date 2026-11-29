@@ -23,6 +23,8 @@ class Migrations {
 	[ 'id' => 'userPrefs', 'version' => '0.99.839', 'label' => 'the users\' last_project, sidebar_width, sidebar_collapsed, hide_advanced_steps moved into prefs', 'method' => 'userPrefs' ],
 	//CLD: 2026-11-13T10:00:00Z: the users without a personal project (invited, or added to a project before their first sign-in) get one
 	[ 'id' => 'personalProjects', 'version' => '0.99.868', 'label' => 'a personal project for each user who has none', 'method' => 'personalProjects' ],
+	//CLD: 2026-11-29T12:00:00+02:00: the collections of the installation's MCP servers renamed (models\mcp\McpServerAccess, McpServerSlot)
+	[ 'id' => 'mcpServerCollections', 'version' => '0.99.985', 'label' => 'collections toolserver_access, toolserver_slots renamed mcpserver_access, mcpserver_slots', 'method' => 'mcpServerCollections' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -181,5 +183,24 @@ class Migrations {
 	    $n++;
 	}
 	return ($dryRun ? 'would make ' : 'made ') . Format::plural($n, 'personal project');
+    }
+
+    //0.99.985: the collections of the accounts' MCP servers and their open sessions renamed; one whose new name is already there is left as it is (said in the summary)
+    protected static function mcpServerCollections($dryRun) {
+	$db = \V::app()->mongo->selectDatabase(\models\mcp\McpServerAccess::_database());
+	$names = iterator_to_array($db->listCollectionNames(), false);
+	$done = [];
+	foreach([ 'toolserver_access' => \models\mcp\McpServerAccess::_collection(), 'toolserver_slots' => \models\mcp\McpServerSlot::_collection() ] as $from => $to) {
+	    if (!in_array($from, $names, true))
+		continue;
+	    if (in_array($to, $names, true)) {
+		$done[] = "{$from} left as it is: {$to} is already there";
+		continue;
+	    }
+	    if (!$dryRun)
+		$db->renameCollection($from, $to);
+	    $done[] = "{$from} to {$to}";
+	}
+	return $done ? ($dryRun ? 'would rename ' : 'renamed ') . implode(', ', $done) : 'nothing to rename';
     }
 }

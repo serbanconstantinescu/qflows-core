@@ -15,7 +15,7 @@
 namespace commands;
 
 class CheckCommand extends \sys\BaseController {
-    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'gdrive', 'gsheets', 'gmail', 'gcalendar', 'gdocs', 'microsoft', 'localai', 'kb', 'toolservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 'shopify', 'nextcloud', 'jira', 'hubspot', 'salesforce', 'zendesk', 'slack', 's3', 'github', 'gitlab', 'entra', 'okta', 'infobip', 'yousign', 'brevo', 'mailjet', 'amazonses', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns' ];
+    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'gdrive', 'gsheets', 'gmail', 'gcalendar', 'gdocs', 'microsoft', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 'shopify', 'nextcloud', 'jira', 'hubspot', 'salesforce', 'zendesk', 'slack', 's3', 'github', 'gitlab', 'entra', 'okta', 'infobip', 'yousign', 'brevo', 'mailjet', 'amazonses', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns' ];
     //not run unless named in --only (demo: an account made and deleted, public services called)
     const SLOW = [ 'steps', 'demo' ];
 
@@ -84,7 +84,7 @@ class CheckCommand extends \sys\BaseController {
 
     //the class of the MCP server's tools
     private static function mcpTools() {
-	return \util\McpServerTools::class;
+	return \util\mcp\ServerTools::class;
     }
 
     //the workflows created so far, deleted with their executions (agentguard: before its account goes)
@@ -478,11 +478,11 @@ class CheckCommand extends \sys\BaseController {
 		$n('s', 'app::set', [ 'variable' => 'in', 'value' => 'x' ], 'L'), $e('e1', 'm', 'L') ]));
     }
 
-    //the MCP tools that build workflows (called as an AI step does: no user permissions; util\McpServerTools::call): step types, create / get / update, layout, refusals
+    //the MCP tools that build workflows (called as an AI step does: no user permissions; util\mcp\ServerTools::call): step types, create / get / update, layout, refusals
     private function suiteMcp() {
 	//the refused workflows already there (leftovers of older runs)
 	$refusedBefore = \V::app()->om->count('Workflow', [ 'name' => 'Check: mcp refused' ]);
-	//util\McpServerTools: always checked
+	//util\mcp\ServerTools: always checked
 	$tools = self::mcpTools();
 	$call = fn($name, $args) => $tools::call($name, $args, $this->project, false);
 	$refused = function($name, $args) use ($call) {
@@ -988,8 +988,8 @@ class CheckCommand extends \sys\BaseController {
 	array_push($files, ...$more);
 	[ $pdf, $locked, $scan, $word, $csv, $zipped ] = array_map('strval', $more);
 	try {
-	    //read_image: through util\MCPTools, as the AI steps call it
-	    if ($readImage = \util\MCPTools::all()['read_image'] ?? null) {
+	    //read_image: through util\mcp\ServerTools::forModels, as the AI steps call it
+	    if ($readImage = \util\mcp\ServerTools::forModels()['read_image'] ?? null) {
 		[ $result, $images ] = ($readImage['run'])([ 'id' => $a ], $this->project);
 		$this->check('read_image: the image apart from the result', [ 'check-a.png', false, [ [ 'image/png', base64_encode($png) ] ] ],
 		    [ $result['filename'] ?? null, isset($result[self::mcpTools()::IMAGES]), $images ]);
@@ -1044,7 +1044,7 @@ class CheckCommand extends \sys\BaseController {
 	    $c = $wf->nodes['c']['config'] ?? [];
 	    $this->check('Files: a step saved with Images: moved to Files on save', [ $a, false ], [ $c['files'] ?? null, array_key_exists('images', $c) ]);
 	    //read_file: a PDF and an Office document as their text
-	    if ($readFile = \util\MCPTools::all()['read_file'] ?? null) {
+	    if ($readFile = \util\mcp\ServerTools::forModels()['read_file'] ?? null) {
 		$this->check('read_file: a PDF and a Word document as their text', [ "--- page 1 ---\nInvoice 42", 'Contract nr. 7' ],
 		    [ ($readFile['run'])([ 'id' => $pdf ], $this->project)[0]['content'] ?? null, ($readFile['run'])([ 'id' => $word ], $this->project)[0]['content'] ?? null ]);
 	    }
@@ -1739,7 +1739,7 @@ class CheckCommand extends \sys\BaseController {
 		[ $modelField['type'] ?? null, $modelField['allowCustom'] ?? null, $modelField['choicesBy']['key'] ?? null,
 		array_column(array_column(\util\WorkflowSpec::stepTypes(), null, 'type')['app::ollama']['settings'] ?? [], 'type', 'key')['model'] ?? null ]);
 
-	    $withTool = \util\MCPTools::all()['list_tables'] ?? null;
+	    $withTool = \util\mcp\ServerTools::forModels()['list_tables'] ?? null;
 	    //a sent text without its untrusted marks (a {{ }} value of the prompt is between them: suite agentguard)
 	    $unmark = fn($t) => preg_replace('~<untrusted_[0-9a-f]+ source="[^"]*">\n|\n</untrusted_[0-9a-f]+>~', '', (string)$t);
 	    $flow = fn($name, $type, $config, $cred) => $this->runFlow("local ai {$name}", [ $n('m', 'trigger::manual'), $n('s', $type, $config + [ 'credential' => (string)$cred->_id,
@@ -2084,7 +2084,7 @@ class CheckCommand extends \sys\BaseController {
 		[ $isError, count($found), $found[0]['title'] ?? null, $found[0]['text'] ?? null ]);
 
 	    //the MCP server's tools: list_knowledge_bases, query_knowledge_base (by name or id; a limit; errors)
-	    $M = \util\McpServerTools::class;
+	    $M = \util\mcp\ServerTools::class;
 	    $mcp = function($tool, array $args) use ($M) {
 		try {
 		    return $M::call($tool, $args, $this->project, false);
@@ -4110,12 +4110,12 @@ class CheckCommand extends \sys\BaseController {
 	    $policy([ 'write_mode' => 'chosen', 'allowed_writes' => [ \models\agent\AgentPolicy::MCP ] ]);
 	    $exe = $start('lemonade', [ [ [ 'chk_click', [] ] ] ], [ 'servers' => [ 'chk' ], 'fortigateCredential' => '', 'toolsApprovalMode' => 'none' ]);
 	    $policy([]);
-	    $this->check('agent guard: policy: tools of a tool server: marked read-only: reads; not marked: writes, none / those chosen apply', [ [ [ 'look' ], 'error' ], [ 'click' ] ], [ $none, $mcp->calls ]);
+	    $this->check('agent guard: policy: tools of an MCP server: marked read-only: reads; not marked: writes, none / those chosen apply', [ [ [ 'look' ], 'error' ], [ 'click' ] ], [ $none, $mcp->calls ]);
 	    //by default the project's and the servers' tools that change something ask; read-only ones run; None: as before
 	    $mcp->calls = [];
 	    $exe = $start('lemonade', [ [ [ 'chk_look', [] ], [ 'chk_click', [ 'reason' => 'needed' ] ] ] ], [ 'servers' => [ 'chk' ], 'fortigateCredential' => '' ]);
 	    $task = $taskOf($exe);
-	    $this->check('agent guard: by default a tool server\'s tool not marked read-only waits for approval, with the reason; a read-only one runs', [ 'sleep', [ 'look' ], [ 'chk_click' ], true ],
+	    $this->check('agent guard: by default an MCP server\'s tool not marked read-only waits for approval, with the reason; a read-only one runs', [ 'sleep', [ 'look' ], [ 'chk_click' ], true ],
 		[ $exe?->state, $mcp->calls, array_column((array)$task?->calls, 'tool'), str_contains((string)$task?->instructions, 'Why: needed') ]);
 	    $exe = $decide($exe, [ 'call0' => 'approve' ]);
 	    $this->check('agent guard: approved: it runs without the reason among its arguments', [ 'end', [ 'look', 'click' ] ], [ $exe->state, $mcp->calls ]);
@@ -4124,12 +4124,12 @@ class CheckCommand extends \sys\BaseController {
 	    $exe?->kill('check');
 	    $mcp->calls = [];
 	    $exe = $start('lemonade', [ [ [ 'chk_click', [] ] ] ], [ 'servers' => [ 'chk' ], 'fortigateCredential' => '', 'toolsApprovalMode' => 'none' ]);
-	    $this->check('agent guard: MCP and tool servers: None: it runs without approval', [ 'end', [ 'click' ], 0 ], [ $exe?->state, $mcp->calls, $om->count('WfTask', [ 'execution' => $exe?->_id ]) ]);
+	    $this->check('agent guard: MCP servers: None: it runs without approval', [ 'end', [ 'click' ], 0 ], [ $exe?->state, $mcp->calls, $om->count('WfTask', [ 'execution' => $exe?->_id ]) ]);
 	    $policy([ 'writes_need_approval' => true ]);
 	    $noneRefused = $errorsOf('lemonade', [ 'fortigateTools' => [ 'fgt_addresses_list' ], 'servers' => [ 'chk' ], 'toolsApprovalMode' => 'none' ]);
 	    $projectNoneRefused = $errorsOf('lemonade', [ 'fortigateTools' => [ 'fgt_addresses_list' ], 'tools' => [ 'insert_rows' ], 'projectApprovalMode' => 'none' ]);
 	    $policy([]);
-	    $this->check('agent guard: the policy\'s approval: None on the MCP and tool servers, None on the project tools: refused, says why', [ true, true ], [ str_contains($noneRefused, 'those that change something always need approval'), str_contains($projectNoneRefused, 'they always need approval') ]);
+	    $this->check('agent guard: the policy\'s approval: None on the MCP servers, None on the project tools: refused, says why', [ true, true ], [ str_contains($noneRefused, 'those that change something always need approval'), str_contains($projectNoneRefused, 'they always need approval') ]);
 
 	    // ---- the monthly budget
 	    $usage = fn() => \models\agent\AgentUsage::spent($account->_id);
@@ -4979,7 +4979,7 @@ class CheckCommand extends \sys\BaseController {
 	$e = [ self::class, 'edge' ];
 	$E = \util\agent\TestRuns::class;
 	$R = \models\wf\WfTestRun::class;
-	$mcp = \util\McpServerTools::class;
+	$mcp = \util\mcp\ServerTools::class;
 
 	$aiServer = $this->startAiServer('agent eval');
 	if (!$aiServer)
@@ -5265,7 +5265,7 @@ class CheckCommand extends \sys\BaseController {
 
 	    // ---- the MCP tools
 	    $defs = array_column($mcp::definitions(), 'name');
-	    $this->check('agent eval: MCP: run_tests and get_test_run are offered over MCP; not to AI steps or the Assistant', [ true, true, false, false ], [ in_array('run_tests', $defs, true), in_array('get_test_run', $defs, true), isset(\util\MCPTools::all()['run_tests']), isset(\util\MCPTools::all()['get_test_run']) ]);
+	    $this->check('agent eval: MCP: run_tests and get_test_run are offered over MCP; not to AI steps or the Assistant', [ true, true, false, false ], [ in_array('run_tests', $defs, true), in_array('get_test_run', $defs, true), isset(\util\mcp\ServerTools::forModels()['run_tests']), isset(\util\mcp\ServerTools::forModels()['get_test_run']) ]);
 	    $viaMcp = $mcp::call('run_tests', [ 'workflow' => (string)$jwf->name ], $project, false);
 	    $this->check('agent eval: MCP run_tests: by name: runs, waits, gives the state, totals and per case its checks', [ 'passed', 1, 'classify', true ], [ $viaMcp['state'] ?? null, $viaMcp['totals']['cases'] ?? null, $viaMcp['cases'][0]['name'] ?? null, count($viaMcp['cases'][0]['checks'] ?? []) === 5 ]);
 	    $latest = $mcp::call('get_test_run', [ 'workflow' => (string)$jwf->_id ], $project, false);
@@ -5775,12 +5775,12 @@ class CheckCommand extends \sys\BaseController {
 	}
     }
 
-    //toolservers: the core's tool servers (util\ToolServers): mcp.json (a check file in its place: the entries checked, written and removed,
+    //mcpservers: the core's MCP servers (util\mcp\Servers): mcp.json (a check file in its place: the entries checked, written and removed,
     //the other keys kept, an invalid file), the accounts enabled, the sessions' limits, the AI step's tools; the web browser's entry (scripts/playwright/mcp-server.json) and, when it
     //is in the installation's mcp.json and runs, a page opened, a private address refused
-    private function suiteToolservers() {
-	$T = \util\ToolServers::class;
-	$A = \models\ToolServerAccess::class;
+    private function suiteMcpservers() {
+	$T = \util\mcp\Servers::class;
+	$A = \models\mcp\McpServerAccess::class;
 
 	//the entries
 	$entry = fn($id, $in) => $T::validate($id, $in + [ 'url' => 'http://localhost:9/mcp', 'label' => 'Check' ]);
@@ -5823,7 +5823,7 @@ class CheckCommand extends \sys\BaseController {
 	    $def = $T::get('chk');
 	    $open = function($acct) use ($def, &$slots) {
 		try {
-		    return $slots[] = \util\ToolServerSession::open('chk', $def, $acct, 5);
+		    return $slots[] = \util\mcp\Session::open('chk', $def, $acct, 5);
 		} catch (\ErrorException $e) {
 		    return $e->getMessage();
 		}
@@ -5839,7 +5839,7 @@ class CheckCommand extends \sys\BaseController {
 		if (is_object($c))
 		    $c->close();
 	    $slots = [];
-	    $this->check('sessions: none left after closing', 0, \V::app()->om->count('ToolServerSlot', [ '_id' => [ '$regex' => '^chk:' ] ]));
+	    $this->check('sessions: none left after closing', 0, \V::app()->om->count('McpServerSlot', [ '_id' => [ '$regex' => '^chk:' ] ]));
 
 	    //removed; an invalid file: none offered, not written
 	    $removed = [ $T::remove('chk'), $T::remove('chk') ];
@@ -5858,13 +5858,13 @@ class CheckCommand extends \sys\BaseController {
 		    $c->close();
 	    $A::set($aid, 'chk', false);
 	    foreach([ $aid, $other ] as $a)
-		\V::app()->om->deleteOne('ToolServerAccess', [ '_id' => $a, 'aid' => \V::app()->om->to_oid($a) ]);
+		\V::app()->om->deleteOne('McpServerAccess', [ '_id' => $a, 'aid' => \V::app()->om->to_oid($a) ]);
 	    @unlink($file);
 	    @unlink($file . '.lock');
 	    $T::$file = null;
 	}
 
-	//the AI step's tools of a tool server: a server of the check (for this account only) answering in memory
+	//the AI step's tools of an MCP server: a server of the check (for this account only) answering in memory
 	$fake = new class {
 	    public $calls = [];
 	    public $closed = false;
@@ -5906,7 +5906,7 @@ class CheckCommand extends \sys\BaseController {
 	} catch (\ErrorException $e) {
 	    $refused = $e->getMessage();
 	}
-	$this->check('AI step: a tool server not enabled for the account is refused', 'the tool server `chk` is not enabled for this account', $refused);
+	$this->check('AI step: an MCP server not enabled for the account is refused', 'the MCP server `chk` is not enabled for this account', $refused);
 
 	//the web browser's entry (scripts/setup_playwright.sh writes it into mcp.json)
 	[ $pwEntry, $pwProblem ] = $T::validate('playwright', (array)json_decode((string)file_get_contents(BASE . '/scripts/playwright/mcp-server.json'), true));
@@ -5922,7 +5922,7 @@ class CheckCommand extends \sys\BaseController {
 	    echo "  (no web browser in mcp.json: sudo scripts/setup_playwright.sh install)\n";
 	    return;
 	}
-	$c = new \util\McpClient($pw['url'], (array)($pw['headers'] ?? []), 90);
+	$c = new \util\mcp\Client($pw['url'], (array)($pw['headers'] ?? []), 90);
 	try {
 	    $c->initialize();
 	} catch (\Exception $e) {
@@ -10147,7 +10147,7 @@ class CheckCommand extends \sys\BaseController {
 	$here = $this->project;
 	$auth = \V::app()->auth;
 	$mode = \V::app()->config('app.mode');
-	$tools = \util\McpServerTools::class;
+	$tools = \util\mcp\ServerTools::class;
 	$home = $third = $dt = null;
 	$roles = [];
 	foreach([ 'owner', 'member', 'participant' ] as $iname)
