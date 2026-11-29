@@ -18,7 +18,7 @@ SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BASE=$SELF_DIR
 APP_USER=$(stat -c %U "$BASE/app")
 PLUGIN="$BASE/app/plugins/MultiTenant"
-DAEMON=nfn-daemon-$APP_USER
+DAEMON=qflows-daemon
 #the plugins in their own (public) repositories: <name> <repository> <what it has>, in app/plugins/<name>
 PLUGIN_REPOS=(
     "RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git Romania: ANAF, BNR, e-Factura, couriers"
@@ -115,6 +115,11 @@ repos() {
     done
 }
 
+#CLD: 2026-11-29T12:00:00Z: the daemon's unit is this installation's (one per server, written by its scripts/setup_daemon.sh); another installation runs its daemon by hand
+own_daemon() {
+    [ -f "/etc/systemd/system/$DAEMON.service" ] && [[ $(head -n1 "/etc/systemd/system/$DAEMON.service") == "#written by $BASE/scripts/"* ]]
+}
+
 #the PHP-FPM service that is running (its name depends on how PHP was installed)
 fpm_unit() {
     systemctl list-units --type=service --state=running --no-legend --plain '*php*fpm*' | awk 'NR==1 { print $1 }'
@@ -175,7 +180,11 @@ status() {
         local_commits "$repo"
     done < <(repos)
     echo "version: $(version)"
-    echo "$DAEMON: $(systemctl is-active "$DAEMON" || true)"
+    if own_daemon; then
+        echo "$DAEMON: $(systemctl is-active "$DAEMON" || true)"
+    else
+        echo "$DAEMON: not this installation's (its daemon runs by hand)"
+    fi
 }
 
 run() {
@@ -229,9 +238,15 @@ run() {
         echo "no PHP-FPM service is running: start it"
         exit 1
     fi
-    echo "== restart: $fpm $DAEMON"
-    systemctl restart "$fpm" "$DAEMON"
-    systemctl is-active --quiet "$fpm" "$DAEMON" || { echo "not running after the restart: systemctl status $fpm $DAEMON"; exit 1; }
+    local units=("$fpm")
+    if own_daemon; then
+        units+=("$DAEMON")
+    else
+        echo "   $DAEMON is not this installation's: restart its daemon by hand"
+    fi
+    echo "== restart: ${units[*]}"
+    systemctl restart "${units[@]}"
+    systemctl is-active --quiet "${units[@]}" || { echo "not running after the restart: systemctl status ${units[*]}"; exit 1; }
     echo "Done: version $(version)"
 }
 
