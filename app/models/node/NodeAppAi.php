@@ -889,8 +889,18 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	if ($json) {
 	    $clean = preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $text);
 	    $parsed = json_decode($clean, true);
-	    if ($parsed === null && strtolower(trim($clean)) !== 'null')
-		throw new \ErrorException('the answer is not JSON: ' . mb_substr($text, 0, 200));
+	    if ($parsed === null && strtolower(trim($clean)) !== 'null') {
+		//CLD: 2026-11-29T10:00:00Z: why, with the last call's stop reason and tokens (of the model's context when known) and whether the server was asked to keep to JSON (a provider that says:
+		//jsonFormat, NodeAppOpenAI); the start and the end of the answer (a model drifting out of JSON often does so late)
+		$why = [ json_last_error_msg() ];
+		if ($answer['stop_reason'] !== '')
+		    $why[] = "stop reason {$answer['stop_reason']}";
+		$why[] = "{$answer['usage'][0]} + {$answer['usage'][1]} tokens" . (!empty($answer['context']) ? " of {$answer['context']}" : '');
+		if (array_key_exists('jsonFormat', $answer))
+		    $why[] = $answer['jsonFormat'] !== null ? "the server was asked for {$answer['jsonFormat']}" : ($tools ? 'JSON not enforced by the server (tools are offered)' : 'JSON not enforced by the server');
+		$shown = mb_strlen($text) > 400 ? mb_substr($text, 0, 200) . ' … ' . mb_substr($text, -200) : $text;
+		throw new \ErrorException('the answer is not JSON (' . implode('; ', $why) . '): ' . $shown);
+	    }
 	    $result['json'] = $parsed;
 	}
 	$this->exec->log($this->wfid, static::$label . ": {$answer['model']}, {$result['rounds']} round(s), " . count($calls) . " tool call(s), {$usage['input_tokens']} + {$usage['output_tokens']} tokens");

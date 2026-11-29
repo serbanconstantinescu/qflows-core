@@ -23,6 +23,8 @@ class NodeAppLemonade extends NodeAppOpenAI {
     const MAX_TIMEOUT = 900;
     //CLD: 2026-11-27T10:00:00Z: JSON answers constrained by the server (llama.cpp grammar), not only asked for in the prompt: local models drift out of JSON
     const RESPONSE_FORMAT = true;
+    //CLD: 2026-11-29T10:00:00Z: a prompt past the model's context fails before the call (NodeAppOpenAI::CONTEXT_CHECK)
+    const CONTEXT_CHECK = true;
 
     //the Model field (a select of the credential's recorded models) is NodeAppAi's configSchema()
 }

@@ -24,6 +24,12 @@ class NodeAppOpenAI extends NodeAppAi {
     //CLD: 2026-11-27T10:00:00Z: true: JSON answers also sent as response_format (json_schema with the schema, else json_object), so the server can only write valid JSON;
     //off here (compatible servers may reject it), on for Lemonade (llama.cpp). Not with tools: the model must still be able to call them
     const RESPONSE_FORMAT = false;
+    //CLD: 2026-11-29T10:00:00Z: true: before each call the prompt (estimated, about 4 characters a token) and Max tokens are checked against the model's context
+    //(GET <base URL>/models: context_length), and a request that does not fit fails with that, instead of the garbage a local model writes past its context; on for Lemonade
+    const CONTEXT_CHECK = false;
+
+    //the model's context in tokens (contextLength: null when the server does not say), asked once per run
+    protected $context = [];
 
     protected static function providerSchema() {
 	return [
@@ -87,6 +93,12 @@ class NodeAppOpenAI extends NodeAppAi {
 	];
 	if (trim((string)$this->cfg('temperature', '')) !== '')
 	    $body['temperature'] = (float)$this->cfg('temperature');
+	$context = static::CONTEXT_CHECK ? $this->contextLength($cred, $model) : null;
+	if ($context) {
+	    $estimate = self::promptTokens($state['messages']);
+	    if ($estimate + $body['max_tokens'] > $context)
+		throw new \ErrorException("the prompt (about {$estimate} tokens) and Max tokens ({$body['max_tokens']}) do not fit {$model}'s context ({$context} tokens): shorten the prompt or lower Max tokens");
+	}
 	if ($tools) {
 	    $body['tools'] = [];
 	    foreach($tools as $t)
@@ -119,7 +131,33 @@ class NodeAppOpenAI extends NodeAppAi {
 	    throw new \ErrorException('the answer was cut off at Max tokens (' . $body['max_tokens'] . '): raise it');
 	$text = trim(preg_replace('~<think>.*?</think>~s', '', (string)($msg['content'] ?? '')));
 	return [ 'text' => $text, 'calls' => $calls, 'stop_reason' => $stop, 'model' => (string)($r['model'] ?? $model),
-	    'usage' => [ (int)($r['usage']['prompt_tokens'] ?? 0), (int)($r['usage']['completion_tokens'] ?? 0) ], 'continue' => false ];
+	    'usage' => [ (int)($r['usage']['prompt_tokens'] ?? 0), (int)($r['usage']['completion_tokens'] ?? 0) ], 'continue' => false,
+	    //for the "not JSON" error (NodeAppAi::loop): the response_format sent (null: none), the model's context when known
+	    'jsonFormat' => $body['response_format']['type'] ?? null, 'context' => $context ];
+    }
+
+    //the model's context_length in the server's model list (GET <base URL>/models) => tokens, null when not listed or the list cannot be read (the call then goes unchecked)
+    protected function contextLength($cred, $model) {
+	if (!array_key_exists($model, $this->context)) {
+	    $r = \util\Http::json('GET', rtrim((string)$cred->baseUrl, '/') . '/models', [ 'headers' => $cred->httpAuth()['headers'], 'timeout' => 10 ]);
+	    $this->context[$model] = null;
+	    foreach((array)(is_array($r['data']) ? ($r['data']['data'] ?? []) : []) as $m)
+		if (is_array($m) && (string)($m['id'] ?? '') === $model && (int)($m['context_length'] ?? 0) > 0)
+		    $this->context[$model] = (int)$m['context_length'];
+	}
+	return $this->context[$model];
+    }
+
+    //the messages' text in tokens (estimated: AgentConversation::tokensOf); images and files as data: URLs are not counted
+    protected static function promptTokens(array $messages) {
+	$text = '';
+	foreach($messages as $m) {
+	    foreach(is_array($m['content'] ?? null) ? $m['content'] : [ [ 'text' => (string)($m['content'] ?? '') ] ] as $part)
+		$text .= (string)($part['text'] ?? '');
+	    foreach((array)($m['tool_calls'] ?? []) as $tc)
+		$text .= is_string($tc['function']['arguments'] ?? null) ? $tc['function']['arguments'] : '';
+	}
+	return \models\agent\AgentConversation::tokensOf($text);
     }
 
     //one `tool` message per call
