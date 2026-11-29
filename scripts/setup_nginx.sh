@@ -4,7 +4,7 @@
 #port for the live events, DAEMON_PUSH_PORT of app.env, default DAEMON_PORT + 1000), over
 #<app>/etc/nginx.conf (a link to /etc/nginx/conf.d/<user>.conf; made when missing), then checked (nginx -t) and nginx reloaded.
 #The file there is kept as <file>.bak-<time> (not loaded by nginx: conf.d/*.conf only) and put back when the check fails; the changes are shown first.
-# commands, as scripts/playwright-mcp.sh: install (nginx too), setup (the site only), start / stop / restart /
+# commands, as scripts/setup_playwright.sh: install (nginx too), setup (the site only), start / stop / restart /
 #reload / status / test / uninstall (the site out); the template inline. nginx is the server's: start / stop / restart apply to every site on it (other installations' too)
 #Run as root:
 #   sudo scripts/setup_nginx.sh install [--server-name=<host>]              nginx (when missing), the site, nginx started at boot and now

@@ -13,7 +13,7 @@
 	    "maxSessions": 4,                       most sessions at once on the whole installation (each run of an AI step opens one)
 	    "maxSessionsPerAccount": 2,             most at once per account
 	    "service": "playwright",                its systemd unit, qflows-<service>.service: on the Services page (sys\Boot, hook app:services)
-	    "managedBy": "scripts/playwright-mcp.sh"   written by an installer (e.g. sudo scripts/playwright-mcp.sh install): shown, not edited or removed in the app
+	    "managedBy": "scripts/setup_playwright.sh"   written by an installer (e.g. sudo scripts/setup_playwright.sh install): shown, not edited or removed in the app
 	} } }
     Written only through put() / remove(): Settings > Tool servers (controllers\ToolserversController: the account's owners, or the MultiTenant plugin's super-admins), and
     ./v mcpserver::add / remove (the installers)
@@ -215,7 +215,7 @@ class ToolServers {
     }
 
     //a web browser's checks: a public page opens (https://example.com), the cloud metadata address
-    //does not (the browser service's firewall, scripts/playwright-mcp.sh): [ [ text, ok ] ]
+    //does not (the browser service's firewall, scripts/setup_playwright.sh): [ [ text, ok ] ]
     public static function browserTest(McpClient $c) {
 	$r = $c->callTool('browser_navigate', [ 'url' => 'https://example.com' ]);
 	$ok = empty($r['isError']) && str_contains(json_encode($r), 'Example Domain');
@@ -223,7 +223,7 @@ class ToolServers {
 	$blocked = !empty($p['isError']) || !str_contains(json_encode($p), 'HTTP status: 200');
 	return [
 	    [ 'open https://example.com: ' . ($ok ? 'OK' : 'FAILED ' . mb_substr(json_encode($r), 0, 300)), $ok ],
-	    [ 'open http://169.254.169.254 (private, must fail): ' . ($blocked ? 'blocked' : 'NOT BLOCKED: is the firewall loaded (scripts/playwright-mcp.sh status)?'), $blocked ],
+	    [ 'open http://169.254.169.254 (private, must fail): ' . ($blocked ? 'blocked' : 'NOT BLOCKED: is the firewall loaded (scripts/setup_playwright.sh status)?'), $blocked ],
 	];
     }
 

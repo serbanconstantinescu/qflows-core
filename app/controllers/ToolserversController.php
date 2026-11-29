@@ -7,7 +7,7 @@
 	remove     POST id
 	test       POST id: connects, the tools, the server's own checks (util\ToolServers::test), as a toast
 	toggle     POST server, on = 1 | 0: the signed-in user's account may use it (the owners, without the MultiTenant plugin; with it the super-admins switch them on its account page)
-    A server an installer wrote (managedBy, e.g. scripts/playwright-mcp.sh) is shown and tested, not edited or removed. Every change is in the audit log.
+    A server an installer wrote (managedBy, e.g. scripts/setup_playwright.sh) is shown and tested, not edited or removed. Every change is in the audit log.
     Who may: with the MultiTenant plugin, its super-admins with 2FA; without it, the account's owners (util\Services::admin / ownerSignedIn)
 */
 

@@ -8,7 +8,7 @@ $csrf = '<input type="hidden" name="' . \V::app()->csrf->csrf_key . '" value="' 
 $fileError = \util\ToolServers::fileError();
 ?>
     <div class="d-flex align-items-start gap-3 mb-3">
-	<p class="text-muted small mb-0 flex-fill">MCP servers this installation runs (or reaches) for the AI steps of its accounts: each run of an AI step that uses one opens a session, within the limits below. They are kept in <code>mcp.json</code>, next to <code>app.env</code>. A web browser (Playwright) is added with <code>sudo scripts/playwright-mcp.sh install</code>.<?= $enabled === null ? ' Switch them on for an account on its page (Accounts).' : '' ?></p>
+	<p class="text-muted small mb-0 flex-fill">MCP servers this installation runs (or reaches) for the AI steps of its accounts: each run of an AI step that uses one opens a session, within the limits below. They are kept in <code>mcp.json</code>, next to <code>app.env</code>. A web browser (Playwright) is added with <code>sudo scripts/setup_playwright.sh install</code>.<?= $enabled === null ? ' Switch them on for an account on its page (Accounts).' : '' ?></p>
 	<a href="<?= \V::app()->createUrl('/toolservers/edit') ?>" class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-plus-lg me-1"></i>Add server</a>
     </div>
     <?php if ($fileError !== null): ?>

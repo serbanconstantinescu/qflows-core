@@ -12,7 +12,7 @@
 #  - CLD: 2026-11-22T14:00:00+02:00: tc-lib-pdf, the PDF document step's library (scripts/tc-lib-pdf.sh install as the app's user, into app/pkgs/tc-lib-pdf; not in git),
 #    when it is not there yet (run again: kept; scripts/tc-lib-pdf.sh install updates it)
 #  - the web browser of the AI steps after the background services:
-#    scripts/playwright-mcp.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
+#    scripts/setup_playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
 #  CLD: 2026-11-17T02:00:00+02:00: the plugins kept in their own repositories (PLUGIN_REPOS: RegionalRO, RegionalEU; asked, on by default) cloned into app/plugins/ with the
 #  app's files and turned on in plugins.json (an entry set to "enabled": false stays off); run again, those behind their origin are updated when asked (as the app's code)
 #
@@ -434,7 +434,7 @@ fi
 ask_yes OPT_PLUGINS "The Romanian and EU public-registry steps (the plugins RegionalRO and RegionalEU: ANAF, BNR, e-Factura, VIES, ECB, TED)" y
 [ "$OPT_PLUGINS" -eq 0 ] || [ ! -d "$BASE/app" ] || check_plugins
 
-# one question; scripts/playwright-mcp.sh install updates it when it is there
+# one question; scripts/setup_playwright.sh install updates it when it is there
 ask_yes OPT_BROWSER "The web browser for the AI steps (Playwright MCP and its Chromium, about 500 MB)" y
 
 MAIL_DOMAIN=""
@@ -870,7 +870,7 @@ fi
 
 step "The background services"
 # the daemon's unit (qflows-daemon) and the polkit rule: scripts/setup_daemon.sh install; Haraka's unit is
-#setup_haraka.sh's (above), the web browser's playwright-mcp.sh's (below). CLD: 2026-11-29T12:00:00Z: one installation per server has them: another
+#setup_haraka.sh's (above), the web browser's setup_playwright.sh's (below). CLD: 2026-11-29T12:00:00Z: one installation per server has them: another
 #installation's unit is left as it is (this one's daemon then runs by hand)
 "$SCRIPTS/setup_daemon.sh" install || echo "! the daemon's unit was not installed (above): run the daemon by hand, or sudo $SCRIPTS/setup_daemon.sh install once fixed"
 #a plugin added or updated: the daemon running before loads it
@@ -878,10 +878,10 @@ step "The background services"
 #the services running before reconnect with the new MongoDB users
 [ "$MONGO_CHANGED" -eq 0 ] || systemctl try-restart qflows-daemon.service $([ "$OPT_MAIL" -eq 1 ] && echo qflows-haraka.service) || true
 
-# the web browser: its Chromium, its service, its server in mcp.json (scripts/playwright-mcp.sh install)
+# the web browser: its Chromium, its service, its server in mcp.json (scripts/setup_playwright.sh install)
 if [ "$OPT_BROWSER" -eq 1 ]; then
     step "The web browser for the AI steps"
-    "$SCRIPTS/playwright-mcp.sh" install || echo "! the web browser was not installed (above): sudo $SCRIPTS/playwright-mcp.sh install, once fixed"
+    "$SCRIPTS/setup_playwright.sh" install || echo "! the web browser was not installed (above): sudo $SCRIPTS/setup_playwright.sh install, once fixed"
 fi
 
 # ---------------------------------------------------------------------------------------------------------------

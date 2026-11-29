@@ -13,8 +13,8 @@
 #install also (the polkit rule of scripts/setup_daemon.sh lets the Services page control the unit): the server in mcp.json
 #(scripts/playwright/mcp-server.json, its url with the port; an entry changed by hand is written again), a test; uninstall takes it out of mcp.json first.
 #Run as root:
-#   sudo scripts/playwright-mcp.sh install [--version=<x.y.z>] [--port=<n>]   install / update, start at boot, start now
-#   sudo scripts/playwright-mcp.sh start | stop | restart | status | uninstall
+#   sudo scripts/setup_playwright.sh install [--version=<x.y.z>] [--port=<n>]   install / update, start at boot, start now
+#   sudo scripts/setup_playwright.sh start | stop | restart | status | uninstall
 #Then the accounts that may use it: Settings > Tool servers (or ./v mcpserver::enable --account=<id> --server=playwright)
 
 set -euo pipefail
@@ -227,7 +227,7 @@ case "$command" in
         need_own_unit
         #the server out of mcp.json first (the AI steps no longer open sessions)
         if [ -f "$BASE/app.env" ]; then
-            as_app mcpserver::remove --id=playwright --managed-by=scripts/playwright-mcp.sh || true
+            as_app mcpserver::remove --id=playwright --managed-by=scripts/setup_playwright.sh || true
         fi
         system_node
         systemctl disable --now "$SERVICE" 2>/dev/null || true

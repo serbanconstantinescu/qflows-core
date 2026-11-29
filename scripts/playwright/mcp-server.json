@@ -23,6 +23,6 @@
     ],
     "maxSessions": 4,
     "maxSessionsPerAccount": 2,
-    "managedBy": "scripts/playwright-mcp.sh",
+    "managedBy": "scripts/setup_playwright.sh",
     "service": "playwright"
 }

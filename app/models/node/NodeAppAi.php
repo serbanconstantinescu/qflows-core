@@ -17,7 +17,7 @@
 	    - this project's tools: util\MCPTools (the MCP server's tools, util\McpServerTools; plugins may add more)
 		+ the installation's tool servers (`servers`: MCP servers on this machine, e.g. a web browser: util\ToolServers), those the
 		administrator enabled for the account (hook ai:mcp-servers, localServers()); one session each per run, closed after it
-	    the tool servers are core (util\ToolServers: mcp.json, e.g. the web browser of scripts/playwright-mcp.sh), those enabled for the
+	    the tool servers are core (util\ToolServers: mcp.json, e.g. the web browser of scripts/setup_playwright.sh), those enabled for the
 	//account by its owners or the super-admins
 	//qflows's own steps and workflows (util\agent\Tools): a credential per integration family (`<family>Credential`: GravityZone,
 	//FortiGate, ..., a database, Gmail, ...) and the operations the model may use (`<family>Tools`; default: those that only read); Workflows (`workflows`): the project's workflows
