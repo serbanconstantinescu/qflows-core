@@ -2,7 +2,7 @@
 
 /*
     ITOps: the steps and credentials of IT infrastructure products, for the installations that automate IT operations. Shipped with the core (app/plugins/ITOps, in the core's
-    repository) and on by default (config.php: DEFAULT_PLUGINS); plugins.json `"ITOps": { "enabled": false }` turns it off.
+    repository), on when plugins.json names it (`"ITOps": { "enabled": true }`; install.sh and deploy.sh ask, no by default).
     The installation chooses its products: plugins.json `"ITOps": { "products": [ "veeam", "fortigate", ... ] }` (the keys of PRODUCTS; products()); none listed: all of them,
     an empty list: none. Only the chosen products are registered: their credentials, steps and triggers (\V::app()->om->registerObjects: `wfNode` for a step, `variant-of`
     Credential for a credential, as the core's in data\SysObjects), their AI steps' tools, their endpoints and their checks; in the designer's palette of every account of the
