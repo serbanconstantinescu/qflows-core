@@ -93,6 +93,8 @@ class NodeAppOpenAI extends NodeAppAi {
 	];
 	if (trim((string)$this->cfg('temperature', '')) !== '')
 	    $body['temperature'] = (float)$this->cfg('temperature');
+	//CLD: 2026-11-29T11:00:00Z: a server's own request fields (Lemonade: chat_template_kwargs for Thinking)
+	$body += $this->serverFields();
 	$context = static::CONTEXT_CHECK ? $this->contextLength($cred, $model) : null;
 	if ($context) {
 	    $estimate = self::promptTokens($state['messages']);
@@ -134,6 +136,11 @@ class NodeAppOpenAI extends NodeAppAi {
 	    'usage' => [ (int)($r['usage']['prompt_tokens'] ?? 0), (int)($r['usage']['completion_tokens'] ?? 0) ], 'continue' => false,
 	    //for the "not JSON" error (NodeAppAi::loop): the response_format sent (null: none), the model's context when known
 	    'jsonFormat' => $body['response_format']['type'] ?? null, 'context' => $context ];
+    }
+
+    //the request fields of a server's own settings (none here): added to the body by callModel
+    protected function serverFields() {
+	return [];
     }
 
     //the model's context_length in the server's model list (GET <base URL>/models) => tokens, null when not listed or the list cannot be read (the call then goes unchecked)

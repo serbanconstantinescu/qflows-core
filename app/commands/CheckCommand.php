@@ -1824,6 +1824,15 @@ class CheckCommand extends \sys\BaseController {
 	    $this->check('Mistral: a run (the answer, the model, the prompt, the temperature, the key)', [ 'success', 'mistral-small-latest', 'Hi Ana', 0.2 ],
 		[ $exe?->getVariable('route'), $sent[0]['model'] ?? null, $unmark($sent[0]['messages'][1]['content'] ?? ''), $sent[0]['temperature'] ?? null ]);
 
+	    //CLD: 2026-11-29T11:00:00Z: Lemonade: Thinking off as chat_template_kwargs; a prompt and Max tokens past the model's context (the fake server lists 32768 for Qwen3) refused before the call
+	    @unlink($log);
+	    $exe = $flow('lemonade thinking', 'app::lemonade', [ 'model' => 'Qwen3-8B-GGUF', 'think' => 'off', 'tools' => [] ], $lem);
+	    $sent = $requests('/api/v1/chat/completions');
+	    $over = $flow('lemonade context', 'app::lemonade', [ 'model' => 'Qwen3-8B-GGUF', 'maxTokens' => 40000, 'tools' => [] ], $lem);
+	    $this->check('Lemonade AI: Thinking off sent as chat_template_kwargs; a request past the model\'s context refused before the call', [ 'success', [ 'enable_thinking' => false ], 'error', true, 1 ],
+		[ $exe?->getVariable('route'), $sent[0]['chat_template_kwargs'] ?? null, $over?->getVariable('route'),
+		str_contains((string)($over?->getVariable('ai')['error'] ?? ''), "do not fit Qwen3-8B-GGUF's context (32768 tokens)"), count($requests('/api/v1/chat/completions')) ]);
+
 	    //Ollama: its own API
 	    @unlink($log);
 	    $exe = $flow('ollama', 'app::ollama', [ 'model' => 'qwen3:8b', 'temperature' => '0.2', 'contextLength' => '8192', 'think' => 'off', 'keepAlive' => '10m', 'maxTokens' => 500 ], $oll);

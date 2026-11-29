@@ -194,7 +194,7 @@ switch($path) {
 	$send(200, [ 'model' => $model, 'embeddings' => array_map(fn($t) => $embed($t, $model === 'small-embed' ? 8 : 64), array_values((array)($body['input'] ?? []))) ]);
 
     case '/api/v1/models':
-	$send(200, [ 'object' => 'list', 'data' => [ [ 'id' => 'Qwen3-8B-GGUF', 'object' => 'model' ], [ 'id' => 'Gemma-3-4b-it-GGUF', 'object' => 'model' ] ] ]);
+	$send(200, [ 'object' => 'list', 'data' => [ [ 'id' => 'Qwen3-8B-GGUF', 'object' => 'model', 'context_length' => 32768 ], [ 'id' => 'Gemma-3-4b-it-GGUF', 'object' => 'model' ] ] ]);
 
     case '/api/v1/chat/completions':
 	if ($model === 'slow-model')
