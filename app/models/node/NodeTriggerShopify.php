@@ -2,7 +2,7 @@
 
 /*
     CLD: 2026-11-12T10:00:00+02:00: Shopify event - starts the workflow when Shopify sends a webhook of the topics chosen (an order created or paid, a product updated, stock
-    changed, ...) to the step's address /shopify/<token> (controllers\triggers\Shopify). Shopify signs each one (X-Shopify-Hmac-Sha256): with the app's client secret (the
+    changed, ...) to the step's address /trigger/shopify/<token> (controllers\triggers\Shopify). Shopify signs each one (X-Shopify-Hmac-Sha256): with the app's client secret (the
     credential's) for webhooks the app subscribed, with the store's signing key for those made in Settings > Notifications > Webhooks (then given in Signing key).
     Connect (on, with a credential): publishing the workflow subscribes this address to each topic chosen (webhookSubscriptionCreate; one that exists is kept), unpublishing
     deletes the subscriptions to it: onPublish / onUnpublish (WorkflowController::publish / unpublish).
@@ -17,6 +17,8 @@ class NodeTriggerShopify extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'shopify';
     public static $label = 'Shopify event';
+    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/shopify/<token> (controllers\TriggerController)
+    public static $endpoint = 'shopify';
     public static $icon = 'bi-bag';
     public static $inputs = 0;
     public static $outputs = 1;
@@ -52,7 +54,7 @@ class NodeTriggerShopify extends \models\wf\WfNode {
 
     public static function initConfig() {
 	$token = \models\TriggerToken::newToken('hex');
-	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/shopify/' . $token) ];
+	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/trigger/shopify/' . $token) ];
     }
 
     public function validates($options = []) {

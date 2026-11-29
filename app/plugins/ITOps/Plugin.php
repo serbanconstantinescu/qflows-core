@@ -8,13 +8,13 @@
     Credential for a credential, as the core's in data\SysObjects), their AI steps' tools, their endpoints and their checks; in the designer's palette of every account of the
     installation (no tier feature). A product left out later: its credentials and the workflows that use it stay in the database. One family per product, each a credential, a
     base step (models/node/NodeApp<Product>, not registered), one step per area and a client in util/:
-	Security          gravityzone  Bitdefender GravityZone (util\GravityZone; event trigger: GravityZone's push service to /gravityzone/<token>)
-	                  fortigate    FortiGate (util\FortiGate; event trigger: an automation stitch's webhook to /fortigate/<token>)
+	Security          gravityzone  Bitdefender GravityZone (util\GravityZone; event trigger: GravityZone's push service to /trigger/gravityzone/<token>)
+	                  fortigate    FortiGate (util\FortiGate; event trigger: an automation stitch's webhook to /trigger/fortigate/<token>)
 	                  sophos       Sophos Firewall (util\Sophos, its XML API; no trigger)
 	                  wazuh        Wazuh (util\Wazuh; alert trigger)
 	Backup            veeam        Veeam Backup & Replication (util\Veeam; event trigger)
 	Storage           synology     Synology NAS (util\Synology: DSM's Web API, signed in as a DSM account; NAS trigger, polling; notification trigger: DSM's webhook
-	                               to /synology/<token>)
+	                               to /trigger/synology/<token>)
 	Monitoring        checkmk      Checkmk (util\Checkmk; problem trigger)
 	                  zabbix       Zabbix (util\Zabbix; problem trigger)
 	                  patchmon     PatchMon (util\PatchMon: its integration API, and the web API signed in as a user for patching; host trigger)
@@ -26,8 +26,9 @@
 	Domains & DNS     namecheap    Namecheap (util\Namecheap)
       The polling triggers keep their state in the core's models\TriggerState; the clients use the core's util\Http (private addresses: the account's allow_private_addresses)
       and util\Ip.
-    the push triggers (TRIGGERS, triggers/<product>.php): /gravityzone/<token>, /fortigate/<token>, /synology/<token>, served by the core's controllers\TriggerController
-	(hook trigger:vendors); their refusals in the execution log (gravityzone.refused, fortigate.refused, synology.refused)
+    the push triggers (their steps' $endpoint, handled by triggers/<endpoint>.php): /trigger/gravityzone/<token>, /trigger/fortigate/<token>, /trigger/synology/<token>,
+	served by the core's controllers\TriggerController (only the chosen products' steps are registered: the others' addresses are not found); their refusals in the
+	execution log (gravityzone.refused, fortigate.refused, synology.refused)
     the steps as the tools of AI steps (the core's util\agent\Tools, hook agent:families): one family per product, named as the product (PRODUCTS' family: the prefix of the tools'
 	names); the core's agent suites (agenttools, agentapproval, agentguard, agenttrace) use the GravityZone and FortiGate ones
     its checks in the core's check suite (hook check:suites, outside the web): checks.php, one suite per product (hyperV: hyperv) against its fake server in tests/
@@ -591,17 +592,6 @@ class Plugin {
 	],
     ];
 
-    //CLD: 2026-11-29T12:00:00+02:00: the push triggers (the core's controllers\TriggerController, hook trigger:vendors): product => the step's type, the label of a refused
-    //call in the execution log (<product>.refused); handled by triggers/<product>.php
-    const TRIGGERS = [
-	//GravityZone's Event Push Service: a push refused, or events left out
-	'gravityzone' => [ 'trigger' => 'trigger::gravityzone', 'label' => 'GravityZone event refused' ],
-	//a FortiGate automation stitch's webhook
-	'fortigate' => [ 'trigger' => 'trigger::fortigate', 'label' => 'FortiGate event refused' ],
-	//a DSM webhook's notification
-	'synology' => [ 'trigger' => 'trigger::synology-notification', 'label' => 'Synology notification refused' ],
-    ];
-
     private static $products = null;
 
     //CLD: 2026-11-15T13:00:00+02:00: the chosen products (keys of PRODUCTS): plugins.json's `products`; none: all; unknown names are left out (logged)
@@ -632,12 +622,6 @@ class Plugin {
 	\V::app()->hooks->addHook('agent:families', function(\ArrayObject $families) use ($chosen) {
 	    foreach($chosen as $p)
 		$families[$p] = [ 'label' => self::PRODUCTS[$p]['label'] ] + self::PRODUCTS[$p]['family'];
-	});
-
-	//the chosen products' push triggers
-	\V::app()->hooks->addHook('trigger:vendors', function(\ArrayObject $vendors) use ($chosen) {
-	    foreach(array_intersect_key(self::TRIGGERS, array_flip($chosen)) as $product => $def)
-		$vendors[$product] = $def + [ 'file' => __DIR__ . "/triggers/{$product}.php" ];
 	});
 
 	//this plugin's checks in the core's check suite (commands\CheckCommand, hook check:suites; checks.php): the chosen products'

@@ -8,7 +8,7 @@
 	  continue it, with or without a mention
     Not read: the app's own messages, other bots', edits, joins and other events of the channel.
     How messages are noticed (setting Receive):
-	events  Slack posts each message to the step's address /slack/<token> (controllers\triggers\Slack; the app's Event Subscriptions > Request URL; bot events app_mention,
+	events  Slack posts each message to the step's address /trigger/slack/<token> (controllers\triggers\Slack; the app's Event Subscriptions > Request URL; bot events app_mention,
 	        message.im, message.channels, message.groups), signed with the app's signing secret (the credential's): at once. Publish first: Slack checks the address
 	poll    the step checks on its schedule (models\wf\WfSchedule; util\Scheduler runs runScheduled; models\TriggerState: how far it has read): the app's direct messages
 	        (its newest MAX_DMS) and the channels named (mentions, and the threads of their conversations). The first check only notes where it starts.
@@ -21,6 +21,8 @@ class NodeTriggerSlack extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'slack';
     public static $label = 'Slack message';
+    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/slack/<token> (controllers\TriggerController)
+    public static $endpoint = 'slack';
     public static $icon = 'bi-slack';
     public static $inputs = 0;
     public static $outputs = 1;
@@ -47,7 +49,7 @@ class NodeTriggerSlack extends \models\wf\WfNode {
 
     public static function initConfig() {
 	$token = \models\TriggerToken::newToken('hex');
-	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/slack/' . $token) ];
+	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/trigger/slack/' . $token) ];
     }
 
     public static function configSchema() {

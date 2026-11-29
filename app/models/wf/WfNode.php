@@ -67,6 +67,9 @@ class WfNode extends \sys\NestedModel {
     ];
     //a step started by the daemon's scheduler on its schedule (config of models\wf\WfSchedule); the class implements runScheduled()
     public static $scheduled = false;
+    //CLD: 2026-11-29T15:00:00+02:00: a trigger called by a vendor: its address /trigger/<endpoint>/<token> (controllers\TriggerController: the core's trait method
+    //<endpoint>Receive, a plugin's triggers/<endpoint>.php), its refusals <endpoint>.refused in the execution log ("<label> refused")
+    public static $endpoint = null;
     //outputs that follow the step's config (e.g. Switch: one per case): [ 'rows' => <config key of the rows>, 'label' => <row key of the
     //output's label>, 'after' => [ labels of the outputs after the rows ] ]; null = the class's $outputs / $outLabels. The designer applies the same rule (outPortsOf)
     public static $outPorts = null;
@@ -426,6 +429,17 @@ class WfNode extends \sys\NestedModel {
 	    }
 	}
 	return self::$nodeClasses;
+    }
+
+    //the registered steps with an endpoint ($endpoint): [ endpoint => class ]
+    public static function endpoints() {
+	$out = [];
+	foreach(self::nodeClasses() as $objectName) {
+	    $class = \V::app()->om->registry[$objectName]['class'];
+	    if ($class::$endpoint)
+		$out[$class::$endpoint] = $class;
+	}
+	return $out;
     }
 
     //getAll() built once per request (web: each request is its own; daemon: reset before each job, resetCache): the Workflow checks, the designer and the agent spec

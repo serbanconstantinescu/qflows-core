@@ -39,7 +39,7 @@ class ExecutionLog extends \sys\BaseModel {
 	//killed by a user (WfExecution::kill, the Overview)
 	'execution.cancel' => 'Execution killed',
 	'webhook.refused' => 'Webhook refused',
-	//CLD: 2026-11-29T12:00:00+02:00: the vendor triggers' refusals (<vendor>.refused): added by controllers\TriggerController::register
+	//CLD: 2026-11-29T15:00:00+02:00: the vendor triggers' refusals (<endpoint>.refused): from their steps (getSchema, WfNode::endpoints)
 	'job.failed' => 'Job failed',
 	//an AI step's tool calls sent for approval; the decisions applied (approved, rejected, not decided in time)
 	'ai.approval.ask' => 'Agent action awaiting approval',
@@ -52,6 +52,8 @@ class ExecutionLog extends \sys\BaseModel {
     public static $source = null;
 
     public function getSchema() {
+	foreach(\models\wf\WfNode::endpoints() as $endpoint => $class)
+	    static::$pluginActions["{$endpoint}.refused"] = $class::$label . ' refused';
 	return $this->logFields([
 	    [
 		'key' => 'source',

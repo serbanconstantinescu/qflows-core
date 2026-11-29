@@ -2,7 +2,7 @@
 
 /*
     GravityZone event - starts the workflow when Bitdefender GravityZone's Event Push Service sends events (JSON-RPC: params.events).
-    The step's address /gravityzone/<token> (the core's controllers\TriggerController: triggers/gravityzone.php) and a secret GravityZone sends as `Authorization: Bearer <secret>` (made when the step is added).
+    The step's address /trigger/gravityzone/<token> (the core's controllers\TriggerController: triggers/gravityzone.php) and a secret GravityZone sends as `Authorization: Bearer <secret>` (made when the step is added).
     Connect (on): publishing the workflow sets the push service of the credential's key to this address (push.setPushEventSettings: jsonRPC, the event types chosen, all when none),
     unpublishing turns it off (when it still points here): onPublish / onUnpublish (WorkflowController::publish / unpublish). A GravityZone key has one push service: connecting
     replaces what it had. Runs: one per event (the variable: the event as GravityZone sends it, with its `module`) or one per batch ({ events, count }); events of other types
@@ -16,6 +16,8 @@ class NodeTriggerGravityZone extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'gravityzone';
     public static $label = 'GravityZone event';
+    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/gravityzone/<token> (controllers\TriggerController)
+    public static $endpoint = 'gravityzone';
     public static $icon = 'bi-shield-exclamation';
     public static $inputs = 0;
     public static $outputs = 1;
@@ -86,7 +88,7 @@ class NodeTriggerGravityZone extends \models\wf\WfNode {
 
     public static function initConfig() {
 	$token = \models\TriggerToken::newToken('hex');
-	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/gravityzone/' . $token), 'secret' => bin2hex(random_bytes(24)) ];
+	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/trigger/gravityzone/' . $token), 'secret' => bin2hex(random_bytes(24)) ];
     }
 
     public function validates($options = []) {

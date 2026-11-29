@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-13T00:30:00+02:00: the Infobip message triggers (/infobip/<token>, NodeTriggerInfobip): Infobip POSTs JSON { results: [ … ] } - messages received (SMS,
+    CLD: 2026-11-13T00:30:00+02:00: the Infobip message triggers (/trigger/infobip/<token>, NodeTriggerInfobip): Infobip POSTs JSON { results: [ … ] } - messages received (SMS,
     WhatsApp, other channels) or delivery reports. Infobip does not sign them: the token is the credential. One run of the published version per result of a kind chosen (or
     one per post: Runs), at most NodeTriggerInfobip::MAX_RESULTS; the others are answered 200 and start nothing (Infobip retries other answers)
 */

@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-12T23:30:00+02:00: the Yousign event triggers (/yousign/<token>, NodeTriggerYousign): Yousign POSTs a webhook (JSON), signed in X-Yousign-Signature-256
+    CLD: 2026-11-12T23:30:00+02:00: the Yousign event triggers (/trigger/yousign/<token>, NodeTriggerYousign): Yousign POSTs a webhook (JSON), signed in X-Yousign-Signature-256
     (sha256=<HMAC-SHA256 of the body>) with the subscription's secret key, the step's Secret key. With a credential, a sandbox event must come to a sandbox credential's step and
     a production one to a production credential's. One run of the published version per event chosen; other events are answered 200 and start nothing (Yousign retries any
     other answer)

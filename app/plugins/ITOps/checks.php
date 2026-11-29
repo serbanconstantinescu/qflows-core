@@ -547,7 +547,7 @@ return [
 	    $init = \plugins\ITOps\models\node\NodeTriggerFortiGate::initConfig();
 	    $host = (string)parse_url($init['url'], PHP_URL_HOST);
 	    $this->check('fortigate: event: the CLI makes the webhook action: the URI without scheme, the port, %%log%%, the secret as Bearer', [ true, true, true, true ], [
-		str_contains($init['setup'], 'set uri "' . $host . '/fortigate/' . $init['token'] . '"'), str_contains($init['setup'], 'set port ' . ((int)(parse_url($init['url'], PHP_URL_PORT) ?: 443))),
+		str_contains($init['setup'], 'set uri "' . $host . '/trigger/fortigate/' . $init['token'] . '"'), str_contains($init['setup'], 'set port ' . ((int)(parse_url($init['url'], PHP_URL_PORT) ?: 443))),
 		str_contains($init['setup'], 'set http-body "%%log%%"'), str_contains($init['setup'], 'set value "Bearer ' . $init['secret'] . '"') ]);
 	    $wf = $this->workflow('fgt event', [ $n('t', 'trigger::fortigate', $init + [ 'variable' => 'ev' ]), $n('s', 'app::set', [ 'variable' => 'got', 'value' => '{{ ev.logid }}' ]), $e('e1', 't', 's') ]);
 	    $this->check('fortigate: event: the workflow is valid; the secret and setup kept', [ true, $init['secret'], $init['setup'] ],
@@ -1370,7 +1370,7 @@ return [
 	    $host = (string)parse_url($init['url'], PHP_URL_HOST);
 	    $moved = $N::forTransfer([ 'token' => $init['token'], 'secret' => $init['secret'], 'url' => 'https://old/x', 'setup' => 'old' ]);
 	    $this->check('synology: notification: the address holds the token and the key; the setup shows it; an import makes both again from the token and the secret', [
-		true, true, $init['url'], true ], [ str_contains($init['url'], '/synology/' . $init['token'] . '?key=' . $init['secret']), str_contains($init['setup'], $init['url']),
+		true, true, $init['url'], true ], [ str_contains($init['url'], '/trigger/synology/' . $init['token'] . '?key=' . $init['secret']), str_contains($init['setup'], $init['url']),
 		$moved['url'], str_contains($moved['setup'], $init['url']) ]);
 	    $wf = $this->workflow('syno notification', [ $n('t', 'trigger::synology-notification', $init + [ 'categories' => [ 'storage', 'disk' ], 'variable' => 'ev' ]),
 		$n('s', 'app::set', [ 'variable' => 'got', 'value' => '{{ ev.category }}' ]), $e('e1', 't', 's') ]);

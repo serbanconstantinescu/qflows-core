@@ -10,7 +10,7 @@ namespace models\log;
 
 trait LogTrait {
 
-    //CLD: 2026-11-29T12:00:00+02:00: actions added at start (key => label): the plugins' (in their constructors), the vendor triggers' refusals (controllers\TriggerController::register)
+    //CLD: 2026-11-29T12:00:00+02:00: actions added at start (key => label): the plugins' (in their constructors), the vendor triggers' refusals (ExecutionLog::getSchema)
     public static $pluginActions = [];
 
     //longest value kept (characters of its text / JSON form)

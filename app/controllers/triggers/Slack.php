@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-25T14:00:00+02:00: the Slack message trigger receiving events (/slack/<token>, NodeTriggerSlack): Slack POSTs JSON, signed with the app's signing secret
+    CLD: 2026-11-25T14:00:00+02:00: the Slack message trigger receiving events (/trigger/slack/<token>, NodeTriggerSlack): Slack POSTs JSON, signed with the app's signing secret
     (X-Slack-Signature, X-Slack-Request-Timestamp; the trigger's credential holds it):
 	url_verification  Slack checks the address when it is entered (Event Subscriptions): its challenge answered
 	event_callback    a message event (message, app_mention): a run of the published version when it is for the app (NodeTriggerSlack::startMessage), each message once

@@ -111,10 +111,6 @@ class Boot {
 		$services['haraka'] = $s;
 	}, 7);
 
-	//CLD: 2026-11-29T12:00:00+02:00: the vendor triggers (the core's and the plugins', hook trigger:vendors): their refusals' labels in the execution log; in the web,
-	//their endpoints `/<vendor>/<32 hex token>` -> TriggerController::receive, without a session (before the session opens: on:init, priority 10)
-	\V::app()->hooks->addHook('on:init', [ \controllers\TriggerController::class, 'register' ], 5);
-
 	if (\V::app()->config('app.mode') != 'web')
 	    return;
 
@@ -125,6 +121,9 @@ class Boot {
 	//the Webhook trigger's endpoint: `/hook/<32 hex token>` -> HookController::receive; callers are not users: no session
 	\V::app()->session->noSessionFor('/hook/');
 	\V::app()->router->add_rule('hook/<id:[a-f0-9]{32}>', 'hook/receive', true);
+	//CLD: 2026-11-29T15:00:00+02:00: the vendor triggers' endpoints: `/trigger/<endpoint>/<32 hex token>` -> TriggerController::receive (the steps' $endpoint); no session
+	\V::app()->session->noSessionFor('/trigger/');
+	\V::app()->router->add_rule('trigger/<vendor:[a-z0-9]+>/<id:[a-f0-9]{32}>', 'trigger/receive', true);
 
 	\V::app()->router->add_rule('form/<id:[a-f0-9]{32}>', 'form/open', true);
 	\V::app()->router->add_rule('task/<id:[a-f0-9]{24}>', 'task/open', true);

@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-26T01:00:00+02:00: the Entra ID change trigger's Graph change notifications (/entra/<token>, NodeTriggerEntra, Receive: notifications):
+    CLD: 2026-11-26T01:00:00+02:00: the Entra ID change trigger's Graph change notifications (/trigger/entra/<token>, NodeTriggerEntra, Receive: notifications):
 	?validationToken=…  Graph checks the address when the step subscribes: the token answered as text, at once
 	POST { value: [ … ] } the notifications: each one's clientState must be the step's secret; the step's check is queued (util\Scheduler::run, one per minute at most), which
 	                      reads what changed with its delta queries; answered 202 at once (Graph wants an answer within 3 seconds)

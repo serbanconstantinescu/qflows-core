@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-26T00:00:00+02:00: the GitLab event trigger receiving a webhook (/gitlab/<token>, NodeTriggerGitLab, Receive: a webhook): GitLab POSTs JSON with the step's
+    CLD: 2026-11-26T00:00:00+02:00: the GitLab event trigger receiving a webhook (/trigger/gitlab/<token>, NodeTriggerGitLab, Receive: a webhook): GitLab POSTs JSON with the step's
     secret token in X-Gitlab-Token, the kind in object_kind (and X-Gitlab-Event), the delivery's ID in X-Gitlab-Event-UUID (or Idempotency-Key). An event chosen (and its
     actions, branches, project): one run of the published version, each delivery once; others are answered 200 and start nothing (GitLab turns a webhook off after repeated
     failures)

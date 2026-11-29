@@ -2,7 +2,7 @@
 
 /*
     CLD: 2026-11-20T12:00:00+02:00: Synology notification - starts the workflow when DSM sends a notification (Control Panel > Notification > Webhooks, a custom webhook:
-    POST, JSON, its message in a body parameter, to the step's address /synology/<token>?key=<secret>; triggers/synology.php). Both are made when the step is added;
+    POST, JSON, its message in a body parameter, to the step's address /trigger/synology/<token>?key=<secret>; triggers/synology.php). Both are made when the step is added;
     the step shows how to set the webhook up (`setup`, read-only). DSM's messages are text: each is given a category from its words (English DSM messages; categorize()):
 	storage, disk, backup, security, power, update, test (DSM's test message), other
     and `problem` (its words say something failed or is wrong). Only the categories chosen start runs (the others answered 200 all the same). The variable: { text, title
@@ -16,6 +16,8 @@ class NodeTriggerSynologyNotification extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'synology-notification';
     public static $label = 'Synology notification';
+    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/synology/<token> (controllers\TriggerController)
+    public static $endpoint = 'synology';
     public static $icon = 'bi-bell';
     public static $inputs = 0;
     public static $outputs = 1;
@@ -49,7 +51,7 @@ class NodeTriggerSynologyNotification extends \models\wf\WfNode {
     public static function initConfig() {
 	$token = \models\TriggerToken::newToken('hex');
 	$secret = bin2hex(random_bytes(24));
-	$url = \V::app()->createAbsoluteUrl('/synology/' . $token) . '?key=' . $secret;
+	$url = \V::app()->createAbsoluteUrl('/trigger/synology/' . $token) . '?key=' . $secret;
 	return [ 'token' => $token, 'url' => $url, 'secret' => $secret, 'setup' => self::setup($url) ];
     }
 
@@ -57,7 +59,7 @@ class NodeTriggerSynologyNotification extends \models\wf\WfNode {
     public static function forTransfer(array $config) {
 	if (!preg_match('/^[a-f0-9]{48}$/', (string)($config['secret'] ?? '')))
 	    $config['secret'] = bin2hex(random_bytes(24));
-	$url = \V::app()->createAbsoluteUrl('/synology/' . (string)($config['token'] ?? '')) . '?key=' . $config['secret'];
+	$url = \V::app()->createAbsoluteUrl('/trigger/synology/' . (string)($config['token'] ?? '')) . '?key=' . $config['secret'];
 	return [ 'url' => $url, 'setup' => self::setup($url) ] + $config;
     }
 

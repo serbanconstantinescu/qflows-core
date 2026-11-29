@@ -1,7 +1,7 @@
 <?php
 
 /*
-    the FortiGate event triggers (/fortigate/<token>, NodeTriggerFortiGate), run by the core's controllers\TriggerController (bound to it): a FortiGate automation stitch's webhook
+    the FortiGate event triggers (/trigger/fortigate/<token>, NodeTriggerFortiGate), run by the core's controllers\TriggerController (bound to it): a FortiGate automation stitch's webhook
     action POSTs the log (%%log%%, JSON) with `Authorization: Bearer <the step's secret>`. One run of the published version per request, with the body in the step's variable
     (JSON as sent, else { raw }) and received_at; answered 200 when started
 */

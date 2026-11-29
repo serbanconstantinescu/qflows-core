@@ -25,6 +25,8 @@ class Migrations {
 	[ 'id' => 'personalProjects', 'version' => '0.99.868', 'label' => 'a personal project for each user who has none', 'method' => 'personalProjects' ],
 	//CLD: 2026-11-29T12:00:00+02:00: the collections of the installation's MCP servers renamed (models\mcp\McpServerAccess, McpServerSlot)
 	[ 'id' => 'mcpServerCollections', 'version' => '0.99.985', 'label' => 'collections toolserver_access, toolserver_slots renamed mcpserver_access, mcpserver_slots', 'method' => 'mcpServerCollections' ],
+	//CLD: 2026-11-29T15:00:00+02:00: the vendor triggers' addresses moved under /trigger/ (controllers\TriggerController)
+	[ 'id' => 'triggerAddresses', 'version' => '0.99.987', 'label' => 'the vendor triggers\' addresses /<vendor>/<token> moved to /trigger/<vendor>/<token>', 'method' => 'triggerAddresses' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -183,6 +185,24 @@ class Migrations {
 	    $n++;
 	}
 	return ($dryRun ? 'would make ' : 'made ') . Format::plural($n, 'personal project');
+    }
+
+    //0.99.987: the vendor triggers' steps (as they were then: step type => the address's first segment): their address in the config (url; FortiGate's setup, the CLI that
+    //makes its webhook) moved from /<vendor>/<token> to /trigger/<vendor>/<token>. Vendors subscribed on publish (Shopify, Yousign, GravityZone, Entra ID) get the new address
+    //when the workflow is published again; webhooks made by hand on the vendor's side are changed there
+    const TRIGGER_ENDPOINTS = [ 'trigger::shopify' => 'shopify', 'trigger::infobip' => 'infobip', 'trigger::yousign' => 'yousign', 'trigger::slack' => 'slack', 'trigger::s3' => 's3',
+	'trigger::github' => 'github', 'trigger::gitlab' => 'gitlab', 'trigger::entra' => 'entra', 'trigger::okta' => 'okta', 'trigger::gravityzone' => 'gravityzone',
+	'trigger::fortigate' => 'fortigate', 'trigger::synology-notification' => 'synology' ];
+
+    protected static function triggerAddresses($dryRun) {
+	[ $docs, $steps ] = self::eachNode(function(array $node) {
+	    $vendor = self::TRIGGER_ENDPOINTS[$node['fqname'] ?? ''] ?? null;
+	    if ($vendor === null || !is_array($node['config'] ?? null))
+		return null;
+	    $node['config'] = self::mapTexts($node['config'], fn($t) => preg_replace('~(?<!/trigger)/' . $vendor . '/(?=[a-f0-9]{32}(?![a-f0-9]))~', "/trigger/{$vendor}/", $t));
+	    return $node;
+	}, $dryRun);
+	return ($dryRun ? 'would change ' : 'changed ') . "{$steps} steps in {$docs} documents (workflows, versions, executions that may still run)";
     }
 
     //0.99.985: the collections of the accounts' MCP servers and their open sessions renamed; one whose new name is already there is left as it is (said in the summary)

@@ -5,7 +5,7 @@
     What changed is read with Graph's delta queries (users/delta, groups/delta with members), from where the last check ended (models\TriggerState: { users, groups: deltaLinks,
     since, subs }); the first check reads to the end and only notes where it is. How often (setting Receive):
 	poll           on the step's schedule (models\wf\WfSchedule, every 5 minutes by default)
-	notifications  Graph's change notifications: the step subscribes to users and / or groups (notificationUrl /entra/<token>, clientState the step's secret; renewed by
+	notifications  Graph's change notifications: the step subscribes to users and / or groups (notificationUrl /trigger/entra/<token>, clientState the step's secret; renewed by
 	               the step's hourly check before they end, at most 3 days ahead); each notification makes the check run at once (controllers\triggers\Entra queues it)
     The variable (default `change`): { kind (userCreated, userUpdated, userDeleted, memberAdded, memberRemoved), user: { id, displayName, upn, mail, enabled, … }, group: { id,
     displayName } (members), at }
@@ -17,6 +17,8 @@ class NodeTriggerEntra extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'entra';
     public static $label = 'Entra ID change';
+    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/entra/<token> (controllers\TriggerController)
+    public static $endpoint = 'entra';
     public static $icon = 'bi-person-badge';
     public static $inputs = 0;
     public static $outputs = 1;
@@ -38,7 +40,7 @@ class NodeTriggerEntra extends \models\wf\WfNode {
 
     public static function initConfig() {
 	$token = \models\TriggerToken::newToken('hex');
-	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/entra/' . $token), 'secret' => bin2hex(random_bytes(20)) ];
+	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/trigger/entra/' . $token), 'secret' => bin2hex(random_bytes(20)) ];
     }
 
     public static function forTransfer(array $config) {

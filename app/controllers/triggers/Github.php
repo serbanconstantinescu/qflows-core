@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-25T21:00:00+02:00: the GitHub event trigger receiving a webhook (/github/<token>, NodeTriggerGitHub, Receive: a webhook): GitHub POSTs JSON (content type
+    CLD: 2026-11-25T21:00:00+02:00: the GitHub event trigger receiving a webhook (/trigger/github/<token>, NodeTriggerGitHub, Receive: a webhook): GitHub POSTs JSON (content type
     application/json; a form's payload= is read too), signed with the step's secret (X-Hub-Signature-256), the event in X-GitHub-Event, the delivery's ID in X-GitHub-Delivery.
     ping (when the webhook is made) answered; an event chosen (and its actions, branches, repository): one run of the published version, each delivery once.
     Anything else is answered 200 and starts nothing

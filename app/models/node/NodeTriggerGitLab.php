@@ -2,7 +2,7 @@
 
 /*
     CLD: 2026-11-26T00:00:00+02:00: GitLab event - starts the workflow on what happens in GitLab. How events are noticed (setting Receive):
-	webhook  a project's (or group's) webhook posts to the step's address /gitlab/<token> (controllers\triggers\Gitlab) with the step's secret token (X-Gitlab-Token): the
+	webhook  a project's (or group's) webhook posts to the step's address /trigger/gitlab/<token> (controllers\triggers\Gitlab) with the step's secret token (X-Gitlab-Token): the
 	         events chosen (by their object_kind), optionally only some actions (open, close, merge, …; a pipeline's: its status), branches (pushes, pipelines) and a project;
 	         each delivery once (X-Gitlab-Event-UUID, Idempotency-Key)
 	poll     the step checks a project on its schedule (models\wf\WfSchedule, every 5 minutes by default) with the credential: issues opened, merge requests opened or merged,
@@ -17,6 +17,8 @@ class NodeTriggerGitLab extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'gitlab';
     public static $label = 'GitLab event';
+    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/gitlab/<token> (controllers\TriggerController)
+    public static $endpoint = 'gitlab';
     public static $icon = 'bi-gitlab';
     public static $inputs = 0;
     public static $outputs = 1;
@@ -39,7 +41,7 @@ class NodeTriggerGitLab extends \models\wf\WfNode {
 
     public static function initConfig() {
 	$token = \models\TriggerToken::newToken('hex');
-	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/gitlab/' . $token), 'secret' => bin2hex(random_bytes(20)) ];
+	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/trigger/gitlab/' . $token), 'secret' => bin2hex(random_bytes(20)) ];
     }
 
     //an import (util\Transfer): a secret of its own here

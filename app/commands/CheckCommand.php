@@ -8914,7 +8914,7 @@ class CheckCommand extends \sys\BaseController {
 	    //the address: what the web server refuses (it checks the certificate is AWS's: the suite's own cannot pass there)
 	    $init = $TS::initConfig();
 	    $ev = $this->workflow('s3 events', [ $n('t', 'trigger::s3', $init + [ 'credential' => (string)$docs->_id ] + $cfgSns), $n('s', 'app::set', [ 'variable' => 'got', 'value' => '{{ object.key }}' ]), $e('e1', 't', 's') ]);
-	    $this->check('s3: object: notifications: the workflow is valid; its address', [ true, true ], [ $ev->validates(), (bool)preg_match('~/s3/[a-f0-9]{32}$~', (string)$init['url']) ]);
+	    $this->check('s3: object: notifications: the workflow is valid; its address', [ true, true ], [ $ev->validates(), (bool)preg_match('~/trigger/s3/[a-f0-9]{32}$~', (string)$init['url']) ]);
 	    $ev->save();
 	    $this->created[] = $ev->_id;
 	    $wfs[] = $ev;
@@ -9207,7 +9207,7 @@ class CheckCommand extends \sys\BaseController {
 	    $init = $TS::initConfig();
 	    $ev = $this->workflow('slack events', [ $n('t', 'trigger::slack', $init + [ 'credential' => (string)$tok->_id, 'receive' => 'events', 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ]),
 		$n('s', 'app::set', [ 'variable' => 'got', 'value' => '{{ message }}' ]), $e('e1', 't', 's') ]);
-	    $this->check('slack: message: events: the workflow is valid; its address', [ true, true ], [ $ev->validates(), (bool)preg_match('~/slack/[a-f0-9]{32}$~', (string)$init['url']) ]);
+	    $this->check('slack: message: events: the workflow is valid; its address', [ true, true ], [ $ev->validates(), (bool)preg_match('~/trigger/slack/[a-f0-9]{32}$~', (string)$init['url']) ]);
 	    $ev->save();
 	    $this->created[] = $ev->_id;
 	    $wfs[] = $ev;
@@ -9448,7 +9448,7 @@ class CheckCommand extends \sys\BaseController {
 		$n('s', 'app::set', [ 'variable' => 'got', 'value' => '{{ msg.text }}' ]), $e('e1', 't', 's') ]);
 	    $noKind = $this->errorsOf('infobip none', [ $n('t', 'trigger::infobip', $TI::initConfig() + [ 'kinds' => [], 'variable' => 'msg' ]) ]);
 	    $this->check('infobip: message: the workflow is valid; no kind chosen refused; its address', [ true, true, true ], [ $wf->validates(),
-		str_contains(json_encode($noKind), 'choose at least one kind'), (bool)preg_match('~/infobip/[a-f0-9]{32}$~', (string)$init['url']) ]);
+		str_contains(json_encode($noKind), 'choose at least one kind'), (bool)preg_match('~/trigger/infobip/[a-f0-9]{32}$~', (string)$init['url']) ]);
 	    $wf->save();
 	    $this->created[] = $wf->_id;
 	    $wfs[] = $wf;
@@ -9706,7 +9706,7 @@ class CheckCommand extends \sys\BaseController {
 	    $shortKey = $this->errorsOf('yousign key', [ $n('t', 'trigger::yousign', [ 'secretKey' => 'short' ] + $cfg) ]);
 	    $this->check('yousign: event: the workflow is valid (a secret key of 32 made); no event refused; Connect with a short key refused; its address', [ true, 32, true, true, true ], [
 		$wf->validates(), strlen((string)$init['secretKey']), str_contains(json_encode($noEvent), 'choose at least one event'), str_contains(json_encode($shortKey), '32 characters'),
-		(bool)preg_match('~/yousign/[a-f0-9]{32}$~', (string)$init['url']) ]);
+		(bool)preg_match('~/trigger/yousign/[a-f0-9]{32}$~', (string)$init['url']) ]);
 	    $wf->save();
 	    $this->created[] = $wf->_id;
 	    $wfs[] = $wf;

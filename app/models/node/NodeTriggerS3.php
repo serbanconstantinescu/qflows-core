@@ -7,7 +7,7 @@
 	      S3-compatible service, nothing to set up. models\TriggerState keeps what it has seen ({ seen: [ [ md5(key), etag ] ] }, locked during a check): the first check only
 	      notes the objects there; later ones start runs for new objects (and, with "New or changed", those whose ETag changed); at most MAX_RUNS per check (the others: the
 	      next check), MAX_OBJECTS read (more: not watched, logged)
-	sns   Amazon S3's event notifications through an SNS topic subscribed to the step's address /s3/<token> (controllers\triggers\S3): at once. Each post's signature is
+	sns   Amazon S3's event notifications through an SNS topic subscribed to the step's address /trigger/s3/<token> (controllers\triggers\S3): at once. Each post's signature is
 	      checked (util\vendor\Sns), its topic must be the step's Topic ARN; the subscription is confirmed by itself; each SNS message is taken once
     The variable: the object ({ bucket, key, name, folder, size, modified, etag, storageClass, url, change: new | changed | removed, event (sns: S3's event name) }), or
     { objects, count } per check / post
@@ -20,6 +20,8 @@ class NodeTriggerS3 extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 's3';
     public static $label = 'S3 object';
+    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/s3/<token> (controllers\TriggerController)
+    public static $endpoint = 's3';
     public static $icon = 'bi-bucket';
     public static $inputs = 0;
     public static $outputs = 1;
@@ -42,7 +44,7 @@ class NodeTriggerS3 extends \models\wf\WfNode {
 
     public static function initConfig() {
 	$token = \models\TriggerToken::newToken('hex');
-	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/s3/' . $token) ];
+	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/trigger/s3/' . $token) ];
     }
 
     public static function configSchema() {

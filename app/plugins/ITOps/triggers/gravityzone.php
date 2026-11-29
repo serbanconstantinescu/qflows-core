@@ -1,7 +1,7 @@
 <?php
 
 /*
-    the GravityZone event triggers (/gravityzone/<token>, NodeTriggerGravityZone), run by the core's controllers\TriggerController (bound to it): GravityZone's Event Push Service
+    the GravityZone event triggers (/trigger/gravityzone/<token>, NodeTriggerGravityZone), run by the core's controllers\TriggerController (bound to it): GravityZone's Event Push Service
     POSTs batches of events (JSON-RPC 2.0: params.events; a list, or { events }, accepted too) with `Authorization: Bearer <the step's secret>`. The events of the types the step
     chose start runs of the published version: one per event, or one per batch (at most NodeTriggerGravityZone::MAX_RUNS runs per request: the others are logged as left out).
     Answered 200 with a JSON-RPC result (GravityZone counts any other answer as an error)

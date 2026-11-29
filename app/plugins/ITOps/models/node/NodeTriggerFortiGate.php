@@ -2,7 +2,7 @@
 
 /*
     FortiGate event - starts the workflow when a FortiGate automation stitch calls it: the stitch's trigger (an event log ID, an IOC, an HA
-    failover, a configuration change, high CPU, ...) chosen on the FortiGate, its webhook action sending the log (%%log%%) to the step's address /fortigate/<token>
+    failover, a configuration change, high CPU, ...) chosen on the FortiGate, its webhook action sending the log (%%log%%) to the step's address /trigger/fortigate/<token>
     (triggers/fortigate.php) with `Authorization: Bearer <secret>`. Both are made when the step is added; the step shows the FortiOS CLI that creates the webhook action
     (`setup`, read-only). The variable: the JSON body as sent (the log's fields: logid, type, subtype, level, devname, srcip, ...), plus received_at; a body that is not JSON:
     { raw, received_at }
@@ -15,6 +15,8 @@ class NodeTriggerFortiGate extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'fortigate';
     public static $label = 'FortiGate event';
+    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/fortigate/<token> (controllers\TriggerController)
+    public static $endpoint = 'fortigate';
     public static $icon = 'bi-bricks';
     public static $inputs = 0;
     public static $outputs = 1;
@@ -25,7 +27,7 @@ class NodeTriggerFortiGate extends \models\wf\WfNode {
 
     public static function initConfig() {
 	$token = \models\TriggerToken::newToken('hex');
-	$url = \V::app()->createAbsoluteUrl('/fortigate/' . $token);
+	$url = \V::app()->createAbsoluteUrl('/trigger/fortigate/' . $token);
 	$secret = bin2hex(random_bytes(24));
 	return [ 'token' => $token, 'url' => $url, 'secret' => $secret, 'setup' => self::cli($url, $secret, $token) ];
     }

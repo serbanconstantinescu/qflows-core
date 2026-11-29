@@ -1,14 +1,12 @@
 <?php
 
 /*
-    CLD: 2026-11-29T12:00:00+02:00: the public endpoints of the vendor triggers: `/<vendor>/<32 hex token>` -> TriggerController::receive. Vendors call them, not users:
-    no session, no CSRF token; the URL's token (and each vendor's signature or secret) is the credential.
-	VENDORS            the core's: vendor (the address's first segment) => trigger (the step's type), label (the execution log's action <vendor>.refused);
-	                   handled by its trait (controllers\triggers\<Vendor>: <vendor>Receive)
-	hook trigger:vendors  the plugins' (an \ArrayObject, added to in their constructors): vendor => trigger, label, file: a PHP file returning
-	                   function($req, $resp, $type), run as a method of this controller (bound to it: its helpers, refuse, clean)
-    register (on:init, before the session opens): the labels in the execution log's actions; in the web, one route for them all and no session for their paths.
-    The handlers share: open (the trigger, POST, the body within its limit), json, startRun; refusals as HookController's, logged for the workflow (<vendor>.refused)
+    CLD: 2026-11-29T15:00:00+02:00: the public endpoints of the vendor triggers: `/trigger/<endpoint>/<32 hex token>` -> TriggerController::receive (route in sys\Boot).
+    Vendors call them, not users: no session, no CSRF token; the URL's token (and each vendor's signature or secret) is the credential.
+    The endpoint is a registered step's $endpoint (models\wf\WfNode::endpoints: the core's, the enabled plugins'; none: 404), its type the trigger's; handled by
+	the core's steps     their trait here (controllers\triggers\<Vendor>: <endpoint>Receive)
+	a plugin's steps     the plugin's triggers/<endpoint>.php, a PHP file returning function($req, $resp, $type), run as a method of this controller (bound to it)
+    The handlers share: open (the trigger, POST, the body within its limit), json, startRun; refusals as HookController's, logged for the workflow (<endpoint>.refused)
 */
 
 namespace controllers;
@@ -17,59 +15,28 @@ class TriggerController extends \sys\APIController {
 
     use triggers\Shopify, triggers\Infobip, triggers\Yousign, triggers\Slack, triggers\S3, triggers\Github, triggers\Gitlab, triggers\Entra, triggers\Okta;
 
-    const VENDORS = [
-	'shopify' => [ 'trigger' => 'trigger::shopify', 'label' => 'Shopify event refused' ],
-	'infobip' => [ 'trigger' => 'trigger::infobip', 'label' => 'Infobip message refused' ],
-	'yousign' => [ 'trigger' => 'trigger::yousign', 'label' => 'Yousign event refused' ],
-	'slack' => [ 'trigger' => 'trigger::slack', 'label' => 'Slack event refused' ],
-	's3' => [ 'trigger' => 'trigger::s3', 'label' => 'S3 event notification refused' ],
-	'github' => [ 'trigger' => 'trigger::github', 'label' => 'GitHub event refused' ],
-	'gitlab' => [ 'trigger' => 'trigger::gitlab', 'label' => 'GitLab event refused' ],
-	'entra' => [ 'trigger' => 'trigger::entra', 'label' => 'Entra ID notification refused' ],
-	'okta' => [ 'trigger' => 'trigger::okta', 'label' => 'Okta event refused' ],
-    ];
-
-    private static $vendors = null;
-
     //when the request came: the runs' received_at (as a date, and as text in their variables)
     protected $received = null;
     protected $receivedAt = '';
 
-    //the core's vendors and the plugins'
-    public static function vendors() {
-	if (self::$vendors === null) {
-	    $added = new \ArrayObject();
-	    \V::app()->hooks->applyHook('trigger:vendors', [ $added ]);
-	    self::$vendors = self::VENDORS + $added->getArrayCopy();
-	}
-	return self::$vendors;
-    }
-
-    //on:init (sys\Boot), before the session opens
-    public static function register() {
-	$vendors = self::vendors();
-	foreach($vendors as $vendor => $def)
-	    \models\ExecutionLog::$pluginActions["{$vendor}.refused"] = $def['label'];
-	if (\V::app()->config('app.mode') != 'web')
-	    return;
-	foreach(array_keys($vendors) as $vendor)
-	    \V::app()->session->noSessionFor("/{$vendor}/");
-	\V::app()->router->add_rule('<vendor:(' . implode('|', array_keys($vendors)) . ')>/<id:[a-f0-9]{32}>', 'trigger/receive', true);
-    }
-
     //called by the vendors
     public function receive($req, $resp) {
-	$vendor = (string)($req->query['vendor'] ?? '');
-	$def = self::vendors()[$vendor] ?? null;
-	if (!$def)
+	$endpoint = (string)($req->query['vendor'] ?? '');
+	$class = \models\wf\WfNode::endpoints()[$endpoint] ?? null;
+	if (!$class)
 	    $this->refuse(404, 'Not found');
-	$this->refused = "{$vendor}.refused";
+	$this->refused = "{$endpoint}.refused";
 	$this->received = new \MongoDB\BSON\UTCDateTime();
 	$this->receivedAt = $this->received->toDateTime()->format(DATE_ATOM);
-	if (isset($def['file']))
-	    \Closure::bind(require $def['file'], $this, self::class)($req, $resp, $def['trigger']);
+	$type = $class::$type . '::' . $class::$name;
+	//a plugin's step: plugins\<Plugin>\...
+	$ns = explode('\\', ltrim($class, '\\'));
+	if (method_exists($this, $endpoint . 'Receive'))
+	    $this->{$endpoint . 'Receive'}($req, $resp, $type);
+	elseif ($ns[0] === 'plugins' && is_file($file = BASE . "/app/plugins/{$ns[1]}/triggers/{$endpoint}.php"))
+	    \Closure::bind(require $file, $this, self::class)($req, $resp, $type);
 	else
-	    $this->{$vendor . 'Receive'}($req, $resp, $def['trigger']);
+	    $this->refuse(404, 'Not found');
     }
 
     //the trigger of $type with the address's token, a POST, its body (as sent: signatures are of these bytes) within $max, also without a Content-Length (chunked):

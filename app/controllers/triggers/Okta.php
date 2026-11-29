@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-26T02:00:00+02:00: the Okta event trigger's event hook (/okta/<token>, NodeTriggerOkta, Receive: an event hook):
+    CLD: 2026-11-26T02:00:00+02:00: the Okta event trigger's event hook (/trigger/okta/<token>, NodeTriggerOkta, Receive: an event hook):
 	GET with x-okta-verification-challenge  Okta's one-time verification when the hook is made: { verification: the challenge }
 	POST { data: { events: [ … ] } }         its Authorization header must be the step's secret; each event of the step's types and outcome (and not taken already): a run of
 	                                         the published version; answered 200 at once (Okta waits 3 seconds, and retries once)

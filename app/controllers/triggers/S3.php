@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-25T18:00:00+02:00: the S3 object trigger receiving event notifications (/s3/<token>, NodeTriggerS3, Receive: S3 event notifications): Amazon SNS POSTs JSON
+    CLD: 2026-11-25T18:00:00+02:00: the S3 object trigger receiving event notifications (/trigger/s3/<token>, NodeTriggerS3, Receive: S3 event notifications): Amazon SNS POSTs JSON
     (Content-Type text/plain), signed (util\vendor\Sns::verify), of the step's topic only:
 	SubscriptionConfirmation  confirmed (its SubscribeURL), when the subscription is made
 	Notification              its Message: S3's event ({ Records: [ … ] }; s3:TestEvent ignored): a run per object of the bucket, prefix and names (or one with them all);

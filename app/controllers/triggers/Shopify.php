@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-12T10:00:00+02:00: the Shopify event triggers (/shopify/<token>, NodeTriggerShopify): Shopify POSTs a webhook (JSON), signed in
+    CLD: 2026-11-12T10:00:00+02:00: the Shopify event triggers (/trigger/shopify/<token>, NodeTriggerShopify): Shopify POSTs a webhook (JSON), signed in
     X-Shopify-Hmac-Sha256 with the app's client secret or the store's signing key (NodeTriggerShopify::secretOf). With a credential, the store must be the credential's
     (X-Shopify-Shop-Domain: an app installed on several stores signs them all with one secret). One run of the published version per webhook of a topic chosen; other topics
     are answered 200 and start nothing (Shopify retries any other answer, and removes subscriptions that keep failing)

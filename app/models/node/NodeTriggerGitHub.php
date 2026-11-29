@@ -2,7 +2,7 @@
 
 /*
     CLD: 2026-11-25T21:00:00+02:00: GitHub event - starts the workflow on what happens in GitHub. How events are noticed (setting Receive):
-	webhook  a repository's (or organization's) webhook posts to the step's address /github/<token> (controllers\triggers\Github), signed with the step's secret
+	webhook  a repository's (or organization's) webhook posts to the step's address /trigger/github/<token> (controllers\triggers\Github), signed with the step's secret
 	         (X-Hub-Signature-256): the events chosen, optionally only some actions (opened, closed, …), branches (push, workflow runs) and a repository; each delivery once
 	poll     the step checks a repository on its schedule (models\wf\WfSchedule, every 5 minutes by default) with the credential: issues opened, pull requests opened or merged,
 	         workflow runs completed or failed, releases published, since the last check (models\TriggerState: { since, seen }); the first check only notes the time
@@ -16,6 +16,8 @@ class NodeTriggerGitHub extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'github';
     public static $label = 'GitHub event';
+    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/github/<token> (controllers\TriggerController)
+    public static $endpoint = 'github';
     public static $icon = 'bi-github';
     public static $inputs = 0;
     public static $outputs = 1;
@@ -38,7 +40,7 @@ class NodeTriggerGitHub extends \models\wf\WfNode {
 
     public static function initConfig() {
 	$token = \models\TriggerToken::newToken('hex');
-	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/github/' . $token), 'secret' => bin2hex(random_bytes(20)) ];
+	return [ 'token' => $token, 'url' => \V::app()->createAbsoluteUrl('/trigger/github/' . $token), 'secret' => bin2hex(random_bytes(20)) ];
     }
 
     //an import (util\Transfer): a secret of its own here

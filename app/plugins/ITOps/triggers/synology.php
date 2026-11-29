@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-20T12:00:00+02:00: the Synology notification triggers (/synology/<token>, NodeTriggerSynologyNotification), run by the core's controllers\TriggerController (bound
+    CLD: 2026-11-20T12:00:00+02:00: the Synology notification triggers (/trigger/synology/<token>, NodeTriggerSynologyNotification), run by the core's controllers\TriggerController (bound
     to it): DSM's custom webhook POSTs a notification (JSON or a form; its message in a parameter) with the step's secret in the address (?key=) or as `Authorization: Bearer`.
     One run of the published version per notification of a category chosen, the notification in the step's variable (NodeTriggerSynologyNotification::notification) with
     received_at; another category: answered 200, no run
