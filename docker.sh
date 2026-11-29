@@ -7,7 +7,8 @@
 #the app image clones the code (QFLOWS_REPO at QFLOWS_COMMIT: QFLOWS_BRANCH's head when installed or updated); the outgoing mail to mailpit by default;
 #the options as name=value, saying what they choose (--mail=mailpit|host-haraka, --browser=yes|no, --code=image|working-tree); docker.sh help lists the commands and options.
 #docker compose itself works as well (from docker/: COMPOSE_FILE is in .env). Run as a user of the docker group (or root).
-#CLD: 2026-11-17T00:30:00+02:00: --plugins=<list> clones plugins kept in their own (public) repositories into the image (PLUGINS: their names, repositories); demo / demo-delete
+#CLD: 2026-11-29T16:00:00+02:00: --plugins=<list> clones plugins kept in their own (public) repositories into the image (PLUGINS: their names, repositories) and turns on
+#itops (ITOps, in the app's repository: nothing cloned, off by default); demo / demo-delete
 #run demo::create / demo::delete in the app container, their options passed on (with Mailpit: its emails kept, --keep-emails)
 
 set -euo pipefail
@@ -19,14 +20,15 @@ trap 'rm -rf "${FETCH_TMP:-}"' EXIT
 DOCKER_DIR="$SELF_DIR/docker"
 ENV_FILE="$DOCKER_DIR/.env"
 REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
-# the plugins --plugins can add: option name => the plugin's name, its repository
+# the plugins --plugins can add: option name => the plugin's name, its repository (none: in the app's repository)
 declare -A PLUGINS=(
     [regional-ro]="RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git"
     [regional-eu]="RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git"
+    [itops]="ITOps"
 )
-#CLD: 2026-11-17T01:30:00+02:00: on by default (a new .env, or one from before the plugins' setting); their order (the associative array has none)
+#CLD: 2026-11-29T16:00:00+02:00: the regional ones on by default (a new .env, or one from before the plugins' setting), itops not; their order (the associative array has none)
 PLUGINS_DEFAULT=regional-ro,regional-eu
-PLUGINS_ORDER=(regional-ro regional-eu)
+PLUGINS_ORDER=(regional-ro regional-eu itops)
 BRANCH_DEFAULT="main"
 # the repository's working tree (docker/ is its own, never downloaded)
 CHECKOUT=0
@@ -60,8 +62,10 @@ Options (install, setup): what is not given is asked; the defaults are the curre
   --browser=yes|no          the web browser for the AI steps (playwright)
   --code=image              the app's code as cloned in the image
   --code=working-tree       development, in a clone of the repository only: its working tree mounted over the image's code
-  --plugins=<list>|none     plugins cloned into the image, separated by commas (default: both): regional-ro (Romania: ANAF, BNR, e-Factura,
-                            couriers, ...), regional-eu (VIES, ECB rates, TED tenders); the demo's Romanian and EU workflows need them. A change needs a build
+  --plugins=<list>|none     plugins, separated by commas (default: regional-ro,regional-eu): regional-ro (Romania: ANAF, BNR, e-Factura,
+                            couriers, ...), regional-eu (VIES, ECB rates, TED tenders), cloned into the image (a change needs a build); the demo's
+                            Romanian and EU workflows need them. itops: the IT products' steps (GravityZone, FortiGate, Veeam, Zabbix, VMware, ...),
+                            in every image (a restart is enough). Left out later, a plugin stays named in plugins.json: "enabled": false turns ITOps off
 
 HTTPS is yours: the site is on 127.0.0.1:8080 for your reverse proxy (README.md: Reverse proxy).
 EOF
@@ -365,14 +369,14 @@ setup() {
     grep -q '^NFN_PLUGINS=' "$ENV_FILE" || current=$PLUGINS_DEFAULT
     if [ -z "$PLUGIN_LIST" ] && [ "$INTERACTIVE" -eq 1 ]; then
         local answer
-        read -r -p "Plugins to add, separated by commas: regional-ro (Romania: ANAF, BNR, e-Factura), regional-eu (VIES, ECB, TED); none [${current:-none}] " answer
+        read -r -p "Plugins to add, separated by commas: regional-ro (Romania: ANAF, BNR, e-Factura), regional-eu (VIES, ECB, TED), itops (IT products: GravityZone, FortiGate, Veeam, ...); none [${current:-none}] " answer
         PLUGIN_LIST=$(plugin_list "${answer:-${current:-none}}")
     fi
     PLUGIN_LIST=${PLUGIN_LIST:-${current:-none}}
     if [ "$PLUGIN_LIST" != "none" ]; then
         for opt in ${PLUGIN_LIST//,/ }; do
             read -r name url <<< "${PLUGINS[$opt]}"
-            build="${build:+$build }$name=$url"
+            [ -z "$url" ] || build="${build:+$build }$name=$url"
             names="${names:+$names,}$name"
         done
     fi

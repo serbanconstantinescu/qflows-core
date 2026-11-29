@@ -4,15 +4,15 @@
     the pages of the LDAP sign-in, served at /ldap/<action>, for who may change the account (Account::update, as AccountController::settings):
 	settings   the account's LDAP sign-in settings (models\LdapSettings; posted as JSON: `settings_json`, the form's app.smartform data) and its LDAP users
 	test       POST, JSON: the settings of the form (not saved) tried: mode `connection` (connect, bind, the Base DN, a few people of the user filter) or `signin` (what the
-		   sign-in of `login` / `password` would do: util\LdapAuth::trial); answers { ok, lines }
+		   sign-in of `login` / `password` would do: util\ldap\Auth::trial); answers { ok, lines }
 	unlink     POST ?id=<user>: the user is no longer an LDAP user (signs in with a password of this application: "forgot password" sets one)
 */
 
 namespace controllers;
 
 use models\LdapSettings;
-use util\LdapAuth;
-use util\LdapClient;
+use util\ldap\Auth;
+use util\ldap\Client;
 
 class LdapController extends \sys\BaseController {
 
@@ -46,7 +46,7 @@ class LdapController extends \sys\BaseController {
 	if ($req->is('post')) {
 	    self::assignPosted($settings, $req->data['settings_json'] ?? null);
 	    if ($settings->validates() && $settings->save()) {
-		LdapAuth::reset();
+		Auth::reset();
 		$this->addToast('success', 'OK', 'LDAP sign-in settings saved!');
 	    } else {
 		$this->addToast('error', 'Not saved', 'Check the settings marked in the form');
@@ -81,18 +81,18 @@ class LdapController extends \sys\BaseController {
 	    $login = trim((string)($req->data['login'] ?? ''));
 	    if ($login === '' || (string)($req->data['password'] ?? '') === '')
 		$resp->sendJSON([ 'ok' => false, 'lines' => [ 'Give a name and a password to try' ] ]);
-	    $r = LdapAuth::trial($settings, $login, (string)$req->data['password']);
+	    $r = Auth::trial($settings, $login, (string)$req->data['password']);
 	    \models\AuditLog::record('ldap.test', $settings, 'sign-in of ' . $login . ' tried: ' . ($r['ok'] ? 'signed in' : 'refused'));
 	    $resp->sendJSON($r);
 	}
 
 	$lines = [];
 	try {
-	    $ok = $settings->withClient(function(LdapClient $client) use ($settings, &$lines) {
+	    $ok = $settings->withClient(function(Client $client) use ($settings, &$lines) {
 		$lines[] = 'Connected to ' . $client->describe();
 		$lines[] = trim((string)$settings->bindDn) !== '' ? 'Bound as ' . $settings->bindDn : 'Anonymous (no bind DN)';
 		$root = $client->rootDse();
-		$vendor = LdapClient::first([ 'attributes' => $root ], 'vendorName') ?: (LdapClient::values([ 'attributes' => $root ], 'forestFunctionality') ? 'Active Directory' : '');
+		$vendor = Client::first([ 'attributes' => $root ], 'vendorName') ?: (Client::values([ 'attributes' => $root ], 'forestFunctionality') ? 'Active Directory' : '');
 		if ($vendor !== '')
 		    $lines[] = 'Server: ' . $vendor;
 		if (!$client->read((string)$settings->baseDn, [ '1.1' ])) {
@@ -102,7 +102,7 @@ class LdapController extends \sys\BaseController {
 		$lines[] = 'Base DN: found';
 		$filter = str_replace('{login}', '*', $settings->get('userFilter'));
 		$r = $client->search((string)$settings->baseDn, $filter, 'sub', [ $settings->get('attrLogin'), $settings->get('attrEmail') ], 5);
-		$people = array_map(fn($e) => (LdapClient::first($e, $settings->get('attrLogin')) ?: $e['dn']) . (($m = LdapClient::first($e, $settings->get('attrEmail'))) !== '' ? " <{$m}>" : ''), $r['entries']);
+		$people = array_map(fn($e) => (Client::first($e, $settings->get('attrLogin')) ?: $e['dn']) . (($m = Client::first($e, $settings->get('attrEmail'))) !== '' ? " <{$m}>" : ''), $r['entries']);
 		$lines[] = 'User filter: ' . ($people ? count($people) . ($r['truncated'] ? '+' : '') . ' people, e.g. ' . implode(', ', $people) : 'nobody found (is the filter right for this directory?)');
 		return (bool)$people;
 	    });

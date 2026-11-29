@@ -12,10 +12,10 @@
 //    - filters: and / or / not / = / >= / <= / ~= / =* / substrings, extensible matches of rules 1.2.840.113556.1.4.1941 (in chain: nested groups), .803 / .804 (bits)
 //    - writes (add, modify, delete, modify DN, password modify) only for the binds of `writers`; the paged results control; the size limit (code 4)
 
-require_once __DIR__ . '/../../util/LdapException.php';
-require_once __DIR__ . '/../../util/LdapBer.php';
+require_once __DIR__ . '/../../util/ldap/LdapException.php';
+require_once __DIR__ . '/../../util/ldap/Ber.php';
 
-use util\LdapBer as B;
+use util\ldap\Ber as B;
 
 class LdapTestServer {
     protected $entries = [];      //normalized dn => [ 'dn' => .., 'attributes' => [ name => values ] ]

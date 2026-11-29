@@ -9,7 +9,7 @@
 
 namespace models\credential;
 
-use util\LdapClient;
+use util\ldap\Client;
 
 class CredentialLdap extends \models\Credential {
     use LdapServerTrait;
@@ -42,7 +42,7 @@ class CredentialLdap extends \models\Credential {
     }
 
     public function test() {
-	return $this->withClient(function(LdapClient $client) {
+	return $this->withClient(function(Client $client) {
 	    $base = trim((string)$this->baseDn);
 	    $entry = $client->read($base, [ '1.1' ]);
 	    if (!$entry)

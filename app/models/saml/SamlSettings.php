@@ -1,7 +1,7 @@
 <?php
 
 //the SAML single sign-on settings of an account, one document per account (the settings page: SamlController::settings). With `enabled`,
-//the people of the account sign in at the account's identity provider (IdP: Microsoft Entra ID, Okta, Google Workspace, ADFS, Keycloak, ...), util\SamlAuth:
+//the people of the account sign in at the account's identity provider (IdP: Microsoft Entra ID, Okta, Google Workspace, ADFS, Keycloak, ...), util\saml\Auth:
 //  - the IdP: entity ID, single sign-on URL (HTTP-Redirect binding), signing certificates (PEM, one or more: during a rollover both); filled by importing its metadata
 //  - this service provider (SP): entity ID (empty: its metadata URL), the NameID format asked, signed requests, ForceAuthn, unsolicited (IdP-initiated) responses,
 //    assertions required encrypted. Its key pair (spKey, encrypted; spCert) is made at the first save (keys()), renewed by the settings page

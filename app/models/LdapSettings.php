@@ -2,7 +2,7 @@
 
 /*
     the LDAP sign-in settings of an account, one document per account (the settings page: LdapController::settings).
-    With `enabled`, the people of the account sign in with their directory password (util\LdapAuth):
+    With `enabled`, the people of the account sign in with their directory password (util\ldap\Auth):
 	- the server (LdapServerTrait: servers, encryption, bind DN, base DN, ...)
 	- finding a person: userFilter ({login} = the name typed, escaped), the attributes of the name, email, first and last name (empty: the directory's usual ones: defaults())
 	- the groups (groupSource: the person's memberOf, a search of the groups, or Active Directory's nested groups) and the role they give (groupMap: the first row whose group
@@ -12,7 +12,7 @@
 */
 namespace models;
 
-use util\LdapClient;
+use util\ldap\Client;
 use models\credential\LdapServerTrait;
 
 class LdapSettings extends \sys\BaseModel {
@@ -233,7 +233,7 @@ class LdapSettings extends \sys\BaseModel {
 		continue;
 	    }
 	    try {
-		\util\LdapBer::parseFilter(str_replace([ '{login}', '{dn}' ], 'x', $f));
+		\util\ldap\Ber::parseFilter(str_replace([ '{login}', '{dn}' ], 'x', $f));
 	    } catch (\InvalidArgumentException $e) {
 		$this->errors($key, $e->getMessage());
 		$valid = false;
@@ -267,13 +267,13 @@ class LdapSettings extends \sys\BaseModel {
 
     //the role of a person in groups $groups (DNs): [ role id, the group row matched (null: the default role) ]; [ null, null ] = refused
     public function roleFor(array $groups) {
-	$dns = array_map(fn($g) => LdapClient::normalizeDn($g), $groups);
-	$names = array_map(fn($g) => mb_strtolower(LdapClient::rdnValue($g)), $groups);
+	$dns = array_map(fn($g) => Client::normalizeDn($g), $groups);
+	$names = array_map(fn($g) => mb_strtolower(Client::rdnValue($g)), $groups);
 	foreach((array)$this->groupMap as $row) {
 	    $group = trim((string)($row['group'] ?? ''));
 	    if ($group === '' || empty($row['role']))
 		continue;
-	    $hit = strpos($group, '=') !== false ? in_array(LdapClient::normalizeDn($group), $dns, true) : in_array(mb_strtolower($group), $names, true);
+	    $hit = strpos($group, '=') !== false ? in_array(Client::normalizeDn($group), $dns, true) : in_array(mb_strtolower($group), $names, true);
 	    if ($hit)
 		return [ (string)$row['role'], $group ];
 	}

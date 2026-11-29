@@ -15,11 +15,11 @@
       passwordSource($user)               'LDAP' for an LDAP user (hook identity:password-source: no password reset / change here)
 */
 
-namespace util;
+namespace util\ldap;
 
 use models\LdapSettings;
 
-class LdapAuth {
+class Auth {
     const GENERIC = 'User or password is incorrect';
 
     //the enabled settings by account id (one process)
@@ -186,8 +186,8 @@ class LdapAuth {
 		return self::refuse('Several directory entries have this name: ask the account owner');
 	    }
 	    $entry = $found[0] ?? null;
-	    if ($linked && $entry && !LdapClient::dnEquals($entry['dn'], $link->dn)
-		&& mb_strtolower(LdapClient::first($entry, $s->get('attrLogin'))) !== (string)$link->login)
+	    if ($linked && $entry && !Client::dnEquals($entry['dn'], $link->dn)
+		&& mb_strtolower(Client::first($entry, $s->get('attrLogin'))) !== (string)$link->login)
 		$entry = null;
 	    if ($linked && !$entry)
 		$entry = $client->read((string)$link->dn, self::personAttributes($s));
@@ -273,40 +273,40 @@ class LdapAuth {
     }
 
     //the entries of the user filter for $login (at most 2: more is ambiguous)
-    public static function findPerson(LdapClient $client, LdapSettings $s, $login) {
-	$filter = str_replace('{login}', LdapClient::escapeFilter(trim((string)$login)), $s->get('userFilter'));
+    public static function findPerson(Client $client, LdapSettings $s, $login) {
+	$filter = str_replace('{login}', Client::escapeFilter(trim((string)$login)), $s->get('userFilter'));
 	return $client->search((string)$s->baseDn, $filter, 'sub', self::personAttributes($s), 2)['entries'];
     }
 
     //the DNs of the person's groups
-    public static function groupsOf(LdapClient $client, LdapSettings $s, array $entry) {
+    public static function groupsOf(Client $client, LdapSettings $s, array $entry) {
 	$base = trim((string)$s->groupBaseDn) !== '' ? trim((string)$s->groupBaseDn) : (string)$s->baseDn;
 	switch($s->groupSource) {
 	    case 'search':
-		$filter = str_replace([ '{dn}', '{login}' ], [ LdapClient::escapeFilter($entry['dn']), LdapClient::escapeFilter(LdapClient::first($entry, $s->get('attrLogin'))) ], $s->get('groupFilter'));
+		$filter = str_replace([ '{dn}', '{login}' ], [ Client::escapeFilter($entry['dn']), Client::escapeFilter(Client::first($entry, $s->get('attrLogin'))) ], $s->get('groupFilter'));
 		return array_map(fn($e) => $e['dn'], $client->search($base, $filter, 'sub', [ '1.1' ], 0, 500)['entries']);
 	    case 'nested':
-		$filter = '(member:1.2.840.113556.1.4.1941:=' . LdapClient::escapeFilter($entry['dn']) . ')';
+		$filter = '(member:1.2.840.113556.1.4.1941:=' . Client::escapeFilter($entry['dn']) . ')';
 		return array_map(fn($e) => $e['dn'], $client->search($base, $filter, 'sub', [ '1.1' ], 0, 500)['entries']);
 	}
-	return array_map('strval', LdapClient::values($entry, 'memberOf'));
+	return array_map('strval', Client::values($entry, 'memberOf'));
     }
 
     //email (lower case), first name, last name, directory name of an entry
     public static function profile(LdapSettings $s, array $entry, $login) {
-	$email = mb_strtolower(LdapClient::first($entry, $s->get('attrEmail')));
+	$email = mb_strtolower(Client::first($entry, $s->get('attrEmail')));
 	if ($email === '' && $s->isAd())
-	    $email = mb_strtolower(LdapClient::first($entry, 'userPrincipalName'));
+	    $email = mb_strtolower(Client::first($entry, 'userPrincipalName'));
 	if (!filter_var($email, FILTER_VALIDATE_EMAIL))
 	    $email = '';
-	$first = trim(LdapClient::first($entry, $s->get('attrFirstname')));
-	$last = trim(LdapClient::first($entry, $s->get('attrLastname')));
+	$first = trim(Client::first($entry, $s->get('attrFirstname')));
+	$last = trim(Client::first($entry, $s->get('attrLastname')));
 	if ($first === '' || $last === '') {
-	    $full = preg_split('/\s+/', trim(LdapClient::first($entry, 'displayName') ?: LdapClient::first($entry, 'cn')), 2);
+	    $full = preg_split('/\s+/', trim(Client::first($entry, 'displayName') ?: Client::first($entry, 'cn')), 2);
 	    $first = $first !== '' ? $first : ($full[0] ?? '');
 	    $last = $last !== '' ? $last : ($full[1] ?? '');
 	}
-	$name = mb_strtolower(LdapClient::first($entry, $s->get('attrLogin'))) ?: mb_strtolower(trim((string)$login));
+	$name = mb_strtolower(Client::first($entry, $s->get('attrLogin'))) ?: mb_strtolower(trim((string)$login));
 	return [ 'email' => $email, 'firstname' => $first !== '' ? $first : $name, 'lastname' => $last !== '' ? $last : $name, 'login' => $name ];
     }
 

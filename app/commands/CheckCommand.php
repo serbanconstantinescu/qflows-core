@@ -10811,9 +10811,9 @@ class CheckCommand extends \sys\BaseController {
     }
 
     private function suiteLdap() {
-	$B = \util\LdapBer::class;
-	$C = \util\LdapClient::class;
-	$E = \util\LdapException::class;
+	$B = \util\ldap\Ber::class;
+	$C = \util\ldap\Client::class;
+	$E = \util\ldap\LdapException::class;
 
 	//BER: integers (two's complement, fewest bytes), long lengths, a simple bind request as RFC 4511 encodes it
 	$this->check('LDAP BER: integers 0, 127, 128, 256, -1, -129', [ '020100', '02017f', '02020080', '02020100', '0201ff', '0202ff7f' ],
@@ -10910,7 +10910,7 @@ class CheckCommand extends \sys\BaseController {
 		    $refused = 'connected';
 		    try {
 			$C::open([ 'hosts' => "127.0.0.1:{$port}", 'encryption' => 'starttls', 'verifyTls' => true, 'driver' => $driver, 'timeout' => 5 ])->close();
-		    } catch (\util\LdapException $e) {
+		    } catch (\util\ldap\LdapException $e) {
 			$refused = $e->isConnection() ? 'refused' : $e->getMessage();
 		    }
 		    $this->check("LDAP {$driver}: a certificate of no known authority is refused", 'refused', $refused);
@@ -10979,8 +10979,8 @@ class CheckCommand extends \sys\BaseController {
 
     //a client of $driver on the test server: binds, searches, limits, pages, writes
     private function ldapClientChecks($driver, $enc, $port, $verify, $caCert, $label = '') {
-	$C = \util\LdapClient::class;
-	$E = \util\LdapException::class;
+	$C = \util\ldap\Client::class;
+	$E = \util\ldap\LdapException::class;
 	$at = "LDAP {$driver} {$enc}{$label}";
 	$c = $C::open([ 'hosts' => "127.0.0.1:{$port}", 'encryption' => $enc, 'verifyTls' => $verify, 'caCert' => $caCert, 'driver' => $driver, 'timeout' => 5 ]);
 	try {
@@ -10988,7 +10988,7 @@ class CheckCommand extends \sys\BaseController {
 		try {
 		    $c->bind($dn, $pw);
 		    return 'accepted';
-		} catch (\util\LdapException $e) {
+		} catch (\util\ldap\LdapException $e) {
 		    return [ $e->ldapCode, $e->adReason() ];
 		}
 	    };
@@ -11019,7 +11019,7 @@ class CheckCommand extends \sys\BaseController {
 		try {
 		    $fn();
 		    return 0;
-		} catch (\util\LdapException $e) {
+		} catch (\util\ldap\LdapException $e) {
 		    return $e->ldapCode;
 		}
 	    };
@@ -11039,7 +11039,7 @@ class CheckCommand extends \sys\BaseController {
     //the LDAP sign-in, in an account made for it: provisioning, roles from (nested) groups, refusals, linking existing users, the owner kept, the directory not answering
     private function ldapSignInChecks($port, $ca) {
 	$om = \V::app()->om;
-	$Auth = \util\LdapAuth::class;
+	$Auth = \util\ldap\Auth::class;
 	$account = \models\Account::create([ 'state' => 'active', 'name' => 'Check LDAP ' . uniqid() ]);
 	$account->save();
 	$restore = $this->account;
@@ -11399,9 +11399,9 @@ class CheckCommand extends \sys\BaseController {
     //the sign-in (provisioning, roles from groups, linking existing users, the last owner, the password of an SSO user refused), replays, the request's browser token
     //the SAML sign-in is core (always checked)
     private function suiteSaml() {
-	$X = \util\SamlXml::class;
-	$Sp = \util\SamlSp::class;
-	$Auth = \util\SamlAuth::class;
+	$X = \util\saml\Xml::class;
+	$Sp = \util\saml\Sp::class;
+	$Auth = \util\saml\Auth::class;
 	$om = \V::app()->om;
 
 	//the test IdP's key pair
@@ -11510,7 +11510,7 @@ class CheckCommand extends \sys\BaseController {
 	    $claims = function($b64, $expected = '_req1') use ($Sp, $s) {
 		try {
 		    return $Sp::response($s, $b64, $expected);
-		} catch (\util\SamlException $e) {
+		} catch (\util\saml\SamlException $e) {
 		    return 'refused: ' . $e->getMessage();
 		}
 	    };
@@ -11554,7 +11554,7 @@ class CheckCommand extends \sys\BaseController {
 		    $signed->parentNode->insertBefore($evil, $signed);
 		} elseif ($where === 'hidden') {
 		    $evil->setAttribute('ID', '_evil');
-		    $ext = $doc->createElementNS(\util\SamlXml::SAMLP, 'samlp:Extensions');
+		    $ext = $doc->createElementNS(\util\saml\Xml::SAMLP, 'samlp:Extensions');
 		    $signed->parentNode->insertBefore($ext, $xp->query('//samlp:Status')->item(0));
 		    $signed->parentNode->replaceChild($evil, $signed);
 		    $ext->appendChild($signed);
@@ -11570,7 +11570,7 @@ class CheckCommand extends \sys\BaseController {
 		$refused($response([ 'change' => fn($d, $x) => $forged($d, $x, 'moved') ]), 'the signature is not of the Assertion') ]);
 	    $dupId = function($doc, $xp) {
 		$a = $xp->query('//saml:Assertion')->item(0);
-		$copy = $doc->createElementNS(\util\SamlXml::SAMLP, 'samlp:Extensions');
+		$copy = $doc->createElementNS(\util\saml\Xml::SAMLP, 'samlp:Extensions');
 		$copy->setAttribute('ID', $a->getAttribute('ID'));
 		$a->parentNode->insertBefore($copy, $xp->query('//samlp:Status')->item(0));
 	    };

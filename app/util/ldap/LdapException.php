@@ -6,7 +6,7 @@
       (Active Directory: "80090308: LdapErr: ..., data 52e, ..." - adReason() reads its `data` code)
 */
 
-namespace util;
+namespace util\ldap;
 
 class LdapException extends \RuntimeException {
 

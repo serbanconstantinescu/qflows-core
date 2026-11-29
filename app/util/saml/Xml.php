@@ -8,9 +8,11 @@
 //  sign($element, $key, $cert)   an enveloped signature added to $element (after its Issuer): RSA-SHA256, exclusive C14N (the check suite's IdP; signed messages of the SP)
 //  encrypt($element, $certPem)   $element replaced by its encrypted form (the check suite's IdP)
 
-namespace util;
+namespace util\saml;
 
-class SamlXml {
+use util\Certificate;
+
+class Xml {
     const MAX_SIZE = 1048576;
 
     const SAMLP = 'urn:oasis:names:tc:SAML:2.0:protocol';

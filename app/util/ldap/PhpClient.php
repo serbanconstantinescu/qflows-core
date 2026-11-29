@@ -1,15 +1,15 @@
 <?php
 
 /*
-    the LDAP client without PHP's ldap extension (LdapClient::open picks it when the extension is not loaded): LDAPv3 messages (RFC 4511) in
-    BER (LdapBer) over a TCP socket; LDAPS (ssl://) or StartTLS (the extended operation 1.3.6.1.4.1.1466.20037, then TLS on the same socket), certificates checked by
+    the LDAP client without PHP's ldap extension (Client::open picks it when the extension is not loaded): LDAPv3 messages (RFC 4511) in
+    BER (Ber) over a TCP socket; LDAPS (ssl://) or StartTLS (the extended operation 1.3.6.1.4.1.1466.20037, then TLS on the same socket), certificates checked by
     PHP's OpenSSL streams. Operations: simple bind, search (+ the paged results control), add, modify, delete, modify DN, password modify (RFC 3062), unbind.
     Referrals and search references are not followed (left out: as the ext driver with LDAP_OPT_REFERRALS off).
 */
 
-namespace util;
+namespace util\ldap;
 
-class LdapPhpClient extends LdapClient {
+class PhpClient extends Client {
     //protocol ops (RFC 4511 4.2 ...: [APPLICATION n], constructed unless noted)
     const BIND_REQUEST = 0x60;
     const BIND_RESPONSE = 0x61;
@@ -79,7 +79,7 @@ class LdapPhpClient extends LdapClient {
 	    $this->socket = $socket;
 	    stream_set_timeout($socket, $this->options['timeout']);
 	    if ($this->options['encryption'] === 'starttls') {
-		$r = $this->request(LdapBer::tlv(self::EXTENDED_REQUEST, LdapBer::str(self::OID_STARTTLS, 0x80)), self::EXTENDED_RESPONSE);
+		$r = $this->request(Ber::tlv(self::EXTENDED_REQUEST, Ber::str(self::OID_STARTTLS, 0x80)), self::EXTENDED_RESPONSE);
 		if ($r['code'] !== 0)
 		    throw new LdapException(LdapException::NO_CONNECTION, "{$address}: the server refused StartTLS: " . (new LdapException($r['code'], '', $r['diagnostic']))->getMessage());
 		$method = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') ? STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT : 0);
@@ -101,7 +101,7 @@ class LdapPhpClient extends LdapClient {
 	if ($this->socket) {
 	    //unbind: no answer
 	    try {
-		$this->send(LdapBer::tlv(self::UNBIND_REQUEST, ''));
+		$this->send(Ber::tlv(self::UNBIND_REQUEST, ''));
 	    } catch (\Throwable $e) {
 	    }
 	}
@@ -127,7 +127,7 @@ class LdapPhpClient extends LdapClient {
 	if (!$this->socket)
 	    throw new LdapException(LdapException::NO_CONNECTION, 'not connected');
 	$id = ++$this->messageId;
-	$msg = LdapBer::seq(LdapBer::int($id), $op, $controls !== '' ? LdapBer::tlv(self::CONTROLS, $controls) : '');
+	$msg = Ber::seq(Ber::int($id), $op, $controls !== '' ? Ber::tlv(self::CONTROLS, $controls) : '');
 	for ($sent = 0, $len = strlen($msg); $sent < $len; $sent += $n) {
 	    $n = @fwrite($this->socket, substr($msg, $sent));
 	    if ($n === false || $n === 0)
@@ -139,7 +139,7 @@ class LdapPhpClient extends LdapClient {
     //the next message: [ id, op tag, op content, controls content ]
     protected function receive() {
 	$deadline = microtime(true) + $this->options['timeout'];
-	while (($len = LdapBer::messageLength($this->buffer)) === null) {
+	while (($len = Ber::messageLength($this->buffer)) === null) {
 	    if (microtime(true) > $deadline)
 		throw new LdapException(LdapException::NO_CONNECTION, 'no answer from ' . $this->host . ' in ' . $this->options['timeout'] . ' s');
 	    $chunk = @fread($this->socket, 65536);
@@ -152,16 +152,16 @@ class LdapPhpClient extends LdapClient {
 	$message = substr($this->buffer, 0, $len);
 	$this->buffer = (string)substr($this->buffer, $len);
 	$offset = 0;
-	[ $tag, $content ] = LdapBer::read($message, $offset);
-	$parts = LdapBer::children($content);
-	if ($tag !== LdapBer::SEQUENCE || count($parts) < 2 || $parts[0][0] !== LdapBer::INTEGER)
+	[ $tag, $content ] = Ber::read($message, $offset);
+	$parts = Ber::children($content);
+	if ($tag !== Ber::SEQUENCE || count($parts) < 2 || $parts[0][0] !== Ber::INTEGER)
 	    throw new LdapException(LdapException::NO_CONNECTION, 'a broken answer from the server (not an LDAP message)');
 	$controls = '';
 	foreach(array_slice($parts, 2) as [ $t, $c ]) {
 	    if ($t === self::CONTROLS)
 		$controls = $c;
 	}
-	return [ LdapBer::toInt($parts[0][1]), $parts[1][0], $parts[1][1], $controls ];
+	return [ Ber::toInt($parts[0][1]), $parts[1][0], $parts[1][1], $controls ];
     }
 
     //the answer of message $id: notices of disconnection (id 0) end the connection
@@ -189,8 +189,8 @@ class LdapPhpClient extends LdapClient {
 
     //an LDAPResult: [ code, matchedDn, diagnostic, (+ extended: name, value) ]
     protected static function result($content) {
-	$parts = LdapBer::children($content);
-	$r = [ 'code' => isset($parts[0]) ? LdapBer::toInt($parts[0][1]) : LdapException::NO_CONNECTION, 'matchedDn' => $parts[1][1] ?? '', 'diagnostic' => $parts[2][1] ?? '',
+	$parts = Ber::children($content);
+	$r = [ 'code' => isset($parts[0]) ? Ber::toInt($parts[0][1]) : LdapException::NO_CONNECTION, 'matchedDn' => $parts[1][1] ?? '', 'diagnostic' => $parts[2][1] ?? '',
 	    'name' => null, 'value' => null ];
 	foreach(array_slice($parts, 3) as [ $t, $c ]) {
 	    if ($t === 0x8a)
@@ -211,25 +211,25 @@ class LdapPhpClient extends LdapClient {
     //operations
 
     protected function doBind($dn, $password) {
-	self::check($this->request(LdapBer::tlv(self::BIND_REQUEST, LdapBer::int(3) . LdapBer::str($dn) . LdapBer::str($password, 0x80)), self::BIND_RESPONSE));
+	self::check($this->request(Ber::tlv(self::BIND_REQUEST, Ber::int(3) . Ber::str($dn) . Ber::str($password, 0x80)), self::BIND_RESPONSE));
     }
 
     protected function doSearch($base, $filter, $scope, array $attributes, $sizeLimit, $pageSize) {
-	$filterBer = LdapBer::filter($filter);
+	$filterBer = Ber::filter($filter);
 	$scopeCode = [ 'base' => 0, 'one' => 1, 'sub' => 2 ][$scope];
-	$attrs = LdapBer::seq(...array_map(fn($a) => LdapBer::str($a), $attributes));
+	$attrs = Ber::seq(...array_map(fn($a) => Ber::str($a), $attributes));
 	$entries = [];
 	$truncated = false;
 	$cookie = '';
 	do {
 	    //the size limit is of the whole search: what is left of it
 	    $limit = $sizeLimit > 0 ? $sizeLimit - count($entries) : 0;
-	    $op = LdapBer::tlv(self::SEARCH_REQUEST, LdapBer::str($base) . LdapBer::enum($scopeCode) . LdapBer::enum(0) . LdapBer::int($pageSize > 0 ? 0 : $limit)
-		. LdapBer::int($this->options['timeout']) . LdapBer::bool(false) . $filterBer . $attrs);
+	    $op = Ber::tlv(self::SEARCH_REQUEST, Ber::str($base) . Ber::enum($scopeCode) . Ber::enum(0) . Ber::int($pageSize > 0 ? 0 : $limit)
+		. Ber::int($this->options['timeout']) . Ber::bool(false) . $filterBer . $attrs);
 	    $controls = '';
 	    if ($pageSize > 0) {
 		$size = $limit > 0 ? min($pageSize, $limit) : $pageSize;
-		$controls = LdapBer::seq(LdapBer::str(self::OID_PAGED_RESULTS), LdapBer::bool(false), LdapBer::str(LdapBer::seq(LdapBer::int($size), LdapBer::str($cookie))));
+		$controls = Ber::seq(Ber::str(self::OID_PAGED_RESULTS), Ber::bool(false), Ber::str(Ber::seq(Ber::int($size), Ber::str($cookie))));
 	    }
 	    $id = $this->send($op, $controls);
 	    while (true) {
@@ -270,21 +270,21 @@ class LdapPhpClient extends LdapClient {
 
     //the cookie of the paged results control in a SearchResultDone's controls ('' = no more pages)
     protected static function pagedCookie($controls) {
-	foreach(LdapBer::children($controls) as [ $t, $c ]) {
-	    $parts = LdapBer::children($c);
+	foreach(Ber::children($controls) as [ $t, $c ]) {
+	    $parts = Ber::children($c);
 	    if (($parts[0][1] ?? '') !== self::OID_PAGED_RESULTS)
 		continue;
 	    $value = end($parts)[1] ?? '';
 	    $offset = 0;
-	    [ , $seq ] = LdapBer::read($value, $offset);
-	    return LdapBer::children($seq)[1][1] ?? '';
+	    [ , $seq ] = Ber::read($value, $offset);
+	    return Ber::children($seq)[1][1] ?? '';
 	}
 	return '';
     }
 
     protected function abandonPaged($op, $cookie) {
 	try {
-	    $controls = LdapBer::seq(LdapBer::str(self::OID_PAGED_RESULTS), LdapBer::bool(false), LdapBer::str(LdapBer::seq(LdapBer::int(0), LdapBer::str($cookie))));
+	    $controls = Ber::seq(Ber::str(self::OID_PAGED_RESULTS), Ber::bool(false), Ber::str(Ber::seq(Ber::int(0), Ber::str($cookie))));
 	    $id = $this->send($op, $controls);
 	    do {
 		[ $tag ] = $this->receiveFor($id);
@@ -295,12 +295,12 @@ class LdapPhpClient extends LdapClient {
 
     //a SearchResultEntry: [ dn, attributes => [ name => [ values ] ] ]
     protected static function entry($content) {
-	$parts = LdapBer::children($content);
+	$parts = Ber::children($content);
 	$attributes = [];
-	foreach(LdapBer::children($parts[1][1] ?? '') as [ , $attr ]) {
-	    $a = LdapBer::children($attr);
+	foreach(Ber::children($parts[1][1] ?? '') as [ , $attr ]) {
+	    $a = Ber::children($attr);
 	    $name = $a[0][1] ?? '';
-	    $attributes[$name] = array_map(fn($v) => $v[1], LdapBer::children($a[1][1] ?? ''));
+	    $attributes[$name] = array_map(fn($v) => $v[1], Ber::children($a[1][1] ?? ''));
 	}
 	return [ 'dn' => $parts[0][1] ?? '', 'attributes' => $attributes ];
     }
@@ -308,12 +308,12 @@ class LdapPhpClient extends LdapClient {
     protected static function attributeList(array $attributes) {
 	$items = [];
 	foreach($attributes as $name => $values)
-	    $items[] = LdapBer::seq(LdapBer::str($name), LdapBer::set(...array_map(fn($v) => LdapBer::str($v), array_values((array)$values))));
-	return LdapBer::seq(...$items);
+	    $items[] = Ber::seq(Ber::str($name), Ber::set(...array_map(fn($v) => Ber::str($v), array_values((array)$values))));
+	return Ber::seq(...$items);
     }
 
     public function add($dn, array $attributes) {
-	self::check($this->request(LdapBer::tlv(self::ADD_REQUEST, LdapBer::str($dn) . self::attributeList($attributes)), self::ADD_RESPONSE));
+	self::check($this->request(Ber::tlv(self::ADD_REQUEST, Ber::str($dn) . self::attributeList($attributes)), self::ADD_RESPONSE));
     }
 
     public function modify($dn, array $changes) {
@@ -322,28 +322,28 @@ class LdapPhpClient extends LdapClient {
 	    $op = [ 'add' => 0, 'delete' => 1, 'replace' => 2 ][$c['op']] ?? null;
 	    if ($op === null)
 		throw new \InvalidArgumentException('unknown change `' . $c['op'] . '`');
-	    $items[] = LdapBer::seq(LdapBer::enum($op), LdapBer::seq(LdapBer::str($c['attr']), LdapBer::set(...array_map(fn($v) => LdapBer::str($v), array_values((array)($c['values'] ?? []))))));
+	    $items[] = Ber::seq(Ber::enum($op), Ber::seq(Ber::str($c['attr']), Ber::set(...array_map(fn($v) => Ber::str($v), array_values((array)($c['values'] ?? []))))));
 	}
-	self::check($this->request(LdapBer::tlv(self::MODIFY_REQUEST, LdapBer::str($dn) . LdapBer::seq(...$items)), self::MODIFY_RESPONSE));
+	self::check($this->request(Ber::tlv(self::MODIFY_REQUEST, Ber::str($dn) . Ber::seq(...$items)), self::MODIFY_RESPONSE));
     }
 
     public function delete($dn) {
-	self::check($this->request(LdapBer::tlv(self::DEL_REQUEST, (string)$dn), self::DEL_RESPONSE));
+	self::check($this->request(Ber::tlv(self::DEL_REQUEST, (string)$dn), self::DEL_RESPONSE));
     }
 
     public function rename($dn, $newRdn, $newParent = null, $deleteOld = true) {
-	$content = LdapBer::str($dn) . LdapBer::str($newRdn) . LdapBer::bool($deleteOld) . ((string)$newParent !== '' ? LdapBer::str($newParent, 0x80) : '');
-	self::check($this->request(LdapBer::tlv(self::MODDN_REQUEST, $content), self::MODDN_RESPONSE));
+	$content = Ber::str($dn) . Ber::str($newRdn) . Ber::bool($deleteOld) . ((string)$newParent !== '' ? Ber::str($newParent, 0x80) : '');
+	self::check($this->request(Ber::tlv(self::MODDN_REQUEST, $content), self::MODDN_RESPONSE));
     }
 
     //RFC 3062; $old null = not given (an administrator's reset), $new null = the server generates one (returned)
     public function passwordModify($dn, $old, $new) {
-	$value = LdapBer::seq(LdapBer::str($dn, 0x80) . ($old !== null ? LdapBer::str($old, 0x81) : '') . ($new !== null ? LdapBer::str($new, 0x82) : ''));
-	$r = self::check($this->request(LdapBer::tlv(self::EXTENDED_REQUEST, LdapBer::str(self::OID_PASSWORD_MODIFY, 0x80) . LdapBer::str($value, 0x81)), self::EXTENDED_RESPONSE));
+	$value = Ber::seq(Ber::str($dn, 0x80) . ($old !== null ? Ber::str($old, 0x81) : '') . ($new !== null ? Ber::str($new, 0x82) : ''));
+	$r = self::check($this->request(Ber::tlv(self::EXTENDED_REQUEST, Ber::str(self::OID_PASSWORD_MODIFY, 0x80) . Ber::str($value, 0x81)), self::EXTENDED_RESPONSE));
 	if ($new === null && ($r['value'] ?? '') !== '') {
 	    $offset = 0;
-	    [ , $seq ] = LdapBer::read($r['value'], $offset);
-	    foreach(LdapBer::children($seq) as [ $t, $c ]) {
+	    [ , $seq ] = Ber::read($r['value'], $offset);
+	    foreach(Ber::children($seq) as [ $t, $c ]) {
 		if ($t === 0x80)
 		    return $c;
 	    }

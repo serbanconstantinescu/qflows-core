@@ -1,14 +1,14 @@
 <?php
 
 /*
-    the LDAP client through PHP's ldap extension (libldap; LdapClient::open picks it when the extension is loaded). The TLS options are set
+    the LDAP client through PHP's ldap extension (libldap; Client::open picks it when the extension is loaded). The TLS options are set
     on the connection (LDAP_OPT_X_TLS_NEWCTX: its own TLS context, so a CA file or "do not check" of one server does not change another's); referrals are not followed
     (Active Directory answers searches at a domain's root with references to its other partitions: followed, they would bind there anonymously)
 */
 
-namespace util;
+namespace util\ldap;
 
-class LdapExtClient extends LdapClient {
+class ExtClient extends Client {
     protected $link = null;
     protected $caFile = null;
 

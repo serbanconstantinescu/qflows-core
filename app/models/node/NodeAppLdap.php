@@ -15,13 +15,13 @@
 //	checkPassword   a person's password: { valid, dn } (a wrong password is not an error)
 //	setPassword     a new password for an entry: Active Directory: unicodePwd (needs an encrypted connection), else the password modify operation (RFC 3062; empty:
 //	                the server generates one, returned)
-//  Values: one value as text, several as a list; objectGUID / objectSid as their usual text, other binary values as base64 (util\LdapClient::plain).
+//  Values: one value as text, several as a list; objectGUID / objectSid as their usual text, other binary values as base64 (util\ldap\Client::plain).
 //  On error (the directory's refusals, no connection): fail the step, or continue on the `error` output
 
 namespace models\node;
 
-use util\LdapClient;
-use util\LdapException;
+use util\ldap\Client;
+use util\ldap\LdapException;
 
 class NodeAppLdap extends \models\wf\WfNode {
     //static data/structure
@@ -96,7 +96,7 @@ class NodeAppLdap extends \models\wf\WfNode {
 		'label' => 'Scope',
 		'required' => true,
 		'default' => 'sub',
-		'choices' => LdapClient::SCOPES,
+		'choices' => Client::SCOPES,
 		'ui' => [ 'advanced' => true, 'width' => 4, 'showIf' => static::operationIn([ 'search' ]) ],
 	    ],
 	    [
@@ -287,7 +287,7 @@ class NodeAppLdap extends \models\wf\WfNode {
 	$operation = (string)$this->cfg('operation', 'search');
 	if ($operation === 'search' && strpos((string)$this->cfg('filter', ''), '{{') === false) {
 	    try {
-		\util\LdapBer::parseFilter((string)$this->cfg('filter', ''));
+		\util\ldap\Ber::parseFilter((string)$this->cfg('filter', ''));
 	    } catch (\InvalidArgumentException $e) {
 		$this->errors('config', 'Filter: ' . $e->getMessage());
 		$valid = false;
@@ -349,7 +349,7 @@ class NodeAppLdap extends \models\wf\WfNode {
 	$name = (string)$this->cfg('variable', 'ldap');
 	try {
 	    $start = microtime(true);
-	    [ $result, $summary ] = $cred->withClient(fn(LdapClient $client) => $this->run($operation, $client, $cred, $vars));
+	    [ $result, $summary ] = $cred->withClient(fn(Client $client) => $this->run($operation, $client, $cred, $vars));
 	} catch (\RuntimeException $e) {
 	    if (\util\Validator::isIdentifier($name))
 		$this->exec->setVariable($name, null);
@@ -392,22 +392,22 @@ class NodeAppLdap extends \models\wf\WfNode {
 	return $out;
     }
 
-    protected function run($operation, LdapClient $client, $cred, array $vars) {
+    protected function run($operation, Client $client, $cred, array $vars) {
 	$this->ldapVars = $vars;
-	$dnEscape = [ LdapClient::class, 'escapeDn' ];
+	$dnEscape = [ Client::class, 'escapeDn' ];
 	switch($operation) {
 	    case 'search':
 		$base = $this->ldapText('base', $dnEscape) ?: trim((string)$cred->baseDn);
-		$filter = $this->ldapText('filter', [ LdapClient::class, 'escapeFilter' ]);
+		$filter = $this->ldapText('filter', [ Client::class, 'escapeFilter' ]);
 		$limit = max(1, min(self::MAX_ENTRIES, (int)$this->cfg('sizeLimit', 100)));
 		$r = $client->search($base, $filter, (string)$this->cfg('scope', 'sub'), self::attributeNames($this->cfg('attributes', '')), $limit, min(500, $limit));
-		$entries = array_map([ LdapClient::class, 'plain' ], $r['entries']);
+		$entries = array_map([ Client::class, 'plain' ], $r['entries']);
 		return [ [ 'entries' => $entries, 'count' => count($entries), 'truncated' => $r['truncated'] ], count($entries) . ' entr' . (count($entries) == 1 ? 'y' : 'ies')
 		    . ($r['truncated'] ? ' (more matched: truncated)' : '') . " under {$base}" ];
 	    case 'get':
 		$dn = $this->dn();
 		$entry = $client->read($dn, self::attributeNames($this->cfg('attributes', '')));
-		return [ $entry ? LdapClient::plain($entry) : null, $entry ? "{$dn}: " . count($entry['attributes']) . ' attributes' : "{$dn}: not found" ];
+		return [ $entry ? Client::plain($entry) : null, $entry ? "{$dn}: " . count($entry['attributes']) . ' attributes' : "{$dn}: not found" ];
 	    case 'add':
 		$dn = $this->dn();
 		$attrs = [];
@@ -434,7 +434,7 @@ class NodeAppLdap extends \models\wf\WfNode {
 		return [ [ 'dn' => $dn ], "{$dn}: " . count($changes) . ' change' . (count($changes) == 1 ? '' : 's') ];
 	    case 'rename':
 		$dn = $this->dn();
-		$rdns = LdapClient::splitDn($dn);
+		$rdns = Client::splitDn($dn);
 		$newRdn = $this->ldapText('newRdn');
 		if ($newRdn === '') {
 		    $first = preg_split('/(?<!\\\\),/', $dn, 2)[0];
@@ -442,7 +442,7 @@ class NodeAppLdap extends \models\wf\WfNode {
 		}
 		$newParent = $this->ldapText('newParent');
 		$parent = $newParent !== '' ? $newParent : (string)(preg_split('/(?<!\\\\),/', $dn, 2)[1] ?? '');
-		if (!$rdns || !LdapClient::splitDn($newRdn))
+		if (!$rdns || !Client::splitDn($newRdn))
 		    throw new \RuntimeException("not a DN: `{$dn}` / `{$newRdn}`");
 		$client->rename($dn, $newRdn, $newParent !== '' ? $newParent : null, true);
 		$newDn = $newRdn . ($parent !== '' ? ',' . trim($parent) : '');
@@ -473,7 +473,7 @@ class NodeAppLdap extends \models\wf\WfNode {
 		$login = $this->ldapText('login');
 		$password = \util\Expression::toText(\util\Expression::render((string)$this->cfg('password', ''), $vars));
 		$filter = trim((string)$this->cfg('userFilter', '')) ?: self::LOGIN_FILTERS[$cred->isAd() ? 'ad' : 'openldap'];
-		$found = $client->search(trim((string)$cred->baseDn), str_replace('{login}', LdapClient::escapeFilter($login), $filter), 'sub', [ '1.1' ], 2)['entries'];
+		$found = $client->search(trim((string)$cred->baseDn), str_replace('{login}', Client::escapeFilter($login), $filter), 'sub', [ '1.1' ], 2)['entries'];
 		if (count($found) !== 1 || $password === '')
 		    return [ [ 'valid' => false, 'dn' => count($found) === 1 ? $found[0]['dn'] : null ], "`{$login}`: " . (count($found) === 1 ? 'no password given' : (count($found) ? 'several entries have this name' : 'not found')) ];
 		try {
@@ -512,8 +512,8 @@ class NodeAppLdap extends \models\wf\WfNode {
 
     //the DN setting ({{ }} values escaped for a DN)
     protected function dn() {
-	$dn = $this->ldapText('dn', [ LdapClient::class, 'escapeDn' ]);
-	if ($dn === '' || LdapClient::splitDn($dn) === null)
+	$dn = $this->ldapText('dn', [ Client::class, 'escapeDn' ]);
+	if ($dn === '' || Client::splitDn($dn) === null)
 	    throw new \RuntimeException("not a DN: `{$dn}`");
 	return $dn;
     }

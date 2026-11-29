@@ -7,14 +7,14 @@
     the settings of an LDAP server, shared by the account's sign-in settings (LdapSettings) and the LDAP server credential (CredentialLdap):
 //  serverSchema()        the fields: directory (Active Directory / other), servers, encryption, port, certificate check, CA certificate, timeout, bind DN + password, base DN
 //  serverValidates()     the servers given are host names / addresses
-//  client()              a connected util\LdapClient, bound with the bind DN (anonymous without one); close() it when done
+//  client()              a connected util\ldap\Client, bound with the bind DN (anonymous without one); close() it when done
 //  withClient($fn)       $fn($client) on a bound client, closed afterwards
 //  $ldapDriver           auto | ext | php (the check suite runs both drivers)
 
 */
 namespace models\credential;
 
-use util\LdapClient;
+use util\ldap\Client;
 
 trait LdapServerTrait {
     public $ldapDriver = 'auto';
@@ -62,7 +62,7 @@ trait LdapServerTrait {
 		'label' => 'Encryption',
 		'required' => true,
 		'default' => 'starttls',
-		'choices' => LdapClient::ENCRYPTION,
+		'choices' => Client::ENCRYPTION,
 		'help' => 'Passwords are sent to the server: use None only on a trusted network',
 		'perm:read' => 'everybody',
 		'perm:update' => 'everybody',
@@ -145,7 +145,7 @@ trait LdapServerTrait {
 	if (trim((string)$this->hosts) === '') {
 	    $this->errors('hosts', 'required');
 	    $valid = false;
-	} elseif (($error = LdapClient::hostsError($this->hosts)) !== null) {
+	} elseif (($error = Client::hostsError($this->hosts)) !== null) {
 	    $this->errors('hosts', $error);
 	    $valid = false;
 	}
@@ -162,7 +162,7 @@ trait LdapServerTrait {
 
     //a connected client (not bound)
     public function connect() {
-	return LdapClient::open([
+	return Client::open([
 	    'hosts' => (string)$this->hosts,
 	    'encryption' => (string)$this->encryption ?: 'starttls',
 	    'port' => (int)$this->port ?: null,

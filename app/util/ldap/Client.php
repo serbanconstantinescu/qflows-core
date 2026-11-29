@@ -1,9 +1,9 @@
 <?php
 
 /*
-    a connection to an LDAP server (v3, simple bind), through PHP's ldap extension when it is loaded (LdapExtClient), else the
-    app's own client (LdapPhpClient: BER over a socket). Both give the same answers and throw LdapException.
-      $client = LdapClient::open([
+    a connection to an LDAP server (v3, simple bind), through PHP's ldap extension when it is loaded (ExtClient), else the
+    app's own client (PhpClient: BER over a socket). Both give the same answers and throw LdapException.
+      $client = Client::open([
           'hosts' => 'dc1.example.com, dc2.example.com:3269',     servers tried in order until one answers (host, host:port, [v6]:port)
           'encryption' => 'starttls',                              ldaps (TLS from the start, port 636) | starttls (port 389, then TLS) | none (port 389, unencrypted)
           'port' => null,                                          the hosts' port when they give none (empty: the encryption's)
@@ -21,9 +21,11 @@
       helpers: escapeFilter(), escapeDn(), normalizeDn(), dnEquals(), rdnValue(), values() (an attribute of an entry, its name in any case), plain() (an entry for workflows)
 */
 
-namespace util;
+namespace util\ldap;
 
-abstract class LdapClient {
+use util\Certificate;
+
+abstract class Client {
     const ENCRYPTION = [ 'starttls' => 'StartTLS (port 389, then encrypted)', 'ldaps' => 'LDAPS (TLS, port 636)', 'none' => 'None (port 389, unencrypted)' ];
     const SCOPES = [ 'sub' => 'Subtree (the base and everything below it)', 'one' => 'One level (the base\'s children)', 'base' => 'Base (the base entry only)' ];
     const DRIVERS = [ 'auto', 'ext', 'php' ];
@@ -70,7 +72,7 @@ abstract class LdapClient {
 	$driver = $options['driver'] === 'auto' ? self::autoDriver() : $options['driver'];
 	if ($driver === 'ext' && !function_exists('ldap_connect'))
 	    throw new \InvalidArgumentException('PHP\'s ldap extension is not loaded');
-	$client = $driver === 'ext' ? new LdapExtClient() : new LdapPhpClient();
+	$client = $driver === 'ext' ? new ExtClient() : new PhpClient();
 	$client->options = $options;
 	$client->connect();
 	return $client;
@@ -130,7 +132,7 @@ abstract class LdapClient {
 	if (!isset(self::SCOPES[$scope]))
 	    throw new \InvalidArgumentException("unknown scope `{$scope}`");
 	//checked here for both drivers: a filter error names its place
-	LdapBer::parseFilter($filter);
+	Ber::parseFilter($filter);
 	return $this->doSearch((string)$base, trim((string)$filter), $scope, array_values(array_filter(array_map('trim', $attributes), fn($a) => $a !== '')), max(0, (int)$sizeLimit), max(0, (int)$pageSize));
     }
 

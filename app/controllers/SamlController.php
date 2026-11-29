@@ -12,9 +12,9 @@
 
 namespace controllers;
 
-use util\SamlAuth;
-use util\SamlException;
-use util\SamlSp;
+use util\saml\Auth;
+use util\saml\SamlException;
+use util\saml\Sp;
 
 class SamlController extends \sys\BaseController {
 
@@ -49,7 +49,7 @@ class SamlController extends \sys\BaseController {
 		\V::app()->error(400, 'malformed request: settings_json');
 	    $settings->assign($data, true);
 	    if ($settings->validates() && $settings->save()) {
-		SamlAuth::reset();
+		Auth::reset();
 		$this->addToast('success', 'OK', 'SAML single sign-on settings saved!');
 	    } else {
 		$this->addToast('error', 'Not saved', 'Check the settings marked in the form');
@@ -75,7 +75,7 @@ class SamlController extends \sys\BaseController {
 	try {
 	    if ($xml === '' && $url === '')
 		throw new SamlException('give the metadata URL, or paste the metadata');
-	    $values = SamlSp::idpMetadata($xml !== '' ? $xml : SamlSp::fetch($url));
+	    $values = Sp::idpMetadata($xml !== '' ? $xml : Sp::fetch($url));
 	} catch (SamlException $e) {
 	    $resp->sendJSON([ 'ok' => false, 'lines' => [ 'Not imported: ' . $e->getMessage() ] ]);
 	}

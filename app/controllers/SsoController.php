@@ -2,9 +2,9 @@
 
 /*
     the public pages of the SAML sign-in, served at /sso/<action>:
-	login      "Sign in with SSO": the email asked (?email=), its account found (util\SamlAuth::accountFor), then start
+	login      "Sign in with SSO": the email asked (?email=), its account found (util\saml\Auth::accountFor), then start
 	start      /<account>: a request sent to the account's IdP (begin): a SamlRequest, the browser's token in a cookie, the redirect
-	acs        /<account>, POST from the IdP (no CSRF token: the response is checked instead): the response checked (util\SamlSp::response) against the request it
+	acs        /<account>, POST from the IdP (no CSRF token: the response is checked instead): the response checked (util\saml\Sp::response) against the request it
 		   answers (its cookie), used once, then the user signed in (SiteController::signIn; this application's 2FA only with askTfa). A test of the settings page shows
 		   what the sign-in would do instead (nothing saved)
 	metadata   /<account>: the service provider's metadata (XML), for the IdP
@@ -13,9 +13,9 @@
 namespace controllers;
 
 use models\saml\SamlRequest;
-use util\SamlAuth;
-use util\SamlException;
-use util\SamlSp;
+use util\saml\Auth;
+use util\saml\SamlException;
+use util\saml\Sp;
 
 class SsoController extends \sys\BaseController {
     public $layout = 'bare';
@@ -44,7 +44,7 @@ class SsoController extends \sys\BaseController {
 	$email = trim((string)($req->query['email'] ?? ''));
 	$error = null;
 	if ($email !== '') {
-	    $s = SamlAuth::accountFor($email);
+	    $s = Auth::accountFor($email);
 	    if ($s)
 		$resp->redirect(\V::app()->createUrl('/sso/start/' . $s->aid));
 	    $error = \V::t('Single sign-on is not set up for this email: sign in with your password');
@@ -67,7 +67,7 @@ class SsoController extends \sys\BaseController {
 	setcookie(SamlRequest::cookieName($request->request_id), $token, [ 'expires' => time() + SamlRequest::VALID, 'path' => parse_url($s->acsUrl(), PHP_URL_PATH),
 	    'secure' => true, 'httponly' => true, 'samesite' => 'None' ]);
 	try {
-	    $url = SamlSp::requestUrl($s, $request->request_id);
+	    $url = Sp::requestUrl($s, $request->request_id);
 	} catch (SamlException $e) {
 	    \V::app()->log->error('SAML: account ' . $s->aid . ': ' . $e->getMessage());
 	    \V::app()->error(500, 'The sign-in request was not made: ' . $e->getMessage());
@@ -84,7 +84,7 @@ class SsoController extends \sys\BaseController {
 	$b64 = (string)($req->data['SAMLResponse'] ?? '');
 
 	//the request answered, sent by this browser (its cookie)
-	$irt = SamlSp::inResponseTo($b64);
+	$irt = Sp::inResponseTo($b64);
 	$request = null;
 	if ($irt !== '') {
 	    $cookie = SamlRequest::cookieName($irt);
@@ -101,16 +101,16 @@ class SsoController extends \sys\BaseController {
 
 	$lines = [];
 	try {
-	    $claims = SamlSp::response($s, $b64, $request ? $request->request_id : null);
+	    $claims = Sp::response($s, $b64, $request ? $request->request_id : null);
 	} catch (SamlException $e) {
 	    \V::app()->log->warn('SAML: account ' . $s->aid . ': response refused: ' . $e->getMessage());
 	    $this->failed(\V::t('The identity provider\'s answer was not accepted') . ': ' . $e->getMessage(), $test ? [ 'Response refused: ' . $e->getMessage() ] : []);
 	}
 	$lines[] = 'Response: valid, signed (' . implode(', ', $claims['signedBy']) . ')' . ($claims['encrypted'] ? ', encrypted' : '');
-	if (!SamlAuth::useOnce($s->aid, $claims))
+	if (!Auth::useOnce($s->aid, $claims))
 	    $this->failed(\V::t('This answer of the identity provider was already used: sign in again'), $test ? $lines : []);
 
-	$r = SamlAuth::signIn($s, $claims, [ 'dry' => $test, 'trace' => &$lines ]);
+	$r = Auth::signIn($s, $claims, [ 'dry' => $test, 'trace' => &$lines ]);
 	if ($test) {
 	    $lines[] = $r['user'] !== null ? 'Result: signed in as ' . $r['user'] . ' <' . $r['user']->email . '>' : 'Result: refused: ' . $r['reason'];
 	    $this->render('result', [ 'ok' => $r['user'] !== null, 'message' => 'Test of the single sign-on settings: nobody was signed in, nothing was saved', 'lines' => $lines ]);
@@ -130,7 +130,7 @@ class SsoController extends \sys\BaseController {
 	$resp->headers['Content-Type'] = 'application/samlmetadata+xml';
 	if (isset($req->query['download']))
 	    $resp->headers['Content-Disposition'] = 'attachment; filename="sp-metadata.xml"';
-	$resp->write(SamlSp::metadata($s), true);
+	$resp->write(Sp::metadata($s), true);
 	\V::app()->end();
     }
 

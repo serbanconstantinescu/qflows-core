@@ -1,6 +1,6 @@
 <?php
 
-//the assertions already used for a sign-in (their ID, by account), until they expire: an assertion is accepted once (util\SamlAuth::useOnce).
+//the assertions already used for a sign-in (their ID, by account), until they expire: an assertion is accepted once (util\saml\Auth::useOnce).
 //MongoDB removes them when they expire (expires_at, a TTL index)
 
 namespace models\saml;

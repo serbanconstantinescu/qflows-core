@@ -1,7 +1,7 @@
 <?php
 
 //the sign-in with SAML (SsoController::acs), by the accounts' settings (models\saml\SamlSettings), and the hooks of sys\Identity:
-//  signIn($s, $claims, $opt)            the user of the claims of a checked response (util\SamlSp::response): [ 'user' => User|null, 'reason' => text|null ]. The user: the SSO
+//  signIn($s, $claims, $opt)            the user of the claims of a checked response (util\saml\Sp::response): [ 'user' => User|null, 'reason' => text|null ]. The user: the SSO
 //                                       user of the subject (SamlLink: the NameID; the email with a transient NameID), else a user of the account with the person's email when
 //                                       Link existing users is on (linked now: its password here removed), else a new user (provision), else refused. Refreshed at each
 //                                       sign-in: first / last name, email (when no other user of the account has it), the role from the groups (groupMap, else defaultRole:
@@ -12,11 +12,11 @@
 //                                       identity:password-source ('SSO' for an SSO user: no password reset / change here)
 //  accountFor($email)                   the enabled settings for "Sign in with SSO" of $email: its SSO user's account, else the account of its email domain; null
 
-namespace util;
+namespace util\saml;
 
 use models\saml\SamlSettings;
 
-class SamlAuth {
+class Auth {
     const GENERIC = 'The single sign-on did not succeed';
 
     //the enabled settings by account id (one process)
@@ -139,7 +139,7 @@ class SamlAuth {
 	if ($om->findOne('SamlReplay', [ 'aid' => $om->to_oid($aid), 'assertion' => $id ]))
 	    return false;
 	$r = $om->create('SamlReplay', [ 'aid' => $om->to_oid($aid), 'assertion' => $id,
-	    'expires_at' => new \MongoDB\BSON\UTCDateTime((max((int)$claims['expires'], time()) + SamlSp::CLOCK_SKEW) * 1000) ]);
+	    'expires_at' => new \MongoDB\BSON\UTCDateTime((max((int)$claims['expires'], time()) + Sp::CLOCK_SKEW) * 1000) ]);
 	try {
 	    return (bool)$r->save();
 	} catch (\Throwable $e) {
