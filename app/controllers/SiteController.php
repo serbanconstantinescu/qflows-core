@@ -361,7 +361,7 @@ class SiteController extends \sys\BaseController {
 	$wfIds = array_map(fn($w) => $w->_id, array_values($workflows));
 	//not the runs of test cases (trigger test): they are not the workflow's work
 	$base = [ 'aid' => $project->aid, 'project' => $project->_id, 'wf' => [ '$in' => $wfIds ], 'test_run' => null ];
-	$fields = [ 'state' => 1, 'trigger' => 1, 'wf' => 1, 'start_at' => 1, 'end_at' => 1, 'error' => 1, 'wake_at' => 1 ];
+	$fields = [ 'state' => 1, 'trigger' => 1, 'wf' => 1, 'start_at' => 1, 'end_at' => 1, 'wake_at' => 1 ];
 
 	//this period
 	$series = [ 'completed' => array_fill(0, $count, 0), 'error' => array_fill(0, $count, 0), 'cancelled' => array_fill(0, $count, 0) ];
@@ -371,7 +371,10 @@ class SiteController extends \sys\BaseController {
 	$states = [ 'end' => 0, 'error' => 0, 'cancel' => 0 ];
 	$total = 0;
 	$errorIds = [];
-	foreach($om->find('WfExecution', $base + [ '_id' => [ '$gte' => self::idAt($from) ] ], [ 'projection' => $fields, 'limit' => self::OVERVIEW_MAX ]) as $e) {
+	//CLD: 2026-11-29T12:00:00+02:00: the period's runs (and the previous period's, the failing steps) read as arrays (aggregate), not as WfExecution models: a model costs
+	//~1.5 ms to build (live, 30d: 2465 runs 3.7 s as models, 40 ms as arrays; 99 failed runs with their steps 1.6 s, 90 ms)
+	foreach($om->aggregate('WfExecution', [ [ '$match' => $base + [ '_id' => [ '$gte' => self::idAt($from) ] ] ], [ '$limit' => self::OVERVIEW_MAX ], [ '$project' => $fields ] ]) as $e) {
+	    $e = (object)($e + array_fill_keys(array_keys($fields), null));
 	    $total++;
 	    $wf = (string)$e->wf;
 	    $at = $e->_id->getTimestamp();
@@ -406,10 +409,11 @@ class SiteController extends \sys\BaseController {
 
 	//the previous period, for the comparison
 	$prev = [ 'total' => 0, 'end' => 0, 'error' => 0 ];
-	foreach($om->find('WfExecution', $base + [ '_id' => [ '$gte' => self::idAt($prevFrom), '$lt' => self::idAt($from) ] ], [ 'projection' => [ 'state' => 1 ], 'limit' => self::OVERVIEW_MAX ]) as $e) {
-	    $prev['total']++;
-	    if (isset($prev[$e->state]))
-		$prev[$e->state]++;
+	foreach($om->aggregate('WfExecution', [ [ '$match' => $base + [ '_id' => [ '$gte' => self::idAt($prevFrom), '$lt' => self::idAt($from) ] ] ], [ '$limit' => self::OVERVIEW_MAX ],
+	    [ '$group' => [ '_id' => '$state', 'n' => [ '$sum' => 1 ] ] ] ]) as $g) {
+	    $prev['total'] += $g['n'];
+	    if (isset($prev[$g['_id']]))
+		$prev[$g['_id']] += $g['n'];
 	}
 
 	//now: running / sleeping (any start), and those waiting for a person (an open task)
@@ -448,13 +452,16 @@ class SiteController extends \sys\BaseController {
 
 	//failing steps: the failed steps of the failed runs
 	$failing = [];
-	foreach($errorIds ? $om->find('WfExecution', [ '_id' => [ '$in' => $errorIds ] ], [ 'projection' => [ 'wf' => 1, 'nodes' => 1, 'error' => 1 ], 'sort' => [ '_id' => -1 ] ]) : [] as $e) {
+	//only the failed steps' wfid and title come back (the steps are a list, or a map in older runs)
+	$steps = [ '$cond' => [ [ '$isArray' => '$nodes' ], '$nodes', [ '$map' => [ 'input' => [ '$objectToArray' => '$nodes' ], 'in' => '$$this.v' ] ] ] ];
+	foreach($errorIds ? $om->aggregate('WfExecution', [ [ '$match' => [ '_id' => [ '$in' => $errorIds ] ] ], [ '$sort' => [ '_id' => -1 ] ],
+	    [ '$project' => [ 'wf' => 1, 'error' => 1, 'nodes' => [ '$map' => [ 'input' => [ '$filter' => [ 'input' => $steps, 'cond' => [ '$eq' => [ '$$this.state', 'fail' ] ] ] ],
+		'in' => [ 'wfid' => '$$this.wfid', 'title' => '$$this.title' ] ] ] ] ] ]) : [] as $e) {
+	    $e = (object)($e + [ 'wf' => null, 'error' => null, 'nodes' => null ]);
 	    foreach((array)$e->nodes as $n) {
-		if (($n['state'] ?? null) !== 'fail')
-		    continue;
 		$key = (string)$e->wf . '/' . ($n['wfid'] ?? '');
 		$failing[$key] = $failing[$key] ?? [ 'wf' => (string)$e->wf, 'workflow' => (string)($workflows[(string)$e->wf]->name ?? ''), 'step' => (string)($n['title'] ?? $n['wfid'] ?? ''),
-		    'count' => 0, 'error' => mb_substr((string)$e->error, 0, 300), 'at' => self::isoOf($e->_id, $tz) ];
+		    'count' => 0, 'error' => mb_substr(is_string($e->error) ? $e->error : '', 0, 300), 'at' => self::isoOf($e->_id, $tz) ];
 		$failing[$key]['count']++;
 	    }
 	}
