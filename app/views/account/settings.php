@@ -21,7 +21,7 @@ $this->pageTitle = 'Account::Settings';
 	<div class="flex-fill"></div>
     </div>
     <?php
-    //the tabs besides Settings and Usage: Services (_services.php: $services) and Tool servers (_tools.php: $servers, $open, $enabled)
+    //the tabs besides Settings and Usage: Services (_services.php: $services) and MCP servers (_tools.php: $servers, $open, $enabled)
     //without the MultiTenant plugin; Inbound mail (_inbound.php: $settings, $domain; where Haraka is found); AI (_ai.php: $policy, $spent for the owners;
     //$projects, $owners for who may change the account)
     $labels = [
@@ -30,7 +30,7 @@ $this->pageTitle = 'Account::Settings';
 	'inbound' => 'Inbound mail',
 	'usage' => 'Usage',
 	'services' => 'Services',
-	'tools' => 'Tool servers'
+	'tools' => 'MCP servers'
     ];
     $items = [];
     foreach($tabs as $t)

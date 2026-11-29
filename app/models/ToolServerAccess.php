@@ -2,7 +2,7 @@
 
 /*
     the installation's tool servers an account may use (util\ToolServers ids), one document per account (_id: the account's id).
-    Set by the account's owners (Account settings > Tool servers), by the super-admins with the MultiTenant plugin (its account page), or ./v mcpserver::enable / disable
+    Set by the account's owners (Account settings > MCP servers), by the super-admins with the MultiTenant plugin (its account page), or ./v mcpserver::enable / disable
 */
 
 namespace models;
