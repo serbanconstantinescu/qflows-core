@@ -942,6 +942,11 @@ class CheckCommand extends \sys\BaseController {
 			continue;
 		    \models\node\NodeTriggerFile::deliver((object)[ 'wf' => (string)$wf->_id, 'node' => (string)$node['wfid'], 'file' => (string)$fid, 'user' => '', 'aid' => $this->account->_id ]);
 		    $exe = $om->findOne('WfExecution', [ 'wf' => $wf->_id, 'input.file' => (string)$fid ]);
+		    //CLD: 2026-11-30T23:45:00Z: queued by deliver (its own util\Scheduler::start job): run here, its job removed (nothing left for a daemon)
+		    if ($exe) {
+			$om->deleteMany('Job', [ 'job_spec' => '\\util\\Scheduler::start', 'job_data.exe' => (string)$exe->_id ]);
+			$exe->run();
+		    }
 		    $started[array_search((string)$wf->_id, $ids, true)] = [ $exe?->state, $exe?->trigger, $exe?->getVariable('got') ];
 		}
 		ksort($started);

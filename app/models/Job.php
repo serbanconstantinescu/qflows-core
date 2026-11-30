@@ -4,9 +4,8 @@
     the queue of work for the daemon Fields keep the names the daemon and worker use:
 	job_spec        `Class::method` run by a worker as Class::method($job_data)
 	job_data        array, given to the method as an object
-	state           new -> run -> done | fail
-	run_count, worker_pid, start_run_at, delete_on_done, error
-	no_retry        true: a failed job the daemon does not run again (its worker was lost while it ran an execution, which ended as error: DaemonCommand::reap_job)
+	state           new -> run -> done | fail; a failed job is not run again (tried once; only a daemon restart while it runs queues it again: DaemonCommand::reap_job)
+	worker_pid, start_run_at, delete_on_done, error
 
     \models\Job::submit('\models\node\NodeTriggerEmail::deliver', [ 'aid' => $aid, 'project' => $project, ... ]);
 */
@@ -14,10 +13,6 @@ namespace models;
 
 class Job extends \sys\BaseModel {
     protected static $collection = 'jobs';
-
-    //CLD: 2026-11-23T12:00:00Z: the id (string) of the job this worker process runs now, null otherwise (DaemonCommand::worker_command); an execution run by it
-    //records it (WfExecution::run, `job`), so the master finds the executions of a worker it lost
-    public static $current = null;
 
     public static $indexes = [
 	[ [ 'state' => 1, '_id' => 1 ], [] ],
@@ -71,11 +66,6 @@ class Job extends \sys\BaseModel {
 		],
 	    ],
 	    [
-		'key' => 'run_count',
-		'type' => 'number',
-		'label' => 'Runs'
-	    ],
-	    [
 		'key' => 'worker_pid',
 		'type' => 'number',
 		'label' => 'Worker'
@@ -100,12 +90,6 @@ class Job extends \sys\BaseModel {
 		'type' => 'datetime',
 		'label' => 'Finished at'
 	    ],
-	    //CLD: 2026-11-23T12:00:00Z: not run again when failed (see the top)
-	    [
-		'key' => 'no_retry',
-		'type' => 'checkbox',
-		'label' => 'Not run again when failed'
-	    ],
 	    //optional unique key (unique sparse index, created by the daemon): the same work is queued once
 	    [
 		'key' => 'key',
@@ -127,7 +111,6 @@ class Job extends \sys\BaseModel {
 	    'aid' => \V::app()->om->to_oid($options['aid'] ?? $data['aid'] ?? null),
 	    'project' => \V::app()->om->to_oid($options['project'] ?? $data['project'] ?? null),
 	    'state' => 'new',
-	    'run_count' => 0,
 	    'delete_on_done' => !empty($options['delete_on_done']),
 	    'created_at' => new \MongoDB\BSON\UTCDateTime(),
 	];

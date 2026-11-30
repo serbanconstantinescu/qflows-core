@@ -191,7 +191,8 @@ class NodeTriggerEmail extends \models\wf\WfNode {
 	    $file->delete();
 	    return;
 	}
-	$exe->run();
+	//CLD: 2026-11-30T23:45:00Z: run in a job of its own (util\Scheduler::start, naming it: a crash of its worker ends it, DaemonCommand::reap_job), not in this one
+	$exe->queue();
     }
 
     //whether raw message $raw is an automatic one: a bounce (no envelope sender, $from), Auto-Submitted other than no, Precedence bulk / list / junk / auto_reply, an auto-responder's own headers

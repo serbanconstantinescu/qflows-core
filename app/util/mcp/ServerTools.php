@@ -502,7 +502,11 @@ class ServerTools {
 		//the caller waits for the result. Called by an AI step of a running execution (a daemon worker): run here, nested (waiting for another
 		//worker could wait for ever when the account's are all busy); over MCP (a web request): queued for the daemon, waited for (WfExecution::waitFor, at most
 		//WAIT_RESULT s)
-		$exe = \models\wf\WfExecution::startFor($live, $asUser ? 'mcp' : 'ai', [ 'user' => $user ? (string)$user->_id : null, 'vars' => $vars ], (string)$trigger['wfid']);
+		//CLD: 2026-11-30T23:45:00Z: run nested: its caller named (input.caller, not waited for: as an AI step's tool, util\agent\Tools::runWorkflow), so a crash of the
+		//worker ends it with its caller and a daemon restart ends it for its caller to run the step again (WfExecution::endLost, DaemonCommand::continueInterrupted)
+		$parent = \models\ExecutionLog::$execution;
+		$caller = $parent ? [ 'caller' => [ 'execution' => (string)$parent->_id, 'wf' => (string)$parent->wf, 'wait' => false ] ] : [];
+		$exe = \models\wf\WfExecution::startFor($live, $asUser ? 'mcp' : 'ai', [ 'user' => $user ? (string)$user->_id : null, 'vars' => $vars ] + $caller, (string)$trigger['wfid']);
 		$exe->log(null, $asUser ? 'started by ' . (string)$user->name . ' over MCP' : 'started by an AI step');
 		$exe->save();
 		if ($asUser)

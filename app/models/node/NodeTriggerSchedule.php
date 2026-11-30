@@ -54,11 +54,9 @@ class NodeTriggerSchedule extends \models\wf\WfNode {
 	    'vars' => [ 'schedule_time' => (string)$at ],
 	], $node['wfid']);
 	$exe->log($node['wfid'], 'scheduled run ' . $at);
-	$exe->save();
-	//log the start too
-	\V::app()->log->info("Scheduler: workflow `{$wf->name}`: execution {$exe->_id}: start");
-	$state = $exe->run();
-	\V::app()->log->info("Scheduler: workflow `{$wf->name}`: execution {$exe->_id}: {$state}");
+	//CLD: 2026-11-30T23:45:00Z: run in a job of its own (util\Scheduler::start, naming it: a crash of its worker ends it, DaemonCommand::reap_job), not in this one
+	$exe->queue();
+	\V::app()->log->info("Scheduler: workflow `{$wf->name}`: execution {$exe->_id}: queued");
     }
 
     //Run: one execution now, as a scheduled run of the current minute (schedule_time = now; the schedule itself is not changed)
