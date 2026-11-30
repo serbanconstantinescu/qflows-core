@@ -116,16 +116,16 @@ class WfExecutionValue extends \sys\BaseModel {
 	    }
 	}
 
-	$docs = [];
-	foreach($new as [ $pv, $n, $b ]) {
+	//CLD: 2026-11-30T18:00:00Z: each part inserted on its own (a value of tens of MB is not encoded in one batch)
+	$coll = self::coll();
+	while ($new) {
+	    [ $pv, $n, $b ] = array_shift($new);
 	    $id = new \MongoDB\BSON\ObjectId();
 	    //a map's part keeps its keys as an object (a part of numeric keys would be stored as a list)
-	    $docs[] = [ '_id' => $id, 'execution' => $exe->_id, 'aid' => $exe->aid, 'path' => (string)$path, 'v' => $type === 'map' ? (object)$pv : $pv ];
+	    $coll->insertOne([ '_id' => $id, 'execution' => $exe->_id, 'aid' => $exe->aid, 'path' => (string)$path, 'v' => $type === 'map' ? (object)$pv : $pv ]);
 	    $parts[] = [ 'id' => $id, 'n' => $n, 'bytes' => $b ];
 	    $written[] = $id;
 	}
-	if ($docs)
-	    self::coll()->insertMany($docs);
 	$total = array_sum(array_column($parts, 'bytes'));
 	//the marker the execution's document keeps in the value's place (WfExecution::isStored)
 	$marker = [ '__parts' => $parts, 'type' => $type, 'bytes' => $total, 'list' => is_array($v) ? array_is_list($v) : null, 'n' => is_array($v) ? count($v) : null ];
