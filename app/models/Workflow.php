@@ -437,6 +437,11 @@ class Workflow extends \sys\BaseModel {
     //marketplace) in another, so a version published from those looked changed after the designer's first save (e.g. a step moved). The steps keyed by wfid, every
     //map's keys sorted; lists keep their order
     public function draftMatches($version) {
+	return \util\JSON::encode(self::canonicalNodes($this->nodes)) === \util\JSON::encode(self::canonicalNodes($version->nodes));
+    }
+
+    //steps and connections $nodes as draftMatches compares them (also sys::draftDiff): keyed by wfid, without their geometry, every map's keys sorted, lists in their order
+    public static function canonicalNodes($nodes) {
 	$sorted = function($v) use (&$sorted) {
 	    if (!is_array($v))
 		return $v;
@@ -444,18 +449,15 @@ class Workflow extends \sys\BaseModel {
 		ksort($v, SORT_STRING);
 	    return array_map($sorted, $v);
 	};
-	$canonical = function($nodes) use ($sorted) {
-	    $byId = [];
-	    foreach((is_array($nodes) ? $nodes : []) as $i => $n) {
-		if (!is_array($n))
-		    continue;
-		unset($n['geometry']);
-		$byId[(string)($n['wfid'] ?? $i)] = $sorted($n);
-	    }
-	    ksort($byId, SORT_STRING);
-	    return \util\JSON::encode($byId);
-	};
-	return $canonical($this->nodes) === $canonical($version->nodes);
+	$byId = [];
+	foreach((is_array($nodes) ? $nodes : []) as $i => $n) {
+	    if (!is_array($n))
+		continue;
+	    unset($n['geometry']);
+	    $byId[(string)($n['wfid'] ?? $i)] = $sorted($n);
+	}
+	ksort($byId, SORT_STRING);
+	return $byId;
     }
 
     //CLD: 2026-11-30T12:00:00Z: the draft's places on the canvas into $version when the draft differs from it only by them (draftMatches), so that the version

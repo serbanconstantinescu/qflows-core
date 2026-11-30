@@ -30,6 +30,8 @@ namespace commands;
 			      or one; exits with 1 when a problem is found
 	../v sys::run --id=<workflow id>     starts an execution of the workflow (its draft) and runs it; not when its connections or steps' settings have errors
 	../v sys::resume --id=<execution id> runs a sleeping execution again (e.g. after a Wait)
+	../v sys::draftDiff --id=<workflow id>  where the draft differs from the published version (as "draft changed" compares them: not the steps' places, not
+			      the order of keys); reads only
 	../v sys::deleteExecutions [--yes]   every execution deleted with its values (also the GridFS bucket of before 0.99.991), the execution log, the AI steps' traces,
 			      the jobs starting or resuming one; open tasks cancelled. Without --yes: the counts only. Stop the daemon first
 */
@@ -281,6 +283,52 @@ class SysCommand extends \sys\BaseController {
 	if ($tasks)
 	    $db->selectCollection(\models\wf\WfTask::_collection())->updateMany($open, [ '$set' => [ 'state' => 'cancelled' ] ]);
 	echo "deleted\n";
+    }
+
+    //CLD: 2026-11-30T21:30:00Z: where a workflow's draft differs from its published version, as Workflow::draftMatches compares them (canonicalNodes: not where the steps are,
+    //not the order of keys): each differing place (step title, path) with both values. Reads only
+    public function draftDiff($req = null, $resp = null) {
+	$wf = $this->findOrExit('Workflow', $req->params['id'] ?? null);
+	$this->setAccount($wf->aid);
+	$version = $wf->publishedVersion();
+	echo "workflow `{$wf->name}` (app " . \data\Version::NUMBER . ")\n";
+	if (!$version) {
+	    echo "not published: nothing to compare\n";
+	    exit(0);
+	}
+	$draft = \models\Workflow::canonicalNodes($wf->nodes);
+	$published = \models\Workflow::canonicalNodes($version->nodes);
+	echo "published: v" . (int)$version->number . "; draft " . ($wf->draftMatches($version) ? 'matches it' : 'differs') . "\n";
+	$show = fn($v) => mb_substr(\util\JSON::encode($v), 0, 120);
+	$lines = [];
+	$walk = function($a, $b, $path) use (&$walk, &$lines, $show) {
+	    if (is_array($a) && is_array($b)) {
+		foreach(array_unique(array_merge(array_keys($a), array_keys($b))) as $k) {
+		    if (!array_key_exists($k, $b))
+			$lines[] = "{$path}.{$k}: only in the draft: " . $show($a[$k]);
+		    elseif (!array_key_exists($k, $a))
+			$lines[] = "{$path}.{$k}: only in the published version: " . $show($b[$k]);
+		    else
+			$walk($a[$k], $b[$k], "{$path}.{$k}");
+		}
+	    } elseif ($a !== $b) {
+		$lines[] = "{$path}: draft " . $show($a) . ' (' . get_debug_type($a) . '), published ' . $show($b) . ' (' . get_debug_type($b) . ')';
+	    }
+	};
+	foreach(array_unique(array_merge(array_keys($draft), array_keys($published))) as $id) {
+	    $title = (string)($draft[$id]['title'] ?? $published[$id]['title'] ?? '');
+	    $label = $title !== '' ? "`{$title}` ({$id})" : (string)$id;
+	    if (!isset($published[$id]))
+		$lines[] = "{$label}: only in the draft";
+	    elseif (!isset($draft[$id]))
+		$lines[] = "{$label}: only in the published version";
+	    else
+		$walk($draft[$id], $published[$id], $label);
+	}
+	foreach(array_slice($lines, 0, 50) as $l)
+	    echo "  {$l}\n";
+	if (count($lines) > 50)
+	    echo '  ... and ' . (count($lines) - 50) . " more\n";
     }
 
     private function findOrExit($objectName, $id) {
