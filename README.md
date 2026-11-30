@@ -53,7 +53,7 @@ It asks first:
 Then it shows what it will do, asks to go on, and:
 
 1. installs the packages that are missing: EPEL, Remi's PHP 8.5 with the app's extensions, nginx, MongoDB 8.3, Redis, certbot, Node.js (the newest stream of the distribution; for the web browser and inbound email)
-2. creates the user and its home, and clones the repository there (with its submodules); with the option, clones RegionalRO and RegionalEU (their own public repositories) into `app/plugins/` and turns them on in `plugins.json` (one set to `"enabled": false` there stays off); ITOps is part of the repository, asked separately (no by default) and turned on or off in `plugins.json` (`deploy.sh run` asks too while `plugins.json` does not name it)
+2. creates the user and its home, and clones the repository there (with its submodules); with the option, clones RegionalRO and RegionalEU (their own public repositories) into `app/plugins/` and turns them on in `plugins.json` (one set to `"enabled": false` there stays off); ITOps is part of the repository, asked separately (no by default) and turned on or off in `plugins.json` (`deploy.sh run` asks too, every time, as `plugins.json` has it by default; `deploy.sh status` shows it)
 3. writes php.ini, the app's PHP-FPM pool and logrotate (`scripts/system/`), the certificate and the nginx site
 4. sets up the app: it asks the database, the outgoing email and the first account (company or team, its owner); the app checks the answers itself (`app/v sys::validate`) and asks again when one is wrong
 5. installs the options and the background services (the parts below)

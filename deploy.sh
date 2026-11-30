@@ -5,7 +5,8 @@
 #the daemon restarted.
 #CLD: 2026-11-24T12:00:00+02:00: run asks about the plugins RegionalRO and RegionalEU (their own public repositories, PLUGIN_REPOS): cloned ones updated with the app
 #(asked, on by default), missing ones cloned into app/plugins/ and turned on in plugins.json (asked, off by default); without a terminal the defaults, nothing asked
-#CLD: 2026-11-29T15:00:00+02:00: the plugin ITOps (in the app's repository, on only when plugins.json names it): turned on there when it does not name it (asked, off by default)
+#CLD: 2026-11-30T12:00:00Z: the plugin ITOps (in the app's repository, on only when plugins.json names it) asked every run as RegionalRO and RegionalEU, by default as plugins.json
+#has it, and turned on or off there (its products kept); status shows it
 #The repositories are fetched first and only fast-forwarded, so a remote that cannot be reached or a local commit stops it before anything changes.
 #Every step can be run again: after a failure, fix it and run it again.
 # new
@@ -28,8 +29,11 @@ PLUGIN_REPOS=(
 #the plugins of PLUGIN_REPOS updated with the app (cloned ones) and the ones cloned (missing ones): ask_plugins, or every cloned one for status
 PLUGINS_UPDATE=()
 PLUGINS_ADD=()
-#1: ITOps turned on in plugins.json (ask_plugins)
-ITOPS_ADD=0
+#CLD: 2026-11-30T12:00:00Z: the plugin ITOps (in the app's repository): on now (ITOPS_WAS, itops_on) and as chosen (ITOPS, ask_plugins; set_itops turns it on or off)
+ITOPS_WAS=0
+ITOPS=0
+#what ITOps has (asked, shown by status)
+ITOPS_WHAT="the IT operations steps: GravityZone, FortiGate, Sophos, Wazuh, Veeam, Synology, Checkmk, Zabbix, PatchMon, VMware, Proxmox, Hyper-V, GLPI, Intune, Namecheap"
 
 usage() {
     echo "usage: sudo $0 {run | status}"
@@ -82,11 +86,17 @@ ask_plugins() {
             echo "$BASE/app/plugins/$name is not a git repository: left as it is"
         fi
     done
-    #ITOps: named in plugins.json (on, or "enabled": false), left as it is
-    if ! as_user /usr/bin/php -r '$j = is_file($argv[1]) ? json_decode((string)file_get_contents($argv[1]), true) : [];
-        exit(is_array($j) && !array_key_exists("ITOps", $j) ? 1 : 0);' "$BASE/plugins.json"; then
-        ask_yes ITOPS_ADD "Turn on the plugin ITOps (the IT products' steps: GravityZone, FortiGate, Veeam, Zabbix, VMware, Proxmox, GLPI, Intune, ...)" n
-    fi
+    #CLD: 2026-11-30T12:00:00Z: ITOps asked every run, as the plugins above, its answer by default as plugins.json has it (on or off; without a terminal: left so)
+    ITOPS_WAS=0
+    ! itops_on || ITOPS_WAS=1
+    ask_yes ITOPS "The plugin ITOps ($ITOPS_WHAT)" "$([ "$ITOPS_WAS" -eq 1 ] && echo y || echo n)"
+}
+
+#ITOps on: plugins.json names it, unless "enabled": false (as install.sh)
+itops_on() {
+    [ -f "$BASE/plugins.json" ] && as_user /usr/bin/php -r '$j = json_decode((string)file_get_contents($argv[1]), true);
+        $p = is_array($j) && array_key_exists("ITOps", $j) ? $j["ITOps"] : false;
+        exit($p !== false && (!is_array($p) || ($p["enabled"] ?? true) !== false) ? 0 : 1);' "$BASE/plugins.json"
 }
 
 #the missing plugins asked (PLUGINS_ADD) cloned as the app's user, then turned on in plugins.json when it does not name them (an entry set to "enabled": false stays off)
@@ -111,15 +121,17 @@ add_plugins() {
         "$BASE" "${PLUGINS_ADD[@]}"
 }
 
-#ITOps turned on in plugins.json when asked (ITOPS_ADD), as the app's user
-add_itops() {
-    [ "$ITOPS_ADD" -eq 1 ] || return 0
-    as_user /usr/bin/php -r '$f = $argv[1] . "/plugins.json";
+#CLD: 2026-11-30T12:00:00Z: ITOps turned on or off in plugins.json as chosen (ITOPS) when it is not so yet, its other settings (e.g. products) kept, as the app's user
+set_itops() {
+    [ "$ITOPS" -ne "$ITOPS_WAS" ] || return 0
+    as_user /usr/bin/php -r '$f = $argv[1] . "/plugins.json"; $on = $argv[2] === "1";
         $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : [];
-        if (!is_array($j)) { fwrite(STDERR, "$f is not JSON: ITOps was not turned on, add it there\n"); exit(1); }
-        $j["ITOps"] = [ "enabled" => true ];
-        file_put_contents("$f.tmp", json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n"); rename("$f.tmp", $f); echo "== plugins.json: ITOps turned on\n";' \
-        "$BASE"
+        if (!is_array($j)) { fwrite(STDERR, "$f is not JSON: ITOps was not turned " . ($on ? "on" : "off") . ", change it there\n"); exit(1); }
+        $p = array_key_exists("ITOps", $j) && is_array($j["ITOps"]) ? $j["ITOps"] : [];
+        $p["enabled"] = $on;
+        $j["ITOps"] = $p;
+        file_put_contents("$f.tmp", json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n"); rename("$f.tmp", $f);
+        echo "== plugins.json: ITOps turned " . ($on ? "on" : "off") . "\n";' "$BASE" "$ITOPS"
 }
 
 #the repositories of this installation: the app, MultiTenant when it has its own, the plugins of PLUGIN_REPOS to update
@@ -198,6 +210,11 @@ status() {
         echo "  remote: $(show_commit "$repo" '@{u}')"
         local_commits "$repo"
     done < <(repos)
+    #CLD: 2026-11-30T12:00:00Z: the plugins of PLUGIN_REPOS not cloned, and ITOps (in the app's repository: updated with it), as the cloned ones above
+    for entry in "${PLUGIN_REPOS[@]}"; do
+        [ -e "$BASE/app/plugins/${entry%% *}/.git" ] || echo "$BASE/app/plugins/${entry%% *}: not added (run adds it when asked)"
+    done
+    echo "ITOps (in the app's repository): $(itops_on && echo on || echo off) in plugins.json ($ITOPS_WHAT)"
     echo "version: $(version)"
     if own_daemon; then
         echo "$DAEMON: $(systemctl is-active "$DAEMON" || true)"
@@ -238,7 +255,7 @@ run() {
     done < <(repos)
     as_user git -C "$BASE" submodule update -q --init --recursive
     add_plugins
-    add_itops
+    set_itops
 
     #CLD: 2026-11-22T15:00:00+02:00: tc-lib-pdf (the PDF document step; not in git) when it is missing; there already: kept (scripts/tc-lib-pdf.sh install updates it)
     if [ ! -f "$BASE/app/pkgs/tc-lib-pdf/autoload.php" ]; then
