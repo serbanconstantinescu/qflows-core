@@ -327,6 +327,11 @@ class BaseModel {
     // setter, getter and helpers
 
     public function valuesAreIdentical($a, $b) {
+	//CLD: 2026-11-30T12:00:00Z: before serializing: === (immediate for an array not written since it was read) and lists of other sizes (an appended list, e.g. a Loop's results each pass)
+	if ($a === $b)
+	    return true;
+	if (is_array($a) && is_array($b) && count($a) !== count($b))
+	    return false;
 	if($a instanceof \MongoDB\BSON\UTCDateTime)
 	    $a = $a->toDateTime()->getTimestamp();
 	if($b instanceof \MongoDB\BSON\UTCDateTime)

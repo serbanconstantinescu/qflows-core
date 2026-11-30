@@ -27,6 +27,8 @@ class Migrations {
 	[ 'id' => 'mcpServerCollections', 'version' => '0.99.985', 'label' => 'collections toolserver_access, toolserver_slots renamed mcpserver_access, mcpserver_slots', 'method' => 'mcpServerCollections' ],
 	//CLD: 2026-11-29T15:00:00+02:00: the vendor triggers' addresses moved under /trigger/ (controllers\TriggerController)
 	[ 'id' => 'triggerAddresses', 'version' => '0.99.987', 'label' => 'the vendor triggers\' addresses /<vendor>/<token> moved to /trigger/<vendor>/<token>', 'method' => 'triggerAddresses' ],
+	//CLD: 2026-11-30T12:00:00Z: the executions' large values in collection execution_values (models\wf\WfExecutionValue), not in GridFS: moved, then the bucket dropped
+	[ 'id' => 'executionValuesBucket', 'version' => '0.99.991', 'label' => 'the executions\' large values moved from GridFS bucket execution_values into collection execution_values, the bucket dropped', 'method' => 'executionValuesBucket' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -222,5 +224,100 @@ class Migrations {
 	    $done[] = "{$from} to {$to}";
 	}
 	return $done ? ($dryRun ? 'would rename ' : 'renamed ') . implode(', ', $done) : 'nothing to rename';
+    }
+
+    //CLD: 2026-11-30T12:00:00Z: the executions with files in the GridFS bucket (metadata.execution): each value in a file (its marker [ __stored => file id, bytes, list, n ] in
+    //`variables` or a step's field in `nodes`) written as parts (WfExecutionValue::write) and its marker replaced, stored_values set to the parts; a file that is missing: a note
+    //in its place (as the reads did). Read and written as arrays, through updateOne (no model: not read lazily, not in the logs). The bucket is dropped once every execution is
+    //done; a failure leaves it (the migration run again moves the rest: the documents moved have no old marker left; parts written for a document not updated go with the sweep)
+    protected static function executionValuesBucket($dryRun) {
+	$db = \V::app()->mongo->selectDatabase(\models\wf\WfExecution::_database());
+	$names = iterator_to_array($db->listCollectionNames(), false);
+	if (!in_array('execution_values.files', $names, true) && !in_array('execution_values.chunks', $names, true))
+	    return 'nothing to move or drop';
+	$bucket = $db->selectGridFSBucket([ 'bucketName' => 'execution_values' ]);
+	$old = fn($v) => is_array($v) && count($v) == 4 && ($v['__stored'] ?? null) instanceof \MongoDB\BSON\ObjectId;
+	//the value of an old marker: the file's BSON { v }, null when the file is missing
+	$read = function($m) use ($bucket) {
+	    try {
+		$bson = stream_get_contents($bucket->openDownloadStream($m['__stored']));
+	    } catch (\MongoDB\GridFS\Exception\FileNotFoundException $e) {
+		return null;
+	    }
+	    return [ \MongoDB\BSON\Document::fromBSON($bson)->toPHP(\sys\Mongo::TYPEMAP)['v'], strlen($bson) ];
+	};
+
+	$eids = array_values(array_filter($db->selectCollection('execution_values.files')->distinct('metadata.execution'), fn($id) => $id instanceof \MongoDB\BSON\ObjectId));
+	$executions = 0;
+	$values = 0;
+	$missing = 0;
+	$failed = [];
+	foreach(array_chunk($eids, 100) as $chunk) {
+	    foreach(\V::app()->om->find('WfExecution', [ '_id' => [ '$in' => $chunk ] ], [ 'arrays' => true, 'projection' => [ 'aid' => 1, 'variables' => 1, 'nodes' => 1 ] ]) as $doc) {
+		$written = [];
+		try {
+		    $exe = (object)[ '_id' => $doc['_id'], 'aid' => $doc['aid'] ?? null ];
+		    //the value at $path of old marker $m: its new marker, or the note of a missing file
+		    $move = function($path, $m) use ($exe, $read, $dryRun, &$written, &$values, &$missing) {
+			$values++;
+			$r = $read($m);
+			if ($r === null) {
+			    $missing++;
+			    return '(the stored value is missing)';
+			}
+			if ($dryRun)
+			    return $m;
+			$replaced = [];
+			return \models\wf\WfExecutionValue::write($exe, $path, $r[0], null, $r[1], $written, $replaced)['marker'];
+		    };
+		    $set = [];
+		    $vars = is_array($doc['variables'] ?? null) ? $doc['variables'] : [];
+		    foreach($vars as $name => $v) {
+			if ($old($v))
+			    $set['variables'][$name] = $move(json_encode([ 'v', (string)$name ]), $v);
+		    }
+		    $nodes = is_array($doc['nodes'] ?? null) ? $doc['nodes'] : [];
+		    foreach($nodes as $wfid => $node) {
+			foreach((is_array($node) ? $node : []) as $k => $v) {
+			    if ($old($v))
+				$set['nodes'][$wfid][$k] = $move(json_encode([ 'n', (string)$wfid, (string)$k ]), $v);
+			}
+		    }
+		    if (!$set)
+			continue;
+		    $executions++;
+		    if ($dryRun)
+			continue;
+		    $vars = array_replace($vars, $set['variables'] ?? []);
+		    foreach($set['nodes'] ?? [] as $wfid => $fields)
+			$nodes[$wfid] = array_replace($nodes[$wfid], $fields);
+		    //the parts of all its values (also those stored apart already)
+		    $ids = [];
+		    foreach(array_merge(array_values($vars), ...array_map(fn($n) => is_array($n) ? array_values($n) : [], array_values($nodes))) as $v) {
+			if (\models\wf\WfExecution::isStored($v))
+			    array_push($ids, ...array_column($v['__parts'], 'id'));
+		    }
+		    $update = [ 'stored_values' => $ids ];
+		    if (isset($set['variables']))
+			$update['variables'] = $vars;
+		    if (isset($set['nodes']))
+			$update['nodes'] = $nodes;
+		    \V::app()->om->updateOne('WfExecution', [ '_id' => $doc['_id'] ], [ '$set' => $update ]);
+		} catch (\Throwable $e) {
+		    \models\wf\WfExecutionValue::remove($written);
+		    $failed[] = (string)$doc['_id'] . ': ' . $e->getMessage();
+		}
+	    }
+	}
+	$summary = ($dryRun ? 'would move ' : 'moved ') . "{$values} value(s) of {$executions} execution(s)" . ($missing ? " ({$missing} file(s) missing: a note in their place)" : '');
+	if ($failed)
+	    throw new \RuntimeException($summary . '; not moved, the bucket kept: ' . implode('; ', array_slice($failed, 0, 5)) . (count($failed) > 5 ? ' (' . count($failed) . ' executions)' : ''));
+	if (!$dryRun) {
+	    foreach([ 'execution_values.files', 'execution_values.chunks' ] as $name) {
+		if (in_array($name, $names, true))
+		    $db->dropCollection($name);
+	    }
+	}
+	return $summary . ($dryRun ? '; would drop the bucket' : '; the bucket dropped');
     }
 }

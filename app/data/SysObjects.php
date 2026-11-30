@@ -117,6 +117,11 @@ class SysObjects {
 		'class' => 'models\wf\WfExecution',
 		'auditLog' => false,
 	    ],
+	    //CLD: 2026-11-30T12:00:00Z: an execution's large values (variables, steps' fields), in parts (WfExecution::storeValue)
+	    'WfExecutionValue' => [
+		'class' => 'models\wf\WfExecutionValue',
+		'auditLog' => false,
+	    ],
 	    //published versions of workflows
 	    'WfVersion' => [
 		'class' => 'models\wf\WfVersion',

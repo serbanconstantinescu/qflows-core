@@ -552,7 +552,7 @@ class WorkflowController extends \sys\BaseController {
 	$eid = (string)($req->query['execution'] ?? '');
 	if (!\util\Validator::rule('oid', $eid))
 	    \V::app()->error(400, 'malformed request: not oid');
-	//CLD: 2026-11-22T00:00:00Z: the variables as stored (raw: a value in GridFS is its marker, read only when open: variablesView), not with the execution
+	//CLD: 2026-11-30T12:00:00Z: the variables as stored (raw: a value stored apart is its marker, read only when open: variablesView), not with the execution
 	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ], [ 'projection' => [ 'variables' => 0 ] ]);
 	if (empty($exe))
 	    \V::app()->error(404, 'Not found');
@@ -598,11 +598,14 @@ class WorkflowController extends \sys\BaseController {
     //characters, VIEW_TEXT_ALL when $more has it)
     private function variablesView($v, $path, $open, $more) {
 	$p = json_encode($path);
-	//stored in GridFS (models\wf\WfExecution::storeValue): a closed object / list is the marker's size, else read
+	//CLD: 2026-11-30T12:00:00Z: stored apart (models\wf\WfExecution::storeValue): a closed object / list is the marker's size, else read; an open list only the parts holding the
+	//entries shown (its count from the marker)
+	$count = null;
 	if (\models\wf\WfExecution::isStored($v)) {
 	    if ($v['n'] !== null && !isset($open[$p]))
 		return [ 'list' => (bool)$v['list'], 'n' => (int)$v['n'] ];
-	    $v = \models\wf\WfExecution::storedValue($v);
+	    $count = $v['n'];
+	    $v = \models\wf\WfExecution::storedValue($v, $v['list'] ? max(self::VIEW_PAGE, (int)($more[$p] ?? 0)) : null);
 	}
 	if ($v instanceof \stdClass)
 	    $v = (array)$v;
@@ -612,7 +615,7 @@ class WorkflowController extends \sys\BaseController {
 	    $all = !empty($more[$p]);
 	    return [ 'v' => mb_substr($v, 0, $all ? self::VIEW_TEXT_ALL : self::VIEW_TEXT), 'cut' => mb_strlen($v), 'more' => !$all ];
 	}
-	$view = [ 'list' => array_is_list($v), 'n' => count($v) ];
+	$view = [ 'list' => array_is_list($v), 'n' => $count ?? count($v) ];
 	if (isset($open[$p])) {
 	    $view['e'] = [];
 	    foreach(array_slice($v, 0, max(self::VIEW_PAGE, (int)($more[$p] ?? 0)), true) as $k => $x)
