@@ -7,8 +7,8 @@
 #the app image clones the code (QFLOWS_REPO at QFLOWS_COMMIT: QFLOWS_BRANCH's head when installed or updated); the outgoing mail to mailpit by default;
 #the options as name=value, saying what they choose (--mail=mailpit|host-haraka, --browser=yes|no, --code=image|working-tree); docker.sh help lists the commands and options.
 #docker compose itself works as well (from docker/: COMPOSE_FILE is in .env). Run as a user of the docker group (or root).
-#CLD: 2026-11-29T16:00:00+02:00: --plugins=<list> clones plugins kept in their own (public) repositories into the image (PLUGINS: their names, repositories) and turns on
-#itops (ITOps, in the app's repository: nothing cloned, off by default); demo / demo-delete
+#CLD: 2026-11-30T22:00:00Z: --plugins=<list> clones plugins kept in their own (public) repositories into the image (PLUGINS: their names, repositories) and turns them on;
+#itops (ITOps, its own repository since 2026-11-30) off by default; demo / demo-delete
 #run demo::create / demo::delete in the app container, their options passed on (with Mailpit: its emails kept, --keep-emails)
 
 set -euo pipefail
@@ -20,11 +20,11 @@ trap 'rm -rf "${FETCH_TMP:-}"' EXIT
 DOCKER_DIR="$SELF_DIR/docker"
 ENV_FILE="$DOCKER_DIR/.env"
 REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
-# the plugins --plugins can add: option name => the plugin's name, its repository (none: in the app's repository)
+# the plugins --plugins can add: option name => the plugin's name, its repository
 declare -A PLUGINS=(
     [regional-ro]="RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git"
     [regional-eu]="RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git"
-    [itops]="ITOps"
+    [itops]="ITOps https://github.com/serbanconstantinescu/qflows-itops.git"
 )
 #CLD: 2026-11-29T16:00:00+02:00: the regional ones on by default (a new .env, or one from before the plugins' setting), itops not; their order (the associative array has none)
 PLUGINS_DEFAULT=regional-ro,regional-eu
@@ -63,9 +63,9 @@ Options (install, setup): what is not given is asked; the defaults are the curre
   --code=image              the app's code as cloned in the image
   --code=working-tree       development, in a clone of the repository only: its working tree mounted over the image's code
   --plugins=<list>|none     plugins, separated by commas (default: regional-ro,regional-eu): regional-ro (Romania: ANAF, BNR, e-Factura,
-                            couriers, ...), regional-eu (VIES, ECB rates, TED tenders), cloned into the image (a change needs a build); the demo's
-                            Romanian and EU workflows need them. itops: the IT products' steps (GravityZone, FortiGate, Veeam, Zabbix, VMware, ...),
-                            in every image (a restart is enough). Left out later, a plugin stays named in plugins.json: "enabled": false turns ITOps off
+                            couriers, ...), regional-eu (VIES, ECB rates, TED tenders), itops (the IT products' steps: GravityZone, FortiGate, Veeam,
+                            Zabbix, VMware, ...), cloned into the image (a change needs a build); the demo's Romanian and EU workflows need the
+                            regional ones. Left out later, a plugin stays named in plugins.json: "enabled": false turns it off
 
 HTTPS is yours: the site is on 127.0.0.1:8080 for your reverse proxy (README.md: Reverse proxy).
 EOF
@@ -267,6 +267,18 @@ in_list() {
     [[ ",${2//:/,}," == *",$1,"* ]]
 }
 
+#CLD: 2026-11-30T22:00:00Z: the image's plugins (QFLOWS_PLUGINS) again from the ones turned on (NFN_PLUGINS) and PLUGINS' repositories, for update: a plugin that got its own
+#repository since (ITOps, 2026-11-30) is cloned by the build; an .env without NFN_PLUGINS (made before the plugins' setting) is left as it is
+plugins_from_env() {
+    local opt name url build=""
+    grep -q '^NFN_PLUGINS=' "$ENV_FILE" || return 0
+    for opt in "${PLUGINS_ORDER[@]}"; do
+        read -r name url <<< "${PLUGINS[$opt]}"
+        ! in_list "$name" "$(get_env NFN_PLUGINS)" || build="${build:+$build }$name=$url"
+    done
+    set_env QFLOWS_PLUGINS "\"$build\""
+}
+
 EXISTING=0
 
 # the folders of compose.yaml's mounts in $1: the app's (config, logs, var, tmp) the containers' user's, the database's mongo's own
@@ -466,6 +478,7 @@ case "$command" in
         fetch_docker "$sha"
         cd "$DOCKER_DIR"
         pin_commit "$sha"
+        plugins_from_env
         docker compose build
         docker compose up -d
         docker compose ps

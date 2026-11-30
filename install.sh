@@ -15,7 +15,8 @@
 #    scripts/setup_playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
 #  CLD: 2026-11-17T02:00:00+02:00: the plugins kept in their own repositories (PLUGIN_REPOS: RegionalRO, RegionalEU; asked, on by default) cloned into app/plugins/ with the
 #  app's files and turned on in plugins.json (an entry set to "enabled": false stays off); run again, those behind their origin are updated when asked (as the app's code)
-#  CLD: 2026-11-29T15:00:00+02:00: the plugin ITOps (in the app's repository) asked, no by default (run again: as plugins.json has it), and turned on or off in plugins.json
+#  CLD: 2026-11-30T22:00:00Z: the plugin ITOps (its own repository since 2026-11-30, it was in the app's) asked, no by default (run again: as plugins.json has it), cloned
+#  and updated as the plugins above, and turned on or off in plugins.json
 #
 # Run again: an app already set up keeps its settings and account (only the options are asked);
 #   what is already done is left as it is. Its code is updated from git first, when asked (only a clean working tree on its branch, fast-forward),
@@ -40,6 +41,7 @@ REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
 PLUGIN_REPOS=(
     "RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git"
     "RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git"
+    "ITOps https://github.com/serbanconstantinescu/qflows-itops.git"
 )
 BRANCH_DEFAULT="main"
 PHPV="85"
@@ -244,11 +246,13 @@ update_app() {
 }
 
 # the plugins already cloned that are behind their origin (clean, fast-forward): their update asked; the names to update in PLUGINS_UPDATE
+#CLD: 2026-11-30T22:00:00Z: those named ($@: the plugins chosen)
 PLUGINS_UPDATE=()
 check_plugins() {
     local entry name dir branch behind
     for entry in "${PLUGIN_REPOS[@]}"; do
         name=${entry%% *}
+        [[ " $* " == *" $name "* ]] || continue
         dir="$BASE/app/plugins/$name"
         [ -d "$dir/.git" ] || continue
         branch=$(cd "$dir" && runuser -u "$APP_USER" -- git symbolic-ref -q --short HEAD || true)
@@ -274,13 +278,19 @@ check_plugins() {
 }
 
 # the plugins cloned (missing ones) or updated (PLUGINS_UPDATE), then turned on in plugins.json when it does not name them; PLUGINS_CHANGED=1 when one was
+#CLD: 2026-11-30T22:00:00Z: those named ($@: the plugins chosen). A folder that is not a git repository nor the app's copy (ITOps before its own repository, while the app is
+#not updated) is what that copy left after the update: moved aside, the plugin cloned in its place
 PLUGINS_CHANGED=0
 install_plugins() {
     local entry name url dir branch names=()
     for entry in "${PLUGIN_REPOS[@]}"; do
         read -r name url <<< "$entry"
+        [[ " $* " == *" $name "* ]] || continue
         dir="$BASE/app/plugins/$name"
         names+=("$name")
+        if [ -e "$dir" ] && [ ! -d "$dir/.git" ] && ! (cd "$BASE" && runuser -u "$APP_USER" -- git ls-files --error-unmatch "app/plugins/$name/Plugin.php" >/dev/null 2>&1); then
+            as_user mv "app/plugins/$name" "app/plugins/$name.old-$(date +%Y%m%d%H%M%S)" && echo "+ what was left in $dir moved to $dir.old-<time>"
+        fi
         if [ ! -e "$dir" ]; then
             if as_user git clone -q "$url" "app/plugins/$name"; then
                 echo "+ the plugin $name ($url) in $dir"
@@ -306,7 +316,7 @@ install_plugins() {
         "$BASE" "${names[@]}" || echo "! the plugins were not turned on in plugins.json (above)"
 }
 
-#CLD: 2026-11-29T15:00:00+02:00: the plugin ITOps (the IT products' steps, in the app's repository): on when plugins.json names it, unless "enabled": false
+#CLD: 2026-11-29T15:00:00+02:00: the plugin ITOps (the IT products' steps): on when plugins.json names it, unless "enabled": false
 itops_on() {
     [ -f "$BASE/plugins.json" ] && command -v php >/dev/null 2>&1 && php -r '$j = json_decode((string)file_get_contents($argv[1]), true);
         $p = is_array($j) && array_key_exists("ITOps", $j) ? $j["ITOps"] : false;
@@ -456,12 +466,16 @@ fi
 
 # the plugins of their own repositories: on by default; those there already are kept either way (and updated when asked)
 ask_yes OPT_PLUGINS "The Romanian and EU public-registry steps (the plugins RegionalRO and RegionalEU: ANAF, BNR, e-Factura, VIES, ECB, TED)" y
-[ "$OPT_PLUGINS" -eq 0 ] || [ ! -d "$BASE/app" ] || check_plugins
 
 # the plugin ITOps: off by default; run again, as plugins.json has it
 ITOPS_WAS=0
 ! itops_on || ITOPS_WAS=1
 ask_yes OPT_ITOPS "The IT operations steps (the plugin ITOps: GravityZone, FortiGate, Sophos, Wazuh, Veeam, Synology, Checkmk, Zabbix, PatchMon, VMware, Proxmox, Hyper-V, GLPI, Intune, Namecheap)" "$([ "$ITOPS_WAS" -eq 1 ] && echo y || echo n)"
+#CLD: 2026-11-30T22:00:00Z: the plugins chosen (their repositories cloned or updated)
+PLUGINS_CHOSEN=()
+[ "$OPT_PLUGINS" -eq 0 ] || PLUGINS_CHOSEN+=(RegionalRO RegionalEU)
+[ "$OPT_ITOPS" -eq 0 ] || PLUGINS_CHOSEN+=(ITOps)
+[ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || [ ! -d "$BASE/app" ] || check_plugins "${PLUGINS_CHOSEN[@]}"
 
 # one question; scripts/setup_playwright.sh install updates it when it is there
 ask_yes OPT_BROWSER "The web browser for the AI steps (Playwright MCP and its Chromium, about 500 MB)" y
@@ -563,9 +577,11 @@ done
 [ "$OPT_SELINUX" -eq 1 ] && echo "  - set SELinux to permissive"
 id "$APP_USER" >/dev/null 2>&1 || echo "  - create the user $APP_USER (home $BASE)"
 [ "$CLONE" -eq 1 ] && echo "  - clone $REPO ($BRANCH) into $BASE"
-if [ "$OPT_PLUGINS" -eq 1 ]; then
+if [ "${#PLUGINS_CHOSEN[@]}" -gt 0 ]; then
     missing_plugins=()
-    for entry in "${PLUGIN_REPOS[@]}"; do [ -e "$BASE/app/plugins/${entry%% *}" ] || missing_plugins+=("${entry%% *}"); done
+    for name in "${PLUGINS_CHOSEN[@]}"; do
+        [ -d "$BASE/app/plugins/$name/.git" ] || (cd "$BASE" 2>/dev/null && runuser -u "$APP_USER" -- git ls-files --error-unmatch "app/plugins/$name/Plugin.php" >/dev/null 2>&1) || missing_plugins+=("$name")
+    done
     [ "${#missing_plugins[@]}" -eq 0 ] || echo "  - clone the plugins $(IFS=,; echo "${missing_plugins[*]}" | sed 's/,/, /g') into $BASE/app/plugins"
     [ "${#PLUGINS_UPDATE[@]}" -eq 0 ] || echo "  - update the plugins $(IFS=,; echo "${PLUGINS_UPDATE[*]}" | sed 's/,/, /g')"
 fi
@@ -727,7 +743,7 @@ fi
 for d in logs tmp run var var/php/session var/php/wsdlcache var/php/opcache etc ssl; do
     [ -d "$BASE/$d" ] || install -d -o "$APP_USER" -g "$APP_USER" -m 750 "$BASE/$d"
 done
-[ "$OPT_PLUGINS" -eq 0 ] || install_plugins
+[ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || install_plugins "${PLUGINS_CHOSEN[@]}"
 set_itops
 
 step "PHP-FPM"
