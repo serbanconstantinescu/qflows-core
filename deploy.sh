@@ -248,11 +248,16 @@ run() {
         fi
     done < <(repos)
 
+    local app_was itops_files
+    app_was=$(as_user git -C "$BASE" rev-parse HEAD)
     while read -r repo; do
         echo "== $repo: $(show_commit "$repo" HEAD)"
         as_user git -C "$repo" merge --ff-only -q '@{u}'
         echo "   now: $(show_commit "$repo" HEAD)"
     done < <(repos)
+    #CLD: 2026-11-30T19:00:00Z: ITOps is in the app's repository, updated with it above: shown as the plugins of PLUGIN_REPOS are (the files of app/plugins/ITOps that changed)
+    itops_files=$(as_user git -C "$BASE" diff --name-only "$app_was" HEAD -- app/plugins/ITOps | wc -l)
+    echo "== ITOps (in the app's repository, updated with it): $([ "$itops_files" -gt 0 ] && echo "$itops_files file(s) changed" || echo "no change")"
     as_user git -C "$BASE" submodule update -q --init --recursive
     add_plugins
     set_itops

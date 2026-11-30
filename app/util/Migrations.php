@@ -226,20 +226,22 @@ class Migrations {
 	return $done ? ($dryRun ? 'would rename ' : 'renamed ') . implode(', ', $done) : 'nothing to rename';
     }
 
-    //CLD: 2026-11-30T12:00:00Z: the executions with files in the GridFS bucket (metadata.execution): each value in a file (its marker [ __stored => file id, bytes, list, n ] in
-    //`variables` or a step's field in `nodes`) written as parts (WfExecutionValue::write) and its marker replaced, stored_values set to the parts; a file that is missing: a note
-    //in its place (as the reads did). Read and written as arrays, through updateOne (no model: not read lazily, not in the logs). The bucket is dropped once every execution is
-    //done; a failure leaves it (the migration run again moves the rest: the documents moved have no old marker left; parts written for a document not updated go with the sweep)
+    //CLD: 2026-11-30T19:00:00Z: the executions with files in the GridFS bucket (metadata.execution): each value in a file (its marker [ __stored => file id, bytes, list, n ] in
+    //`variables` or a step's field in `nodes`) written as parts (WfExecutionValue::write) and its marker replaced, the file ids in stored_values replaced by the parts' ids; a file
+    //that is missing: a note in its place (as the reads did). The places of an execution's old markers are found by the database (markerPaths) and only those fields are read and
+    //set: an execution's document is never read whole (one of up to 16 MB, with its values decoded, ran out of memory), one value is in memory at a time. Through the collection (no
+    //model: not read lazily, not in the logs). The bucket is dropped once every execution is done; a failure leaves it (the migration run again moves the rest: the executions moved
+    //have no old marker left; parts written for an execution not updated go with the sweep)
     protected static function executionValuesBucket($dryRun) {
 	$db = \V::app()->mongo->selectDatabase(\models\wf\WfExecution::_database());
 	$names = iterator_to_array($db->listCollectionNames(), false);
 	if (!in_array('execution_values.files', $names, true) && !in_array('execution_values.chunks', $names, true))
 	    return 'nothing to move or drop';
 	$bucket = $db->selectGridFSBucket([ 'bucketName' => 'execution_values' ]);
-	$old = fn($v) => is_array($v) && count($v) == 4 && ($v['__stored'] ?? null) instanceof \MongoDB\BSON\ObjectId;
-	//the value of an old marker: the file's BSON { v }, null when the file is missing
-	//CLD: 2026-11-30T18:00:00Z: a dry run only looks for the file (a value can be tens of MB)
 	$files = $db->selectCollection('execution_values.files');
+	$executionsColl = $db->selectCollection(\models\wf\WfExecution::_collection());
+	$old = fn($v) => is_array($v) && count($v) == 4 && ($v['__stored'] ?? null) instanceof \MongoDB\BSON\ObjectId;
+	//the value of an old marker: [ value, its size as BSON ], null when the file is missing; a dry run only looks for the file
 	$read = function($m) use ($bucket, $files, $dryRun) {
 	    if ($dryRun)
 		return $files->countDocuments([ '_id' => $m['__stored'] ]) ? [ null, 0 ] : null;
@@ -254,69 +256,65 @@ class Migrations {
 	    return [ $v, $bytes ];
 	};
 
-	$eids = array_values(array_filter($db->selectCollection('execution_values.files')->distinct('metadata.execution'), fn($id) => $id instanceof \MongoDB\BSON\ObjectId));
+	$eids = array_values(array_filter($files->distinct('metadata.execution'), fn($id) => $id instanceof \MongoDB\BSON\ObjectId));
 	$executions = 0;
 	$values = 0;
 	$missing = 0;
 	$failed = [];
-	//CLD: 2026-11-30T18:00:00Z: one execution at a time (a document can be 16 MB, its values tens of MB: a batch of them ran out of memory), its memory freed after it
 	foreach($eids as $eid) {
 	    gc_collect_cycles();
-	    $doc = \V::app()->om->findOne('WfExecution', [ '_id' => $eid ], [ 'arrays' => true, 'projection' => [ 'aid' => 1, 'variables' => 1, 'nodes' => 1 ] ]);
-	    if ($doc === null)
-		continue;
 	    $written = [];
 	    try {
-		$exe = (object)[ '_id' => $doc['_id'], 'aid' => $doc['aid'] ?? null ];
-		//the value at $path of old marker $m: its new marker, or the note of a missing file
-		$move = function($path, $m) use ($exe, $read, $dryRun, &$written, &$values, &$missing) {
+		$places = self::markerPaths($executionsColl, $eid);
+		if (!$places)
+		    continue;
+		$exe = $executionsColl->findOne([ '_id' => $eid ], [ 'projection' => [ 'aid' => 1, 'stored_values' => 1 ], 'typeMap' => \sys\Mongo::TYPEMAP ]);
+		if ($exe === null)
+		    continue;
+		$owner = (object)[ '_id' => $eid, 'aid' => $exe['aid'] ?? null ];
+		$set = [];
+		$dropIds = [];
+		$newIds = [];
+		$found = 0;
+		foreach($places as [ $field, $path ]) {
+		    //the field alone (dotted: variables.<name>, nodes.<wfid>.<field>)
+		    $d = $executionsColl->findOne([ '_id' => $eid ], [ 'projection' => [ $field => 1 ], 'typeMap' => \sys\Mongo::TYPEMAP ]);
+		    $m = $d;
+		    foreach(explode('.', $field) as $k)
+			$m = is_array($m) && array_key_exists($k, $m) ? $m[$k] : null;
+		    unset($d);
+		    if (!$old($m))
+			continue;
+		    $found++;
 		    $values++;
+		    $dropIds[] = (string)$m['__stored'];
 		    $r = $read($m);
 		    if ($r === null) {
 			$missing++;
-			return '(the stored value is missing)';
+			$set[$field] = '(the stored value is missing)';
+			continue;
 		    }
 		    if ($dryRun)
-			return $m;
+			continue;
 		    $replaced = [];
-		    return \models\wf\WfExecutionValue::write($exe, $path, $r[0], null, $r[1], $written, $replaced)['marker'];
-		};
-		$set = [];
-		$vars = is_array($doc['variables'] ?? null) ? $doc['variables'] : [];
-		foreach($vars as $name => $v) {
-		    if ($old($v))
-			$set['variables'][$name] = $move(json_encode([ 'v', (string)$name ]), $v);
+		    $w = \models\wf\WfExecutionValue::write($owner, $path, $r[0], null, $r[1], $written, $replaced);
+		    unset($r);
+		    $set[$field] = $w['marker'];
+		    array_push($newIds, ...array_column($w['parts'], 'id'));
 		}
-		$nodes = is_array($doc['nodes'] ?? null) ? $doc['nodes'] : [];
-		foreach($nodes as $wfid => $node) {
-		    foreach((is_array($node) ? $node : []) as $k => $v) {
-			if ($old($v))
-			    $set['nodes'][$wfid][$k] = $move(json_encode([ 'n', (string)$wfid, (string)$k ]), $v);
-		    }
-		}
-		if (!$set)
+		if (!$found)
 		    continue;
 		$executions++;
 		if ($dryRun)
 		    continue;
-		$vars = array_replace($vars, $set['variables'] ?? []);
-		foreach($set['nodes'] ?? [] as $wfid => $fields)
-		    $nodes[$wfid] = array_replace($nodes[$wfid], $fields);
-		//the parts of all its values (also those stored apart already)
-		$ids = [];
-		foreach(array_merge(array_values($vars), ...array_map(fn($n) => is_array($n) ? array_values($n) : [], array_values($nodes))) as $v) {
-		    if (\models\wf\WfExecution::isStored($v))
-			array_push($ids, ...array_column($v['__parts'], 'id'));
-		}
-		$update = [ 'stored_values' => $ids ];
-		if (isset($set['variables']))
-		    $update['variables'] = $vars;
-		if (isset($set['nodes']))
-		    $update['nodes'] = $nodes;
-		\V::app()->om->updateOne('WfExecution', [ '_id' => $doc['_id'] ], [ '$set' => $update ]);
+		//stored_values: the files' ids replaced by the parts' ids (those of values stored apart already kept)
+		$drop = array_flip($dropIds);
+		$keep = array_values(array_filter((array)($exe['stored_values'] ?? []), fn($id) => !isset($drop[(string)$id])));
+		$set['stored_values'] = array_merge($keep, $newIds);
+		$executionsColl->updateOne([ '_id' => $eid ], [ '$set' => $set ]);
 	    } catch (\Throwable $e) {
 		\models\wf\WfExecutionValue::remove($written);
-		$failed[] = (string)$doc['_id'] . ': ' . $e->getMessage();
+		$failed[] = (string)$eid . ': ' . $e->getMessage();
 	    }
 	}
 	$summary = ($dryRun ? 'would move ' : 'moved ') . "{$values} value(s) of {$executions} execution(s)" . ($missing ? " ({$missing} file(s) missing: a note in their place)" : '');
@@ -329,5 +327,27 @@ class Migrations {
 	    }
 	}
 	return $summary . ($dryRun ? '; would drop the bucket' : '; the bucket dropped');
+    }
+
+    //the places of execution $eid's old markers (a value whose __stored is an ObjectId), found by the database, its document not read: [ [ dotted field, path as WfExecution
+    //names it ], ... ] (variables.<name> ['v', name]; nodes.<wfid>.<field> ['n', wfid, field])
+    protected static function markerPaths($coll, $eid) {
+	$isMarker = fn($var) => [ '$eq' => [ [ '$type' => "\$\${$var}.v.__stored" ], 'objectId' ] ];
+	$asObject = fn($expr) => [ '$cond' => [ [ '$eq' => [ [ '$type' => $expr ], 'object' ] ], [ '$objectToArray' => $expr ], [] ] ];
+	$res = $coll->aggregate([
+	    [ '$match' => [ '_id' => $eid ] ],
+	    [ '$project' => [
+		'_id' => 0,
+		'v' => [ '$map' => [ 'input' => [ '$filter' => [ 'input' => $asObject('$variables'), 'as' => 'e', 'cond' => $isMarker('e') ] ], 'as' => 'e', 'in' => '$$e.k' ] ],
+		'n' => [ '$reduce' => [ 'input' => $asObject('$nodes'), 'initialValue' => [], 'in' => [ '$concatArrays' => [ '$$value', [ '$map' => [
+		    'input' => [ '$filter' => [ 'input' => $asObject('$$this.v'), 'as' => 'f', 'cond' => $isMarker('f') ] ], 'as' => 'f', 'in' => [ '$$this.k', '$$f.k' ] ] ] ] ] ] ],
+	    ] ],
+	], [ 'typeMap' => \sys\Mongo::TYPEMAP ])->toArray();
+	$out = [];
+	foreach((array)($res[0]['v'] ?? []) as $name)
+	    $out[] = [ 'variables.' . $name, json_encode([ 'v', (string)$name ]) ];
+	foreach((array)($res[0]['n'] ?? []) as [ $wfid, $k ])
+	    $out[] = [ "nodes.{$wfid}.{$k}", json_encode([ 'n', (string)$wfid, (string)$k ]) ];
+	return $out;
     }
 }
