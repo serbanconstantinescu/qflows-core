@@ -94,6 +94,9 @@ class WorkflowController extends \sys\BaseController {
 	    $resp->sendJSON([ 'error' => 'The workflow could not be saved' ], true, 500);
 
 	$active = $wf->publishedVersion();
+	//CLD: 2026-11-30T12:00:00Z: steps only moved or resized: their places go into the published version too (Workflow::layoutToVersion)
+	if ($active !== null)
+	    $wf->layoutToVersion($active);
 	$resp->sendJSON([
 	    'saved' => true,
 	    'nodes' => array_values(is_array($wf->nodes) ? $wf->nodes : []),
@@ -297,7 +300,10 @@ class WorkflowController extends \sys\BaseController {
 	    }
 
 	    $version = $active;
-	    if (!$reuse) {
+	    //CLD: 2026-11-30T12:00:00Z: an unchanged draft published again: the version gets the draft's layout (Workflow::layoutToVersion)
+	    if ($reuse)
+		$wf->layoutToVersion($active);
+	    else {
 		$version = \V::app()->om->create('WfVersion', [
 		    'aid' => $wf->aid,
 		    'project' => $wf->project,

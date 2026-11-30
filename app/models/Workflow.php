@@ -431,9 +431,21 @@ class Workflow extends \sys\BaseModel {
 	return count($titles) . ' steps (' . implode(', ', $titles) . '), ' . $edges . ' connections';
     }
 
-    //whether the saved draft has the same steps as $version (nothing new to publish)
+    //CLD: 2026-11-30T12:00:00Z: whether the saved draft has the same steps as $version (nothing new to publish), not counting where they are on the canvas: a draft
+    //whose steps were only moved or resized is not changed (no "draft changed", Publish makes the version active again, no new number)
     public function draftMatches($version) {
-	return \util\JSON::encode(is_array($this->nodes) ? $this->nodes : []) === \util\JSON::encode(is_array($version->nodes) ? $version->nodes : []);
+	$withoutGeometry = fn($nodes) => \util\JSON::encode(array_map(function($n) { if (is_array($n)) unset($n['geometry']); return $n; }, is_array($nodes) ? $nodes : []));
+	return $withoutGeometry($this->nodes) === $withoutGeometry($version->nodes);
+    }
+
+    //CLD: 2026-11-30T12:00:00Z: the draft's places on the canvas into $version when the draft differs from it only by them (draftMatches), so that the version
+    //shows the layout the draft has; the version's steps otherwise stay as published. Autosave and Publish of an unchanged draft
+    public function layoutToVersion($version) {
+	$nodes = is_array($this->nodes) ? $this->nodes : [];
+	if (!$this->draftMatches($version) || \util\JSON::encode($nodes) === \util\JSON::encode(is_array($version->nodes) ? $version->nodes : []))
+	    return;
+	\V::app()->om->updateOne('WfVersion', [ '_id' => $version->_id, 'aid' => $this->aid ], [ '$set' => [ 'nodes' => $nodes ] ]);
+	$version->nodes = $nodes;
     }
 
     //the number of a new version (atomic, so two publishes never get the same number)
