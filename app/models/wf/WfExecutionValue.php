@@ -14,9 +14,8 @@ namespace models\wf;
 
     A changed part is a new document (a new id), the replaced ones (and their nested parts) are deleted after the execution's save: the execution's document always names the
     parts of the values it was saved with (a run continued after a restart starts from one state). The parts are written and deleted through the collection, not save(): never
-    in the audit or execution logs. Read as arrays (read, assemble: the nested values too). A value can be written from BSON not decoded (a lazy Document / PackedArray: the
-    migration from GridFS), one item decoded at a time. They go with their execution (WfExecution::beforeDelete: by `execution`); sweep() removes those no execution names (a
-    save that did not complete, replaced ones whose process ended before deleting them).
+    in the audit or execution logs. Read as arrays (read, assemble: the nested values too). They go with their execution (WfExecution::beforeDelete: by `execution`); sweep()
+    removes those no execution names (a save that did not complete, replaced ones whose process ended before deleting them).
 */
 
 class WfExecutionValue extends \sys\BaseModel {
@@ -45,25 +44,9 @@ class WfExecutionValue extends \sys\BaseModel {
 	return \V::app()->mongo->selectCollection(static::_database(), static::_collection());
     }
 
-    //CLD: 2026-11-30T20:00:00Z: the size of $v as BSON (bytes); a lazy value (a Document or PackedArray read from BSON, not decoded: the migration) by its own BSON
+    //the size of $v as BSON (bytes)
     public static function size($v) {
-	if ($v instanceof \MongoDB\BSON\Document || $v instanceof \MongoDB\BSON\PackedArray)
-	    return strlen((string)$v) + 16;
 	return strlen((string)\MongoDB\BSON\Document::fromPHP([ 'v' => $v ]));
-    }
-
-    //a lazy value decoded (a PHP value as it is)
-    private static function php($v) {
-	return $v instanceof \MongoDB\BSON\Document || $v instanceof \MongoDB\BSON\PackedArray ? $v->toPHP(\sys\Mongo::TYPEMAP) : $v;
-    }
-
-    //the type of $v as stored: list, map (a PHP array, or a lazy PackedArray / Document), string
-    private static function typeOf($v) {
-	if ($v instanceof \MongoDB\BSON\PackedArray)
-	    return 'list';
-	if ($v instanceof \MongoDB\BSON\Document)
-	    return 'map';
-	return is_string($v) ? 'string' : (array_is_list($v) ? 'list' : 'map');
     }
 
     //every part id of $parts, those of the nested values too (sub)
@@ -76,15 +59,15 @@ class WfExecutionValue extends \sys\BaseModel {
 	return $ids;
     }
 
-    //value $v (a list, a map or a string; PHP or lazy) of execution $exe at $path written: [ parts => [ [ id, n, bytes, sub ], ... ], type, bytes, marker ]. $have: the stored
+    //value $v (a list, a map or a string) of execution $exe at $path written: [ parts => [ [ id, n, bytes, sub ], ... ], type, bytes, marker ]. $have: the stored
     //entry it replaces ([ parts, type, v ]: unchanged parts of a list are kept). The ids written are added to $written, those replaced to $replaced
     public static function write($exe, $path, $v, $have, array &$written, array &$replaced) {
-	$type = self::typeOf($v);
+	$type = is_string($v) ? 'string' : (array_is_list($v) ? 'list' : 'map');
 	$parts = [];
 	$from = 0;
 	$old = is_array($have['parts'] ?? null) ? $have['parts'] : [];
 	//a list: its parts up to the one before the last kept while their items are those stored (=== : immediate for items not written since)
-	if ($type === 'list' && is_array($v) && ($have['type'] ?? null) === 'list' && is_array($have['v'] ?? null)) {
+	if ($type === 'list' && ($have['type'] ?? null) === 'list' && is_array($have['v'] ?? null)) {
 	    foreach(array_slice($old, 0, -1) as $p) {
 		if (count($v) < $from + $p['n'] || array_slice($v, $from, $p['n']) !== array_slice($have['v'], $from, $p['n']))
 		    break;
@@ -121,9 +104,9 @@ class WfExecutionValue extends \sys\BaseModel {
 	return [ 'parts' => $parts, 'type' => $type, 'bytes' => $total, 'marker' => $marker ];
     }
 
-    //CLD: 2026-11-30T20:00:00Z: the items (key => value, PHP or lazy: decoded one at a time) of a list or a map in parts of at most PART_BYTES, each inserted when full: an item
-    //larger than a part is stored as its own parts (write), a nested marker in its place, its ids in the part's `sub` (a map of a few entries, one of 50 MB, fits; nothing is decoded
-    //whole). Returns the parts [ [ id, n, bytes (with the nested values), sub ] ]
+    //CLD: 2026-11-30T20:00:00Z: the items (key => value) of a list or a map in parts of at most PART_BYTES, each inserted when full: an item larger than a part is stored as its
+    //own parts (write), a nested marker in its place, its ids in the part's `sub` (a map of a few entries, one of 50 MB, fits a document). Returns the parts [ [ id, n, bytes (with
+    //the nested values), sub ] ]
     private static function insertItems($exe, $path, $type, iterable $items, array &$written) {
 	$parts = [];
 	$cur = [];
@@ -141,8 +124,6 @@ class WfExecutionValue extends \sys\BaseModel {
 		$sub = self::ids($w['parts']);
 		$size = $w['bytes'];
 		$b = self::size($x) + ($type === 'map' ? strlen((string)$k) : 0);
-	    } else {
-		$x = self::php($x);
 	    }
 	    if ($cur && $curBytes + $b > self::PART_BYTES) {
 		$parts[] = self::insertPart($exe, $path, $type, $cur, count($cur), $curSize, $curSub, $written);

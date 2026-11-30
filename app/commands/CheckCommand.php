@@ -10825,46 +10825,6 @@ class CheckCommand extends \sys\BaseController {
 	$om->findById('WfExecution', (string)$exe->_id)->delete();
 	$this->check('delete: its parts gone', 0, $parts($exe));
 
-	//the migration from GridFS (util\Migrations::executionValuesBucket): old markers of a variable, a step's field and a missing file; only when the bucket holds nothing
-	//else (it moves and drops the whole bucket: an installation's own values are moved by sys::migrate)
-	$db = \V::app()->mongo->selectDatabase($E::_database());
-	$migrate = \Closure::bind(fn($dry) => \util\Migrations::executionValuesBucket($dry), null, \util\Migrations::class);
-	if ($db->selectCollection('execution_values.files')->countDocuments() > 0) {
-	    echo "  (migration not checked: GridFS bucket execution_values holds an installation's values; sys::migrate moves them)\n";
-	} elseif ($mx = $this->runFlow('values migration', [ $n('m', 'trigger::manual') ])) {
-	    $bucket = $db->selectGridFSBucket([ 'bucketName' => 'execution_values' ]);
-	    $upload = function($path, $v) use ($bucket, $mx) {
-		$id = new \MongoDB\BSON\ObjectId();
-		$bson = (string)\MongoDB\BSON\Document::fromPHP([ 'v' => $v ]);
-		$s = $bucket->openUploadStream($path, [ '_id' => $id, 'metadata' => [ 'execution' => $mx->_id, 'aid' => $mx->aid ] ]);
-		fwrite($s, $bson);
-		fclose($s);
-		return [ '__stored' => $id, 'bytes' => strlen($bson), 'list' => is_array($v) ? array_is_list($v) : null, 'n' => is_array($v) ? count($v) : null ];
-	    };
-	    $oldList = $list(1200);
-	    //a map of few entries, one larger than a part (read lazily, stored nested)
-	    $oldMap = [ 'rows' => $list(5000), 'total' => 5000 ];
-	    $mList = $upload(json_encode([ 'v', 'old' ]), $oldList);
-	    $mMap = $upload(json_encode([ 'n', 'm', 'kept' ]), $oldMap);
-	    $mGone = [ '__stored' => new \MongoDB\BSON\ObjectId(), 'bytes' => 10, 'list' => null, 'n' => null ];
-	    $om->updateOne('WfExecution', [ '_id' => $mx->_id ], [ '$set' => [ 'variables.old' => $mList, 'variables.gone' => $mGone, 'nodes.m.kept' => $mMap,
-		'stored_values' => [ $mList['__stored'], $mMap['__stored'] ] ] ]);
-	    $dry = $migrate(true);
-	    $this->check('migration: dry run counts, changes nothing', [ true, true ], [ str_starts_with($dry, 'would move 3 value(s) of 1 execution(s) (1 file(s) missing'),
-		($raw($mx)['variables']['old']['__stored'] ?? null) == $mList['__stored'] ]);
-	    $done = $migrate(false);
-	    $doc = $raw($mx);
-	    $this->check('migration: moved, the bucket dropped', [ true, false ], [ str_starts_with($done, 'moved 3 value(s) of 1 execution(s)'),
-		in_array('execution_values.files', iterator_to_array($db->listCollectionNames(), false), true) ]);
-	    $this->check('migration: new markers, the missing file a note', [ true, true, '(the stored value is missing)' ],
-		[ $E::isStored($doc['variables']['old'] ?? null), $E::isStored($doc['nodes']['m']['kept'] ?? null), $doc['variables']['gone'] ?? null ]);
-	    $this->check('migration: stored_values names the new parts', array_merge($ids($doc['variables']['old'] ?? null), $ids($doc['nodes']['m']['kept'] ?? null)),
-		array_map('strval', (array)($doc['stored_values'] ?? [])));
-	    $this->check('migration: read back', [ true, true ], [ $om->findById('WfExecution', (string)$mx->_id)->getVariable('old') === $oldList,
-		$E::storedValue($doc['nodes']['m']['kept'] ?? null) == $oldMap ]);
-	    $this->check('migration: run again, nothing to do', 'nothing to move or drop', $migrate(false));
-	}
-
 	//a Loop's large result: stored apart at the end of the run, read back
 	$e = [ self::class, 'edge' ];
 	$run = $this->runFlow('values loop', [ $n('m', 'trigger::manual'), $n('L', 'core::loop', [ 'list' => '{{ rows }}', 'collect' => '{{ item.s }}' ]),
