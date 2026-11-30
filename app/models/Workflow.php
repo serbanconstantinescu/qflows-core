@@ -431,11 +431,31 @@ class Workflow extends \sys\BaseModel {
 	return count($titles) . ' steps (' . implode(', ', $titles) . '), ' . $edges . ' connections';
     }
 
-    //CLD: 2026-11-30T12:00:00Z: whether the saved draft has the same steps as $version (nothing new to publish), not counting where they are on the canvas: a draft
-    //whose steps were only moved or resized is not changed (no "draft changed", Publish makes the version active again, no new number)
+    //CLD: 2026-11-30T21:00:00Z: whether the saved draft has the same steps as $version (nothing new to publish), not counting where they are on the canvas: a draft
+    //whose steps were only moved or resized is not changed (no "draft changed", Publish makes the version active again, no new number). Nor the order of their keys:
+    //the designer saves a step's keys in its own order (wfid, isNode, parentId, config, geometry, ...), steps built on the server (util\WorkflowSpec: MCP, the
+    //marketplace) in another, so a version published from those looked changed after the designer's first save (e.g. a step moved). The steps keyed by wfid, every
+    //map's keys sorted; lists keep their order
     public function draftMatches($version) {
-	$withoutGeometry = fn($nodes) => \util\JSON::encode(array_map(function($n) { if (is_array($n)) unset($n['geometry']); return $n; }, is_array($nodes) ? $nodes : []));
-	return $withoutGeometry($this->nodes) === $withoutGeometry($version->nodes);
+	$sorted = function($v) use (&$sorted) {
+	    if (!is_array($v))
+		return $v;
+	    if (!array_is_list($v))
+		ksort($v, SORT_STRING);
+	    return array_map($sorted, $v);
+	};
+	$canonical = function($nodes) use ($sorted) {
+	    $byId = [];
+	    foreach((is_array($nodes) ? $nodes : []) as $i => $n) {
+		if (!is_array($n))
+		    continue;
+		unset($n['geometry']);
+		$byId[(string)($n['wfid'] ?? $i)] = $sorted($n);
+	    }
+	    ksort($byId, SORT_STRING);
+	    return \util\JSON::encode($byId);
+	};
+	return $canonical($this->nodes) === $canonical($version->nodes);
     }
 
     //CLD: 2026-11-30T12:00:00Z: the draft's places on the canvas into $version when the draft differs from it only by them (draftMatches), so that the version
