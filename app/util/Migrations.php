@@ -250,8 +250,10 @@ class Migrations {
 	    } catch (\MongoDB\GridFS\Exception\FileNotFoundException $e) {
 		return null;
 	    }
+	    //CLD: 2026-11-30T20:00:00Z: not decoded: a list or a map as a lazy PackedArray / Document (WfExecutionValue::write decodes one item at a time; a 56 MB map decoded
+	    //whole needed more than 1 GB)
 	    $bytes = strlen($bson);
-	    $v = \MongoDB\BSON\Document::fromBSON($bson)->toPHP(\sys\Mongo::TYPEMAP)['v'];
+	    $v = \MongoDB\BSON\Document::fromBSON($bson)->get('v');
 	    unset($bson);
 	    return [ $v, $bytes ];
 	};
@@ -297,10 +299,10 @@ class Migrations {
 		    if ($dryRun)
 			continue;
 		    $replaced = [];
-		    $w = \models\wf\WfExecutionValue::write($owner, $path, $r[0], null, $r[1], $written, $replaced);
+		    $w = \models\wf\WfExecutionValue::write($owner, $path, $r[0], null, $written, $replaced);
 		    unset($r);
 		    $set[$field] = $w['marker'];
-		    array_push($newIds, ...array_column($w['parts'], 'id'));
+		    array_push($newIds, ...\models\wf\WfExecutionValue::ids($w['parts']));
 		}
 		if (!$found)
 		    continue;

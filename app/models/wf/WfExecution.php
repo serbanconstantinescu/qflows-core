@@ -238,7 +238,7 @@ class WfExecution extends \sys\BaseModel {
 	if (array_key_exists('variables', $doc) || array_key_exists('nodes', $doc)) {
 	    $ids = [];
 	    foreach($this->stored as $s)
-		array_push($ids, ...array_column($s['parts'], 'id'));
+		array_push($ids, ...WfExecutionValue::ids($s['parts']));
 	    $doc['stored_values'] = $ids;
 	}
 	return $doc;
@@ -278,17 +278,17 @@ class WfExecution extends \sys\BaseModel {
 	}
 	if ($bytes !== null && $bytes < self::STORE_VALUE_MIN) {
 	    if ($have) {
-		array_push($this->replaced, ...array_column($have['parts'], 'id'));
+		array_push($this->replaced, ...WfExecutionValue::ids($have['parts']));
 		unset($this->stored[$path]);
 	    }
 	    if ($bytes >= 0)
 		$this->inlineSeen[$path] = $v;
 	    return $v;
 	}
-	$w = WfExecutionValue::write($this, $path, $v, $have, $bytes, $this->written, $this->replaced);
+	$w = WfExecutionValue::write($this, $path, $v, $have, $this->written, $this->replaced);
 	if ($bytes === null && $w['bytes'] < self::STORE_VALUE_MIN) {
 	    //a stored list now small: in the document, its parts just written dropped with the save
-	    array_push($this->replaced, ...array_column($w['parts'], 'id'));
+	    array_push($this->replaced, ...WfExecutionValue::ids($w['parts']));
 	    unset($this->stored[$path]);
 	    $this->inlineSeen[$path] = $v;
 	    return $v;
@@ -328,7 +328,7 @@ class WfExecution extends \sys\BaseModel {
 	$keep = array_flip($paths);
 	foreach($this->stored as $path => $s) {
 	    if (json_decode($path, true)[0] === $kind && !isset($keep[$path])) {
-		array_push($this->replaced, ...array_column($s['parts'], 'id'));
+		array_push($this->replaced, ...WfExecutionValue::ids($s['parts']));
 		unset($this->stored[$path]);
 	    }
 	}

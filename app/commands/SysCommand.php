@@ -30,6 +30,8 @@ namespace commands;
 			      or one; exits with 1 when a problem is found
 	../v sys::run --id=<workflow id>     starts an execution of the workflow (its draft) and runs it; not when its connections or steps' settings have errors
 	../v sys::resume --id=<execution id> runs a sleeping execution again (e.g. after a Wait)
+	../v sys::deleteExecutions [--yes]   every execution deleted with its values (also the GridFS bucket of before 0.99.991), the execution log, the AI steps' traces,
+			      the jobs starting or resuming one; open tasks cancelled. Without --yes: the counts only. Stop the daemon first
 */
 class SysCommand extends \sys\BaseController {
 
@@ -238,6 +240,47 @@ class SysCommand extends \sys\BaseController {
 
 	$exe->run();
 	$this->report($exe);
+    }
+
+    //CLD: 2026-11-30T20:00:00Z: every execution deleted, with what goes with them: their values (collection execution_values and the GridFS bucket of the versions before
+    //0.99.991), the execution log, the AI steps' traces, the daemon's jobs that would start or resume one; the open tasks of the workflows cancelled. Without --yes: the counts
+    //only. Through the collections (deleteMany, drop: no model hooks, no audit entries). Run it with the daemon stopped (a running execution would save itself again)
+    public function deleteExecutions($req = null, $resp = null) {
+	$yes = isset($req->params['yes']);
+	$db = \V::app()->mongo->selectDatabase(\models\wf\WfExecution::_database());
+	$names = iterator_to_array($db->listCollectionNames(), false);
+	$jobs = [ 'job_spec' => [ '$in' => [ '\\util\\Scheduler::start', '\\util\\Scheduler::resume' ] ] ];
+	$plan = [
+	    [ \models\wf\WfExecution::_collection(), [], 'executions' ],
+	    [ \models\wf\WfExecutionValue::_collection(), [], 'their values' ],
+	    [ 'execution_values.files', null, 'their values in GridFS (files)' ],
+	    [ 'execution_values.chunks', null, 'their values in GridFS (chunks)' ],
+	    [ \models\ExecutionLog::_collection(), [], 'execution log entries' ],
+	    [ \models\agent\AgentTrace::_collection(), [], 'AI step traces' ],
+	    [ \models\Job::_collection(), $jobs, 'daemon jobs starting or resuming an execution' ],
+	];
+	$open = [ 'state' => 'open' ];
+	foreach($plan as [ $coll, $query, $label ]) {
+	    $n = in_array($coll, $names, true) ? $db->selectCollection($coll)->countDocuments($query ?? []) : 0;
+	    echo str_pad((string)$n, 10, ' ', STR_PAD_LEFT) . "  {$label} ({$coll})\n";
+	}
+	$tasks = in_array(\models\wf\WfTask::_collection(), $names, true) ? $db->selectCollection(\models\wf\WfTask::_collection())->countDocuments($open) : 0;
+	echo str_pad((string)$tasks, 10, ' ', STR_PAD_LEFT) . "  open tasks, cancelled (" . \models\wf\WfTask::_collection() . ")\n";
+	if (!$yes) {
+	    echo "nothing deleted: run it again with --yes (with the daemon stopped)\n";
+	    exit(1);
+	}
+	foreach($plan as [ $coll, $query, $label ]) {
+	    if (!in_array($coll, $names, true))
+		continue;
+	    if ($query === null)
+		$db->dropCollection($coll);
+	    else
+		$db->selectCollection($coll)->deleteMany($query);
+	}
+	if ($tasks)
+	    $db->selectCollection(\models\wf\WfTask::_collection())->updateMany($open, [ '$set' => [ 'state' => 'cancelled' ] ]);
+	echo "deleted\n";
     }
 
     private function findOrExit($objectName, $id) {

@@ -10710,7 +10710,7 @@ class CheckCommand extends \sys\BaseController {
 	$n = [ self::class, 'node' ];
 	$raw = fn($exe) => $om->findOne('WfExecution', [ '_id' => $exe->_id ], [ 'arrays' => true ]);
 	$parts = fn($exe) => $om->count('WfExecutionValue', [ 'execution' => $exe->_id ]);
-	$ids = fn($m) => array_map(fn($p) => (string)$p['id'], $E::isStored($m) ? $m['__parts'] : []);
+	$ids = fn($m) => array_map('strval', $E::isStored($m) ? $V::ids($m['__parts']) : []);
 	//a list of $count items of about $size bytes each
 	$list = fn($count, $size = 250) => array_map(fn($i) => [ 'i' => $i, 's' => str_repeat(chr(97 + $i % 26), $size) ], range(0, $count - 1));
 
@@ -10773,6 +10773,19 @@ class CheckCommand extends \sys\BaseController {
 	$back = $om->findById('WfExecution', (string)$exe->_id);
 	$this->check('map, string: read back', [ true, true ], [ $back->getVariable('map') == $map, $back->getVariable('text') === $text ]);
 
+	//a map of few entries, one larger than a part: that entry stored as its own parts (nested), read back
+	$nested = [ 'rows' => $list(6000), 'count' => 6000 ];
+	$back->setVariable('nested', $nested);
+	$back->save();
+	$mn = $raw($exe)['variables']['nested'] ?? null;
+	$this->check('nested: one part, the large entry nested in it', [ 'map', 1, true ], [ $mn['type'] ?? null, count($mn['__parts'] ?? []), !empty($mn['__parts'][0]['sub'] ?? []) ]);
+	$this->check('nested: its parts and the nested ones named, read back', [ $parts($exe) - count($ids($raw($exe)['variables']['text'] ?? null)) - count($ids($raw($exe)['variables']['map'] ?? null)) - count($ids($raw($exe)['variables']['big'] ?? null)), true ],
+	    [ count($ids($mn)), $om->findById('WfExecution', (string)$exe->_id)->getVariable('nested') == $nested ]);
+	$back = $om->findById('WfExecution', (string)$exe->_id);
+	$back->getVariable('nested');
+	$back->setVariable('nested', null);
+	$back->save();
+
 	//the panel: an open list reads only the parts holding the entries shown
 	$first = $E::storedValue($m2, 10);
 	$this->check('panel: the first part only', [ true, (int)$m2['__parts'][0]['n'], $grown[0] ], [ count($first) < 3050, count($first), $first[0] ?? null ]);
@@ -10829,7 +10842,8 @@ class CheckCommand extends \sys\BaseController {
 		return [ '__stored' => $id, 'bytes' => strlen($bson), 'list' => is_array($v) ? array_is_list($v) : null, 'n' => is_array($v) ? count($v) : null ];
 	    };
 	    $oldList = $list(1200);
-	    $oldMap = [ 'rows' => $list(1200), 'total' => 1200 ];
+	    //a map of few entries, one larger than a part (read lazily, stored nested)
+	    $oldMap = [ 'rows' => $list(5000), 'total' => 5000 ];
 	    $mList = $upload(json_encode([ 'v', 'old' ]), $oldList);
 	    $mMap = $upload(json_encode([ 'n', 'm', 'kept' ]), $oldMap);
 	    $mGone = [ '__stored' => new \MongoDB\BSON\ObjectId(), 'bytes' => 10, 'list' => null, 'n' => null ];
