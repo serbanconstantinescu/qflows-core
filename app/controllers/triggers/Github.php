@@ -14,7 +14,7 @@ use \models\node\NodeTriggerGitHub;
 trait Github {
 
     protected function githubReceive($req, $resp, $type) {
-	[ $entry, $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
+	[ $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
 	if (($cfg['receive'] ?? 'webhook') !== 'webhook')
 	    $this->refuse(409, 'The step does not receive a webhook (Receive: Check a repository on a schedule)');
 	if (!\util\vendor\GitHub::verify($raw, (string)($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? ''), (string)($cfg['secret'] ?? '')))
@@ -37,7 +37,7 @@ trait Github {
 	    $resp->sendJSON([ 'state' => 'ignored', 'event' => mb_substr($event, 0, 100), 'action' => mb_substr((string)($value['action'] ?? ''), 0, 100) ]);
 	    return;
 	}
-	if (NodeTriggerGitHub::seenDelivery($wf, $entry->node, $delivery)) {
+	if (NodeTriggerGitHub::seenDelivery($wf, $node['wfid'], $delivery)) {
 	    $resp->sendJSON([ 'state' => 'duplicate' ]);
 	    return;
 	}

@@ -145,12 +145,7 @@ class SysObjects {
 		'class' => 'models\Job',
 		'auditLog' => false,
 	    ],
-	    //the token index of the token triggers (Webhook, Form, Email inbound); rebuilt from the workflows: not in
-	    //the audit log. Signup is registered by the Registration plugin
-	    'TriggerToken' => [
-		'class' => 'models\TriggerToken',
-		'auditLog' => false,
-	    ],
+	    //Signup is registered by the Registration plugin
 	    'DataTableDef' => [
 		'class' => 'models\datatable\DataTableDef',
 	    ],

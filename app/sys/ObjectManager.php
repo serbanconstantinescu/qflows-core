@@ -227,7 +227,7 @@ class ObjectManager {
     //[ class => bool ] whether the objects of a class are global (not of an account)
     protected $globalClasses = [];
 
-    //runs $fn with the guard off and returns its result: $om->acrossAccounts(fn() => $om->findOne('TriggerToken', [ 'token' => $token ]))
+    //runs $fn with the guard off and returns its result: $om->acrossAccounts(fn() => $om->findOne('Workflow', [ 'live_trigger.token' => $token ]))
     public function acrossAccounts(callable $fn) {
 	$this->acrossAccounts++;
 	try {

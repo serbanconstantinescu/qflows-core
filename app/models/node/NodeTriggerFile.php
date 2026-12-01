@@ -99,10 +99,11 @@ class NodeTriggerFile extends \models\wf\WfNode {
     //the published workflows of project $project with a File upload step accepting $type in folder $path: [ [ wf, node ] ]
     protected static function stepsFor($aid, $project, $type, $path) {
 	$found = [];
-	foreach(\V::app()->om->find('Workflow', [ 'aid' => $aid, 'project' => $project, 'status' => \models\Workflow::PUBLISHED, 'version' => [ '$ne' => null ] ]) as $wf) {
+	//CLD: 2026-12-01T12:00:00Z: only the workflows whose published trigger is a File upload step (Workflow.live_trigger)
+	foreach(\V::app()->om->find('Workflow', [ 'aid' => $aid, 'project' => $project, 'status' => \models\Workflow::PUBLISHED, 'version' => [ '$ne' => null ], 'live_trigger.fqname' => 'trigger::file' ]) as $wf) {
 	    $version = $wf->publishedVersion();
 	    foreach((is_array($version->nodes ?? null) ? $version->nodes : []) as $n) {
-		if (!empty($n['isNode']) && ($n['fqname'] ?? '') === 'trigger::file' && !empty($n['wfid']) && self::accepts(is_array($n['config'] ?? null) ? $n['config'] : [], $type, $path))
+		if (($n['wfid'] ?? null) === $wf->live_trigger['wfid'] && self::accepts(is_array($n['config'] ?? null) ? $n['config'] : [], $type, $path))
 		    $found[] = [ $wf, $n ];
 	    }
 	}

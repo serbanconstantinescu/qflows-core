@@ -28,26 +28,25 @@ class APIController extends BaseController {
 	\V::app()->response->sendJSON([ 'error' => $error ], true, $status);
     }
 
-    //the trigger of $type with token $token, still present in the published version of its workflow: [ its TriggerToken, the workflow, a copy of the workflow holding that
-    //version's steps (Workflow::forVersion: the index is built from it, the workflow's nodes are the draft), the step ]; refused with 404 otherwise.
+    //CLD: 2026-12-01T12:00:00Z: the trigger of $type with token $token, the published trigger of its workflow (Workflow.live_trigger): [ the workflow, a copy of the
+    //workflow holding that version's steps (Workflow::forVersion: the workflow's nodes are the draft), the step ]; refused with 404 otherwise.
     //Sets $wf (refusals are logged from here on) and the account
     protected function triggerOf($type, $token) {
 	if (!\models\TriggerToken::isToken($token, 'hex'))
 	    $this->refuse(404, 'Not found');
-	$entry = \V::app()->om->findOne('TriggerToken', [ 'type' => $type, 'token' => $token ]);
-	$wf = $entry ? \V::app()->om->findOne('Workflow', [ '_id' => $entry->wf, 'aid' => $entry->aid ]) : null;
+	$wf = \V::app()->om->findOne('Workflow', [ 'live_trigger.fqname' => $type, 'live_trigger.token' => $token ]);
 	$this->wf = $wf;
 	$version = $wf ? $wf->publishedVersion() : null;
 	$live = $version ? $wf->forVersion($version) : null;
 	$node = null;
 	foreach((is_array($live->nodes ?? null) ? $live->nodes : []) as $n) {
-	    if (($n['wfid'] ?? null) == $entry->node && ($n['config']['token'] ?? null) === $token)
+	    if (($n['wfid'] ?? null) === $wf->live_trigger['wfid'])
 		$node = $n;
 	}
 	if (empty($node))
 	    $this->refuse(404, 'Not found');
-	\V::app()->var('rt.account', \V::app()->om->findById('Account', $entry->aid));
-	return [ $entry, $wf, $live, $node ];
+	\V::app()->var('rt.account', \V::app()->om->findById('Account', $wf->aid));
+	return [ $wf, $live, $node ];
     }
 
     //refused with 401 unless the request has `Authorization: Bearer <$secret>`

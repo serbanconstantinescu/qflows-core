@@ -23,19 +23,16 @@ class FormController extends \sys\BaseController {
 	$forms = [];
 	$projects = [];
 	$member = [];
-	//the token index is TriggerToken
-	foreach(\V::app()->om->find('TriggerToken', [ 'aid' => $aid, 'type' => 'trigger::form' ], [ 'sort' => [ 'title' => 1 ] ]) as $link) {
-	    $pid = (string)$link->project;
+	//CLD: 2026-12-01T12:00:00Z: the workflows whose published trigger is a Form (Workflow.live_trigger)
+	foreach(\V::app()->om->find('Workflow', [ 'aid' => $aid, 'live_trigger.fqname' => 'trigger::form' ], [ 'sort' => [ 'live_trigger.title' => 1 ] ]) as $wf) {
+	    $pid = (string)$wf->project;
 	    if (!array_key_exists($pid, $member))
-		$member[$pid] = \models\Project::isMember($link->project, $link->aid, \V::app()->user->_id);
-	    if (($link->data['access'] ?? 'members') !== 'public' && !$member[$pid])
-		continue;
-	    $wf = \V::app()->om->findOne('Workflow', [ '_id' => $link->wf, 'aid' => $link->aid ]);
-	    if (!$wf)
+		$member[$pid] = \models\Project::isMember($wf->project, $wf->aid, \V::app()->user->_id);
+	    if (($wf->live_trigger['data']['access'] ?? 'members') !== 'public' && !$member[$pid])
 		continue;
 	    if (!isset($projects[$pid]))
-		$projects[$pid] = (string)(\V::app()->om->findOne('Project', [ '_id' => $link->project, 'aid' => $link->aid ])->name ?? '');
-	    $forms[] = [ 'link' => $link, 'wf' => $wf ];
+		$projects[$pid] = (string)(\V::app()->om->findOne('Project', [ '_id' => $wf->project, 'aid' => $wf->aid ])->name ?? '');
+	    $forms[] = $wf;
 	}
 	$this->render('list', compact('forms', 'projects'));
     }
@@ -45,18 +42,15 @@ class FormController extends \sys\BaseController {
 	$post = $req->is('post');
 
 
-	//the published step of the token
-	//the link's token (TriggerToken) may be of another account than a signed-in user's: looked up across the accounts (ObjectManager
+	//the published step of the token (Workflow.live_trigger); it may be of another account than a signed-in user's: looked up across the accounts (ObjectManager
 	//account guard)
-	[ $link, $wf ] = \V::app()->om->acrossAccounts(function() use ($token) {
-	    $link = \models\TriggerToken::isToken($token, 'hex') ? \V::app()->om->findOne('TriggerToken', [ 'type' => 'trigger::form', 'token' => $token ]) : null;
-	    return [ $link, $link ? \V::app()->om->findOne('Workflow', [ '_id' => $link->wf, 'aid' => $link->aid ]) : null ];
-	});
+	$wf = \models\TriggerToken::isToken($token, 'hex')
+	    ? \V::app()->om->acrossAccounts(fn() => \V::app()->om->findOne('Workflow', [ 'live_trigger.fqname' => 'trigger::form', 'live_trigger.token' => $token ])) : null;
 	$version = $wf ? $wf->publishedVersion() : null;
 	$live = $version ? $wf->forVersion($version) : null;
 	$node = null;
 	foreach((is_array($live->nodes ?? null) ? $live->nodes : []) as $n) {
-	    if (($n['wfid'] ?? null) == $link->node && ($n['config']['token'] ?? null) === $token)
+	    if (($n['wfid'] ?? null) === $wf->live_trigger['wfid'])
 		$node = $n;
 	}
 	if (empty($node))
@@ -74,12 +68,12 @@ class FormController extends \sys\BaseController {
 		\V::app()->user->setReturnUrl('/form/' . $token);
 		$this->redirect(\V::app()->user->getLoginUrl());
 	    }
-	    if ((string)(\V::app()->config('rt.account')->_id ?? '') !== (string)$link->aid || !\models\Project::isMember($link->project, $link->aid, \V::app()->user->_id))
+	    if ((string)(\V::app()->config('rt.account')->_id ?? '') !== (string)$wf->aid || !\models\Project::isMember($wf->project, $wf->aid, \V::app()->user->_id))
 		$this->fail(403, 'This form is for the members of its project.');
 	}
 	//also for a signed-in user of another account (a public form: the members-only ones were refused above): the form runs in its own account
-	if ($guest || (string)(\V::app()->config('rt.account')->_id ?? '') !== (string)$link->aid)
-	    \V::app()->var('rt.account', \V::app()->om->findById('Account', $link->aid));
+	if ($guest || (string)(\V::app()->config('rt.account')->_id ?? '') !== (string)$wf->aid)
+	    \V::app()->var('rt.account', \V::app()->om->findById('Account', $wf->aid));
 	if ($wf->status !== \models\Workflow::PUBLISHED)
 	    $this->fail(409, 'This form is not available now.');
 
@@ -101,8 +95,8 @@ class FormController extends \sys\BaseController {
 	$variable = \util\Validator::isIdentifier((string)($cfg['variable'] ?? '')) ? (string)$cfg['variable'] : 'form';
 	$user = $guest ? null : [ 'id' => (string)\V::app()->user->_id, 'name' => (string)\V::app()->user->name, 'email' => (string)\V::app()->user->email ];
 	$exe = \models\wf\WfExecution::startFor($live, 'form', [ 'form' => $token, 'user' => $user['id'] ?? null, 'received_at' => new \MongoDB\BSON\UTCDateTime(),
-	    'vars' => [ $variable => $answers, $variable . '_user' => $user ] ], $link->node);
-	$exe->log($link->node, 'form sent' . ($user ? ' by ' . $user['name'] : ''));
+	    'vars' => [ $variable => $answers, $variable . '_user' => $user ] ]);
+	$exe->log($node['wfid'], 'form sent' . ($user ? ' by ' . $user['name'] : ''));
 	//queued for the daemon (saved)
 	$exe->queue();
 

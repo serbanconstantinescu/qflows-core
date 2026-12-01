@@ -16,7 +16,7 @@ use \models\node\NodeTriggerSlack;
 trait Slack {
 
     protected function slackReceive($req, $resp, $type) {
-	[ $entry, $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
+	[ $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
 	$cred = \models\Credential::findFor($wf, (string)($cfg['credential'] ?? ''), 'slack');
 	if (!$cred)
 	    $this->refuse(409, 'The trigger\'s Slack credential is no longer available');
@@ -55,7 +55,7 @@ trait Slack {
 	    $resp->sendJSON([ 'state' => 'ignored', 'event' => $kind ]);
 	    return;
 	}
-	if (NodeTriggerSlack::seenEvent($wf, $entry->node, "{$channel}:{$ts}")) {
+	if (NodeTriggerSlack::seenEvent($wf, $node['wfid'], "{$channel}:{$ts}")) {
 	    $resp->sendJSON([ 'state' => 'duplicate' ]);
 	    return;
 	}

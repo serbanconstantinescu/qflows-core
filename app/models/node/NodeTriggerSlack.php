@@ -42,7 +42,7 @@ class NodeTriggerSlack extends \models\wf\WfNode {
     //the message subtypes read (the others are edits, joins, topic changes, …)
     const SUBTYPES = [ '', 'file_share', 'thread_broadcast' ];
 
-    //its address's token is indexed (models\TriggerToken), with no data of its own
+    //its address's token is found by its published trigger (Workflow.live_trigger), with no data of its own
     public static function tokenData(array $node) {
 	return [];
     }

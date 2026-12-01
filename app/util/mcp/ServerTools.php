@@ -469,8 +469,8 @@ class ServerTools {
 		foreach($om->find('Workflow', [ 'aid' => $aid, 'project' => $project->_id ], [ 'sort' => [ 'name' => 1 ] ]) as $wf) {
 		    if (!self::allowed($asUser, 'Workflow::read', $wf))
 			continue;
-		    $live = $wf->liveCopy() ?: $wf;
-		    $trigger = self::triggerOf($live);
+		    //the published trigger (Workflow.live_trigger), else the draft's
+		    $trigger = ($wf->status === \models\Workflow::PUBLISHED ? $wf->live_trigger : null) ?: $wf->trigger;
 		    $list[] = [ 'id' => (string)$wf->_id, 'name' => (string)$wf->name, 'status' => (string)($wf->status ?: \models\Workflow::DRAFT),
 			'trigger' => $trigger['fqname'] ?? null, 'runnable' => ($trigger['fqname'] ?? '') === 'trigger::manual' ];
 		}
@@ -481,7 +481,7 @@ class ServerTools {
 		if (!self::allowed($asUser, 'Workflow::update', $wf))
 		    throw new \ErrorException('you may not run this workflow');
 		$live = $wf->liveCopy() ?: $wf;
-		$trigger = self::triggerOf($live);
+		$trigger = $live->trigger;
 		if (($trigger['fqname'] ?? '') !== 'trigger::manual')
 		    throw new \ErrorException('only workflows with a Manual trigger can be run (this one starts by ' . ($trigger['fqname'] ?? 'nothing') . ')');
 		//issues(): a draft may be saved with errors in the steps' settings
@@ -845,14 +845,5 @@ class ServerTools {
 	$images = (array)($result[self::IMAGES] ?? []);
 	unset($result[self::IMAGES]);
 	return [ $result, $images ];
-    }
-
-    //the workflow's trigger step (a workflow has one), or null
-    private static function triggerOf($wf) {
-	foreach((is_array($wf->nodes) ? $wf->nodes : []) as $n) {
-	    if (!empty($n['isNode']) && str_starts_with((string)($n['fqname'] ?? ''), 'trigger::'))
-		return $n;
-	}
-	return null;
     }
 }

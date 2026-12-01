@@ -14,8 +14,8 @@ class Workflow extends \sys\BaseModel {
 	'to' => 'Workflow::create'
     ];
     const MOVE_ACTION = 'workflow.move';
-    //what follows it, by their `wf`: its versions and runs, its tests, its tasks, its triggers' state and token, its conversations and traces. The logs stay as written
-    const MOVE_RELATED = [ 'WfVersion', 'WfExecution', 'WfTestCase', 'WfTestRun', 'WfTask', 'TriggerToken', 'TriggerState', 'MailPoll', 'RemoteFileState', 'AgentConversation', 'AgentTrace' ];
+    //what follows it, by their `wf`: its versions and runs, its tests, its tasks, its triggers' state, its conversations and traces. The logs stay as written
+    const MOVE_RELATED = [ 'WfVersion', 'WfExecution', 'WfTestCase', 'WfTestRun', 'WfTask', 'TriggerState', 'MailPoll', 'RemoteFileState', 'AgentConversation', 'AgentTrace' ];
 
     const SHARE_PERM = 'Workflow::share';
     const SHARE_WHAT = 'Workflow';
@@ -27,6 +27,12 @@ class Workflow extends \sys\BaseModel {
 	[ [ 'aid' => 1, 'project' => 1 ], [] ],
 	[ [ 'aid' => 1, 'shares.project' => 1 ], [] ],
 	[ [ 'status' => 1, 'version' => 1 ], [] ],
+	//CLD: 2026-12-01T12:00:00Z: the published triggers by type (util\Scheduler::tick, the File trigger; the lists of forms and agents) and by token (the token triggers'
+	//addresses: a token is of one published trigger; Haraka reads it for Email inbound), a Chat trigger's embeddable page by its own token
+	[ [ 'status' => 1, 'live_trigger.fqname' => 1 ], [] ],
+	[ [ 'aid' => 1, 'live_trigger.fqname' => 1 ], [] ],
+	[ [ 'live_trigger.token' => 1 ], [ 'unique' => true, 'partialFilterExpression' => [ 'live_trigger.token' => [ '$type' => 'string' ] ] ] ],
+	[ [ 'live_trigger.data.embed_token' => 1 ], [ 'sparse' => true ] ],
     ];
 
 
@@ -112,6 +118,27 @@ class Workflow extends \sys\BaseModel {
 		'type' => 'object',
 		'object' => 'WfVersion',
 		'label' => 'Published version',
+		'help' => false,
+		'perm:read' => 'everybody',
+		'perm:update' => 'nobody',
+		'showInForms' => false,
+	    ],
+	    //CLD: 2026-12-01T12:00:00Z: the draft's trigger step { wfid, fqname } (triggerOf; null: none), set at each save (beforeSave); on a forVersion copy, the version's
+	    [
+		'key' => 'trigger',
+		'type' => 'array',
+		'label' => 'Trigger',
+		'help' => false,
+		'perm:read' => 'everybody',
+		'perm:update' => 'nobody',
+		'showInForms' => false,
+	    ],
+	    //CLD: 2026-12-01T12:00:00Z: the published version's trigger step { wfid, fqname, title, and for a token trigger (its class has tokenData) token and data }, set when
+	    //`version` changes (beforeSave), kept when unpublished (the trigger then answers "not published"). The token triggers are found by it (their address's token)
+	    [
+		'key' => 'live_trigger',
+		'type' => 'array',
+		'label' => 'Published trigger',
 		'help' => false,
 		'perm:read' => 'everybody',
 		'perm:update' => 'nobody',
@@ -353,6 +380,9 @@ class Workflow extends \sys\BaseModel {
 	    $this->draft_by = \V::app()->user && !\V::app()->user->isGuest ? (string)\V::app()->user->_id : '';
 	    $this->draft_at = new \MongoDB\BSON\UTCDateTime();
 	}
+	$this->trigger = self::triggerOf($this->nodes);
+	if (!$this->exists() || array_key_exists('version', $changed))
+	    $this->live_trigger = self::liveTriggerOf($this->version ? $this->publishedVersion() : null);
 	\V::app()->hooks->applyHook('workflow:before-save', [ $this ]);
     }
 
@@ -402,8 +432,40 @@ class Workflow extends \sys\BaseModel {
 	if (empty($copy))
 	    return null;
 	$copy->nodes = is_array($version->nodes) ? $version->nodes : [];
+	$copy->trigger = $version->trigger;
 	$copy->runVersion = $version;
 	return $copy;
+    }
+
+    //CLD: 2026-12-01T12:00:00Z: the trigger step of $nodes (as stored: a list or a map of elements with wfid, fqname): { wfid, fqname }, null: none (a draft may have
+    //several: the first; Workflow::validateFlow reports it). Read when a workflow or a version is saved, and from an execution's own copy of the steps
+    public static function triggerOf($nodes) {
+	foreach((is_array($nodes) ? $nodes : []) as $n) {
+	    if (!empty($n['isNode']) && !empty($n['wfid']) && str_starts_with((string)($n['fqname'] ?? ''), 'trigger::'))
+		return [ 'wfid' => (string)$n['wfid'], 'fqname' => (string)$n['fqname'] ];
+	}
+	return null;
+    }
+
+    //the published trigger of $version (live_trigger): its step's wfid, fqname, title; for a token trigger (its class has tokenData, the token in the class's
+    //TOKEN_FORMAT, default `hex`) its token and the class's data (e.g. a form's access); null: no version, or no trigger
+    public static function liveTriggerOf($version) {
+	$trigger = $version ? $version->trigger : null;
+	if (empty($trigger))
+	    return null;
+	$node = null;
+	foreach((is_array($version->nodes) ? $version->nodes : []) as $n)
+	    if (($n['wfid'] ?? null) === $trigger['wfid'])
+		$node = $n;
+	$live = $trigger + [ 'title' => (string)($node['title'] ?? '') ];
+	$def = \models\wf\WfNode::nodeClasses()[$trigger['fqname']] ?? null;
+	$class = $def ? \V::app()->om->getObjectClass($def) : null;
+	if ($node && $class && method_exists($class, 'tokenData')) {
+	    $format = defined($class . '::TOKEN_FORMAT') ? constant($class . '::TOKEN_FORMAT') : 'hex';
+	    if (\models\TriggerToken::isToken($node['config']['token'] ?? null, $format))
+		$live += [ 'token' => $node['config']['token'], 'data' => $class::tokenData($node) ];
+	}
+	return $live;
     }
 
     //the published version's copy (forVersion) when the workflow is published, else null: what its triggers run
@@ -417,6 +479,9 @@ class Workflow extends \sys\BaseModel {
     //the audit log gets a summary of the steps (titles; counts), not the steps: they are large and their
     //configs hold secrets (e.g. webhook authentication)
     public function auditValue($key, $value) {
+	//CLD: 2026-12-01T12:00:00Z: the published trigger without its token (the credential of its address)
+	if ($key === 'live_trigger' && is_array($value))
+	    return array_diff_key($value, [ 'token' => true, 'data' => true ]);
 	if ($key !== 'nodes' || !is_array($value))
 	    return $value;
 

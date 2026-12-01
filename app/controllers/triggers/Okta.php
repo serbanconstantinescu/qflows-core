@@ -14,7 +14,7 @@ use \models\node\NodeTriggerOkta;
 trait Okta {
 
     protected function oktaReceive($req, $resp, $type) {
-	[ $entry, $wf, $live, $node ] = $this->triggerOf($type, (string)($req->query['id'] ?? ''));
+	[ $wf, $live, $node ] = $this->triggerOf($type, (string)($req->query['id'] ?? ''));
 	$cfg = (array)$node['config'];
 	if (($cfg['receive'] ?? 'poll') !== 'hook')
 	    $this->refuse(409, 'The step does not receive an event hook (Receive: Read the System Log on a schedule)');
@@ -34,7 +34,7 @@ trait Okta {
 	$this->requireRunnable($wf);
 	$events = [];
 	foreach(array_slice($data['data']['events'], 0, NodeTriggerOkta::MAX_RUNS) as $e)
-	    if (is_array($e) && NodeTriggerOkta::wanted($cfg, $e) && !NodeTriggerOkta::seenEvent($wf, $entry->node, (string)($e['uuid'] ?? '')))
+	    if (is_array($e) && NodeTriggerOkta::wanted($cfg, $e) && !NodeTriggerOkta::seenEvent($wf, $node['wfid'], (string)($e['uuid'] ?? '')))
 		$events[] = self::clean($e);
 	$started = $events ? NodeTriggerOkta::startRuns($live, $node, $events) : [];
 	$resp->sendJSON([ 'state' => $started ? 'accepted' : 'ignored', 'executions' => array_map(fn($x) => (string)$x->_id, $started), 'events' => count($data['data']['events']) ]);

@@ -47,6 +47,13 @@ class WfVersion extends \sys\BaseModel {
 		'label' => 'Nodes',
 		'help' => false
 	    ],
+	    //CLD: 2026-12-01T12:00:00Z: its trigger step { wfid, fqname } (Workflow::triggerOf; null: none), set when it is created: a version does not change
+	    [
+		'key' => 'trigger',
+		'type' => 'array',
+		'label' => 'Trigger',
+		'help' => false
+	    ],
 	    [
 		'key' => 'note',
 		'type' => 'textarea',
@@ -69,6 +76,12 @@ class WfVersion extends \sys\BaseModel {
 	    ],
 	];
 	return array_merge($fields, $this->getSystemSchema());
+    }
+
+    public function beforeSave() {
+	parent::beforeSave();
+	if (!$this->exists())
+	    $this->trigger = \models\Workflow::triggerOf($this->nodes);
     }
 
     public function __toString() {

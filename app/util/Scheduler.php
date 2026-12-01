@@ -2,8 +2,8 @@
 
 /*
     the daemon's scheduling of workflows (hooked on daemon:tick in sys\Boot; the work runs as jobs, models\Job):
-	tick($ts)        master, each minute: the published workflows' scheduled steps (scheduledTypes: the step types with `scheduled`, e.g. Schedule, the polling
-	                 triggers) whose schedule matches the minute (models\wf\WfSchedule::matches, app.timezone) get a job run(), once per step and minute;
+	tick($ts)        master, each minute: the published workflows whose trigger is a scheduled step (Workflow.live_trigger; scheduledTypes: the step types with
+	                 `scheduled`, e.g. Schedule, the polling triggers) and matches the minute (models\wf\WfSchedule::matches, app.timezone) get a job run(), once per minute;
 	                 a step that starts one execution ($scheduledOne: Schedule) gets its id named in the job (`exe`): it runs in that job
 	wake($ts)        master: the sleeping executions whose wake_at has come (any trigger, drafts too) get a job resume()
 	run($data)       worker: the scheduled step's work (its class's runScheduled, with the named execution id), on the workflow's published version
@@ -29,10 +29,12 @@ class Scheduler {
 	if (empty($types))
 	    return 0;
 
+	//CLD: 2026-12-01T12:00:00Z: only the workflows whose published trigger is scheduled (Workflow.live_trigger), and only their versions' steps
 	$queued = 0;
 	$wfs = [];
-	foreach(\V::app()->om->find('Workflow', [ 'status' => \models\Workflow::PUBLISHED, 'version' => [ '$ne' => null ] ], [ 'projection' => [ 'aid' => 1, 'project' => 1, 'name' => 1, 'version' => 1 ] ]) as $w)
-	    $wfs[] = [ '_id' => $w->_id, 'aid' => $w->aid, 'project' => $w->project, 'name' => $w->name, 'version' => $w->version ];
+	foreach(\V::app()->om->find('Workflow', [ 'status' => \models\Workflow::PUBLISHED, 'version' => [ '$ne' => null ], 'live_trigger.fqname' => [ '$in' => array_keys($types) ] ],
+	    [ 'projection' => [ 'aid' => 1, 'project' => 1, 'name' => 1, 'version' => 1, 'live_trigger' => 1 ] ]) as $w)
+	    $wfs[] = [ '_id' => $w->_id, 'aid' => $w->aid, 'project' => $w->project, 'name' => $w->name, 'version' => $w->version, 'trigger' => $w->live_trigger ];
 	$versionNodes = [];
 	if ($wfs) {
 	    foreach(\V::app()->om->find('WfVersion', [ '_id' => [ '$in' => array_column($wfs, 'version') ] ], [ 'projection' => [ 'nodes' => 1 ] ]) as $v)
@@ -42,31 +44,35 @@ class Scheduler {
 	    //not for a suspended account
 	    if (\models\Account::isSuspended($wf['aid'] ?? null))
 		continue;
-	    foreach(self::scheduleNodes($versionNodes[(string)$wf['version']] ?? [], $types) as $node) {
-		$cfg = is_array($node['config'] ?? null) ? $node['config'] : [];
-		//CLD: 2026-11-25T14:00:00+02:00: the step's class decides (its matches(): WfSchedule's, or never when it does not poll, e.g. Slack message receiving events)
-		if (!$types[$node['fqname']]::matches($cfg, $t))
-		    continue;
+	    $node = null;
+	    foreach($versionNodes[(string)$wf['version']] ?? [] as $n)
+		if (($n['wfid'] ?? null) === $wf['trigger']['wfid'])
+		    $node = $n;
+	    if ($node === null)
+		continue;
+	    $cfg = is_array($node['config'] ?? null) ? $node['config'] : [];
+	    //CLD: 2026-11-25T14:00:00+02:00: the step's class decides (its matches(): WfSchedule's, or never when it does not poll, e.g. Slack message receiving events)
+	    if (!$types[$node['fqname']]::matches($cfg, $t))
+		continue;
 
-		$data = [
-		    'wf' => (string)$wf['_id'],
-		    'node' => (string)$node['wfid'],
-		    'at' => $t->format(DATE_ATOM),
-		];
-		//CLD: 2026-12-01T12:00:00Z: one execution, named here: the job runs it, a crash of its worker ends it (DaemonCommand::executionsOf reads `exe`)
-		if ($types[$node['fqname']]::$scheduledOne)
-		    $data['exe'] = (string)new \MongoDB\BSON\ObjectId();
-		$id = \models\Job::submit('\util\Scheduler::run', $data, [
-		    'aid' => $wf['aid'] ?? null,
-		    'project' => $wf['project'] ?? null,
-		    'key' => 'schedule:' . $wf['_id'] . ':' . $node['wfid'] . ':' . $minuteKey,
-		    'delete_on_done' => true,
-		    'notify' => false,
-		]);
-		if ($id !== null) {
-		    $queued++;
-		    \V::app()->log->info("Scheduler: {$t->format('Y-m-d H:i')}: workflow `" . ($wf['name'] ?? '') . "` ({$wf['_id']}), step {$node['wfid']} ({$node['fqname']})");
-		}
+	    $data = [
+		'wf' => (string)$wf['_id'],
+		'node' => (string)$node['wfid'],
+		'at' => $t->format(DATE_ATOM),
+	    ];
+	    //CLD: 2026-12-01T12:00:00Z: one execution, named here: the job runs it, a crash of its worker ends it (DaemonCommand::executionsOf reads `exe`)
+	    if ($types[$node['fqname']]::$scheduledOne)
+		$data['exe'] = (string)new \MongoDB\BSON\ObjectId();
+	    $id = \models\Job::submit('\util\Scheduler::run', $data, [
+		'aid' => $wf['aid'] ?? null,
+		'project' => $wf['project'] ?? null,
+		'key' => 'schedule:' . $wf['_id'] . ':' . $node['wfid'] . ':' . $minuteKey,
+		'delete_on_done' => true,
+		'notify' => false,
+	    ]);
+	    if ($id !== null) {
+		$queued++;
+		\V::app()->log->info("Scheduler: {$t->format('Y-m-d H:i')}: workflow `" . ($wf['name'] ?? '') . "` ({$wf['_id']}), step {$node['wfid']} ({$node['fqname']})");
 	    }
 	}
 	return $queued;
@@ -128,19 +134,8 @@ class Scheduler {
 	return $types;
     }
 
-    //scheduled steps of a workflow's nodes (the designer saves a list or a map); $types: scheduledTypes() (default: all of them)
-    public static function scheduleNodes($nodes, ?array $types = null) {
-	$types ??= self::scheduledTypes();
-	$found = [];
-	foreach((is_array($nodes) ? $nodes : []) as $n) {
-	    if (!empty($n['isNode']) && isset($types[$n['fqname'] ?? '']) && !empty($n['wfid']))
-		$found[] = $n;
-	}
-	return $found;
-    }
-
-    //Job handler (worker): the scheduled step's work, done by the step's class (runScheduled) on the published version; the step must still be there,
-    //with the same type
+    //Job handler (worker): the scheduled step's work, done by the step's class (runScheduled) on the published version; the step must still be its trigger,
+    //of a scheduled type
     public static function run($data) {
 	$wf = \V::app()->om->findOne('Workflow', [ '_id' => \V::app()->om->to_oid($data->wf ?? null), 'aid' => $data->aid ?? null ]);
 	//deleted after the job was queued: skipped
@@ -156,9 +151,10 @@ class Scheduler {
 
 	$types = self::scheduledTypes();
 	$node = null;
-	foreach(self::scheduleNodes($wf->nodes, $types) as $n) {
-	    if ($n['wfid'] === ($data->node ?? null))
-		$node = $n;
+	if (($wf->trigger['wfid'] ?? null) === ($data->node ?? null) && isset($types[$wf->trigger['fqname']])) {
+	    foreach(is_array($wf->nodes) ? $wf->nodes : [] as $n)
+		if (($n['wfid'] ?? null) === $data->node)
+		    $node = $n;
 	}
 	if (empty($node)) {
 	    \V::app()->log->info("Scheduler: workflow {$wf->_id}: step {$data->node} is no longer a scheduled step, skipped");

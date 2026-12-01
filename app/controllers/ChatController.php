@@ -20,12 +20,14 @@ class ChatController extends \sys\APIController {
     public function open($req, $resp) {
 	$token = (string)($req->query['id'] ?? '');
 	$post = $req->is('post');
-	$link = \V::app()->om->acrossAccounts(fn() => \models\TriggerToken::isToken($token, 'hex') ? \V::app()->om->findOne('TriggerToken', [ 'type' => 'trigger::chat', 'data.embed_token' => $token ]) : null);
-	if (!$link)
+	//the workflow whose published Chat trigger has this embed token (Workflow.live_trigger)
+	$agent = \V::app()->om->acrossAccounts(fn() => \models\TriggerToken::isToken($token, 'hex')
+	    ? \V::app()->om->findOne('Workflow', [ 'live_trigger.fqname' => 'trigger::chat', 'live_trigger.data.embed_token' => $token ]) : null);
+	if (!$agent)
 	    $this->fail(404, 'This chat does not exist.');
-	\V::app()->var('rt.account', \V::app()->om->findById('Account', $link->aid));
-	$live = NodeTriggerChat::live($link);
-	if (!$live || \models\Account::isSuspended($link->aid))
+	\V::app()->var('rt.account', \V::app()->om->findById('Account', $agent->aid));
+	$live = NodeTriggerChat::live($agent);
+	if (!$live || \models\Account::isSuspended($agent->aid))
 	    $this->fail(404, 'This chat is not available now.');
 	[ $wf, $copy, $node ] = $live;
 	$cfg = (array)$node['config'];

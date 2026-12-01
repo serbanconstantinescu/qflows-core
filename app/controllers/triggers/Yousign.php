@@ -14,7 +14,7 @@ use \models\node\NodeTriggerYousign;
 trait Yousign {
 
     protected function yousignReceive($req, $resp, $type) {
-	[ $entry, $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
+	[ $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
 	if (!\util\vendor\Yousign::verify($raw, (string)($_SERVER['HTTP_X_YOUSIGN_SIGNATURE_256'] ?? ''), trim((string)($cfg['secretKey'] ?? ''))))
 	    $this->refuse(401, 'Unauthorized (the signature does not match the secret key)');
 	$data = $this->json($raw);
@@ -30,7 +30,7 @@ trait Yousign {
 	}
 	$value = NodeTriggerYousign::valueOf(self::clean($data), $this->receivedAt);
 	$sr = (array)($value['signatureRequest'] ?? []);
-	$exe = $this->startRun($live, $entry, 'yousign', $cfg, 'yousign', $value, "Yousign {$event} received" . (isset($sr['name']) && is_scalar($sr['name']) ? " ({$sr['name']})" : ''));
+	$exe = $this->startRun($live, 'yousign', $cfg, 'yousign', $value, "Yousign {$event} received" . (isset($sr['name']) && is_scalar($sr['name']) ? " ({$sr['name']})" : ''));
 	$resp->sendJSON([ 'execution' => (string)$exe->_id, 'state' => 'accepted' ]);
     }
 }

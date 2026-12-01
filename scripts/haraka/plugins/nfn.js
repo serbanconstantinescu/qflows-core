@@ -4,7 +4,7 @@
 the qflows plugin: mail for the Email (inbound) triggers of workflows.
 
     hook_rcpt	a recipient of the inbound domain (nfn.ini [nfn] domain = qflows's MAIL_INBOUND_DOMAIN) is <account mail_prefix>-<8-character code>: accepted when the code
-		is a published Email inbound step (collection trigger_tokens, type trigger::email)
+		is the token of a published Email inbound step (collection workflows, live_trigger: fqname trigger::email)
 		the prefix is in inbound_mail_settings; other domains are left to the next plugins
     hook_queue	for each accepted recipient: the raw message stored as a qflows project File (GridFS bucket `filestore`, as models\File stores files: metadata aid / project
 		/ owner / source / wf / created_at, aid and project also at the top level),
@@ -105,15 +105,15 @@ exports.hook_rcpt = async function (next, connection, params) {
     if (!d)
         return next(DENYSOFT, 'temporarily unavailable');
     try {
-        //the step type is trigger::email
-        const entry = await d.collection('trigger_tokens').findOne({ type: 'trigger::email', token: m[2] });
-        const account = entry ? await d.collection('accounts').findOne({ _id: entry.aid }) : null;
-        const settings = entry ? await d.collection('inbound_mail_settings').findOne({ aid: entry.aid }) : null;
+        //CLD: 2026-12-01T12:00:00Z: the workflow whose published trigger (live_trigger) is an Email inbound step with this token
+        const wf = await d.collection('workflows').findOne({ 'live_trigger.fqname': 'trigger::email', 'live_trigger.token': m[2] }, { projection: { aid: 1, project: 1 } });
+        const account = wf ? await d.collection('accounts').findOne({ _id: wf.aid }) : null;
+        const settings = wf ? await d.collection('inbound_mail_settings').findOne({ aid: wf.aid }) : null;
         const prefix = settings ? String(settings.prefix || '') : String((account && account.mail_prefix) || '');
         if (!account || prefix !== m[1] || account.state === 'disabled')
             return next(DENY, 'unknown address: ' + address);
         txn.notes.nfn = txn.notes.nfn || [];
-        txn.notes.nfn.push({ rcpt: address, token: m[2], aid: entry.aid, project: entry.project, wf: entry.wf });
+        txn.notes.nfn.push({ rcpt: address, token: m[2], aid: wf.aid, project: wf.project, wf: wf._id });
         this.loginfo('nfn: accepted ' + address);
         return next(OK);
     } catch (e) {

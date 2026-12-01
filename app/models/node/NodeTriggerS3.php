@@ -37,7 +37,7 @@ class NodeTriggerS3 extends \models\wf\WfNode {
     const TIMEOUT = 120;
     const TOPIC = '/^arn:aws[a-z-]*:sns:[a-z0-9-]+:\d{12}:[A-Za-z0-9_-]{1,256}$/';
 
-    //its address's token is indexed (models\TriggerToken), with no data of its own
+    //its address's token is found by its published trigger (Workflow.live_trigger), with no data of its own
     public static function tokenData(array $node) {
 	return [];
     }

@@ -1,119 +1,21 @@
 <?php
 
 /*
-    one index of the triggers reached by a token:
-	Webhook (/hook/<token>),
-	Form (/form/<token>),
-	Chat (/agent/<token>; its embed token in `data`: /chat/<embed token>),
-	Email inbound (<account mail_prefix>-<token>@MAIL_INBOUND_DOMAIN, read by Haraka:
-
-    kept while unpublished: the trigger then answers "not published"
-
-    the steps are a map in the workflow, so they cannot be searched by token.
-    A trigger class takes part with tokenData($node):
-	the extra data its entry keeps (e.g. a form's access); its token format: const TOKEN_FORMAT (a key of TriggerToken::FORMATS, default `hex`)
-    checkToken($node, $what) (its checks when the workflow is saved); were repeated in each trigger's initConfig() / validates()
+    CLD: 2026-12-01T12:00:00Z: the tokens of the triggers reached by one: Webhook (/hook/<token>), Form (/form/<token>), Chat (/agent/<token>; its embed token: /chat/<embed token>),
+    Email inbound (<account mail_prefix>-<token>@MAIL_INBOUND_DOMAIN, read by Haraka), the vendor triggers (/trigger/<endpoint>/<token>). A published one is found by its
+    workflow's live_trigger (models\Workflow: its token and data, set when the published version changes; a token is of one published trigger: a unique index).
+    A trigger class takes part with tokenData($node): the data live_trigger keeps (e.g. a form's access); its token format: const TOKEN_FORMAT (a key of FORMATS, default `hex`)
+    checkToken($node, $format): its checks when the workflow is saved
 */
 
 namespace models;
 
-class TriggerToken extends \sys\BaseModel {
-    protected static $collection = 'trigger_tokens';
-    public static $indexes = [
-	[ [ 'token' => 1 ], [ 'unique' => true ] ],
-	[ [ 'wf' => 1 ], [] ],
-	[ [ 'aid' => 1, 'project' => 1, 'type' => 1 ], [] ],
-	//the embeddable page of a Chat trigger (controllers\ChatController)
-	[ [ 'data.embed_token' => 1 ], [ 'sparse' => true ] ],
-    ];
+class TriggerToken {
 
-    public function getSchema() {
-	return [
-	    [
-		'key' => 'type',
-		'type' => 'text',
-		'label' => 'Step type',
-		'required' => true
-	    ],
-	    [
-		'key' => 'token',
-		'type' => 'text',
-		'label' => 'Token',
-		'required' => true,
-		'perm:read' => 'nobody'
-	    ],
-	    [
-		'key' => 'wf',
-		'type' => 'object',
-		'object' => 'Workflow',
-		'label' => 'Workflow',
-		'required' => true
-	    ],
-	    [
-		'key' => 'node',
-		'type' => 'text',
-		'label' => 'Step',
-		'required' => true
-	    ],
-	    [
-		'key' => 'project',
-		'type' => 'object',
-		'object' => 'Project',
-		'label' => 'Project'
-	    ],
-	    [
-		'key' => 'title',
-		'type' => 'text',
-		'label' => 'Title'
-	    ],
-	    [
-		'key' => 'data',
-		'type' => 'array',
-		'label' => 'Data'
-	    ],
-	];
-    }
-
-    //the entries of workflow $wf: its published version's token triggers
-    public static function syncForWorkflow($wf) {
-	foreach(\V::app()->om->find('TriggerToken', [ 'wf' => $wf->_id ]) as $old)
-	    $old->delete();
-	$defs = \models\wf\WfNode::getAll();
-	$version = $wf->publishedVersion();
-	foreach((is_array($version->nodes ?? null) ? $version->nodes : []) as $n) {
-	    $def = empty($n['isNode']) ? null : ($defs[$n['fqname'] ?? ''] ?? null);
-	    $class = $def ? \V::app()->om->getObjectClass($def['objectName']) : null;
-	    //self::isToken
-	    if (!$class || !method_exists($class, 'tokenData'))
-		continue;
-	    //the class's TOKEN_FORMAT, default `hex`, read here
-	    $format = defined($class . '::TOKEN_FORMAT') ? constant($class . '::TOKEN_FORMAT') : 'hex';
-	    if (!self::isToken($n['config']['token'] ?? null, $format))
-		continue;
-
-	    \V::app()->om->create('TriggerToken', [
-		'type' => $n['fqname'],
-		'token' => $n['config']['token'],
-		'aid' => $wf->aid,
-		'project' => $wf->project,
-		'wf' => $wf->_id,
-		'node' => $n['wfid'],
-		'title' => (string)($n['title'] ?? ''),
-		'data' => $class::tokenData($n),
-	    ])->save();
-	}
-    }
-
-    //a token used by a workflow other than $wfId (null: by any)
+    //a token of the published trigger of a workflow other than $wfId (null: of any), in any account
     public static function tokenTakenElsewhere($token, $wfId) {
-	return \V::app()->om->count('TriggerToken', [ 'token' => $token, 'wf' => [ '$ne' => $wfId ] ]) > 0;
+	return \V::app()->om->acrossAccounts(fn() => \V::app()->om->count('Workflow', [ 'live_trigger.token' => $token, '_id' => [ '$ne' => $wfId ] ])) > 0;
     }
-
-    public static function beforeWorkflowDelete($wf) {
-	foreach(\V::app()->om->find('TriggerToken', [ 'wf' => $wf->_id ]) as $entry)
-	    $entry->delete();
-    }
-
 
     //the token formats: `hex` 32 hex digits (Webhook, Form: in their URLs), `code` 8 lower-case letters / digits (Email: the part of the address after the account prefix)
     const FORMATS = [

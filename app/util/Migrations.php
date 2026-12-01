@@ -27,6 +27,8 @@ class Migrations {
 	[ 'id' => 'mcpServerCollections', 'version' => '0.99.985', 'label' => 'collections toolserver_access, toolserver_slots renamed mcpserver_access, mcpserver_slots', 'method' => 'mcpServerCollections' ],
 	//CLD: 2026-11-29T15:00:00+02:00: the vendor triggers' addresses moved under /trigger/ (controllers\TriggerController)
 	[ 'id' => 'triggerAddresses', 'version' => '0.99.987', 'label' => 'the vendor triggers\' addresses /<vendor>/<token> moved to /trigger/<vendor>/<token>', 'method' => 'triggerAddresses' ],
+	//CLD: 2026-12-01T12:00:00Z: the trigger step on the workflows and versions; the token index (trigger_tokens) replaced by the workflows' live_trigger
+	[ 'id' => 'liveTriggers', 'version' => '0.99.995', 'label' => 'the workflows\' trigger and live_trigger, the versions\' trigger set; collection trigger_tokens dropped', 'method' => 'liveTriggers' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -203,6 +205,46 @@ class Migrations {
 	    return $node;
 	}, $dryRun);
 	return ($dryRun ? 'would change ' : 'changed ') . "{$steps} steps in {$docs} documents (workflows, versions, executions that may still run)";
+    }
+
+    //0.99.995: each version's trigger (Workflow::triggerOf), then each workflow's trigger (its draft's) and live_trigger (its published version's: Workflow::liveTriggerOf); written
+    //directly (no save: the draft is not changed). A token already published by another workflow is left out (said in the summary). The token index is dropped
+    protected static function liveTriggers($dryRun) {
+	$om = \V::app()->om;
+	$versions = 0;
+	foreach($om->find('WfVersion', [ 'trigger' => [ '$exists' => false ] ], [ 'projection' => [ '_id' => 1, 'nodes' => 1 ] ]) as $v) {
+	    if (!$dryRun)
+		$om->updateOne('WfVersion', [ '_id' => $v->_id ], [ '$set' => [ 'trigger' => \models\Workflow::triggerOf($v->nodes) ] ]);
+	    $versions++;
+	}
+	$workflows = 0;
+	$failed = [];
+	foreach($om->find('Workflow', [], [ 'projection' => [ '_id' => 1, 'aid' => 1, 'nodes' => 1, 'version' => 1 ] ]) as $wf) {
+	    $set = [ 'trigger' => \models\Workflow::triggerOf($wf->nodes) ];
+	    //dry run: the versions are not updated yet, their trigger read from their steps
+	    $version = $wf->version ? $wf->publishedVersion() : null;
+	    if ($version && empty($version->trigger))
+		$version->trigger = \models\Workflow::triggerOf($version->nodes);
+	    $set['live_trigger'] = \models\Workflow::liveTriggerOf($version);
+	    $workflows++;
+	    if ($dryRun)
+		continue;
+	    try {
+		$om->updateOne('Workflow', [ '_id' => $wf->_id ], [ '$set' => $set ]);
+	    } catch (\Throwable $e) {
+		if (!is_array($set['live_trigger']))
+		    throw $e;
+		$set['live_trigger'] = array_diff_key($set['live_trigger'], [ 'token' => true, 'data' => true ]);
+		$om->updateOne('Workflow', [ '_id' => $wf->_id ], [ '$set' => $set ]);
+		$failed[] = (string)$wf->_id;
+	    }
+	}
+	$db = \V::app()->mongo->selectDatabase(\models\Workflow::_database());
+	$index = in_array('trigger_tokens', iterator_to_array($db->listCollectionNames(), false), true);
+	if ($index && !$dryRun)
+	    $db->dropCollection('trigger_tokens');
+	return ($dryRun ? 'would set ' : 'set ') . "the trigger of {$versions} versions and {$workflows} workflows" . ($index ? ($dryRun ? ', would drop' : ', dropped') . ' trigger_tokens' : '')
+	    . ($failed ? '; published token taken by another workflow, left out: ' . implode(', ', $failed) : '');
     }
 
     //0.99.985: the collections of the accounts' MCP servers and their open sessions renamed; one whose new name is already there is left as it is (said in the summary)

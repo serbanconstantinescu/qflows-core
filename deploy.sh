@@ -1,8 +1,8 @@
 #!/bin/bash
 
 #the installation updated to what is pushed (run it in the installation that is deployed to, e.g. /home/app): the repository with its submodules, the MultiTenant
-#plugin's own repository when it has it, tc-lib-pdf when it is missing (scripts/tc-lib-pdf.sh), the new indexes, the data migrations (sys::migrate), then PHP-FPM and
-#the daemon restarted.
+#plugin's own repository when it has it, tc-lib-pdf when it is missing (scripts/tc-lib-pdf.sh), the new indexes, the data migrations (sys::migrate), the role of Haraka's
+#MongoDB user (haraka_role), then PHP-FPM and the daemon restarted.
 #CLD: 2026-11-24T12:00:00+02:00: run asks about the plugins RegionalRO and RegionalEU (their own public repositories, PLUGIN_REPOS): cloned ones updated with the app
 #(asked, on by default), missing ones cloned into app/plugins/ and turned on in plugins.json (asked, off by default); without a terminal the defaults, nothing asked
 #CLD: 2026-11-30T22:00:00Z: ITOps too (its own repository since 2026-11-30, it was in the app's): a missing plugin that plugins.json has on is added by default (an
@@ -137,6 +137,27 @@ own_daemon() {
     [ -f "/etc/systemd/system/$DAEMON.service" ] && [[ $(head -n1 "/etc/systemd/system/$DAEMON.service") == "#written by $BASE/scripts/"* ]]
 }
 
+#CLD: 2026-12-01T12:00:00Z: the role of Haraka's MongoDB user (nfnHaraka) set to what scripts/mongo_users.js gives it (an update may change what Haraka reads, e.g. the
+#workflows' live_trigger since 0.99.995), as the operators' account of <app>/.mongodb-admin (scripts/setup_mongo.sh writes it; its URI passed in the environment, not on the
+#command line). Without that file (moved to a password manager, or no MongoDB users here): said, with the command to run; nothing stops
+haraka_role() {
+    local uri db
+    echo "== MongoDB: the role of Haraka's user"
+    if [ ! -f "$BASE/.mongodb-admin" ]; then
+        echo "   $BASE/.mongodb-admin is not here: when Haraka has a MongoDB user, set its role with the operators' account (nfn_admin):"
+        echo "   NFN_ROLES_ONLY=1 NFN_DB=<MONGO_DB> NFN_ADMIN_URI='<its URI>' mongosh --quiet --nodb $BASE/scripts/mongo_users.js"
+        return 0
+    fi
+    uri=$(sed -n "s/^NFN_ADMIN_URI='\(.*\)'\$/\1/p" "$BASE/.mongodb-admin")
+    if [ -z "$uri" ]; then
+        echo "   $BASE/.mongodb-admin has no NFN_ADMIN_URI: the role is left as it is"
+        return 0
+    fi
+    db=$(set +u; . "$BASE/app.env" >/dev/null 2>&1; echo "${MONGO_DB:-}")
+    NFN_ROLES_ONLY=1 NFN_DB="${db:-qflows-db}" NFN_ADMIN_URI="$uri" mongosh --quiet --nodb "$BASE/scripts/mongo_users.js" | sed 's/^/   /' \
+        || echo "   not changed (above): Haraka may refuse the inbound addresses until it is"
+}
+
 #the PHP-FPM service that is running (its name depends on how PHP was installed)
 fpm_unit() {
     systemctl list-units --type=service --state=running --no-legend --plain '*php*fpm*' | awk 'NR==1 { print $1 }'
@@ -253,6 +274,8 @@ run() {
     # the data migrations of the versions pulled (util\Migrations), before the restart: the new code expects the migrated data
     echo "== migrations"
     (cd "$BASE/app/commands" && as_user ../v sys::migrate)
+
+    haraka_role
 
     fpm=$(fpm_unit)
     if [ -z "$fpm" ]; then

@@ -26,34 +26,32 @@ class AgentController extends \sys\BaseController {
 	$this->account = \V::app()->config('rt.account');
     }
 
-    //the index entry of the Chat trigger $token in this account, when the user may talk to it; null: not
+    //the workflow of the published Chat trigger $token (Workflow.live_trigger) in this account, when the user may talk to it; null: not
     private function agent($token) {
 	if (!\models\TriggerToken::isToken((string)$token, 'hex'))
 	    return null;
-	$link = \V::app()->om->findOne('TriggerToken', [ 'type' => 'trigger::chat', 'token' => (string)$token, 'aid' => $this->account->_id ?? null ]);
-	return $link && NodeTriggerChat::allows(\V::app()->user, $link) ? $link : null;
+	$wf = \V::app()->om->findOne('Workflow', [ 'live_trigger.fqname' => 'trigger::chat', 'live_trigger.token' => (string)$token, 'aid' => $this->account->_id ?? null ]);
+	return $wf && NodeTriggerChat::allows(\V::app()->user, $wf) ? $wf : null;
     }
 
     public function list($req, $resp) {
 	$agents = [];
 	$projects = [];
-	foreach(\V::app()->om->find('TriggerToken', [ 'aid' => $this->account->_id ?? null, 'type' => 'trigger::chat' ], [ 'sort' => [ 'title' => 1 ] ]) as $link) {
-	    if (!NodeTriggerChat::allows(\V::app()->user, $link))
+	foreach(\V::app()->om->find('Workflow', [ 'aid' => $this->account->_id ?? null, 'live_trigger.fqname' => 'trigger::chat', 'status' => \models\Workflow::PUBLISHED ],
+	    [ 'sort' => [ 'live_trigger.title' => 1 ] ]) as $wf) {
+	    if (!NodeTriggerChat::allows(\V::app()->user, $wf))
 		continue;
-	    $wf = \V::app()->om->findOne('Workflow', [ '_id' => $link->wf, 'aid' => $link->aid ]);
-	    if (!$wf || $wf->status !== \models\Workflow::PUBLISHED)
-		continue;
-	    $pid = (string)$link->project;
+	    $pid = (string)$wf->project;
 	    if (!isset($projects[$pid]))
-		$projects[$pid] = (string)(\V::app()->om->findOne('Project', [ '_id' => $link->project, 'aid' => $link->aid ])->name ?? '');
-	    $agents[] = [ 'link' => $link, 'wf' => $wf ];
+		$projects[$pid] = (string)(\V::app()->om->findOne('Project', [ '_id' => $wf->project, 'aid' => $wf->aid ])->name ?? '');
+	    $agents[] = $wf;
 	}
 	$this->render('list', compact('agents', 'projects'));
     }
 
     public function open($req, $resp) {
-	$link = $this->agent($req->query['id'] ?? '');
-	$live = $link ? NodeTriggerChat::live($link) : null;
+	$agent = $this->agent($req->query['id'] ?? '');
+	$live = $agent ? NodeTriggerChat::live($agent) : null;
 	if (!$live)
 	    \V::app()->error(404, 'This agent does not exist, is not published, or is not for you.');
 	[ $wf, , $node ] = $live;
@@ -72,8 +70,8 @@ class AgentController extends \sys\BaseController {
 	if (!$req->is('post'))
 	    \V::app()->error(405, 'Method not allowed');
 	$body = is_array($req->data) ? $req->data : [];
-	$link = $this->agent($body['agent'] ?? '');
-	$live = $link ? NodeTriggerChat::live($link) : null;
+	$agent = $this->agent($body['agent'] ?? '');
+	$live = $agent ? NodeTriggerChat::live($agent) : null;
 	if (!$live)
 	    $resp->sendJSON([ 'ok' => false, 'error' => 'This agent is not available.' ], true, 404);
 	[ $wf, $copy, $node ] = $live;

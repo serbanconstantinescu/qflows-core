@@ -14,7 +14,7 @@ use \models\node\NodeTriggerGitLab;
 trait Gitlab {
 
     protected function gitlabReceive($req, $resp, $type) {
-	[ $entry, $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
+	[ $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
 	if (($cfg['receive'] ?? 'webhook') !== 'webhook')
 	    $this->refuse(409, 'The step does not receive a webhook (Receive: Check a project on a schedule)');
 	if (!\util\vendor\GitLab::verify((string)($_SERVER['HTTP_X_GITLAB_TOKEN'] ?? ''), (string)($cfg['secret'] ?? '')))
@@ -27,7 +27,7 @@ trait Gitlab {
 	    $resp->sendJSON([ 'state' => 'ignored', 'event' => mb_substr((string)($value['event'] ?? ''), 0, 100), 'action' => mb_substr((string)($value['action'] ?? ''), 0, 100) ]);
 	    return;
 	}
-	if (NodeTriggerGitLab::seenDelivery($wf, $entry->node, $delivery)) {
+	if (NodeTriggerGitLab::seenDelivery($wf, $node['wfid'], $delivery)) {
 	    $resp->sendJSON([ 'state' => 'duplicate' ]);
 	    return;
 	}

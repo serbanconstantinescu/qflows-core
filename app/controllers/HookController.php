@@ -15,7 +15,7 @@ class HookController extends \sys\APIController {
     //called by other systems: no CSRF token, the URL's secret token is the credential
     public function receive($req, $resp) {
 	$token = (string)($req->query['id'] ?? '');
-	[ $hook, $wf, $live, $node ] = $this->triggerOf('trigger::webhook', $token);
+	[ $wf, $live, $node ] = $this->triggerOf('trigger::webhook', $token);
 	$cfg = $node['config'];
 
 	//size first (the HMAC check reads the body), then authentication, before anything else is revealed
@@ -73,8 +73,8 @@ class HookController extends \sys\APIController {
 	//its result: waits for it (WfExecution::waitFor, at most WAIT_RESULT s)
 	$respWhenFinished = ($cfg['respond'] ?? 'received') === 'finished';
 
-	$exe = \models\wf\WfExecution::startFor($live, 'webhook', $input, $hook->node);
-	$exe->log($hook->node, "webhook {$method} received");
+	$exe = \models\wf\WfExecution::startFor($live, 'webhook', $input, $node['wfid']);
+	$exe->log($node['wfid'], "webhook {$method} received");
 	$exe->queue();
 
 	if ($respWhenFinished) {

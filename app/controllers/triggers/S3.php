@@ -17,7 +17,7 @@ use \models\node\NodeTriggerS3;
 trait S3 {
 
     protected function s3Receive($req, $resp, $type) {
-	[ $entry, $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
+	[ $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
 	$m = $this->json($raw);
 	if (($cfg['receive'] ?? 'poll') !== 'sns')
 	    $this->refuse(409, 'The step does not receive event notifications (Receive: S3 event notifications)');
@@ -55,7 +55,7 @@ trait S3 {
 	    $resp->sendJSON([ 'state' => 'ignored', 'records' => count((array)($event['Records'] ?? [])) ]);
 	    return;
 	}
-	if (NodeTriggerS3::seenMessage($wf, $entry->node, (string)($m['MessageId'] ?? ''))) {
+	if (NodeTriggerS3::seenMessage($wf, $node['wfid'], (string)($m['MessageId'] ?? ''))) {
 	    $resp->sendJSON([ 'state' => 'duplicate' ]);
 	    return;
 	}

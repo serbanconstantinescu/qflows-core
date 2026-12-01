@@ -14,7 +14,7 @@ use \models\node\NodeTriggerShopify;
 trait Shopify {
 
     protected function shopifyReceive($req, $resp, $type) {
-	[ $entry, $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
+	[ $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
 	if (!\util\vendor\Shopify::verifyHmac($raw, (string)($_SERVER['HTTP_X_SHOPIFY_HMAC_SHA256'] ?? ''), NodeTriggerShopify::secretOf($wf, $node)))
 	    $this->refuse(401, 'Unauthorized (the signature does not match the client secret or signing key)');
 	$shop = strtolower(trim((string)($_SERVER['HTTP_X_SHOPIFY_SHOP_DOMAIN'] ?? '')));
@@ -33,7 +33,7 @@ trait Shopify {
 	$value = [ 'topic' => $topic, 'shop' => $shop, 'data' => is_array($data) ? self::clean($data) : [ 'raw' => mb_substr($raw, 0, 100000) ], 'webhook_id' => $h('HTTP_X_SHOPIFY_WEBHOOK_ID'),
 	    'event_id' => $h('HTTP_X_SHOPIFY_EVENT_ID'), 'api_version' => $h('HTTP_X_SHOPIFY_API_VERSION'), 'triggered_at' => $h('HTTP_X_SHOPIFY_TRIGGERED_AT'),
 	    'received_at' => $this->receivedAt ];
-	$exe = $this->startRun($live, $entry, 'shopify', $cfg, 'shopify', $value,
+	$exe = $this->startRun($live, 'shopify', $cfg, 'shopify', $value,
 	    "Shopify {$topic} received" . (isset($data['name']) && is_scalar($data['name']) ? " ({$data['name']})" : (isset($data['id']) && is_scalar($data['id']) ? " ({$data['id']})" : '')));
 	$resp->sendJSON([ 'execution' => (string)$exe->_id, 'state' => 'accepted' ]);
     }

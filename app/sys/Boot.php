@@ -29,11 +29,8 @@ class Boot {
 	\V::app()->hooks->addHook('daemon:tick', [ \util\Scheduler::class, 'wake' ]);
 
 	//the hooks of the workflow steps:
-	//	- the token index follows the published version;
-	//	- a deleted workflow takes its IMAP check state, tokens and tasks with it;
+	//	- a deleted workflow takes its IMAP check state and tasks with it;
 	//	- a completed Email inbound run deletes its raw message
-	\V::app()->hooks->addHook('workflow:after-save', [ \models\TriggerToken::class, 'syncForWorkflow' ]);
-	\V::app()->hooks->addHook('workflow:before-delete', [ \models\TriggerToken::class, 'beforeWorkflowDelete' ]);
 	\V::app()->hooks->addHook('workflow:before-delete', [ \models\MailPoll::class, 'beforeWorkflowDelete' ]);
 
 	//the FTP / SFTP step's state (files taken) goes with its workflow

@@ -90,16 +90,6 @@ class WfExecution extends \sys\BaseModel {
 		$this->__edges[$wfid] = \V::app()->om->create('WfEdge', $data);
 	    }
 	}
-
-	//a new execution starts at its trigger node(s)
-	if ($this->state == 'new' && empty($this->tokens)) {
-	    $tokens = [];
-	    foreach($this->__nodes as $wfid => $node) {
-		if ($node::$type == 'trigger')
-		    $tokens[] = [ 'node' => $wfid, 'edge' => null ];
-	    }
-	    $this->tokens = $tokens;
-	}
     }
 
     //an execution of workflow $wf, ready to run (not saved): $trigger (manual, webhook, ...) and $input (what started it, e.g. the webhook request; top-level simple
@@ -119,6 +109,9 @@ class WfExecution extends \sys\BaseModel {
 	    //the published version it runs (a Workflow::forVersion copy), null = the draft (designer Run, sys::run)
 	    'version' => $wf->runVersion ? (int)$wf->runVersion->number : null,
 	];
+	//CLD: 2026-12-01T12:00:00Z: it starts at $startNode, by default at the trigger of $wf (Workflow.trigger: a forVersion copy's is its version's; a workflow not saved
+	//yet has none: from its steps)
+	$startNode ??= (($wf->trigger ?? null) ?: \models\Workflow::triggerOf($wf->nodes))['wfid'] ?? null;
 	if ($startNode !== null)
 	    $data['tokens'] = [ [ 'node' => (string)$startNode, 'edge' => null ] ];
 	if ($id !== null)
@@ -351,9 +344,9 @@ class WfExecution extends \sys\BaseModel {
 	//run again outside a test, its tools and steps would really act
 	if (!empty($this->test_run))
 	    throw new \ErrorException('this execution is a test: run the tests again');
-	$trigger = self::triggerOf(is_array($this->nodes) ? $this->nodes : []);
-	$now = self::triggerOf(is_array($wf->nodes) ? $wf->nodes : []);
-	if ($now === null || ($now['fqname'] ?? '') !== ($trigger['fqname'] ?? ''))
+	$trigger = \models\Workflow::triggerOf($this->nodes);
+	$now = $wf->trigger;
+	if (empty($now) || ($now['fqname'] ?? '') !== ($trigger['fqname'] ?? ''))
 	    throw new \ErrorException('the workflow\'s trigger is not the one this execution started from: its inputs would not fit');
 	$input = is_array($this->input) ? $this->input : [];
 	unset($input['raw_file']);
@@ -362,17 +355,6 @@ class WfExecution extends \sys\BaseModel {
 	$exe = self::startFor($wf, (string)$this->trigger, $input, (string)$now['wfid']);
 	$exe->rerun_of = (string)$this->_id;
 	return $exe;
-    }
-
-    //the trigger step among $nodes (as stored: elements with wfid, fqname); null: none
-    private static function triggerOf(array $nodes) {
-	$classes = \models\wf\WfNode::nodeClasses();
-	foreach($nodes as $n) {
-	    $name = $classes[$n['fqname'] ?? ''] ?? null;
-	    if (!empty($n['isNode']) && $name && \V::app()->om->getObjectClass($name)::$type === 'trigger')
-		return $n;
-	}
-	return null;
     }
 
     public function beforeSave() {

@@ -20,7 +20,7 @@ class NodeTriggerChat extends \models\wf\WfNode {
     public static $inputs = 0;
     public static $outputs = 1;
 
-    //what the token index keeps: who may open it, what the Agents list shows, the embed token
+    //what its published trigger keeps (Workflow.live_trigger data): who may open it, what the Agents list shows, the embed token
     public static function tokenData(array $node) {
 	$c = (array)($node['config'] ?? []);
 	$embed = !empty($c['embed']) && (string)($c['embed']) !== '0' && \models\TriggerToken::isToken($c['embedToken'] ?? null, 'hex');
@@ -192,15 +192,16 @@ class NodeTriggerChat extends \models\wf\WfNode {
     // ------------------------------------------------------------------------------------
     //who, and what runs
 
-    //whether user $user may talk to the agent of index entry $link: a member of its project, among its users and roles (none: any member). As a Human task's assignment (models\wf\WfTask::isFor)
-    public static function allows($user, $link) {
+    //whether user $user may talk to the agent of workflow $wf (its published Chat trigger: Workflow.live_trigger): a member of its project, among its users and roles
+    //(none: any member). As a Human task's assignment (models\wf\WfTask::isFor)
+    public static function allows($user, $wf) {
 	if (empty($user) || empty($user->_id))
 	    return false;
-	$project = \V::app()->om->findOne('Project', [ '_id' => $link->project, 'aid' => $link->aid ]);
+	$project = \V::app()->om->findOne('Project', [ '_id' => $wf->project, 'aid' => $wf->aid ]);
 	$member = $project ? ($project->members[(string)$user->_id] ?? null) : null;
 	if ($member === null)
 	    return false;
-	$data = (array)$link->data;
+	$data = (array)($wf->live_trigger['data'] ?? []);
 	$users = array_map('strval', (array)($data['users'] ?? []));
 	$roles = array_map('strval', (array)($data['roles'] ?? []));
 	if (!$users && !$roles)
@@ -208,12 +209,11 @@ class NodeTriggerChat extends \models\wf\WfNode {
 	return in_array((string)$user->_id, $users, true) || in_array((string)($member['role'] ?? ''), $roles, true) || in_array((string)($user->role ?? ''), $roles, true);
     }
 
-    //the published step of index entry $link: [ the workflow, its published copy, the step ]; null: not published (any more)
-    public static function live($link) {
-	$wf = \V::app()->om->findOne('Workflow', [ '_id' => $link->wf, 'aid' => $link->aid ]);
-	$live = $wf ? $wf->liveCopy() : null;
+    //the published Chat trigger of workflow $wf (Workflow.live_trigger): [ the workflow, its published copy, the step ]; null: not published (any more)
+    public static function live($wf) {
+	$live = $wf->liveCopy();
 	foreach((is_array($live->nodes ?? null) ? $live->nodes : []) as $n)
-	    if (($n['wfid'] ?? null) == $link->node && ($n['config']['token'] ?? null) === $link->token)
+	    if (($n['wfid'] ?? null) === ($wf->live_trigger['wfid'] ?? null))
 		return [ $wf, $live, $n ];
 	return null;
     }

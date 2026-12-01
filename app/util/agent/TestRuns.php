@@ -94,17 +94,9 @@ class TestRuns {
 
 	$message = trim(Expression::toText($vars['message'] ?? ''));
 	$started = Format::datetime($exe->start_at);
-	$trigger = self::triggerOf($nodes);
+	$trigger = \models\Workflow::triggerOf($nodes);
 	return \V::app()->om->create('WfTestCase', [ 'aid' => $wf->aid, 'project' => $wf->project, 'wf' => $wf->_id, 'name' => mb_substr($message !== '' ? $message : 'Execution of ' . $started, 0, 80), 'source' => (string)$exe->_id,
 	    'trigger' => (string)($trigger['fqname'] ?? ''), 'chat' => !empty($input['conversation']), 'input' => [ 'vars' => $vars ], 'tools' => 'mock', 'mocks' => $mocks, 'steps' => $steps, 'checks' => [], 'notes' => $notes ]);
-    }
-
-    private static function triggerOf(array $nodes) {
-	foreach($nodes as $n) {
-	    if (!empty($n['isNode']) && str_starts_with((string)($n['fqname'] ?? ''), 'trigger::'))
-		return $n;
-	}
-	return null;
     }
 
     // ------------------------------------------------------------------------------------
@@ -267,8 +259,8 @@ class TestRuns {
     private static function runCase($wf, $case, $runId) {
 	$result = [ 'case' => (string)$case->_id, 'name' => (string)$case->name, 'state' => 'error', 'execution' => null, 'trace' => null, 'error' => null, 'answer' => '', 'tokens' => [ 'input' => 0, 'output' => 0 ],
 	    'cost' => [ 'usd' => null, 'credits' => null ], 'duration_ms' => 0, 'checks' => [], 'notes' => [] ];
-	$trigger = self::triggerOf(array_values(is_array($wf->nodes) ? $wf->nodes : []));
-	if ($trigger === null) {
+	$trigger = $wf->trigger;
+	if (empty($trigger)) {
 	    $result['error'] = 'the workflow has no trigger';
 	    return $result;
 	}

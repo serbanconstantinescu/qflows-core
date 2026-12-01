@@ -13,7 +13,7 @@ use \models\node\NodeTriggerInfobip;
 trait Infobip {
 
     protected function infobipReceive($req, $resp, $type) {
-	[ $entry, $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
+	[ $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
 	$data = $this->json($raw);
 	$this->requireRunnable($wf);
 
@@ -37,7 +37,7 @@ trait Infobip {
 	$values = ($cfg['runs'] ?? 'each') === 'batch' ? [ [ 'items' => $items, 'count' => count($items) ] ] : $items;
 	$ids = [];
 	foreach($values as $v)
-	    $ids[] = (string)$this->startRun($live, $entry, 'infobip', $cfg, 'message', $v, isset($v['items'])
+	    $ids[] = (string)$this->startRun($live, 'infobip', $cfg, 'message', $v, isset($v['items'])
 		? 'Infobip: ' . \util\Format::plural($v['count'], 'message or report', 'messages or reports') . ' received'
 		: 'Infobip ' . ($v['channel'] ?? '') . ' ' . $v['kind'] . ' received' . (isset($v['from']) ? " from {$v['from']}" : (isset($v['to']) ? " for {$v['to']}" : '')))->_id;
 	$resp->sendJSON([ 'executions' => $ids, 'state' => 'accepted' ]);

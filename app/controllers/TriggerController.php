@@ -40,11 +40,11 @@ class TriggerController extends \sys\APIController {
     }
 
     //the trigger of $type with the address's token, a POST, its body (as sent: signatures are of these bytes) within $max, also without a Content-Length (chunked):
-    //[ its TriggerToken, the workflow, its published version, the step, the step's config, the body ]
+    //[ the workflow, its published version, the step, the step's config, the body ]
     protected function open($req, $type, $max = \data\Constants::MAX_REQUEST_BODY) {
-	[ $entry, $wf, $live, $node ] = $this->triggerOf($type, (string)($req->query['id'] ?? ''));
+	[ $wf, $live, $node ] = $this->triggerOf($type, (string)($req->query['id'] ?? ''));
 	$this->requirePost();
-	return [ $entry, $wf, $live, $node, (array)$node['config'], $this->body($req, $max) ];
+	return [ $wf, $live, $node, (array)$node['config'], $this->body($req, $max) ];
     }
 
     //refused with 405 unless a POST ($allow: the Allow header's methods)
@@ -74,10 +74,10 @@ class TriggerController extends \sys\APIController {
     }
 
     //a run of the published version from the step, $value in its variable (Variable, else $default), $log its first line; queued
-    protected function startRun($live, $entry, $source, array $cfg, $default, $value, $log) {
+    protected function startRun($live, $source, array $cfg, $default, $value, $log) {
 	$name = \util\Validator::isIdentifier((string)($cfg['variable'] ?? '')) ? (string)$cfg['variable'] : $default;
-	$exe = \models\wf\WfExecution::startFor($live, $source, [ 'received_at' => $this->received, 'vars' => [ $name => $value ] ], $entry->node);
-	$exe->log($entry->node, $log);
+	$exe = \models\wf\WfExecution::startFor($live, $source, [ 'received_at' => $this->received, 'vars' => [ $name => $value ] ]);
+	$exe->log($live->trigger['wfid'], $log);
 	$exe->queue();
 	return $exe;
     }

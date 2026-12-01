@@ -599,14 +599,14 @@ class Transfer {
     private static function tokensInUse($aid) {
 	$om = \V::app()->om;
 	$tokens = [];
-	foreach($om->find('Workflow', [ 'aid' => $aid ], [ 'projection' => [ '_id' => 1, 'aid' => 1, 'nodes' => 1 ] ]) as $w) {
+	foreach($om->find('Workflow', [ 'aid' => $aid ], [ 'projection' => [ '_id' => 1, 'aid' => 1, 'nodes' => 1, 'live_trigger' => 1 ] ]) as $w) {
 	    foreach(self::configsOf($w->nodes) as $config) {
 		if (is_string($config['token'] ?? null))
 		    $tokens[$config['token']][(string)$w->_id] = true;
 	    }
+	    if (is_string($w->live_trigger['token'] ?? null))
+		$tokens[$w->live_trigger['token']][(string)$w->_id] = true;
 	}
-	foreach($om->find('TriggerToken', [ 'aid' => $aid ]) as $t)
-	    $tokens[(string)$t->token][(string)$t->wf] = true;
 	return $tokens;
     }
 

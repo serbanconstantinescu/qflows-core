@@ -17,13 +17,14 @@ $rowTpl = '
 </a>
 ';
 echo "<div class='list-group'>";
-foreach($agents as $a) {
-    $description = trim((string)(((array)$a['link']->data)['description'] ?? ''));
-    $title = trim((string)$a['link']->title);
+foreach($agents as $wf) {
+    //the published Chat trigger: Workflow.live_trigger
+    $description = trim((string)($wf->live_trigger['data']['description'] ?? ''));
+    $title = trim((string)$wf->live_trigger['title']);
     echo \util\VString::insert($rowTpl, [
-	'token' => \V::app()->html->escape($a['link']->token),
-	'title' => \V::app()->html->escape($title !== '' && $title !== 'Chat' ? $title : (string)$a['wf']->name),
-	'where' => \V::app()->html->escape(trim(($projects[(string)$a['link']->project] ?? '') . ' / ' . $a['wf']->name, ' /')),
+	'token' => \V::app()->html->escape($wf->live_trigger['token']),
+	'title' => \V::app()->html->escape($title !== '' && $title !== 'Chat' ? $title : (string)$wf->name),
+	'where' => \V::app()->html->escape(trim(($projects[(string)$wf->project] ?? '') . ' / ' . $wf->name, ' /')),
 	'description' => $description !== '' ? \util\VString::insert('<div class="small text-muted">{:v}</div>', [ 'v' => \V::app()->html->escape($description) ]) : '',
     ]);
 }

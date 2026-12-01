@@ -3,7 +3,7 @@
 /*
     Email (inbound) - starts the workflow (its published version) for each message sent to the step's address
     <account mail_prefix>-<code>@<MAIL_INBOUND_DOMAIN>.
-    Haraka (haraka/plugins/nfn.js) accepts only the addresses of the token index (TriggerToken) whose account prefix matches, stores the raw message as a project File
+    Haraka (haraka/plugins/nfn.js) accepts only the addresses of a published Email inbound trigger (Workflow.live_trigger) whose account prefix matches, stores the raw message as a project File
     and submits a job: deliver() (run by the daemon) starts the run like the IMAP trigger (models\MailPoll::startMessage: one variable, default `mail`, attachments as project files); the raw message File is deleted when the run completes, kept when it fails (afterExecutionEnd below;
 
     always registered, available() when Haraka is found
@@ -21,7 +21,7 @@ class NodeTriggerEmail extends \models\wf\WfNode {
     public static $inputs = 0;
     public static $outputs = 1;
 
-    //its token format for the token index (TriggerToken::syncForWorkflow; without it, `hex`)
+    //its token format (Workflow.live_trigger; without it, `hex`)
     const TOKEN_FORMAT = 'code';
     //the messages of one conversation accepted in an hour (Keep conversations)
     const MAX_THREAD_RATE = 20;
@@ -38,7 +38,7 @@ class NodeTriggerEmail extends \models\wf\WfNode {
 	return $prefix !== '' && $domain !== '' && (string)$token !== '' ? "{$prefix}-{$token}@{$domain}" : '';
     }
 
-    //an entry in the token index (TriggerToken), no extra data
+    //its published trigger (Workflow.live_trigger) keeps no extra data
     public static function tokenData(array $node) {
 	return [];
     }
@@ -145,17 +145,17 @@ class NodeTriggerEmail extends \models\wf\WfNode {
     public static function deliver($data) {
 	$data = (array)$data;
 	$om = \V::app()->om;
-	$entry = $om->findOne('TriggerToken', [ 'type' => 'trigger::email', 'token' => (string)($data['token'] ?? '') ]);
-	$file = $entry ? $om->findOne('File', [ '_id' => (string)($data['file'] ?? ''), 'aid' => $entry->aid ]) : null;
-	if (!$entry || !$file)
+	//CLD: 2026-12-01T12:00:00Z: the workflow whose published trigger has the address's token (Workflow.live_trigger)
+	$wf = $om->findOne('Workflow', [ 'live_trigger.fqname' => 'trigger::email', 'live_trigger.token' => (string)($data['token'] ?? '') ]);
+	$file = $wf ? $om->findOne('File', [ '_id' => (string)($data['file'] ?? ''), 'aid' => $wf->aid ]) : null;
+	if (!$wf || !$file)
 	    throw new \ErrorException('Email inbound: no step for ' . ($data['rcpt'] ?? '?') . ', or the message file is missing');
-	\V::app()->var('rt.account', $om->findById('Account', $entry->aid));
-	$wf = $om->findOne('Workflow', [ '_id' => $entry->wf, 'aid' => $entry->aid ]);
-	$version = $wf ? $wf->publishedVersion() : null;
+	\V::app()->var('rt.account', $om->findById('Account', $wf->aid));
+	$version = $wf->publishedVersion();
 	$live = $version ? $wf->forVersion($version) : null;
 	$node = null;
 	foreach((is_array($live->nodes ?? null) ? $live->nodes : []) as $n) {
-	    if (($n['wfid'] ?? null) == $entry->node && ($n['config']['token'] ?? null) === $entry->token)
+	    if (($n['wfid'] ?? null) === $wf->live_trigger['wfid'])
 		$node = $n;
 	}
 	if (!$node || $wf->status !== \models\Workflow::PUBLISHED)

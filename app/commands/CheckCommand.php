@@ -4639,7 +4639,7 @@ class CheckCommand extends \sys\BaseController {
 		$wf->version = $version->_id;
 		$wf->status = \models\Workflow::PUBLISHED;
 		$wf->save();
-		$link = $om->findOne('TriggerToken', [ 'type' => 'trigger::chat', 'wf' => $wf->_id ]);
+		$link = $om->findOne('Workflow', [ '_id' => $wf->_id, 'live_trigger.fqname' => 'trigger::chat' ]);
 		return [ $om->findById('Workflow', (string)$wf->_id), $link ];
 	    };
 	    [ $wf, $link ] = $publish('agent', $agentNodes());
@@ -4671,13 +4671,13 @@ class CheckCommand extends \sys\BaseController {
 
 	    // ---- who may talk: the index, the members, the roles, Participants
 	    $T = \models\node\NodeTriggerChat::class;
-	    $this->check('agent chat: published: in the token index; any project member, a Participant too; not someone else', [ true, true, true, true, false ],
+	    $this->check('agent chat: published: its live trigger; any project member, a Participant too; not someone else', [ true, true, true, true, false ],
 		[ $link !== null, $T::allows($ana, $link), $T::allows($bob, $link), $T::allows($pat, $link), $T::allows($outsider, $link) ]);
 	    $narrow = clone $link;
-	    $narrow->data = [ 'users' => [ (string)$bob->_id ], 'roles' => [] ];
+	    $narrow->live_trigger = [ 'data' => [ 'users' => [ (string)$bob->_id ], 'roles' => [] ] ] + $link->live_trigger;
 	    $this->check('agent chat: with users chosen: only them', [ false, true ], [ $T::allows($ana, $narrow), $T::allows($bob, $narrow) ]);
 	    $byRole = clone $link;
-	    $byRole->data = [ 'users' => [], 'roles' => [ $participant ? (string)$participant->_id : 'none' ] ];
+	    $byRole->live_trigger = [ 'data' => [ 'users' => [], 'roles' => [ $participant ? (string)$participant->_id : 'none' ] ] ] + $link->live_trigger;
 	    $this->check('agent chat: with a role chosen: the Participants of the project', [ false, $participant !== null ], [ $T::allows($ana, $byRole), $T::allows($pat, $byRole) ]);
 
 	    // ---- three turns: Remember, a button, Recall; the memory carried over
@@ -4861,8 +4861,8 @@ class CheckCommand extends \sys\BaseController {
 
 	    // ---- the embed link
 	    [ $wfE, $linkE ] = $publish('agent embed', $agentNodes([ 'memoryScope' => 'conversation' ], [ 'embed' => true, 'embedOrigins' => 'https://www.example.com' ]));
-	    $embedToken = (string)($linkE->data['embed_token'] ?? '');
-	    $this->check('agent chat: Embeddable page: a token of its own, in the index, apart from the page\'s', [ true, false, 1 ], [ \models\TriggerToken::isToken($embedToken, 'hex'), $embedToken === (string)$linkE->token, $om->count('TriggerToken', [ 'type' => 'trigger::chat', 'data.embed_token' => $embedToken ]) ]);
+	    $embedToken = (string)($linkE->live_trigger['data']['embed_token'] ?? '');
+	    $this->check('agent chat: Embeddable page: a token of its own, in the live trigger, apart from the page\'s', [ true, false, 1 ], [ \models\TriggerToken::isToken($embedToken, 'hex'), $embedToken === (string)$linkE->live_trigger['token'], $om->count('Workflow', [ 'live_trigger.fqname' => 'trigger::chat', 'live_trigger.data.embed_token' => $embedToken ]) ]);
 	    $this->check('agent chat: off: no token; an import makes a new one', [ false, true ], [ array_key_exists('embed_token', \models\node\NodeTriggerChat::tokenData([ 'config' => [ 'embed' => false, 'embedToken' => $embedToken ] ])), \models\node\NodeTriggerChat::forTransfer([ 'embed' => true, 'embedToken' => $embedToken ])['embedToken'] !== $embedToken ]);
 	    $bad = $this->errorsOf('embed bad origin', $agentNodes([], [ 'embed' => true, 'embedOrigins' => "https://a.example; script-src *" ]));
 	    $this->check('agent chat: an address that is not one is refused (it goes in a security header)', true, str_contains(json_encode($bad), 'Sites that may embed it'));
@@ -7930,8 +7930,6 @@ class CheckCommand extends \sys\BaseController {
 		\models\TriggerState::beforeWorkflowDelete($wf);
 		foreach($om->find('WfVersion', [ 'wf' => $wf->_id ]) as $v)
 		    $v->delete();
-		foreach($om->find('TriggerToken', [ 'wf' => $wf->_id ]) as $t)
-		    $t->delete();
 	    }
 	    foreach($creds as $c)
 		$c->delete();
@@ -8145,8 +8143,6 @@ class CheckCommand extends \sys\BaseController {
 		\models\TriggerState::beforeWorkflowDelete($wf);
 		foreach($om->find('WfVersion', [ 'wf' => $wf->_id ]) as $v)
 		    $v->delete();
-		foreach($om->find('TriggerToken', [ 'wf' => $wf->_id ]) as $t)
-		    $t->delete();
 	    }
 	    foreach($creds as $c)
 		$c->delete();
@@ -8407,8 +8403,6 @@ class CheckCommand extends \sys\BaseController {
 		\models\TriggerState::beforeWorkflowDelete($wf);
 		foreach($om->find('WfVersion', [ 'wf' => $wf->_id ]) as $v)
 		    $v->delete();
-		foreach($om->find('TriggerToken', [ 'wf' => $wf->_id ]) as $t)
-		    $t->delete();
 	    }
 	    foreach($files as $f)
 		$om->findOne('File', [ '_id' => $f ])?->delete();
@@ -8691,8 +8685,6 @@ class CheckCommand extends \sys\BaseController {
 		\models\TriggerState::beforeWorkflowDelete($wf);
 		foreach($om->find('WfVersion', [ 'wf' => $wf->_id ]) as $v)
 		    $v->delete();
-		foreach($om->find('TriggerToken', [ 'wf' => $wf->_id ]) as $t)
-		    $t->delete();
 	    }
 	    foreach($files as $f)
 		$om->findOne('File', [ '_id' => $f ])?->delete();
@@ -8960,8 +8952,6 @@ class CheckCommand extends \sys\BaseController {
 		\models\TriggerState::beforeWorkflowDelete($wf);
 		foreach($om->find('WfVersion', [ 'wf' => $wf->_id ]) as $v)
 		    $v->delete();
-		foreach($om->find('TriggerToken', [ 'wf' => $wf->_id ]) as $t)
-		    $t->delete();
 	    }
 	    foreach($files as $f)
 		$om->findOne('File', [ '_id' => $f ])?->delete();
@@ -9263,8 +9253,6 @@ class CheckCommand extends \sys\BaseController {
 		\models\TriggerState::beforeWorkflowDelete($wf);
 		foreach($om->find('WfVersion', [ 'wf' => $wf->_id ]) as $v)
 		    $v->delete();
-		foreach($om->find('TriggerToken', [ 'wf' => $wf->_id ]) as $t)
-		    $t->delete();
 	    }
 	    foreach($files as $f)
 		$om->findOne('File', [ '_id' => $f ])?->delete();
@@ -9500,8 +9488,6 @@ class CheckCommand extends \sys\BaseController {
 	    foreach($wfs as $wf) {
 		foreach($om->find('WfVersion', [ 'wf' => $wf->_id ]) as $v)
 		    $v->delete();
-		foreach($om->find('TriggerToken', [ 'wf' => $wf->_id ]) as $t)
-		    $t->delete();
 	    }
 	    foreach($files as $f)
 		$om->findOne('File', [ '_id' => $f ])?->delete();
@@ -9783,8 +9769,6 @@ class CheckCommand extends \sys\BaseController {
 	    foreach($wfs as $wf) {
 		foreach($om->find('WfVersion', [ 'wf' => $wf->_id ]) as $v)
 		    $v->delete();
-		foreach($om->find('TriggerToken', [ 'wf' => $wf->_id ]) as $t)
-		    $t->delete();
 	    }
 	    foreach(array_filter($files) as $f)
 		$om->findOne('File', [ '_id' => $f ])?->delete();

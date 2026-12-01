@@ -16,14 +16,14 @@ $rowTpl = '
 </a>
 ';
 echo "<div class='list-group'>";
-foreach($forms as $f) {
-    //the access is in the entry's data (TriggerToken)
-    $public = ($f['link']->data['access'] ?? 'members') === 'public';
+foreach($forms as $wf) {
+    //the published Form trigger: Workflow.live_trigger (its access in its data)
+    $public = ($wf->live_trigger['data']['access'] ?? 'members') === 'public';
     echo \util\VString::insert($rowTpl, [
-	'token' => \V::app()->html->escape($f['link']->token),
-	'title' => \V::app()->html->escape($f['link']->title ?: 'Form'),
-	'where' => \V::app()->html->escape(trim(($projects[(string)$f['link']->project] ?? '') . ' / ' . $f['wf']->name, ' /')),
-	'notPublished' => $f['wf']->status !== \models\Workflow::PUBLISHED ? '<span class="badge text-bg-secondary">not published</span>' : '',
+	'token' => \V::app()->html->escape($wf->live_trigger['token']),
+	'title' => \V::app()->html->escape($wf->live_trigger['title'] ?: 'Form'),
+	'where' => \V::app()->html->escape(trim(($projects[(string)$wf->project] ?? '') . ' / ' . $wf->name, ' /')),
+	'notPublished' => $wf->status !== \models\Workflow::PUBLISHED ? '<span class="badge text-bg-secondary">not published</span>' : '',
 	'accessClass' => $public ? 'text-bg-warning' : 'text-bg-light border',
 	'access' => $public ? 'anyone with the link' : 'members',
     ]);

@@ -225,20 +225,16 @@ class WorkflowController extends \sys\BaseController {
 	    \V::app()->error(405, 'Method not allowed');
 	$wf = $this->findWorkflow('Workflow::update');
 
-	//a workflow has one trigger (Workflow::validateFlow)
-	//any trigger whose class has its own startNow(): Manual / Schedule start one execution, Email (IMAP)
+	//the draft's trigger (Workflow.trigger), when its class has its own startNow(): Manual / Schedule start one execution, Email (IMAP)
 	//checks the mailbox now (one execution per message); the trigger's class makes the executions, they run after the answer
 	$start = null;
 	$class = null;
-	$defs = \models\wf\WfNode::getAll();
-	foreach((is_array($wf->nodes) ? $wf->nodes : []) as $n) {
-	    if (empty($n['isNode']) || empty($n['wfid']))
-		continue;
-	    $def = $defs[$n['fqname'] ?? ''] ?? null;
-	    if (($def['type'] ?? '') === 'trigger' && !empty($def['canRun'])) {
-		$start = $n;
-		$class = \V::app()->om->getObjectClass($def['objectName']);
-	    }
+	$def = $wf->trigger ? (\models\wf\WfNode::getAll()[$wf->trigger['fqname']] ?? null) : null;
+	if (!empty($def['canRun'])) {
+	    foreach((is_array($wf->nodes) ? $wf->nodes : []) as $n)
+		if (($n['wfid'] ?? null) === $wf->trigger['wfid'])
+		    $start = $n;
+	    $class = \V::app()->om->getObjectClass($def['objectName']);
 	}
 	if ($start === null)
 	    $resp->sendJSON([ 'error' => 'Run cannot start this workflow: its trigger is not started from here' ], true, 409);
