@@ -20,7 +20,7 @@ trait Gitlab {
 	if (!\util\vendor\GitLab::verify((string)($_SERVER['HTTP_X_GITLAB_TOKEN'] ?? ''), (string)($cfg['secret'] ?? '')))
 	    $this->refuse(401, 'Unauthorized (the secret token is not the step\'s)');
 	$data = $this->json($raw);
-	$this->requireRunnable($wf, $live);
+	$this->requireRunnable($wf);
 	$delivery = (string)($_SERVER['HTTP_X_GITLAB_EVENT_UUID'] ?? $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '');
 	$value = NodeTriggerGitLab::valueOf($data, $delivery);
 	if (!NodeTriggerGitLab::wanted($cfg, $value)) {

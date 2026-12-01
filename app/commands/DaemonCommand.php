@@ -124,8 +124,8 @@ class DaemonCommand extends \sys\BaseController {
 	    [ 'writeConcern' => new \MongoDB\Driver\WriteConcern(\MongoDB\Driver\WriteConcern::MAJORITY) ]);
     }
 
-    //CLD: 2026-11-30T23:45:00Z: the executions job $job (as stored) runs, from its data: the one it starts or resumes (exe: util\Scheduler::start / resume, every execution
-    //the triggers start), the cases of a test run still running (run: util\agent\TestRuns::job)
+    //CLD: 2026-12-01T12:00:00Z: the executions job $job (as stored) runs, from its data: the one it starts or resumes (exe: util\Scheduler::start / resume, every execution
+    //the triggers start; util\Scheduler::run of a Schedule step: the one the tick named), the cases of a test run still running (run: util\agent\TestRuns::job)
     protected function executionsOf(array $job) {
 	$data = is_array($job['job_data'] ?? null) ? $job['job_data'] : [];
 	if (!empty($data['exe']))

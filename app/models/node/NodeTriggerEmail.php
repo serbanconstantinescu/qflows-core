@@ -160,8 +160,6 @@ class NodeTriggerEmail extends \models\wf\WfNode {
 	}
 	if (!$node || $wf->status !== \models\Workflow::PUBLISHED)
 	    throw new \ErrorException("Email inbound: the workflow of {$data['rcpt']} is not published");
-	if (array_filter($live->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    throw new \ErrorException("Email inbound: the workflow `{$wf->name}` has errors and cannot run");
 
 	$cfg = $node['config'];
 	$from = strtolower(trim((string)($data['mail_from'] ?? '')));

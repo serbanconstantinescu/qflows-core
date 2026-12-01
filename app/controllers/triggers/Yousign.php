@@ -21,7 +21,7 @@ trait Yousign {
 	$cred = (string)($cfg['credential'] ?? '') !== '' ? NodeTriggerYousign::credentialOf($wf, $node) : null;
 	if ($cred && (bool)($data['sandbox'] ?? false) !== (bool)$cred->sandbox)
 	    $this->refuse(403, ($data['sandbox'] ?? false) ? 'A sandbox event, the credential is production\'s' : 'A production event, the credential is the sandbox\'s');
-	$this->requireRunnable($wf, $live);
+	$this->requireRunnable($wf);
 
 	$event = (string)($data['event_name'] ?? '');
 	if (!in_array($event, NodeTriggerYousign::chosenEvents($cfg), true)) {

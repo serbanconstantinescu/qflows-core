@@ -243,8 +243,6 @@ class NodeTriggerSlack extends \models\wf\WfNode {
     public static function check($wf, array $node, array $data, ?callable $start = null) {
 	$cfg = (array)($node['config'] ?? []);
 	$first = empty($data['since']);
-	if (!$first && array_filter($wf->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    throw new \Exception("workflow `{$wf->name}` has errors and cannot run");
 	$cred = \models\Credential::findFor($wf, (string)($cfg['credential'] ?? ''), 'slack');
 	if (!$cred)
 	    throw new \Exception('Slack message: the credential is no longer available');

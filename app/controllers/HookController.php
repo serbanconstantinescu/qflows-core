@@ -37,7 +37,7 @@ class HookController extends \sys\APIController {
 	$contentType = $req->mediaType;
 	[ $bodyText, $bodyData ] = ($method === 'GET') ? [ '', null ] : $this->readBody($req, $cfg['contentType'] ?? 'json');
 
-	$this->requireRunnable($wf, $live);
+	$this->requireRunnable($wf);
 
 	//start: the request is kept as JSON text (any keys allowed)
 	//the whole request goes into one variable, an object named by the step's `variable` setting (default `webhook`)

@@ -150,8 +150,6 @@ class NodeTriggerFile extends \models\wf\WfNode {
 	    return;
 	}
 	\V::app()->var('rt.account', $om->findById('Account', $wf->aid));
-	if (array_filter($live->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    throw new \ErrorException("File upload: the workflow `{$wf->name}` has errors and cannot run");
 
 	$user = ($data->user ?? '') !== '' ? $om->findOne('User', [ '_id' => $om->to_oid($data->user), 'aid' => $wf->aid ]) : null;
 	$variable = \util\Validator::isIdentifier((string)($cfg['variable'] ?? '')) ? (string)$cfg['variable'] : 'file';

@@ -97,8 +97,6 @@ class FormController extends \sys\BaseController {
 	[ $answers, $errors ] = \util\SmartForm::answers($form, $data);
 	if ($errors)
 	    $resp->sendJSON([ 'ok' => false, 'error' => 'Some fields need attention.', 'errors' => $errors ], true, 422);
-	if (array_filter($live->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    $this->fail(409, 'This form cannot be sent now (its workflow has errors).');
 
 	$variable = \util\Validator::isIdentifier((string)($cfg['variable'] ?? '')) ? (string)$cfg['variable'] : 'form';
 	$user = $guest ? null : [ 'id' => (string)\V::app()->user->_id, 'name' => (string)\V::app()->user->name, 'email' => (string)\V::app()->user->email ];

@@ -323,8 +323,6 @@ class NodeTriggerGitHub extends \models\wf\WfNode {
 	$now = time();
 	if (empty($data['since']))
 	    return [ [ 'since' => gmdate('Y-m-d\TH:i:s\Z', $now), 'seen' => [] ], [] ];
-	if (array_filter($wf->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    throw new \Exception("workflow `{$wf->name}` has errors and cannot run");
 	$cred = \models\Credential::findFor($wf, (string)($cfg['credential'] ?? ''), 'github');
 	if (!$cred)
 	    throw new \Exception('GitHub event: the credential is no longer available');

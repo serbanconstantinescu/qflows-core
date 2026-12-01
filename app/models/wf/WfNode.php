@@ -67,6 +67,9 @@ class WfNode extends \sys\NestedModel {
     ];
     //a step started by the daemon's scheduler on its schedule (config of models\wf\WfSchedule); the class implements runScheduled()
     public static $scheduled = false;
+    //CLD: 2026-12-01T12:00:00Z: a scheduled step that starts exactly one execution each time (Schedule): util\Scheduler::tick names it beforehand (job data `exe`) and
+    //runScheduled gets that id, so the execution runs in the scheduler's job (a crash of its worker ends it: DaemonCommand::reap_job) and no second job is needed
+    public static $scheduledOne = false;
     //CLD: 2026-11-29T15:00:00+02:00: a trigger called by a vendor: its address /trigger/<endpoint>/<token> (controllers\TriggerController: the core's trait method
     //<endpoint>Receive, a plugin's triggers/<endpoint>.php), its refusals <endpoint>.refused in the execution log ("<label> refused")
     public static $endpoint = null;

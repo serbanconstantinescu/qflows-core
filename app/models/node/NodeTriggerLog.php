@@ -156,8 +156,6 @@ class NodeTriggerLog extends \models\wf\WfNode {
 	    $r = self::read($wf, $cfg, [], 'mark', 1);
 	    return [ [ 'position' => $r['position'] ], [] ];
 	}
-	if (array_filter($wf->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    throw new \Exception("workflow `{$wf->name}` has errors and cannot run");
 	$each = ($cfg['runs'] ?? 'batch') === 'each';
 	$r = self::read($wf, $cfg, \util\LogFiles::position((array)$data['position']), 'position', $each ? self::MAX_RUNS : self::MAX_LINES);
 	if ($r['notes'])

@@ -30,7 +30,7 @@ trait Slack {
 	    $resp->sendJSON([ 'challenge' => (string)($data['challenge'] ?? '') ]);
 	    return;
 	}
-	$this->requireRunnable($wf, $live);
+	$this->requireRunnable($wf);
 	$event = (array)($data['event'] ?? []);
 	$kind = (string)($event['type'] ?? '');
 	if (($data['type'] ?? '') !== 'event_callback' || !in_array($kind, [ 'message', 'app_mention' ], true) || ($cfg['receive'] ?? 'events') !== 'events') {

@@ -104,7 +104,8 @@ class WfExecution extends \sys\BaseModel {
 
     //an execution of workflow $wf, ready to run (not saved): $trigger (manual, webhook, ...) and $input (what started it, e.g. the webhook request; top-level simple
     //values of $input['vars'] become the first variables); $startNode: wfid of the trigger step that started it; only that step gets a token (default: all trigger steps)
-    public static function startFor($wf, $trigger = 'manual', $input = null, $startNode = null) {
+    //CLD: 2026-12-01T12:00:00Z: $id: the execution's id when it was named beforehand (a scheduled run: util\Scheduler::tick), null = a new one
+    public static function startFor($wf, $trigger = 'manual', $input = null, $startNode = null, $id = null) {
 	//none for a suspended account
 	if (\models\Account::isSuspended($wf->aid))
 	    throw new \ErrorException('the account is suspended');
@@ -120,6 +121,8 @@ class WfExecution extends \sys\BaseModel {
 	];
 	if ($startNode !== null)
 	    $data['tokens'] = [ [ 'node' => (string)$startNode, 'edge' => null ] ];
+	if ($id !== null)
+	    $data['_id'] = \V::app()->om->to_oid($id);
 	$exe = \V::app()->om->create('WfExecution', $data);
 	foreach((is_array($input['vars'] ?? null) ? $input['vars'] : []) as $name => $value)
 	    $exe->setVariable($name, $value);

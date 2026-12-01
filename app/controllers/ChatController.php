@@ -71,8 +71,6 @@ class ChatController extends \sys\APIController {
 	$address = 'chat_ip:' . (string)($_SERVER['REMOTE_ADDR'] ?? '');
 	if (\models\user\LoginThrottle::lockedFor($address) > 0)
 	    $this->fail(429, 'Too many messages: try again later.');
-	if (array_filter($copy->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    $this->fail(409, 'This chat cannot answer now.');
 	$key = null;
 	$conv = null;
 	if (!empty($body['conversation'])) {

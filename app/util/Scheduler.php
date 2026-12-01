@@ -3,9 +3,10 @@
 /*
     the daemon's scheduling of workflows (hooked on daemon:tick in sys\Boot; the work runs as jobs, models\Job):
 	tick($ts)        master, each minute: the published workflows' scheduled steps (scheduledTypes: the step types with `scheduled`, e.g. Schedule, the polling
-	                 triggers) whose schedule matches the minute (models\wf\WfSchedule::matches, app.timezone) get a job run(), once per step and minute
+	                 triggers) whose schedule matches the minute (models\wf\WfSchedule::matches, app.timezone) get a job run(), once per step and minute;
+	                 a step that starts one execution ($scheduledOne: Schedule) gets its id named in the job (`exe`): it runs in that job
 	wake($ts)        master: the sleeping executions whose wake_at has come (any trigger, drafts too) get a job resume()
-	run($data)       worker: the scheduled step's work (its class's runScheduled), on the workflow's published version
+	run($data)       worker: the scheduled step's work (its class's runScheduled, with the named execution id), on the workflow's published version
 	resume($data)    worker: a sleeping execution continued
 	start($data)     worker: an execution started by a web request (WfExecution::queue)
     A job whose workflow, step or execution changed meanwhile (deleted, unpublished, resumed, cancelled) is skipped. Suspended accounts get no jobs.
@@ -47,11 +48,15 @@ class Scheduler {
 		if (!$types[$node['fqname']]::matches($cfg, $t))
 		    continue;
 
-		$id = \models\Job::submit('\util\Scheduler::run', [
+		$data = [
 		    'wf' => (string)$wf['_id'],
 		    'node' => (string)$node['wfid'],
 		    'at' => $t->format(DATE_ATOM),
-		], [
+		];
+		//CLD: 2026-12-01T12:00:00Z: one execution, named here: the job runs it, a crash of its worker ends it (DaemonCommand::executionsOf reads `exe`)
+		if ($types[$node['fqname']]::$scheduledOne)
+		    $data['exe'] = (string)new \MongoDB\BSON\ObjectId();
+		$id = \models\Job::submit('\util\Scheduler::run', $data, [
 		    'aid' => $wf['aid'] ?? null,
 		    'project' => $wf['project'] ?? null,
 		    'key' => 'schedule:' . $wf['_id'] . ':' . $node['wfid'] . ':' . $minuteKey,
@@ -161,6 +166,9 @@ class Scheduler {
 	}
 
 	$class = $types[$node['fqname']];
-	$class::runScheduled($wf, $node, (string)($data->at ?? ''));
+	if ($class::$scheduledOne)
+	    $class::runScheduled($wf, $node, (string)($data->at ?? ''), $data->exe ?? null);
+	else
+	    $class::runScheduled($wf, $node, (string)($data->at ?? ''));
     }
 }

@@ -14,7 +14,7 @@ trait Entra {
     protected function entraReceive($req, $resp, $type) {
 	//the validation comes before the workflow is checked: Graph sends it while the step subscribes, from its own check
 	$validation = (string)($req->query['validationToken'] ?? '');
-	[ $entry, $wf, $live, $node ] = $this->triggerOf($type, (string)($req->query['id'] ?? ''));
+	[ $entry, $wf, , $node ] = $this->triggerOf($type, (string)($req->query['id'] ?? ''));
 	$cfg = (array)$node['config'];
 	if ($validation !== '') {
 	    $resp->addHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -29,7 +29,7 @@ trait Entra {
 	foreach($data['value'] as $n)
 	    if (!is_array($n) || $secret === '' || !hash_equals($secret, (string)($n['clientState'] ?? '')))
 		$this->refuse(401, 'Unauthorized (a clientState is not the step\'s)');
-	$this->requireRunnable($wf, $live);
+	$this->requireRunnable($wf);
 	$id = \models\Job::submit('\util\Scheduler::run', [ 'wf' => (string)$wf->_id, 'node' => (string)$entry->node, 'at' => gmdate(DATE_ATOM) ], [
 	    'aid' => $wf->aid,
 	    'project' => $wf->project,

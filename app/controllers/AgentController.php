@@ -83,8 +83,6 @@ class AgentController extends \sys\BaseController {
 	$key = 'chat_user:' . (string)\V::app()->user->_id;
 	if (\models\user\LoginThrottle::lockedFor($key) > 0)
 	    $resp->sendJSON([ 'ok' => false, 'error' => 'Too many messages: try again in a few minutes.' ], true, 429);
-	if (array_filter($copy->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    $resp->sendJSON([ 'ok' => false, 'error' => 'This agent cannot answer now (its workflow has errors).' ], true, 409);
 	$user = \V::app()->user;
 	$conv = null;
 	if (!empty($body['conversation'])) {

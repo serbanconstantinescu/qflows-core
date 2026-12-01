@@ -155,8 +155,6 @@ class NodeTriggerEntra extends \models\wf\WfNode {
 	$wantUsers = (bool)array_intersect($kinds, [ 'userCreated', 'userUpdated', 'userDeleted' ]);
 	$wantMembers = (bool)array_intersect($kinds, [ 'memberAdded', 'memberRemoved' ]);
 	$first = empty($data['since']);
-	if (!$first && array_filter($wf->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    throw new \Exception("workflow `{$wf->name}` has errors and cannot run");
 	$since = (string)($data['since'] ?? '');
 	$now = gmdate('Y-m-d\TH:i:s\Z');
 	$values = [];

@@ -15,7 +15,7 @@ trait Infobip {
     protected function infobipReceive($req, $resp, $type) {
 	[ $entry, $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
 	$data = $this->json($raw);
-	$this->requireRunnable($wf, $live);
+	$this->requireRunnable($wf);
 
 	$results = isset($data['results']) && is_array($data['results']) ? array_values($data['results']) : (array_is_list($data) ? $data : [ $data ]);
 	$kinds = NodeTriggerInfobip::chosenKinds($cfg);

@@ -30,7 +30,7 @@ trait Github {
 	    $resp->sendJSON([ 'state' => 'pong', 'zen' => mb_substr((string)($data['zen'] ?? ''), 0, 200) ]);
 	    return;
 	}
-	$this->requireRunnable($wf, $live);
+	$this->requireRunnable($wf);
 	$delivery = (string)($_SERVER['HTTP_X_GITHUB_DELIVERY'] ?? '');
 	$value = NodeTriggerGitHub::valueOf($event, $data, $delivery);
 	if (!NodeTriggerGitHub::wanted($cfg, $value)) {

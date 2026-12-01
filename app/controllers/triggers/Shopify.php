@@ -21,7 +21,7 @@ trait Shopify {
 	$cred = (string)($cfg['credential'] ?? '') !== '' ? NodeTriggerShopify::credentialOf($wf, $node) : null;
 	if ($cred && $shop !== strtolower((string)$cred->shop))
 	    $this->refuse(403, "Another store ({$shop}) than the credential's");
-	$this->requireRunnable($wf, $live);
+	$this->requireRunnable($wf);
 
 	$topic = strtolower(trim((string)($_SERVER['HTTP_X_SHOPIFY_TOPIC'] ?? '')));
 	if (!in_array($topic, NodeTriggerShopify::chosenTopics($cfg), true)) {

@@ -12,6 +12,7 @@ class NodeTriggerSchedule extends \models\wf\WfNode {
     public static $outputs = 1;
 
     public static $scheduled = true;
+    public static $scheduledOne = true;
 
     //the schedule fields (model field definitions with rules), matching and checks are in models\wf\WfSchedule (WfSchedule::schema; shared with the other scheduled steps);
     //this step has nothing else
@@ -44,19 +45,17 @@ class NodeTriggerSchedule extends \models\wf\WfNode {
 	];
     }
 
-    public static function runScheduled($wf, array $node, $at) {
-	if (array_filter($wf->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    throw new \Exception("workflow `{$wf->name}` has errors and cannot run");
-
+    //CLD: 2026-12-01T12:00:00Z: runs the execution in this job (util\Scheduler::run), with the id the tick named ($exe: job data `exe`, $scheduledOne), so a crash of
+    //the worker ends it (DaemonCommand::reap_job) and a daemon restart continues it (DaemonCommand::continueInterrupted)
+    public static function runScheduled($wf, array $node, $at, $exe = null) {
 	$exe = \models\wf\WfExecution::startFor($wf, 'schedule', [
 	    'scheduled_at' => (string)$at,
 	    'started_at' => new \MongoDB\BSON\UTCDateTime(),
 	    'vars' => [ 'schedule_time' => (string)$at ],
-	], $node['wfid']);
+	], $node['wfid'], $exe);
 	$exe->log($node['wfid'], 'scheduled run ' . $at);
-	//CLD: 2026-11-30T23:45:00Z: run in a job of its own (util\Scheduler::start, naming it: a crash of its worker ends it, DaemonCommand::reap_job), not in this one
-	$exe->queue();
-	\V::app()->log->info("Scheduler: workflow `{$wf->name}`: execution {$exe->_id}: queued");
+	\V::app()->log->info("Scheduler: workflow `{$wf->name}`: execution {$exe->_id}: run");
+	$exe->run();
     }
 
     //Run: one execution now, as a scheduled run of the current minute (schedule_time = now; the schedule itself is not changed)

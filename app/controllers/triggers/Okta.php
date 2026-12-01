@@ -31,7 +31,7 @@ trait Okta {
 	$data = json_decode($this->body($req), true);
 	if (!is_array($data) || !is_array($data['data']['events'] ?? null))
 	    $this->refuse(400, 'Not an Okta event hook\'s request');
-	$this->requireRunnable($wf, $live);
+	$this->requireRunnable($wf);
 	$events = [];
 	foreach(array_slice($data['data']['events'], 0, NodeTriggerOkta::MAX_RUNS) as $e)
 	    if (is_array($e) && NodeTriggerOkta::wanted($cfg, $e) && !NodeTriggerOkta::seenEvent($wf, $entry->node, (string)($e['uuid'] ?? '')))

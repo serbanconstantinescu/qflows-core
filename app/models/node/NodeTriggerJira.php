@@ -155,8 +155,6 @@ class NodeTriggerJira extends \models\wf\WfNode {
 	$now = $now ?? (int)floor(microtime(true) * 1000);
 	if (empty($data['since']))
 	    return [ [ 'floor' => $now, 'since' => $now, 'seen' => [] ], [] ];
-	if (array_filter($wf->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    throw new \Exception("workflow `{$wf->name}` has errors and cannot run");
 	$field = ($cfg['event'] ?? 'created') === 'updated' ? 'updated' : 'created';
 	$floor = (int)$data['floor'];
 	$since = (int)$data['since'];

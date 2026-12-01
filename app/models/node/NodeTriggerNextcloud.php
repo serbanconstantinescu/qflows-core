@@ -172,8 +172,6 @@ class NodeTriggerNextcloud extends \models\wf\WfNode {
 	    \V::app()->log->info("Nextcloud file: workflow {$wf->_id}, step {$node['wfid']}: more than " . self::MAX_FILES . ' files, the others are not watched');
 	if (!isset($data['seen']))
 	    return [ [ 'seen' => array_map(fn($k, $it) => [ $k, $it['etag'] ], array_keys($now), array_values($now)) ], [] ];
-	if (array_filter($wf->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    throw new \Exception("workflow `{$wf->name}` has errors and cannot run");
 
 	$seen = [];
 	foreach((array)$data['seen'] as $s) {

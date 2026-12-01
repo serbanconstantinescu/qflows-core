@@ -58,13 +58,11 @@ class APIController extends BaseController {
 	    $this->refuse(401, 'Unauthorized');
     }
 
-    //refused with 409 unless the workflow can start: drafts are not started by their triggers, the published version must have no errors.
+    //refused with 409 unless the workflow is published: drafts are not started by their triggers (a published version has no errors: publishing refuses them).
     //Called after authentication: nothing is revealed before
-    protected function requireRunnable($wf, $live) {
+    protected function requireRunnable($wf) {
 	if ($wf->status !== \models\Workflow::PUBLISHED)
 	    $this->refuse(409, 'The workflow is not published');
-	if (array_filter($live->validateFlow(), fn($i) => $i['level'] == 'error'))
-	    $this->refuse(409, 'The workflow has errors and cannot run');
     }
 
     //data sent by a caller as a variable value: keys a database field cannot have (`.`, leading `$`) left out, levels below MAX_DEPTH become null

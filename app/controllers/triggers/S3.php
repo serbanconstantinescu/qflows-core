@@ -26,7 +26,7 @@ trait S3 {
 	    $this->refuse(401, "Unauthorized ({$why})");
 	if ((string)($m['TopicArn'] ?? '') !== trim((string)($cfg['topicArn'] ?? '')))
 	    $this->refuse(403, 'Another topic than the step\'s Topic ARN');
-	$this->requireRunnable($wf, $live);
+	$this->requireRunnable($wf);
 
 	$kind = (string)$m['Type'];
 	if ($kind === 'SubscriptionConfirmation') {
