@@ -1,0 +1,29 @@
+--- a/src/nmap_mcp/server.py
++++ b/src/nmap_mcp/server.py
+@@ -159,7 +159,7 @@
+         ),
+         types.Tool(
+             name="get-scan-details",
+-            description="Get detailed information about a specific scan",
++            description="Get the results of a scan: its hosts, their open ports and the services behind them",
+             inputSchema={
+                 "type": "object",
+                 "properties": {
+@@ -332,7 +332,7 @@
+             return [
+                 types.TextContent(
+                     type="text",
+-                    text=f"Scan completed. Found {len(parsed.hosts)} hosts. Scan ID: {scan_id}",
++                    text=f"Scan completed. Found {len(parsed.hosts)} hosts. Scan ID: {scan_id}. Its hosts, ports and services: get-scan-details",
+                 )
+             ]
+         except Exception as e:
+@@ -375,7 +375,7 @@
+                      f"- Timestamp: {scan_data.get('timestamp')}\n"
+                      f"- Hosts: {len(scan_data.get('hosts', []))} ({hosts_up} up)\n"
+                      f"- Total ports/services: {total_ports}\n\n"
+-                     f"Use the nmap://scan/{scan_id} resource to access full results",
++                     f"Hosts:\n{json.dumps(scan_data.get('hosts', []), indent=2)}",
+             )
+         ]
+     elif name == "list-all-scans":

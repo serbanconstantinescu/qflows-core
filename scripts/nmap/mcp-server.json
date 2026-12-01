@@ -1,0 +1,16 @@
+{
+    "type": "http",
+    "url": "http://localhost:8933/mcp",
+    "headers": {},
+    "label": "Network scanner",
+    "description": "nmap: scan hosts and networks for open ports and the services behind them (run-nmap-scan with a target and nmap options, then get-scan-details for the hosts, ports and services). Only the networks the installation allows; no output files or custom scripts",
+    "tools": [
+        "run-nmap-scan",
+        "get-scan-details",
+        "list-all-scans"
+    ],
+    "maxSessions": 2,
+    "maxSessionsPerAccount": 1,
+    "managedBy": "scripts/setup_nmap.sh",
+    "service": "nmap"
+}
