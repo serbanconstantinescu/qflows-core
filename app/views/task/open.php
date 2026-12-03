@@ -1,6 +1,6 @@
 <?php
 $this->pageTitle = (string)$task->title;
-//CLD: 2026-12-03T13:01:20+02:00: in .main-body, which scrolls (the page itself does not): the buttons can be reached below a long text
+//CLD: 2026-12-03T13:37:21+02:00: the message scrolls in its own box (at most half the window), the form and buttons below it; the rest scrolls in .main-body (a long form)
 $tpl = '
 <div class="main-body">
 <div class="p-3" style="max-width: 900px">
@@ -27,7 +27,7 @@ if ($task->state !== 'open' || $expired) {
 echo \util\VString::insert($tpl, [
     'title' => \V::app()->html->escape((string)$task->title),
     'instructions' => trim((string)$task->instructions) !== ''
-	? \util\VString::insert('<div class="mb-3" style="white-space: pre-line">{:text}</div>', [ 'text' => \V::app()->html->escape($task->instructions) ])
+	? \util\VString::insert('<div class="mb-3 overflow-y-auto" style="white-space: pre-line; overflow-wrap: anywhere; max-height: 50vh" tabindex="0">{:text}</div>', [ 'text' => \V::app()->html->escape($task->instructions) ])
 	: '',
     'content' => $content,
 ]);
