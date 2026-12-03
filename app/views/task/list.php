@@ -16,7 +16,8 @@ $this->pageTitle = 'My tasks';
     });
 })();
 JS);
-echo "<div class='p-3' id='task-list-page'><h4 class='mb-3'><i class='bi bi-person-check me-2'></i>My tasks</h4>";
+//CLD: 2026-12-03T13:01:20+02:00: .main-body scrolls (the page itself does not): a long list can be read to its end
+echo "<div class='main-body p-3' id='task-list-page'><h4 class='mb-3'><i class='bi bi-person-check me-2'></i>My tasks</h4>";
 if (!$tasks) {
     echo "<div class='text-muted'>No open tasks for you.</div></div>";
     return;

@@ -1,6 +1,8 @@
 <?php
 $this->pageTitle = (string)$task->title;
+//CLD: 2026-12-03T13:01:20+02:00: in .main-body, which scrolls (the page itself does not): the buttons can be reached below a long text
 $tpl = '
+<div class="main-body">
 <div class="p-3" style="max-width: 900px">
     <div class="mb-2"><a href="/task/list" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>My tasks</a></div>
     <div class="card shadow-sm"><div class="card-body">
@@ -8,6 +10,7 @@ $tpl = '
 	{:instructions}
 	{:content}
     </div></div>
+</div>
 </div>
 ';
 if ($task->state !== 'open' || $expired) {
