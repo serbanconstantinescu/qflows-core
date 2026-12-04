@@ -11798,10 +11798,9 @@ class CheckCommand extends \sys\BaseController {
 	}
     }
 
-    //util\TableExport: the file is read back with util\TableImport; the XML of its parts is well-formed, text never becomes a formula
+    //util\SpreadsheetWriter: the file is read back with util\SpreadsheetReader (and a CSV file); the XML of its parts is well-formed, text never becomes a formula
     private function suiteTableexport() {
-	$X = \util\TableExport::class;
-	$this->check('column names', [ 'A', 'Z', 'AA', 'XFD' ], [ $X::colName(0), $X::colName(25), $X::colName(26), $X::colName(16383) ]);
+	$X = \util\SpreadsheetWriter::class;
 	$this->check('sheet names', [ 'a b c', 'Sheet1', 31 ], [ trim($X::sheetName('a/b:c')), $X::sheetName(' ?* '), mb_strlen($X::sheetName(str_repeat('x', 40))) ]);
 	$this->check('text: control characters removed, invalid UTF-8 replaced, the limit in UTF-16 units, no half character', [ "ab\ncd", 'x?', 32767, 32766 ],
 	    [ $X::text("a\x01b\ncd"), $X::text("x\xff"), strlen($X::text(str_repeat('x', 40000))), intdiv(strlen(mb_convert_encoding($X::text(str_repeat("\u{1F600}", 20000)), 'UTF-16LE', 'UTF-8')), 2) ]);
@@ -11829,14 +11828,34 @@ class CheckCommand extends \sys\BaseController {
 	    $this->check('text is never a formula, the filter on the header', [ false, true, true, true ], [ str_contains($sheetXml, '<f>'), str_contains($sheetXml, '<autoFilter ref="A1:E4"/>'),
 		str_contains($sheetXml, '<pane ySplit="1"'), str_contains($sheetXml, '<dimension ref="A1:E4"/>') ]);
 
-	    $rows = (new \util\TableImport($path, 'xlsx'))->rows();
+	    $rows = (new \util\SpreadsheetReader($path, 'xlsx'))->rows();
 	    $this->check('read back: the header', [ 'Text & <name>', 'N', 'Yes', 'Day', 'When' ], $rows[0]);
 	    $this->check('read back: values keep their types', [ '=1+1', 42, true ], array_slice($rows[1], 0, 3));
 	    $this->check('read back: a date / a datetime', [ '2026-03-04', '2026-03-04 15:30:00' ], [ substr((string)$rows[1][3], 0, 10), substr((string)$rows[1][4], 0, 19) ]);
 	    $this->check('read back: lines and XML characters, a date before Excel\'s calendar as text', [ "two\nlines <&>", 1.5, false, '1890-01-02 00:00:00' ], [ $rows[2][0], $rows[2][1], $rows[2][2], $rows[2][4] ]);
 	    $this->check('read back: a number with more digits than Excel keeps stays exact, as text', '12345678901234567', (string)$rows[3][1]);
+	    $this->check('read back: trailing empty cells left out, at most the rows asked', [ 2, 2 ], [ count($rows[3]), count((new \util\SpreadsheetReader($path, 'xlsx'))->rows(null, 2)) ]);
 	} finally {
 	    @unlink($path);
+	}
+
+	//CSV: the separator and the encoding found, empty rows left out; the import pads the rows and keeps its limits
+	$csv = tempnam(sys_get_temp_dir(), 'nfc');
+	try {
+	    file_put_contents($csv, iconv('UTF-8', 'Windows-1250', "Nume;Sumă\n\nAna;\"1,5\"\nBob;\n"));
+	    $rows = (new \util\SpreadsheetReader($csv, 'csv'))->rows();
+	    $this->check('read CSV: ; separated, Windows-1250, an empty line left out, a short row as it is', [ [ 'Nume', 'Sumă' ], [ 'Ana', '1,5' ], [ 'Bob' ] ], $rows);
+	    $this->check('import: rows padded to the widest', [ 'Bob', '' ], \util\TableImport::rows(new \util\SpreadsheetReader($csv, 'csv'))[2]);
+	    file_put_contents($csv, implode(',', range(1, \util\TableImport::MAX_COLS + 1)) . "\n");
+	    $refused = '';
+	    try {
+		\util\TableImport::rows(new \util\SpreadsheetReader($csv, 'csv'));
+	    } catch (\RuntimeException $e) {
+		$refused = $e->getMessage();
+	    }
+	    $this->check('import: more columns than it takes refused', true, str_contains($refused, 'columns'));
+	} finally {
+	    @unlink($csv);
 	}
     }
 
@@ -11874,6 +11893,20 @@ class CheckCommand extends \sys\BaseController {
 	    [ true, true, true, false ], [ str_contains($sheet, 'name="Rows"'), str_contains($sheet, '>extra<'), (bool)preg_match('/ s="3"><v>4\d{4}\./', $sheet), str_contains($sheet, '<f>') ]);
 	$fc = !empty($csv['id']) ? \V::app()->om->findOne('File', [ '_id' => $csv['id'], 'aid' => $this->account->_id ]) : null;
 	$this->check('spreadsheet: csv: the columns chosen, a formula as text', "Name,Note\nAnn,'=1+1\nBob,\n", $fc ? (string)$fc->getContents() : null);
+
+	//Read: the files just written, by id / file object; a sheet that is not there takes the error output
+	$exe = $this->runFlow('spreadsheet read', [ $n('m', 'trigger::manual'),
+	    $n('r', 'app::spreadsheet', [ 'operation' => 'read', 'file' => '{{ file }}', 'readSheet' => 'Rows', 'header' => true, 'variable' => 'sheet', 'onError' => 'fail' ]),
+	    $n('c', 'app::spreadsheet', [ 'operation' => 'read', 'file' => '{{ csv.id }}', 'header' => false, 'variable' => 'lines', 'onError' => 'fail' ]),
+	    $n('bad', 'app::spreadsheet', [ 'operation' => 'read', 'file' => '{{ file.id }}', 'readSheet' => 'Nope', 'variable' => 'none', 'onError' => 'output' ]),
+	    $n('end', 'app::set', [ 'variable' => 'q', 'value' => '' ]),
+	    $e('e1', 'm', 'r'), $e('e2', 'r', 'c'), $e('e3', 'c', 'bad'), $e('e4', 'bad', 'end', 1) ], [ 'file' => $file, 'csv' => $csv ]);
+	$read = $exe?->getVariable('sheet');
+	$this->check('spreadsheet read: the run ends (a missing sheet goes on the error output)', [ 'end', null ], [ $exe?->state, $exe?->getVariable('none') ]);
+	$this->check('spreadsheet read: xlsx: the sheet, the header, rows as objects with their types', [ 'Rows', [ 'Rows' ], 2, 'Ann', 12.5, '', true ],
+	    [ $read['sheet'] ?? null, $read['sheets'] ?? null, $read['count'] ?? null, $read['rows'][0]['name'] ?? null, $read['rows'][0]['amount'] ?? null, $read['rows'][1]['note'] ?? null,
+	    $read['rows'][1]['extra'] ?? null ]);
+	$this->check('spreadsheet read: csv without a header: the lists of cells, as text', [ [ 'Name', 'Note' ], [ 'Ann', "'=1+1" ], [ 'Bob', '' ] ], $exe?->getVariable('lines')['rows'] ?? null);
 	$job = \V::app()->om->findOne('Job', [ 'job_spec' => '\util\EmailSend::deliver', 'job_data.subject' => 'Spreadsheet' ], [ 'sort' => [ '_id' => -1 ] ]);
 	$data = $job ? json_decode(\util\JSON::encode($job->job_data), true) : [];
 	$this->check('send email: the job keeps the attachments\' ids', [ (string)($file['id'] ?? ''), (string)($csv['id'] ?? '') ], array_map('strval', (array)($data['attachments'] ?? [])));

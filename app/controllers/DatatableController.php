@@ -243,8 +243,8 @@ class DatatableController extends \sys\BaseController {
 	$meta = [ 'aid' => (string)$this->account->_id, 'user' => (string)\V::app()->user->_id ];
 	$token = bin2hex(random_bytes(16));
 	if ($text !== null) {
-	    if (strlen($text) > \util\TableImport::MAX_BYTES) {
-		$error = 'The pasted text is larger than ' . \util\Format::bytes(\util\TableImport::MAX_BYTES);
+	    if (strlen($text) > \util\SpreadsheetReader::MAX_BYTES) {
+		$error = 'The pasted text is larger than ' . \util\Format::bytes(\util\SpreadsheetReader::MAX_BYTES);
 		return null;
 	    }
 	    file_put_contents("{$dir}/{$token}.tsv", $text);
@@ -257,12 +257,12 @@ class DatatableController extends \sys\BaseController {
 	    $error = 'Choose a file';
 	elseif ($file['error'] > 0)
 	    $error = 'The file could not be uploaded';
-	elseif ($file['size'] > \util\TableImport::MAX_BYTES)
+	elseif ($file['size'] > \util\SpreadsheetReader::MAX_BYTES)
 	    //util\Format::bytes
-	    $error = 'The file is larger than ' . \util\Format::bytes(\util\TableImport::MAX_BYTES);
+	    $error = 'The file is larger than ' . \util\Format::bytes(\util\SpreadsheetReader::MAX_BYTES);
 	elseif ($ext === 'xls')
 	    $error = 'Old Excel files (.xls) cannot be read: save the file as .xlsx or CSV';
-	elseif (!isset(\util\TableImport::TYPES[$ext]))
+	elseif (!isset(\util\SpreadsheetReader::TYPES[$ext]))
 	    $error = 'Choose a CSV or Excel (.xlsx) file';
 	if ($error !== null)
 	    return null;
@@ -283,11 +283,11 @@ class DatatableController extends \sys\BaseController {
 
     //the kept upload read: [ sheets, the sheet chosen in $data (default the first), its rows ], or null with $error
     private function readUpload($token, array $meta, array $data, &$error) {
-	$reader = new \util\TableImport($this->importDir() . "/{$token}.{$meta['ext']}", $meta['ext']);
 	try {
+	    $reader = new \util\SpreadsheetReader($this->importDir() . "/{$token}.{$meta['ext']}", $meta['ext']);
 	    $sheets = $reader->sheets();
 	    $sheet = in_array($data['sheet'] ?? null, $sheets, true) ? $data['sheet'] : ($sheets[0] ?? null);
-	    $rows = $reader->rows($sheet);
+	    $rows = \util\TableImport::rows($reader, $sheet);
 	} catch (\RuntimeException $e) {
 	    $error = $e->getMessage();
 	    return null;
@@ -332,7 +332,7 @@ class DatatableController extends \sys\BaseController {
 	    $values = [];
 	    if ($col['type'] === 'select') {
 		foreach(array_column($dataRows, $i) as $v) {
-		    if (!\util\TableImport::isBlank($v))
+		    if (!\util\SpreadsheetReader::isBlank($v))
 			$values[\util\TableImport::text($v)] = true;
 		}
 		if (count($values) > 100)
@@ -960,7 +960,7 @@ class DatatableController extends \sys\BaseController {
 	unset($options['skip'], $options['limit']);
 
 	$nRows = \V::app()->om->count($dt->iname, $query);
-	if ($nRows >= \util\TableExport::MAX_ROWS)
+	if ($nRows >= \util\SpreadsheetWriter::MAX_ROWS)
 	    \V::app()->error(422, 'Too many rows for an Excel sheet (' . \util\Format::number($nRows) . '): filter the table first');
 
 	$columns = [];
@@ -971,7 +971,7 @@ class DatatableController extends \sys\BaseController {
 
 	//a long export is not cut by the time limit
 	set_time_limit(0);
-	$x = new \util\TableExport($dt->name, array_values($columns));
+	$x = new \util\SpreadsheetWriter($dt->name, array_values($columns));
 	//CLD: 2026-12-04T10:00:00Z: each cell is its field's export() (sys\fields\Field::__export); the object columns' labels looked up once for all rows
 	$exportOptions = [ 'labels' => new \ArrayObject() ];
 	foreach(\V::app()->om->find($dt->iname, $query, $options) as $row) {

@@ -37,7 +37,7 @@ foreach($names as $c => $name) {
 	$options .= \util\VString::insert($optionTpl, [ 'value' => \V::app()->html->escape($key), 'selected' => $map[$c] === $key ? ' selected' : '', 'label' => \V::app()->html->escape($columnLabel($key)) ]);
     $samples = [];
     foreach(array_slice($dataRows, 0, 5) as $row) {
-	if (!\util\TableImport::isBlank($row[$c] ?? null))
+	if (!\util\SpreadsheetReader::isBlank($row[$c] ?? null))
 	    $samples[] = mb_substr(\util\TableImport::text($row[$c]), 0, 40);
     }
     $pairRows .= \util\VString::insert($pairTpl, [

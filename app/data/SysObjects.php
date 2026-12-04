@@ -509,7 +509,7 @@ class SysObjects {
 		'class' => 'models\node\NodeAppDownload',
 		'wfNode' => true,
 	    ],
-	    //CLD: 2026-11-16T23:30:00+02:00: Spreadsheet file (rows written as .xlsx or .csv in the project's Files; no credential)
+	    //CLD: 2026-12-04T12:00:00Z: Spreadsheet file (rows written to / read from an .xlsx or .csv file of the project's Files; no credential)
 	    'NodeAppSpreadsheet' => [
 		'class' => 'models\node\NodeAppSpreadsheet',
 		'wfNode' => true,

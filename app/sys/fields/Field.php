@@ -295,7 +295,7 @@ class Field extends \sys\BaseModel {
 	return 'please implement in:' . get_called_class();
     }
 
-    //CLD: 2026-12-04T10:00:00Z: the bound model's value as a spreadsheet cell (util\TableExport; DatatableController::export): value() with dates as dates (ids as text,
+    //CLD: 2026-12-04T10:00:00Z: the bound model's value as a spreadsheet cell (util\SpreadsheetWriter; DatatableController::export): value() with dates as dates (ids as text,
     //numbers as numbers), empty as null, lists and objects as JSON; null without read access. Overrides: checkbox / switch a boolean, select / object their labels,
     //password masked. $options['labels']: an \ArrayObject shared by the export's rows (Field_object: each object's label looked up once)
     public function __export(&$options = []) {

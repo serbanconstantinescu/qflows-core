@@ -15,7 +15,7 @@ $body = \util\VString::insert($bodyTpl, [
     'error' => $error ? \util\VString::insert('<div class="alert alert-danger py-2">{:error}</div>', [ 'error' => \V::app()->html->escape($error) ]) : '',
     'formId' => $formId,
     'action' => $actionUrl,
-    'maxBytes' => \util\Format::bytes(\util\TableImport::MAX_BYTES),
+    'maxBytes' => \util\Format::bytes(\util\SpreadsheetReader::MAX_BYTES),
     'maxRows' => \util\Format::plural(\util\TableImport::MAX_ROWS, 'row'),
 ]);
 

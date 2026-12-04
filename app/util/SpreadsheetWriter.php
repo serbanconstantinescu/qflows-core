@@ -2,9 +2,10 @@
 
 namespace util;
 
-//writes a table as an Excel (.xlsx) file, one sheet (the data table export, DatatableController::export; the reverse of util\TableImport), or as a CSV file:
+//writes a table as an Excel (.xlsx) file, one sheet, or as a CSV file (the data table export, DatatableController::export; the Spreadsheet file step's Write;
+//the reverse of util\SpreadsheetReader):
 //
-//    $x = new \util\TableExport('customers', [ [ 'label' => 'Name' ], [ 'label' => 'Born', 'format' => 'date' ] ]);   //, 'csv' for a CSV file
+//    $x = new \util\SpreadsheetWriter('customers', [ [ 'label' => 'Name' ], [ 'label' => 'Born', 'format' => 'date' ] ]);   //, 'csv' for a CSV file
 //    $x->addRow([ 'Ann', new \DateTimeImmutable('2001-02-03') ]);
 //    $path = $x->finish();    //a temporary file, for the caller to send and remove
 //
@@ -14,7 +15,7 @@ namespace util;
 //dates as YYYY-MM-DD or YYYY-MM-DD HH:MM:SS (the column's format; their own time zone), lists / objects as JSON; text that a spreadsheet would read as a formula (= + - @, not a
 //number) starts with ' (CSV injection). No sheet name, widths or styles.
 //The rows go to a temporary file as they come, so the size of the table does not matter for memory.
-class TableExport {
+class SpreadsheetWriter {
 
     //an Excel sheet's limits: the rows, with the header; the characters (UTF-16 units) of a cell; the characters of a sheet name
     const MAX_ROWS = 1048576;
@@ -26,7 +27,7 @@ class TableExport {
     const STYLE_DATE = 2;
     const STYLE_DATETIME = 3;
 
-    //Excel's day number of 1970-01-01
+    //Excel's day number of 1970-01-01 (util\SpreadsheetReader reads dates with it)
     const EPOCH_DAYS = 25569;
     //before 1 March 1900 Excel's day numbers are off by one (its 29 February 1900): such a date is written as text
     const FIRST_DAY = 61;
@@ -45,7 +46,7 @@ class TableExport {
 
     public function __construct($sheet, array $columns, $format = 'xlsx') {
 	if (!in_array($format, self::FORMATS, true))
-	    throw new \InvalidArgumentException("TableExport: format `{$format}` is not xlsx or csv");
+	    throw new \InvalidArgumentException("SpreadsheetWriter: format `{$format}` is not xlsx or csv");
 	$this->format = $format;
 	$this->sheet = self::sheetName($sheet);
 	$this->columns = array_values($columns);
@@ -136,7 +137,7 @@ class TableExport {
 	$r = $this->nRows;
 	$xml = '<row r="' . $r . '">';
 	foreach($cells as $i => $v) {
-	    $ref = self::colName($i) . $r;
+	    $ref = \util\SheetRows::columnName($i) . $r;
 	    $xml .= $this->cell($ref, $i, $v, $style);
 	}
 	fwrite($this->data, $xml . '</row>');
@@ -195,7 +196,7 @@ class TableExport {
     }
 
     private function sheetHead() {
-	$last = self::colName(max(count($this->columns), 1) - 1);
+	$last = \util\SheetRows::columnName(max(count($this->columns), 1) - 1);
 	$xml = self::XML_HEAD . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
 	    . '<dimension ref="A1:' . $last . $this->nRows . '"/>'
 	    . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
@@ -212,7 +213,7 @@ class TableExport {
     }
 
     private function filterRange() {
-	return 'A1:' . self::colName(max(count($this->columns), 1) - 1) . $this->nRows;
+	return 'A1:' . \util\SheetRows::columnName(max(count($this->columns), 1) - 1) . $this->nRows;
     }
 
     private function autoFilter() {
@@ -229,14 +230,6 @@ class TableExport {
     //cell reference $ref (A1) as an absolute one ($A$1)
     private static function absoluteRef($ref) {
 	return preg_replace('/^([A-Z]+)(\d+)$/', '\$$1\$$2', $ref);
-    }
-
-    //0 -> A, 26 -> AA
-    public static function colName($i) {
-	$name = '';
-	for($i++; $i > 0; $i = intdiv($i - 1, 26))
-	    $name = chr(65 + ($i - 1) % 26) . $name;
-	return $name;
     }
 
     //what a sheet may be called

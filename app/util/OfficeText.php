@@ -6,7 +6,7 @@
 		line breaks, text boxes, equations (their text); then the footnotes and endnotes. Deleted text (tracked changes), field codes and the fallbacks of alternate content are left out;
 		headers, footers and comments too
 	pptx    PowerPoint: each slide in the presentation's order (## Slide N): its paragraphs and tables, then its notes (option notes)
-	xlsx    Excel: each sheet (## Sheet: name) as CSV rows (util\TableImport: at most its MAX_ROWS per sheet)
+	xlsx    Excel: each sheet (## Sheet: name) as CSV rows (util\SpreadsheetReader: at most XLSX_ROWS per sheet)
 	odt     OpenDocument text (content.xml): headings, paragraphs, lists, tables, notes (in brackets)
 	ods     OpenDocument spreadsheet: each sheet as CSV rows (the cells' shown text; repeated rows / columns expanded, trailing empty ones left out)
 	odp     OpenDocument presentation: each slide (## Slide N): its paragraphs and tables, then its notes (option notes)
@@ -32,6 +32,8 @@ class OfficeText {
     const MAX_PART = 64 * 1024 * 1024;
     //ods: repeated rows / cells expanded at most this many times
     const MAX_REPEAT = 1000;
+    //the rows of an Excel sheet given
+    const XLSX_ROWS = 20000;
 
     const NS = [
 	'w' => 'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
@@ -355,18 +357,13 @@ class OfficeText {
     //Excel
 
     private static function xlsx($path) {
-	$t = new \util\TableImport($path, 'xlsx');
+	$r = new \util\SpreadsheetReader($path, 'xlsx');
 	$out = [];
-	foreach($t->sheets() as $name) {
-	    $rows = $t->rows($name, false);
-	    //the rows without their trailing empty cells (TableImport makes them as long as the longest)
-	    $lines = array_map(function($row) {
-		while ($row && end($row) === '')
-		    array_pop($row);
-		return self::csv($row);
-	    }, array_slice($rows, 0, \util\TableImport::MAX_ROWS));
-	    if (count($rows) > \util\TableImport::MAX_ROWS)
-		$lines[] = '[... more rows: the first ' . \util\TableImport::MAX_ROWS . ' are shown]';
+	foreach($r->sheets() as $name) {
+	    $rows = $r->rows($name, self::XLSX_ROWS + 1);
+	    $lines = array_map([ self::class, 'csv' ], array_slice($rows, 0, self::XLSX_ROWS));
+	    if (count($rows) > self::XLSX_ROWS)
+		$lines[] = '[... more rows: the first ' . self::XLSX_ROWS . ' are shown]';
 	    $out[] = "## Sheet: {$name}\n" . implode("\n", $lines);
 	}
 	return implode("\n\n", $out);
