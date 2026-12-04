@@ -178,7 +178,7 @@ class Field extends \sys\BaseModel {
 	return $this->cast($value);
     }
 
-    //CLD: 2026-12-04T10:00:00Z: a stored value $v as a plain value for workflows and agents (models\datatable\DataTableDef::rowValue, util\Expression::hostValue):
+    //CLD: 2026-12-04T10:00:00Z: a stored value $v as a plain value for workflows and agents (models\datatable\DataTableDef::rowValue for the columns, util\Expression::hostValue):
     //ids as text, BSON documents / arrays as arrays (their items the same way), other objects as JSON, dates as ISO 8601 text in the app timezone ($dates: as
     //DateTimeImmutable, for J). No access check, no HTML, no masking (the caller decides what may be read). Field_date: the day alone
     public function value($v, $dates = false) {

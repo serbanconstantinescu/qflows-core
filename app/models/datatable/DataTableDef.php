@@ -205,14 +205,14 @@ class DataTableDef extends \sys\BaseModel {
 	return null;
     }
 
-    //CLD: 2026-12-04T10:00:00Z: a row as a plain value: { id, <columns>, created_at, updated_at }; the columns' values by their fields (Field::value: ids as text,
-    //dates as ISO 8601, a Date column's as YYYY-MM-DD)
+    //CLD: 2026-12-05T10:00:00+02:00: a row as a plain value: { id, <columns>, created_at, updated_at }; the columns' values by their fields (Field::value: ids as text,
+    //dates as ISO 8601, a Date column's as YYYY-MM-DD); created_at / updated_at as ISO 8601 in the app timezone (util\Format::date), null when not set (never updated)
     public static function rowValue($row, array $columns) {
 	$value = [ 'id' => (string)$row->_id ];
 	foreach($columns as $c => $f)
 	    $value[$c] = $f->value($row->$c);
-	$value['created_at'] = \util\Expression::hostValue($row->created_at);
-	$value['updated_at'] = \util\Expression::hostValue($row->updated_at);
+	$value['created_at'] = \util\Format::date($row->created_at, DATE_ATOM) ?: null;
+	$value['updated_at'] = \util\Format::date($row->updated_at, DATE_ATOM) ?: null;
 	return $value;
     }
 
