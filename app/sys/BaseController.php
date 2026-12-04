@@ -113,6 +113,16 @@ class BaseController extends \sys\BaseObject {
     }
 
     //---------------------------------------------------------
+    //CLD: 2026-12-04T10:00:00Z: the user's current project (crtProject, of the request's account), else 404: the controllers working in it call this in _init
+    //(after the sign-in redirect), so their actions use $this->project without checking it
+    protected function currentProjectOrError() {
+	$crt = \V::app()->user->crtProject ?? null;
+	$project = empty($crt) ? null : \V::app()->om->findOne('Project', [ '_id' => $crt, 'aid' => \V::app()->config('rt.account')->_id ?? null ]);
+	if (empty($project))
+	    \V::app()->error(404, 'No current project');
+	return $project;
+    }
+
     protected function getOidOrError($key = 'id') {
 	$id = \V::app()->request->query[$key] ?? '';
 

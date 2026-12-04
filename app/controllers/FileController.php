@@ -14,8 +14,7 @@ class FileController extends \sys\BaseController {
 	//the request's account (rt.account, set at sign-in), for the actions
 	$this->account = \V::app()->config('rt.account');
 
-	$this->project = \V::app()->om->findById('Project', \V::app()->user->crtProject);
-
+	$this->project = $this->currentProjectOrError();
     }
 
     //CLD: 2026-11-27T10:00:00+02:00: the files and folders of folder ?folder= (none: the top level), the folders first; a search (names) or a filter (files only) looks in
@@ -57,7 +56,7 @@ class FileController extends \sys\BaseController {
 	if ((string)$id === '')
 	    return null;
 	$oid = \V::app()->om->to_oid($id);
-	$folder = $oid && $this->project ? \V::app()->om->findOne('Folder', [ '_id' => $oid, 'metadata.aid' => $this->account->_id, 'metadata.project' => $this->project->_id ]) : null;
+	$folder = $oid ? \V::app()->om->findOne('Folder', [ '_id' => $oid, 'metadata.aid' => $this->account->_id, 'metadata.project' => $this->project->_id ]) : null;
 	if (empty($folder))
 	    \V::app()->error(404, 'Not found');
 	return $folder;
@@ -125,7 +124,7 @@ class FileController extends \sys\BaseController {
 			[ '$set' => [ 'metadata.folder' => $target?->_id, 'metadata.updated_at' => new \MongoDB\BSON\UTCDateTime() ] ]);
 		//CLD: 2026-11-28T10:00:00Z: the project's Files pages told (FileEntry::pushChanged)
 		if (!$isFolder)
-		    \models\FileEntry::pushChanged($this->account->_id, $this->project->_id ?? null);
+		    \models\FileEntry::pushChanged($this->account->_id, $this->project->_id);
 		$this->addToast('success', 'OK', ($isFolder ? 'Folder' : 'File') . ' moved!');
 		$this->addEvent('object::updated', [ 'object' => $isFolder ? 'Folder' : 'File', 'oid' => (string)$entry->_id ]);
 		$this->sendEvents();
@@ -158,8 +157,6 @@ class FileController extends \sys\BaseController {
     //the file or folder ?id= of the current account and project (404 otherwise), if the user has $permName on it
     private function entryOrError($permName) {
 	$oid = $this->getOidOrError();
-	if (empty($this->project))
-	    \V::app()->error(404, 'Not found');
 	$entry = \V::app()->om->findOne('FileEntry', [ '_id' => $oid, 'metadata.aid' => $this->account->_id, 'metadata.project' => $this->project->_id ]);
 	if (empty($entry))
 	    \V::app()->error(404, 'Not found');
@@ -228,8 +225,6 @@ class FileController extends \sys\BaseController {
     //(checked like list(): files have no checkAccess of their own yet)
     private function findFileOrError($permName) {
 	$oid = $this->getOidOrError();
-	if (empty($this->project))
-	    \V::app()->error(404, 'Not found');
 
 	$file = \V::app()->om->findOne('File', [
 	    '_id' => $oid,

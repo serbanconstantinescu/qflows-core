@@ -172,6 +172,31 @@ class Field extends \sys\BaseModel {
 	return $value;
     }
 
+    //CLD: 2026-12-04T10:00:00Z: one item of the field's value, cast (a condition's value, util\Conditions::query: MongoDB compares a list field's items with it);
+    //the value itself for a field that holds one (Field_select, Field_object: of a multiple one, an item)
+    public function castItem($value) {
+	return $this->cast($value);
+    }
+
+    //CLD: 2026-12-04T10:00:00Z: a stored value $v as a plain value for workflows and agents (models\datatable\DataTableDef::rowValue, util\Expression::hostValue):
+    //ids as text, BSON documents / arrays as arrays (their items the same way), other objects as JSON, dates as ISO 8601 text in the app timezone ($dates: as
+    //DateTimeImmutable, for J). No access check, no HTML, no masking (the caller decides what may be read). Field_date: the day alone
+    public function value($v, $dates = false) {
+	if ($v instanceof \MongoDB\BSON\UTCDateTime) {
+	    $d = \DateTimeImmutable::createFromInterface($v->toDateTime())->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+	    return $dates ? $d : $d->format(DATE_ATOM);
+	}
+	if ($v instanceof \MongoDB\BSON\ObjectId)
+	    return (string)$v;
+	if ($v instanceof \ArrayObject)
+	    $v = $v->getArrayCopy();
+	if (is_array($v))
+	    return array_map(fn($x) => $this->value($x, $dates), $v);
+	if (is_object($v) && !($v instanceof \stdClass) && !($v instanceof \DateTimeInterface))
+	    return (string)json_encode($v);
+	return $v;
+    }
+
     //the label of an error path inside this field's value ($parts: the path's keys after the field's; BaseModel::errorLabel); a plain field has none
     public function pathLabel(array $parts = []) {
 	return (string)$this->label . ($parts ? ': ' . implode('.', $parts) : '');
@@ -254,7 +279,8 @@ class Field extends \sys\BaseModel {
 	if (!method_exists($this, $_method))
 	    \V::app()->error(500, "unknown method: $method");
 
-	if ($_method === '__display' && !empty($this->encrypt))
+	//CLD: 2026-12-04T10:00:00Z: an encrypted field is masked when displayed or exported
+	if (($_method === '__display' || $_method === '__export') && !empty($this->encrypt))
 	    return '******';
 
 	if (count($params) == 0) {
@@ -267,6 +293,18 @@ class Field extends \sys\BaseModel {
     //default rendering empty methods
     public function __display(&$options = []) {
 	return 'please implement in:' . get_called_class();
+    }
+
+    //CLD: 2026-12-04T10:00:00Z: the bound model's value as a spreadsheet cell (util\TableExport; DatatableController::export): value() with dates as dates (ids as text,
+    //numbers as numbers), empty as null, lists and objects as JSON; null without read access. Overrides: checkbox / switch a boolean, select / object their labels,
+    //password masked. $options['labels']: an \ArrayObject shared by the export's rows (Field_object: each object's label looked up once)
+    public function __export(&$options = []) {
+	if (!$this->checkAccess(\V::app()->user->_id, 'read'))
+	    return null;
+	$value = $this->value($this->binding->data($this->key), true);
+	if ($value === null || $value === '' || $value === [])
+	    return null;
+	return is_array($value) || $value instanceof \stdClass ? \util\JSON::encode($value) : $value;
     }
 
     //this renderer is used in forms, to display the input field

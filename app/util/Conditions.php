@@ -10,8 +10,7 @@
 	    holds($left, $operator, $right) one comparison: numbers when both sides are numeric, else text; contains / startsWith ignore case; a list on the left:
 		contains = one of its items, in = one of its items in the values, empty = no items
 	    test($conditions, $match, $values)        evaluates them against an object / a set of variables ($values: array, or a model: its data())
-	    query($conditions, $match, $field) the MongoDB query of them; $field($key) gives the sys\fields\Field of a key (casts the values, its operators), null: unknown
-		`in` takes a list, or comma-separated text. Used by the data grid filter, the Data Table step, MCP query_table, If / Switch and Forms (util\SmartForm)
+	    query($conditions, $match, $field, $strict, $render) the MongoDB query of them (see query)
 */
 namespace util;
 
@@ -79,28 +78,52 @@ class Conditions {
 	return !$any;
     }
 
-    public static function query(array $conditions, $match, callable $field) {
+    //CLD: 2026-12-04T10:00:00Z: the one MongoDB query of conditions, for the data grids' filter and search (controllers\DataTrait), the Data Table step
+    //(models\node\NodeAppTable) and MCP query_table (util\mcp\ServerTools). A condition: { key (or column), operator (default eq), value }; one without a key is skipped.
+    //$field($name) gives the sys\fields\Field of a name, null: unknown (or not allowed); the query is on the field's key (e.g. a data table's id: _id), its castItem (a list field's
+    //items match one value: MongoDB compares a list's items), its operators. $strict: an unknown field or an operator the field does not have is an \ErrorException (a step's settings, an agent's call); else they and
+    //the non-scalar values are skipped (a browser's request). $render: the values through it (expressions). `in` takes a list, or comma-separated text
+    public static function query(array $conditions, $match, callable $field, $strict = true, ?\Closure $render = null) {
 	$parts = [];
 	foreach($conditions as $c) {
-	    $key = (string)($c['key'] ?? '');
+	    if (!is_array($c))
+		continue;
+	    $name = trim((string)($c['key'] ?? $c['column'] ?? ''));
+	    if ($name === '')
+		continue;
 	    $op = (string)($c['operator'] ?? 'eq');
-	    $f = $field($key);
-	    if (!$f)
-		throw new \ErrorException("Conditions: unknown field `{$key}`");
-	    if (!isset($f->ops['eval'][$op]))
-		throw new \ErrorException("Conditions: `{$op}` is not an operator of `{$key}`");
 	    $value = $c['value'] ?? '';
+	    $f = $field($name);
+	    if (!$f) {
+		if ($strict)
+		    throw new \ErrorException("Conditions: unknown field `{$name}`");
+		continue;
+	    }
+	    if (!isset($f->ops['eval'][$op])) {
+		if ($strict)
+		    throw new \ErrorException("Conditions: `{$op}` is not an operator of `{$name}`");
+		continue;
+	    }
+	    if (!$strict && !is_scalar($value))
+		continue;
+	    if ($render)
+		$value = $render($value);
+	    $key = (string)$f->key;
 	    $text = preg_quote(\util\Expression::toText($value));
+	    //CLD: 2026-12-04T10:00:00Z: a value the field cannot hold (it casts to null: not one of a select's choices, not an id) is not "no value": eq finds no row,
+	    //ne every row, `in` leaves it out (none left: no row)
+	    $item = in_array($op, [ 'eq', 'ne' ], true) ? $f->castItem($value) : null;
+	    $none = $item === null && !self::isEmpty($value);
 	    $parts[] = match($op) {
-		'eq' => [ $key => $f->cast($value) ],
-		'ne' => [ $key => [ '$ne' => $f->cast($value) ] ],
-		'gt' => [ $key => [ '$gt' => $f->cast($value) ] ],
-		'gte' => [ $key => [ '$gte' => $f->cast($value) ] ],
-		'lt' => [ $key => [ '$lt' => $f->cast($value) ] ],
-		'lte' => [ $key => [ '$lte' => $f->cast($value) ] ],
+		'eq' => $none ? [ '_id' => null ] : [ $key => $item ],
+		'ne' => $none ? [ '_id' => [ '$ne' => null ] ] : [ $key => [ '$ne' => $item ] ],
+		'gt' => [ $key => [ '$gt' => $f->castItem($value) ] ],
+		'gte' => [ $key => [ '$gte' => $f->castItem($value) ] ],
+		'lt' => [ $key => [ '$lt' => $f->castItem($value) ] ],
+		'lte' => [ $key => [ '$lte' => $f->castItem($value) ] ],
 		'contains' => [ $key => new \MongoDB\BSON\Regex($text, 'i') ],
 		'startsWith' => [ $key => new \MongoDB\BSON\Regex('^' . $text, 'i') ],
-		'in' => [ $key => [ '$in' => array_map([ $f, 'cast' ], self::values($value)) ] ],
+		'in' => [ $key => [ '$in' => array_values(array_filter(array_map([ $f, 'castItem' ], self::values($value)), fn($x) => $x !== null)) ] ],
 		'empty' => [ $key => [ '$in' => [ null, '', [] ] ] ],
 		'notEmpty' => [ $key => [ '$nin' => [ null, '', [] ] ] ],
 	    };

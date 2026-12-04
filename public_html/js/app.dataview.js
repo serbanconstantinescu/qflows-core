@@ -397,12 +397,11 @@ window.app.BaseDataView = (function() {
 	    if (!this.crtFilter.length)
 		return url;
 
-    	    const glue = url.indexOf('?') == -1 ? '?' : '&';
-
+	    //CLD: 2026-12-04T10:00:00Z: the conditions of util\Conditions::query: { key, operator, value }; ? before the first parameter only
 	    var i = 0;
 	    this.crtFilter.forEach((row) => {
-		url += glue + encodeURIComponent('__filter[' + i + '][field]') + '=' + encodeURIComponent(row.field);
-		url += '&' + encodeURIComponent('__filter[' + i + '][op]') + '=' + encodeURIComponent(row.op);
+		url += (url.indexOf('?') == -1 ? '?' : '&') + encodeURIComponent('__filter[' + i + '][key]') + '=' + encodeURIComponent(row.field);
+		url += '&' + encodeURIComponent('__filter[' + i + '][operator]') + '=' + encodeURIComponent(row.op);
 		url += '&' + encodeURIComponent('__filter[' + i + '][value]') + '=' + encodeURIComponent(row.value);
 		i++;
 	    });

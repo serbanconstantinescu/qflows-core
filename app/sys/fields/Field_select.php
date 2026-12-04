@@ -30,6 +30,26 @@ class Field_select extends Field {
 	return array_values(array_unique(array_filter($values, fn($v) => $v !== '' && (empty($choices) || array_key_exists($v, $choices)))));
     }
 
+    //CLD: 2026-12-04T10:00:00Z: a spreadsheet cell: the choices' labels as text (multiple: separated by commas, as displayed); null when empty or without read access
+    public function __export(&$options = []) {
+	if (!$this->checkAccess(\V::app()->user->_id, 'read'))
+	    return null;
+	$value = $this->binding->data($this->key);
+	if ($value instanceof \ArrayObject)
+	    $value = $value->getArrayCopy();
+	if ($value === null || $value === '' || $value === [])
+	    return null;
+	$choices = $this->choicesToArray();
+	return implode(',', array_map(fn($v) => (string)($choices[(string)$v] ?? $v), (array)$value));
+    }
+
+    //CLD: 2026-12-04T10:00:00Z: multiple: one choice value (null: not one of the choices), as cast's list items
+    public function castItem($value) {
+	if (empty($this->multiple))
+	    return $this->cast($value);
+	return $this->cast([ $value ])[0] ?? null;
+    }
+
     public function bindTo(&$object) {
 	parent::bindTo($object);
 

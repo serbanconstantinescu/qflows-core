@@ -17,38 +17,6 @@ trait DataTrait {
 	return $f->checkAccess(\V::app()->user->_id, 'read') ? $f : null;
     }
 
-    private function __filter2query($o, $filter = []) {
-	$query = [];
-	$conditions = [];
-
-	//ignore malformed rows, unknown/unreadable fields, non-scalar values and unknown operators
-	if (!is_array($filter))
-	    return $query;
-
-	foreach($filter as $fRow) {
-	    if (!is_array($fRow))
-		continue;
-
-	    $key = $fRow['field'] ?? null;
-	    $value = $fRow['value'] ?? null;
-	    if (!is_scalar($value))
-		continue;
-
-	    $f = $this->__readableField($o, $key);
-	    if (empty($f))
-		continue;
-
-	    //a condition of util\Conditions with the field's operators; an operator the field
-	    //does not have is ignored, as an unknown one was
-	    $op = (string)($fRow['op'] ?? '');
-	    if (!isset($f->ops['eval'][$op]))
-		continue;
-	    $conditions[] = [ 'key' => $key, 'operator' => $op, 'value' => $value ];
-	}
-	$query = \util\Conditions::query($conditions, 'all', fn($k) => $o->schema[$k] ?? null);
-	return $query;
-    }
-
     //the request's search, filter, sort and page as [ query, options ] for om->find on the objects of $o
     //CLD: 2026-11-27T10:00:00+02:00: $sortFirst: keys sorted on before the request's sort (e.g. the folders before the files: [ '__variant' => -1 ]), then by $sortFirst's own
     private function __listQuery($o, $sys_query = [], $sortFirst = []) {
@@ -92,9 +60,11 @@ trait DataTrait {
 	    $query['$or'] = $sq ? \util\Conditions::query($sq, 'any', fn($k) => $o->schema[$k] ?? null)['$or'] : [ [ '_id' => null ] ];
 	}
 
+	//CLD: 2026-12-04T10:00:00Z: the filter: all of its conditions { key, operator, value } (util\Conditions::query, not strict: malformed rows, fields not readable
+	//and operators a field does not have are skipped)
 	$filter = $req->query['__filter'] ?? [];
-	if (!empty($filter))
-	    $query = array_merge($query, $this->__filter2query($o, $filter));
+	if (is_array($filter) && $filter)
+	    $query = array_merge($query, \util\Conditions::query($filter, 'all', fn($k) => $this->__readableField($o, $k), false));
 
 	//add system query
 	$query = array_merge($query, $sys_query);

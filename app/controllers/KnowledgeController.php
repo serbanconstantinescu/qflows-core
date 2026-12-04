@@ -35,20 +35,18 @@ class KnowledgeController extends \sys\BaseController {
 	//the request's account (rt.account, set at sign-in), for the actions
 	$this->account = \V::app()->config('rt.account');
 
-	$this->project = empty(\V::app()->user->crtProject) ? null : \V::app()->om->findById('Project', \V::app()->user->crtProject);
+	$this->project = $this->currentProjectOrError();
     }
 
     //an unsaved knowledge base of the current project (the permission checks of list / create)
     private function proto() {
-	if (empty($this->project))
-	    \V::app()->error(404, 'No project');
 	return \V::app()->om->create('KnowledgeBase', [ 'aid' => $this->account->_id, 'project' => $this->project->_id ]);
     }
 
     //the knowledge base `id` of the current account and project, if the user has $permName on it (404 / 403 otherwise)
     private function findKb($permName) {
 	$oid = $this->getOidOrError();
-	$kb = empty($this->project) ? null : \V::app()->om->findOne('KnowledgeBase', [ '_id' => $oid, 'project' => $this->project->_id ]);
+	$kb = \V::app()->om->findOne('KnowledgeBase', [ '_id' => $oid, 'project' => $this->project->_id ]);
 	if (empty($kb))
 	    \V::app()->error(404, 'Not found');
 	if (!\V::app()->user->can($permName, [ 'object' => $kb ]))
@@ -57,8 +55,6 @@ class KnowledgeController extends \sys\BaseController {
     }
 
     public function list($req, $resp) {
-	if (empty($this->project))
-	    \V::app()->error(404, 'No project');
 	if (!\V::app()->user->can('KnowledgeBase::list'))
 	    \V::app()->error(403, 'Unauthorized');
 

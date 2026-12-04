@@ -22,6 +22,13 @@ class Field_switch extends Field {
 	return $this->binding->data($this->key) ? \V::t('On') : \V::t('Off');
     }
 
+    //CLD: 2026-12-04T10:00:00Z: a spreadsheet cell: true when on (also when not set: false); null without read access
+    public function __export(&$options = []) {
+	if (!$this->checkAccess(\V::app()->user->_id, 'read'))
+	    return null;
+	return (bool)$this->binding->data($this->key);
+    }
+
     public function __input(&$options = []) {
 	$inputOptions = $options['input'] ?? [];
 	if (!$this->checkAccess(\V::app()->user->_id, 'update')) {

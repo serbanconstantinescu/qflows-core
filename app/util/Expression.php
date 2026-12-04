@@ -113,22 +113,12 @@ class Expression {
 	}
     }
 
-    //an execution variable as J may take it: database values as plain ones (dates as ISO 8601 text, ids as text, BSON documents / arrays as arrays)
-    //$dates: dates stay dates (PHP DateTimeImmutable: a Date in J; for the J context); else ISO 8601 text (JSON output: MCP tools, data table rows)
+    //CLD: 2026-12-04T10:00:00Z: an execution variable as J may take it, for a value without a field: sys\fields\Field::value of a plain field (the conversion is the
+    //fields'; one instance, it keeps no state). $dates: dates stay dates (for the J context); else ISO 8601 text (JSON output: MCP tools, data table rows)
     public static function hostValue($v, $dates = false) {
-	if ($v instanceof \MongoDB\BSON\UTCDateTime) {
-	    $d = \DateTimeImmutable::createFromInterface($v->toDateTime())->setTimezone(new \DateTimeZone(date_default_timezone_get()));
-	    return $dates ? $d : $d->format(DATE_ATOM);
-	}
-	if ($v instanceof \MongoDB\BSON\ObjectId)
-	    return (string)$v;
-	if ($v instanceof \ArrayObject)
-	    $v = $v->getArrayCopy();
-	if (is_array($v))
-	    return array_map(fn($x) => self::hostValue($x, $dates), $v);
-	if (is_object($v) && !($v instanceof \stdClass) && !($v instanceof \DateTimeInterface))
-	    return (string)json_encode($v);
-	return $v;
+	static $field = null;
+	$field ??= new \sys\fields\Field([]);
+	return $field->value($v, $dates);
     }
 
     //a value as text (If / Switch compare texts): lists and objects as JSON, null as empty, booleans as true / false

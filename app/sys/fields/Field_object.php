@@ -22,6 +22,37 @@ class Field_object extends Field {
 	return $this->__cast_oid($value, $this->{'data:multiple'});
     }
 
+    //CLD: 2026-12-04T10:00:00Z: a spreadsheet cell: the objects' labels as text (separated by commas, ??? for one that is gone, as displayed); null when empty or
+    //without read access. $options['labels'] (\ArrayObject): the labels already looked up, by object and id, shared by the export's rows
+    public function __export(&$options = []) {
+	if (!$this->checkAccess(\V::app()->user->_id, 'read'))
+	    return null;
+	$objectName = (string)$this->{'object'};
+	if ($objectName === '' || empty(\V::app()->om->getObjectDef($objectName)))
+	    return null;
+	$value = $this->binding->data($this->key);
+	if ($value instanceof \ArrayObject)
+	    $value = $value->getArrayCopy();
+	$labels = $options['labels'] ?? new \ArrayObject();
+	$out = [];
+	foreach((is_array($value) ? $value : [ $value ]) as $oid) {
+	    if (empty($oid))
+		continue;
+	    $id = "{$objectName}:{$oid}";
+	    if (!isset($labels[$id])) {
+		$o = \V::app()->om->findbyId($objectName, $oid);
+		$labels[$id] = $o ? (string)$o : '???';
+	    }
+	    $out[] = $labels[$id];
+	}
+	return $out ? implode(',', $out) : null;
+    }
+
+    //CLD: 2026-12-04T10:00:00Z: one id, also of a multiple one
+    public function castItem($value) {
+	return $this->__cast_oid($value, false);
+    }
+
     //[ id => label ] of the objects this field can point to: `choices` if given, else all `object` objects of the account
     public function objectChoices() {
 	$choices = $this->choices;

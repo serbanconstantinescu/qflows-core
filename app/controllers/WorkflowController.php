@@ -26,7 +26,8 @@ class WorkflowController extends \sys\BaseController {
 	$wf = \V::app()->om->create('Workflow', [
 	    'aid' => $this->account->_id,
 	    'name' => 'Workflow ' . ++$n,
-	    'project' => \V::app()->user->crtProject,
+	    //CLD: 2026-12-04T10:00:00Z: in the current project (404 without one)
+	    'project' => $this->currentProjectOrError()->_id,
 	]);
 
 	if (!\V::app()->user->can('Workflow::create', [ 'object' => $wf ]))
@@ -415,9 +416,7 @@ class WorkflowController extends \sys\BaseController {
     public function order($req, $resp) {
 	if (!$req->is('post'))
 	    \V::app()->error(405, 'Method not allowed');
-	$project = \V::app()->om->findById('Project', \V::app()->user->crtProject);
-	if (empty($project) || (string)$project->aid !== (string)$this->account->_id)
-	    \V::app()->error(404, 'Not found');
+	$project = $this->currentProjectOrError();
 	if (!\V::app()->user->can('Workflow::update', [ 'object' => \V::app()->om->create('Workflow', [ 'aid' => $project->aid, 'project' => $project->_id ]) ]))
 	    \V::app()->error(403, 'Unauthorized');
 

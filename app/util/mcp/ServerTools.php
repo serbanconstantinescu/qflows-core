@@ -109,7 +109,7 @@ class ServerTools {
 		'description' => 'The data tables of the project, with their columns (key, label, type, required; choices of a select, points_to of an object).',
 		'inputSchema' => [ 'type' => 'object', 'properties' => (object)[] ], 'annotations' => $ro ],
 	    [ 'name' => 'query_table', 'title' => 'Query a data table',
-		'description' => 'Rows of a data table matching the conditions (all of them, or any with match = any), sorted and paged. Each row: { id, <columns>, created_at, updated_at }.',
+		'description' => 'Rows of a data table matching the conditions (all of them, or any with match = any), sorted and paged. Each row: { id, <columns>, created_at, updated_at }; times are ISO 8601, a date column\'s value is the day alone (YYYY-MM-DD).',
 		'inputSchema' => [ 'type' => 'object', 'properties' => [
 		    'table' => $table,
 		    'conditions' => $conditions,
@@ -319,7 +319,7 @@ class ServerTools {
 	    case 'query_table':
 		$t = self::table($args, $project, 'DataTable::readData', fn($permName, $o) => self::allowed($asUser, $permName, $o));
 		$columns = $t->columns();
-		$query = \models\datatable\DataTableDef::conditionsQuery(self::listArg($args, 'conditions'), (string)($args['match'] ?? 'all'), $columns, fn($v) => $v, $aid);
+		$query = [ 'aid' => $aid ] + \util\Conditions::query(self::listArg($args, 'conditions'), (string)($args['match'] ?? 'all'), fn($name) => \models\datatable\DataTableDef::rowField($columns, $name));
 		$options = [ 'skip' => max(0, (int)($args['offset'] ?? 0)), 'limit' => max(1, min(self::MAX_ROWS, (int)($args['limit'] ?? 50))) ];
 		$sortBy = trim((string)($args['sort_by'] ?? ''));
 		if ($sortBy !== '') {

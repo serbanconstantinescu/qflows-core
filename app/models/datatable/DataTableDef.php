@@ -193,28 +193,24 @@ class DataTableDef extends \sys\BaseModel {
 	}
     }
 
-    //the MongoDB query of $conditions ([ { column, operator, value } ], values through $render), $match all | any, within account $aid
-    //the query is util\Conditions::query with the columns' fields (their operators, their casts); id is the row's _id (an oid field), created_at /
-    //updated_at dates
-    public static function conditionsQuery(array $conditions, $match, array $columns, \Closure $render, $aid) {
-	$list = [];
-	foreach($conditions as $cond) {
-	    $c = trim((string)($cond['column'] ?? ''));
-	    if ($c === '')
-		continue;
-	    $key = $c === 'id' ? '_id' : $c;
-	    if (!isset($columns[$c]) && !in_array($key, [ '_id', 'created_at', 'updated_at' ], true))
-		throw new \ErrorException("Conditions: the table has no column `{$c}`");
-	    $list[] = [ 'key' => $key, 'operator' => (string)($cond['operator'] ?? 'eq'), 'value' => $render($cond['value'] ?? '') ];
-	}
-	return [ 'aid' => $aid ] + \util\Conditions::query($list, $match, fn($key) => $columns[$key] ?? \sys\fields\Field::create([ 'type' => $key === '_id' ? 'oid' : 'datetime', 'key' => $key ]));
+    //CLD: 2026-12-04T10:00:00Z: the field of a name in conditions on rows (util\Conditions::query): a column, id (or _id: the row's _id, an oid field), created_at /
+    //updated_at (dates); null: the table has no such column
+    public static function rowField(array $columns, $name) {
+	if ($name === 'id' || $name === '_id')
+	    return \sys\fields\Field::create([ 'type' => 'oid', 'key' => '_id' ]);
+	if (isset($columns[$name]))
+	    return $columns[$name];
+	if ($name === 'created_at' || $name === 'updated_at')
+	    return \sys\fields\Field::create([ 'type' => 'datetime', 'key' => $name ]);
+	return null;
     }
 
-    //a row as a plain value: { id, <columns>, created_at, updated_at } (ids as text, dates as ISO 8601)
+    //CLD: 2026-12-04T10:00:00Z: a row as a plain value: { id, <columns>, created_at, updated_at }; the columns' values by their fields (Field::value: ids as text,
+    //dates as ISO 8601, a Date column's as YYYY-MM-DD)
     public static function rowValue($row, array $columns) {
 	$value = [ 'id' => (string)$row->_id ];
-	foreach(array_keys($columns) as $c)
-	    $value[$c] = \util\Expression::hostValue($row->$c);
+	foreach($columns as $c => $f)
+	    $value[$c] = $f->value($row->$c);
 	$value['created_at'] = \util\Expression::hostValue($row->created_at);
 	$value['updated_at'] = \util\Expression::hostValue($row->updated_at);
 	return $value;

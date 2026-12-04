@@ -14,7 +14,7 @@ class DatatableController extends \sys\BaseController {
 	//the request's account (rt.account, set at sign-in), for the actions
 	$this->account = \V::app()->config('rt.account');
 
-	$this->project = \V::app()->om->findById('Project', \V::app()->user->crtProject);
+	$this->project = $this->currentProjectOrError();
     }
 
     public function list($req, $resp) {
@@ -972,11 +972,12 @@ class DatatableController extends \sys\BaseController {
 	//a long export is not cut by the time limit
 	set_time_limit(0);
 	$x = new \util\TableExport($dt->name, array_values($columns));
-	$labels = [];
+	//CLD: 2026-12-04T10:00:00Z: each cell is its field's export() (sys\fields\Field::__export); the object columns' labels looked up once for all rows
+	$exportOptions = [ 'labels' => new \ArrayObject() ];
 	foreach(\V::app()->om->find($dt->iname, $query, $options) as $row) {
 	    $cells = [];
 	    foreach($columns as $key => $c)
-		$cells[] = $this->exportCell($row, $row->schema[$key], $labels);
+		$cells[] = $row->schema[$key]->export($exportOptions);
 	    $x->addRow($cells);
 	}
 	$path = $x->finish();
@@ -992,31 +993,6 @@ class DatatableController extends \sys\BaseController {
 	readfile($path);
 	@unlink($path);
 	exit(0);
-    }
-
-    //a row's value for the export: numbers, dates and yes / no as such, the rest as the text the grid shows (display() is HTML: back to text; a secret stays masked);
-    //$labels: the labels of the object columns' targets, each looked up once
-    private function exportCell($row, $field, array &$labels) {
-	$key = $field->key;
-	$value = $row->data($key);
-
-	if (!empty($field->encrypt) || $field instanceof \sys\fields\Field_password)
-	    return html_entity_decode(strip_tags((string)$field->display()), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-	if ($field instanceof \sys\fields\Field_checkbox || $field instanceof \sys\fields\Field_switch)
-	    return (bool)$value;
-	if ($value === null || $value === '')
-	    return null;
-	if ($field instanceof \sys\fields\Field_number)
-	    return is_numeric($value) ? 1 * $value : (string)$value;
-	if ($field instanceof \sys\fields\Field_datetime)
-	    return \util\Format::toDateTime($value);
-	if ($field instanceof \sys\fields\Field_oid)
-	    return (string)$value;
-	if ($field instanceof \sys\fields\Field_object || $field instanceof \sys\fields\Field_select) {
-	    $id = is_array($value) ? \util\JSON::encode($value) : (string)$value;
-	    return $labels[$key][$id] ??= html_entity_decode(strip_tags((string)$field->display()), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-	}
-	return is_scalar($value) ? (string)$value : html_entity_decode(strip_tags((string)$field->display()), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
 }

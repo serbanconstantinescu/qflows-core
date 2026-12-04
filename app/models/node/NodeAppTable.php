@@ -410,7 +410,7 @@ class NodeAppTable extends \models\wf\WfNode {
 		return [ 'columns' => $list ];
 
 	    case 'query':
-		$query = \models\datatable\DataTableDef::conditionsQuery((array)$this->cfg('filter', []), $this->cfg('match', 'all'), $columns, $this->renderValue(...), $aid);
+		$query = [ 'aid' => $aid ] + \util\Conditions::query((array)$this->cfg('filter', []), $this->cfg('match', 'all'), fn($name) => \models\datatable\DataTableDef::rowField($columns, $name), true, $this->renderValue(...));
 		//CLD: 2026-11-25T00:00:00Z: Limit and Skip may be expressions (rendered, then checked)
 		$options = [ 'skip' => $this->pageSize('offset', 'Skip', 0, 0, null), 'limit' => $this->pageSize('limit', 'Limit', 100, 1, \data\Constants::TABLE_MAX_LIMIT) ];
 		$sortBy = trim((string)$this->cfg('sortBy', ''));
@@ -545,7 +545,7 @@ class NodeAppTable extends \models\wf\WfNode {
 	    case 'updateMany':
 		$values = $this->dataValues($columns);
 		$updated = 0;
-		foreach(\V::app()->om->find($iname, \models\datatable\DataTableDef::conditionsQuery((array)$this->cfg('filter', []), $this->cfg('match', 'all'), $columns, $this->renderValue(...), $aid)) as $row) {
+		foreach(\V::app()->om->find($iname, [ 'aid' => $aid ] + \util\Conditions::query((array)$this->cfg('filter', []), $this->cfg('match', 'all'), fn($name) => \models\datatable\DataTableDef::rowField($columns, $name), true, $this->renderValue(...))) as $row) {
 		    \models\datatable\DataTableDef::assignRow($row, $values, "row {$row->_id}: ");
 		    $row->save();
 		    $updated++;
@@ -562,7 +562,7 @@ class NodeAppTable extends \models\wf\WfNode {
 
 	    case 'deleteMany':
 		$deleted = 0;
-		foreach(\V::app()->om->find($iname, \models\datatable\DataTableDef::conditionsQuery((array)$this->cfg('filter', []), $this->cfg('match', 'all'), $columns, $this->renderValue(...), $aid)) as $row) {
+		foreach(\V::app()->om->find($iname, [ 'aid' => $aid ] + \util\Conditions::query((array)$this->cfg('filter', []), $this->cfg('match', 'all'), fn($name) => \models\datatable\DataTableDef::rowField($columns, $name), true, $this->renderValue(...))) as $row) {
 		    $row->delete();
 		    $deleted++;
 		}

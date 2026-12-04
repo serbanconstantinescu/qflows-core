@@ -22,9 +22,7 @@ class TokenController extends \sys\BaseController {
 	//the request's account (rt.account, set at sign-in), for the actions
 	$this->account = \V::app()->config('rt.account');
 
-	$this->project = \V::app()->om->findById('Project', \V::app()->user->crtProject);
-	if (empty($this->project))
-	    \V::app()->error(404, 'No current project');
+	$this->project = $this->currentProjectOrError();
 	//the tokens only of a project whose MCP server is on (Account::mcpEnabled)
 	if (!$this->account->mcpEnabled($this->project->_id))
 	    \V::app()->error(403, 'The MCP server of this project is off: the account\'s owners turn it on in Account settings, AI');

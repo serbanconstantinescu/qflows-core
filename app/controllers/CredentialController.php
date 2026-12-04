@@ -22,9 +22,7 @@ class CredentialController extends \sys\BaseController {
 	//the request's account (rt.account, set at sign-in), for the actions
 	$this->account = \V::app()->config('rt.account');
 
-	$this->project = \V::app()->om->findById('Project', \V::app()->user->crtProject);
-	if (empty($this->project))
-	    \V::app()->error(404, 'No current project');
+	$this->project = $this->currentProjectOrError();
     }
 
     //credential `id` of the current account and project, if the user has $permName

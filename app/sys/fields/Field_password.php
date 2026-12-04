@@ -21,6 +21,11 @@ class Field_password extends Field {
 	return '******';
     }
 
+    //CLD: 2026-12-04T10:00:00Z: a spreadsheet cell: masked, as displayed
+    public function __export(&$options = []) {
+	return '******';
+    }
+
     public function __input(&$options = []) {
 	$ro = (!$this->checkAccess(\V::app()->user->_id, 'update') ? [ 'readonly' => 'readonly', 'disabled' => 'disabled' ] : []);
 	$input = $options['input'] ?? [];

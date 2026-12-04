@@ -29,10 +29,11 @@ class AuditController extends \sys\BaseController {
 	//the request's account (rt.account, set at sign-in), for the actions
 	$this->account = \V::app()->config('rt.account');
 
-	$this->project = \V::app()->om->findById('Project', \V::app()->user->crtProject);
 	if ((\V::app()->request->query['log'] ?? '') === 'execution')
 	    $this->log = 'ExecutionLog';
 	$this->system = (\V::app()->request->query['scope'] ?? '') === 'system';
+	//CLD: 2026-12-04T10:00:00Z: a project's log needs the current project (the system log is the account's)
+	$this->project = $this->system ? null : $this->currentProjectOrError();
 	$this->agent = $this->log === 'AuditLog' && !empty(\V::app()->request->query['agent']);
     }
 
@@ -48,13 +49,13 @@ class AuditController extends \sys\BaseController {
 
     public function list($req, $resp) {
 	//the object for the list check: an unsaved entry of the current project (project scope = membership); the system log's has no project (only global scope may list it)
-	$entry = \V::app()->om->create($this->log, [ 'aid' => $this->account->_id, 'project' => $this->system ? null : ($this->project->_id ?? null) ]);
+	$entry = \V::app()->om->create($this->log, [ 'aid' => $this->account->_id, 'project' => $this->project?->_id ]);
 	if (!\V::app()->user->can($this->log . '::list', [ 'object' => $entry ]))
 	    \V::app()->error(403, 'Unauthorized');
 
 	if (!empty($req->query['data']))
 	    //the system log: the whole account; the project log: only the current project's entries
-	    $resp->sendJSON($this->__data($this->log, ($this->system ? [] : [ 'project' => $this->project->_id ?? null ]) + ($this->agent ? [ 'action' => \models\AuditLog::AGENT_ACTION ] : [])));
+	    $resp->sendJSON($this->__data($this->log, ($this->system ? [] : [ 'project' => $this->project->_id ]) + ($this->agent ? [ 'action' => \models\AuditLog::AGENT_ACTION ] : [])));
 
 	$system = $this->system;
 	$log = $this->log;
