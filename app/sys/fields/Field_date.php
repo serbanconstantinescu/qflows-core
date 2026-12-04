@@ -9,7 +9,7 @@ class Field_date extends Field_datetime {
     public function _init() {
 	parent::_init();
 
-	//always a date: display with app.format.date, date picker without time
+	//always a date: display with the account's date format, date picker without time
 	$this->_data['format'] = 'date';
     }
 

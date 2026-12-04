@@ -5,7 +5,7 @@
 	numbers     number(), compact() (1.2K), percent(), ordinal() (2nd), plural() (3 rows)
 	sizes       bytes() (1.5 MB), toBytes() ("2M" -> 2097152)
 	dates       toDateTime() (UTCDateTime / DateTimeInterface / ObjectId / seconds / text -> the app timezone), date(), datetime() in the account's formats
-		    (Account `date_format` / `datetime_format`; empty, or no account (the daemon, commands): app.format.date / app.format.datetime),
+		    (Account `date_format` / `datetime_format`; no account (the daemon, commands): app.format.date / app.format.datetime),
 		    timeago() (5 minutes ago, yesterday, in 2 hours), timeagoHtml() (a <time> element), duration() (milliseconds -> 2m 13s)
 */
 namespace util;
@@ -144,25 +144,15 @@ class Format {
 	return $t->setTimezone(new \DateTimeZone(date_default_timezone_get()));
     }
 
-    //the account's date / datetime format (date() tokens): Account `date_format` / `datetime_format`, else app.format.date / app.format.datetime
-    public static function dateFormat(): string {
-	return self::accountFormat('date_format') ?: ((string)\V::app()->config('app.format.date') ?: 'Y-m-d');
-    }
-
-    public static function datetimeFormat(): string {
-	return self::accountFormat('datetime_format') ?: ((string)\V::app()->config('app.format.datetime') ?: 'Y-m-d H:i:s');
-    }
-
-    //-> "2026-10-24" (the account's date format, or $format)
+    //CLD: 2026-12-04T12:00:00+02:00: -> "2026-10-24": $format, else the signed-in user's account's (sys\Boot: rt.account), else (the daemon, commands) the app's
     public static function date($d, ?string $format = null): string {
 	$t = self::toDateTime($d);
-	return $t ? $t->format($format ?? self::dateFormat()) : '';
+	return $t ? $t->format($format ?? \V::app()->config('rt.account')?->date_format ?? \V::app()->config('app.format.date')) : '';
     }
 
-    //-> "2026-10-24 14:05:00" (the account's datetime format, or $format)
+    //-> "2026-10-24 14:05:00" (as date(), with the datetime format)
     public static function datetime($d, ?string $format = null): string {
-	$t = self::toDateTime($d);
-	return $t ? $t->format($format ?? self::datetimeFormat()) : '';
+	return self::date($d, $format ?? \V::app()->config('rt.account')?->datetime_format ?? \V::app()->config('app.format.datetime'));
     }
 
     //relative to now (or $now): "just now", "5 minutes ago", "about 1 hour ago", "yesterday", "3 days ago", "2 months ago", "1 year ago"; "in 2 hours", "tomorrow"
@@ -232,11 +222,5 @@ class Format {
     //"1.50" -> "1.5", "2.0" -> "2"
     private static function trimZeros(string $n): string {
 	return strpos($n, '.') === false ? $n : rtrim(rtrim($n, '0'), '.');
-    }
-
-    //a format of the signed-in user's account (sys\Boot: rt.account); '' without one
-    private static function accountFormat(string $key): string {
-	$account = \V::app()->config('rt.account');
-	return $account ? (string)($account->$key ?? '') : '';
     }
 }

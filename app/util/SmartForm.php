@@ -330,10 +330,9 @@ class SmartForm {
 		//the app.smartform input types are util\FormSchema::INPUTS (email: an e-mail input checked in the browser)
 		$sf['type'] = in_array($type, self::INPUTS, true) ? $type : 'text';
 	    }
-	    //the date picker's display format (app.format.date / app.format.datetime)
-	    //the account's (util\Format::dateFormat / datetimeFormat; app.format.* without one)
+	    //the date picker's display format: the account's
 	    if ($type === 'date' || $type === 'datetime')
-		$sf['format'] = $f->format == 'date' ? Format::dateFormat() : Format::datetimeFormat();
+		$sf['format'] = $f->format == 'date' ? \V::app()->config('rt.account')->date_format : \V::app()->config('rt.account')->datetime_format;
 	    //an object field: a select of the target's objects, value = id
 	    if ($type === 'object') {
 		$sf['type'] = 'select';

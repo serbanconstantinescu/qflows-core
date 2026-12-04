@@ -176,8 +176,8 @@ class Account extends \sys\BaseModel {
 		'perm:update' => 'everybody',
 		'default' => false,
 	    ],
-	    //how dates are shown (util\Format::date / datetime, the date fields, the date pickers): date() tokens; empty: the app's
-	    //(app.format.date / app.format.datetime)
+	    //CLD: 2026-12-04T12:00:00+02:00: how dates are shown (util\Format::date / datetime, the date fields, the date pickers): date() tokens; new accounts get the app's
+	    //(app.format.date / app.format.datetime; util\Migrations accountDateFormats set them on the accounts that had none)
 	    [
 		'key' => 'date_format',
 		'type' => 'select',
@@ -185,8 +185,8 @@ class Account extends \sys\BaseModel {
 		'help' => false,
 		'perm:read' => 'everybody',
 		'perm:update' => 'everybody',
-		'default' => '',
-		'choices' => self::formatChoices([ '', 'Y-m-d', 'd.m.Y', 'd/m/Y', 'm/d/Y', 'j M Y', 'M j, Y' ], 'app.format.date'),
+		'default' => \V::app()->config('app.format.date'),
+		'choices' => self::formatChoices([ \V::app()->config('app.format.date'), 'Y-m-d', 'd.m.Y', 'd/m/Y', 'm/d/Y', 'j M Y', 'M j, Y' ]),
 	    ],
 	    [
 		'key' => 'datetime_format',
@@ -195,8 +195,8 @@ class Account extends \sys\BaseModel {
 		'help' => false,
 		'perm:read' => 'everybody',
 		'perm:update' => 'everybody',
-		'default' => '',
-		'choices' => self::formatChoices([ '', 'Y-m-d H:i', 'Y-m-d H:i:s', 'd.m.Y H:i', 'd/m/Y H:i', 'm/d/Y g:i A', 'j M Y H:i', 'M j, Y g:i A' ], 'app.format.datetime'),
+		'default' => \V::app()->config('app.format.datetime'),
+		'choices' => self::formatChoices([ \V::app()->config('app.format.datetime'), 'Y-m-d H:i', 'Y-m-d H:i:s', 'd.m.Y H:i', 'd/m/Y H:i', 'm/d/Y g:i A', 'j M Y H:i', 'M j, Y g:i A' ]),
 	    ],
 	];
 	return array_merge($fields, $this->getSystemSchema());
@@ -207,12 +207,12 @@ class Account extends \sys\BaseModel {
 	return $projectId && in_array((string)$projectId, array_map('strval', (array)($this->mcp_projects ?? [])), true);
     }
 
-    //date formats as choices, labeled with an example (a fixed date); '' -> "Default", with the app's format ($config)
-    private static function formatChoices(array $formats, string $config) {
+    //CLD: 2026-12-04T12:00:00+02:00: date formats as choices, labeled with an example (a fixed date); the app's format first (a repeated one listed once)
+    private static function formatChoices(array $formats) {
 	$sample = new \DateTimeImmutable('2026-12-31 15:45:30');
 	$choices = [];
 	foreach($formats as $f)
-	    $choices[$f] = $f === '' ? 'Default (' . $sample->format((string)\V::app()->config($config)) . ')' : $sample->format($f);
+	    $choices[$f] = $sample->format($f);
 	return $choices;
     }
 

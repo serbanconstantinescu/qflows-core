@@ -89,7 +89,7 @@ class Field_datetime extends Field {
 	$inputOptions['id'] = $fieldId;
 
 	//the date picker shows the account's format
-	$pickerFormat = json_encode($this->format == 'date' ? \util\Format::dateFormat() : \util\Format::datetimeFormat());
+	$pickerFormat = json_encode($this->format == 'date' ? \V::app()->config('rt.account')->date_format : \V::app()->config('rt.account')->datetime_format);
 	\V::app()->cs->addPageScript("new app.DatePicker('#{$fieldId}', { mode: '{$this->format}', format: {$pickerFormat} });");
 
 	return \V::app()->form->field($this->key, [

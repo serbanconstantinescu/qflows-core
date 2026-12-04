@@ -5507,18 +5507,14 @@ class CheckCommand extends \sys\BaseController {
 	$saved = [ $this->account->date_format, $this->account->datetime_format ];
 	try {
 	    $utc = new \MongoDB\BSON\UTCDateTime(strtotime('2026-10-24 11:05:30 UTC') * 1000);
-	    $this->account->date_format = '';
-	    $this->account->datetime_format = '';
-	    $app = [ $F::date($utc), $F::datetime($utc) ];
 	    $this->account->date_format = 'd.m.Y';
 	    $this->account->datetime_format = 'd/m/Y H:i';
-	    $this->check("dates: the app's formats, then the account's; the app timezone; UTCDateTime / seconds / milliseconds / ObjectId / text / DateTime; empty or not a date -> \"\"",
-		[ (string)\V::app()->config('app.format.date') === 'Y-m-d' ? '2026-10-24' : $app[0], $app[1], '24.10.2026', '24/10/2026 14:05', '24/10/2026 14:05', '24/10/2026 14:05',
-		    '24.10.2026', '24/10/2026 14:05', '24/10/2026 14:05', '2026-10-24T14:05', '', '', 'd.m.Y', 'd/m/Y H:i' ],
-		[ $app[0], $app[1], $F::date($utc), $F::datetime($utc), $F::datetime(strtotime('2026-10-24 11:05:30 UTC')), $F::datetime(strtotime('2026-10-24 11:05:30 UTC') * 1000),
+	    $this->check("dates: the account's formats; the app timezone; UTCDateTime / seconds / milliseconds / ObjectId / text / DateTime; empty or not a date -> \"\"",
+		[ '24.10.2026', '24/10/2026 14:05', '24/10/2026 14:05', '24/10/2026 14:05',
+		    '24.10.2026', '24/10/2026 14:05', '24/10/2026 14:05', '2026-10-24T14:05', '', '' ],
+		[ $F::date($utc), $F::datetime($utc), $F::datetime(strtotime('2026-10-24 11:05:30 UTC')), $F::datetime(strtotime('2026-10-24 11:05:30 UTC') * 1000),
 		    $F::date(new \MongoDB\BSON\ObjectId(sprintf('%08x', strtotime('2026-10-24 11:05:30 UTC')) . '0000000000000000')), $F::datetime('2026-10-24T11:05:30Z'),
-		    $F::datetime(new \DateTime('2026-10-24 11:05:30', new \DateTimeZone('UTC'))), $F::datetime($utc, 'Y-m-d\TH:i'), $F::date(null), $F::datetime('not a date'),
-		    $F::dateFormat(), $F::datetimeFormat() ]);
+		    $F::datetime(new \DateTime('2026-10-24 11:05:30', new \DateTimeZone('UTC'))), $F::datetime($utc, 'Y-m-d\TH:i'), $F::date(null), $F::datetime('not a date') ]);
 
 	    $now = strtotime('2026-10-24 12:00:00');
 	    $ago = fn($s) => $F::timeago($now - $s, $now);

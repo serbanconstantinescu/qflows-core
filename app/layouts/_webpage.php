@@ -3,8 +3,8 @@
 ?>
 
 <!DOCTYPE html>
-<?php //the account's date formats (util\Format::dateFormat / datetimeFormat), for app.formatter.date / datetime / timeAgoHtml ?>
-<html lang="<?= \V::app()->config('app.language') ?>" data-date-format="<?= \V::app()->html->escape(\util\Format::dateFormat()) ?>" data-datetime-format="<?= \V::app()->html->escape(\util\Format::datetimeFormat()) ?>">
+<?php //CLD: 2026-12-04T12:00:00+02:00: the account's date formats, for app.formatter.date / datetime / timeAgoHtml; the app's on pages without one (sign-in, errors) ?>
+<html lang="<?= \V::app()->config('app.language') ?>" data-date-format="<?= \V::app()->html->escape(\V::app()->config('rt.account')?->date_format ?? \V::app()->config('app.format.date')) ?>" data-datetime-format="<?= \V::app()->html->escape(\V::app()->config('rt.account')?->datetime_format ?? \V::app()->config('app.format.datetime')) ?>">
     <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">

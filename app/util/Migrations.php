@@ -29,6 +29,8 @@ class Migrations {
 	[ 'id' => 'triggerAddresses', 'version' => '0.99.987', 'label' => 'the vendor triggers\' addresses /<vendor>/<token> moved to /trigger/<vendor>/<token>', 'method' => 'triggerAddresses' ],
 	//CLD: 2026-12-01T12:00:00Z: the trigger step on the workflows and versions; the token index (trigger_tokens) replaced by the workflows' live_trigger
 	[ 'id' => 'liveTriggers', 'version' => '0.99.995', 'label' => 'the workflows\' trigger and live_trigger, the versions\' trigger set; collection trigger_tokens dropped', 'method' => 'liveTriggers' ],
+	//CLD: 2026-12-04T12:00:00+02:00: the accounts' date formats hold the app's instead of empty (models\Account: no "Default" choice)
+	[ 'id' => 'accountDateFormats', 'version' => '0.99.1001', 'label' => 'the accounts\' empty date_format / datetime_format set to the app\'s (app.format.date / app.format.datetime)', 'method' => 'accountDateFormats' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -245,6 +247,18 @@ class Migrations {
 	    $db->dropCollection('trigger_tokens');
 	return ($dryRun ? 'would set ' : 'set ') . "the trigger of {$versions} versions and {$workflows} workflows" . ($index ? ($dryRun ? ', would drop' : ', dropped') . ' trigger_tokens' : '')
 	    . ($failed ? '; published token taken by another workflow, left out: ' . implode(', ', $failed) : '');
+    }
+
+    //0.99.1001: an account's empty or missing date_format / datetime_format set to the app's format
+    protected static function accountDateFormats($dryRun) {
+	$accounts = \V::app()->mongo->selectCollection(\models\Account::_database(), \models\Account::_collection());
+	$done = [];
+	foreach([ 'date_format' => 'app.format.date', 'datetime_format' => 'app.format.datetime' ] as $key => $config) {
+	    $filter = [ $key => [ '$in' => [ '', null ] ] ];
+	    $n = $dryRun ? $accounts->countDocuments($filter) : $accounts->updateMany($filter, [ '$set' => [ $key => \V::app()->config($config) ] ])->getModifiedCount();
+	    $done[] = Format::plural($n, 'account') . ' ' . $key;
+	}
+	return ($dryRun ? 'would set ' : 'set ') . implode(', ', $done);
     }
 
     //0.99.985: the collections of the accounts' MCP servers and their open sessions renamed; one whose new name is already there is left as it is (said in the summary)
