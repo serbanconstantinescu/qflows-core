@@ -524,7 +524,7 @@ class ServerTools {
 		}
 		//`queued`: still running, the daemon finishes it (get_execution)
 		return [ 'execution' => (string)$exe->_id, 'state' => $state === 'queued' ? 'queued' : (string)$exe->state, 'error' => $exe->error ?: null,
-		    'version' => $exe->version, 'variables' => \util\Expression::hostValue($exe->variables ?: []) ];
+		    'version' => $exe->version, 'variables' => $exe->value('variables') ?: [] ];
 
 	    //building workflows (drafts)
 	    case 'list_step_types':
@@ -596,10 +596,10 @@ class ServerTools {
 			throw new \ErrorException("no execution `{$id}` in this project");
 		$log = [];
 		foreach(array_slice((array)$exe->log, -self::MAX_LOG) as $line)
-		    $log[] = [ 'ts' => \util\Expression::hostValue($line['ts'] ?? null), 'step' => $line['node'] ?? null, 'message' => (string)($line['message'] ?? '') ];
+		    $log[] = [ 'ts' => \util\Format::date($line['ts'] ?? null, DATE_ATOM) ?: null, 'step' => $line['node'] ?? null, 'message' => (string)($line['message'] ?? '') ];
 		return [ 'execution' => (string)$exe->_id, 'workflow' => (string)$wf->name, 'state' => (string)$exe->state, 'error' => $exe->error ?: null,
-		    'trigger' => (string)$exe->trigger, 'version' => $exe->version, 'start_at' => \util\Expression::hostValue($exe->start_at),
-		    'end_at' => \util\Expression::hostValue($exe->end_at), 'variables' => \util\Expression::hostValue($exe->variables ?: []), 'log' => $log ];
+		    'trigger' => (string)$exe->trigger, 'version' => $exe->version, 'start_at' => $exe->value('start_at'),
+		    'end_at' => $exe->value('end_at'), 'variables' => $exe->value('variables') ?: [], 'log' => $log ];
 
 	    //the knowledge bases (KnowledgeBase::read)
 	    case 'list_knowledge_bases':
@@ -632,7 +632,7 @@ class ServerTools {
 		    if (($f->metadata['aid'] ?? $f->aid) != $aid || !self::allowed($asUser, 'File::read', $f))
 			continue;
 		    $list[] = [ 'id' => (string)$f->_id, 'filename' => (string)$f->filename, 'size' => (int)$f->length, 'type' => (string)$f->type,
-			'created_at' => \util\Expression::hostValue($f->created_at) ];
+			'created_at' => $f->value('created_at') ];
 		}
 		return [ 'files' => $list ];
 

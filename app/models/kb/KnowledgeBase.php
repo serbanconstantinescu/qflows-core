@@ -390,7 +390,7 @@ class KnowledgeBase extends \sys\BaseModel {
 	    $list[] = [ 'id' => (string)$d['_id'], 'key' => (string)$d['key'], 'title' => (string)($d['title'] ?? ''), 'source' => (string)($d['source'] ?? ''),
 		'file' => isset($d['file']) ? (string)$d['file'] : null, 'url' => $d['url'] ?? null, 'chunks' => (int)($d['chunks'] ?? 0), 'chars' => (int)($d['chars'] ?? 0),
 		'meta' => \util\Expression::hostValue($d['meta'] ?? []), 'status' => (string)($d['status'] ?? 'indexed'), 'error' => $d['error'] ?? null,
-		'updated_at' => isset($d['updated_at']) ? \util\Expression::hostValue($d['updated_at']) : null ];
+		'updated_at' => \util\Format::date($d['updated_at'] ?? null, DATE_ATOM) ?: null ];
 	return $list;
     }
 

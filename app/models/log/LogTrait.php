@@ -212,9 +212,9 @@ trait LogTrait {
 	}
 
 	if ($hasBefore)
-	    $change['before'] = static::value($field, $o->auditValue($key, $before));
+	    $change['before'] = static::logValue($field, $o->auditValue($key, $before));
 	if ($hasAfter)
-	    $change['after'] = static::value($field, $o->auditValue($key, $after));
+	    $change['after'] = static::logValue($field, $o->auditValue($key, $after));
 	//a summary (auditValue) or shortened value that reads the same: the change is inside it
 	if ($hasBefore && $hasAfter && $change['before'] === $change['after'])
 	    $change['inner'] = true;
@@ -222,7 +222,7 @@ trait LogTrait {
     }
 
     //a value as kept in the log: ids of objects with their name, dates as text, long values shortened
-    protected static function value($field, $value) {
+    protected static function logValue($field, $value) {
 	if ($value === null || is_bool($value) || is_int($value) || is_float($value))
 	    return $value;
 

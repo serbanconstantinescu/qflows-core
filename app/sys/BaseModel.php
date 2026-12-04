@@ -719,6 +719,14 @@ class BaseModel {
 	$this->_odata[$key] = $value;
     }
 
+    //CLD: 2026-12-05T10:00:00+02:00: the value of `$key` as a plain value for workflows, agents and MCP, by its field (Field::value: ids as text, dates as ISO 8601 in the app
+    //timezone, a date field's as YYYY-MM-DD; $dates: dates as DateTimeImmutable); a key without a field (or a model without its schema) the generic way. No access check, no masking
+    public function value($key, $dates = false) {
+	static $plain = null;
+	$field = $this->schema[$key] ?? ($plain ??= new \sys\fields\Field([]));
+	return $field->value($this->$key, $dates);
+    }
+
     //the value of `$key` as written to the audit log (models\AuditLog); models override it for values too large or unreadable as such
     //(e.g. Workflow `nodes`: a summary)
     public function auditValue($key, $value) {

@@ -178,12 +178,12 @@ class Field extends \sys\BaseModel {
 	return $this->cast($value);
     }
 
-    //CLD: 2026-12-04T10:00:00Z: a stored value $v as a plain value for workflows and agents (models\datatable\DataTableDef::rowValue for the columns, util\Expression::hostValue):
+    //CLD: 2026-12-04T10:00:00Z: a stored value $v as a plain value for workflows and agents (BaseModel::value, util\Expression::hostValue):
     //ids as text, BSON documents / arrays as arrays (their items the same way), other objects as JSON, dates as ISO 8601 text in the app timezone ($dates: as
-    //DateTimeImmutable, for J). No access check, no HTML, no masking (the caller decides what may be read). Field_date: the day alone
+    //DateTimeImmutable, for J). No access check, no HTML, no masking (the caller decides what may be read). Field_datetime with format date: the day alone
     public function value($v, $dates = false) {
 	if ($v instanceof \MongoDB\BSON\UTCDateTime) {
-	    $d = \DateTimeImmutable::createFromInterface($v->toDateTime())->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+	    $d = \util\Format::toDateTime($v);
 	    return $dates ? $d : $d->format(DATE_ATOM);
 	}
 	if ($v instanceof \MongoDB\BSON\ObjectId)

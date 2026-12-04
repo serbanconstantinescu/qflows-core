@@ -17,6 +17,14 @@ class Field_datetime extends Field {
 	$this->_data['format'] = $this->_data['format'] ?? 'datetime';
     }
 
+    //CLD: 2026-12-05T10:00:00+02:00: format date: the day as YYYY-MM-DD in the app timezone (Field_date stores its midnight; cast reads it back as the same day); else, and
+    //with $dates, as Field's
+    public function value($v, $dates = false) {
+	if ($dates || $this->format != 'date' || !($v instanceof \MongoDB\BSON\UTCDateTime))
+	    return parent::value($v, $dates);
+	return \util\Format::date($v, 'Y-m-d');
+    }
+
     public function cast($value) {
 	if (is_null($value))
 	    return $value;

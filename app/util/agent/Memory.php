@@ -285,7 +285,7 @@ class Memory {
 	foreach(\V::app()->om->find($table->iname, $filter, [ 'sort' => [ '_id' => -1 ], 'limit' => self::SCAN ]) as $row) {
 	    $text = mb_strtolower((string)$row->fact);
 	    $hits = count(array_filter($words, fn($w) => str_contains($text, $w)));
-	    $scored[] = [ $hits, [ 'id' => (string)$row->_id, 'fact' => (string)$row->fact, 'saved_at' => Expression::hostValue($row->created_at) ] ];
+	    $scored[] = [ $hits, [ 'id' => (string)$row->_id, 'fact' => (string)$row->fact, 'saved_at' => $row->value('created_at') ] ];
 	}
 	usort($scored, fn($a, $b) => $b[0] <=> $a[0]);
 	return array_column(array_slice($scored, 0, $limit), 1);
