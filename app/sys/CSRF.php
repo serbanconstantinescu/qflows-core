@@ -31,6 +31,6 @@ class CSRF {
 
     //a token is 64 hex chars (see getToken)
     protected function isWellFormed($token) {
-	return is_string($token) && strlen($token) === 64 && ctype_xdigit($token);
+	return \util\Validator::rule('hex', $token, 'any', [ 'length' => 64 ]);
     }
 }

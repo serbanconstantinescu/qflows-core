@@ -33,7 +33,7 @@ class NodeAppZendeskApi extends NodeAppZendesk {
     protected function runOperation($operation, \Closure $text, \Closure $value) {
 	$method = isset(self::METHODS[(string)$this->cfg('method', 'GET')]) ? (string)$this->cfg('method', 'GET') : 'GET';
 	$path = preg_replace('~^https://[a-z0-9-]+\.zendesk\.com~i', '', $text('path'));
-	if ($path === '' || preg_match('~^https?://~i', $path))
+	if (!\util\Validator::rule('apiPath', $path))
 	    throw new \RuntimeException('Path: below /api/v2, e.g. /tickets/123');
 	$query = $this->jsonOf('query', 'Query');
 	array_walk_recursive($query, function(&$v) {

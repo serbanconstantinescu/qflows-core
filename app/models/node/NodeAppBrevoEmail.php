@@ -92,7 +92,7 @@ class NodeAppBrevoEmail extends NodeAppEmailService {
 		if ($m['subject'] !== '')
 		    $body['subject'] = $m['subject'];
 		if ($m['template'] !== null) {
-		    if (!preg_match('/^\d{1,10}$/', $m['template']))
+		    if (!\util\Validator::rule('integer', $m['template'], 'any', [ 'digits' => 10 ]))
 			throw new \RuntimeException('Template: Brevo\'s template ID, a number');
 		    $body['templateId'] = (int)$m['template'];
 		    if ($m['params'])

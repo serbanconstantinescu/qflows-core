@@ -230,7 +230,7 @@ class Jira {
 	if (preg_match('~/browse/([A-Za-z][A-Za-z0-9_]*-\d+)~', $v, $m))
 	    $v = $m[1];
 	$v = strtoupper($v);
-	if (!preg_match(self::KEY, $v) && !preg_match('/^\d{1,18}$/', $v))
+	if (!preg_match(self::KEY, $v) && !\util\Validator::rule('integer', $v, 'any', [ 'digits' => 18 ]))
 	    throw new \RuntimeException("{$label}: not an issue key (PROJ-123): `" . mb_substr($v, 0, 60) . '`');
 	return $v;
     }

@@ -55,7 +55,7 @@ class NodeAppMailjetContacts extends NodeAppEmailService {
 	$l = $text('listId');
 	if ($l === '' && !$required)
 	    return '';
-	if (!preg_match('/^\d{1,12}$/', $l))
+	if (!\util\Validator::rule('integer', $l, 'any', [ 'digits' => 12 ]))
 	    throw new \RuntimeException('List ID: a number');
 	return $l;
     }
@@ -110,7 +110,7 @@ class NodeAppMailjetContacts extends NodeAppEmailService {
 
 	    case 'delete':
 		$c = $text('contact');
-		if (!preg_match('/^\d{1,15}$/', $c)) {
+		if (!\util\Validator::rule('integer', $c, 'any', [ 'digits' => 15 ])) {
 		    $found = (array)($M->request('GET', '/v3/REST/contact/' . \util\EmailApi::segment($c, 'Contact'))['Data'][0] ?? []);
 		    if (!isset($found['ID']))
 			throw new \RuntimeException("no contact {$c}");

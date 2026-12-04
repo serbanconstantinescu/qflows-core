@@ -21,7 +21,7 @@ class Ip {
 	    $p = trim(Expression::toText($p));
 	    if ($p === '')
 		continue;
-	    if (!filter_var($p, FILTER_VALIDATE_IP))
+	    if (!\util\Validator::rule('ip', $p))
 		throw new \RuntimeException("{$label}: not an IP address: `" . mb_substr($p, 0, 64) . '`');
 	    $ips[] = $p;
 	}
@@ -37,7 +37,7 @@ class Ip {
     //[ ip, bits (the CIDR's prefix length, else null), mask (IPv4: the dotted mask of a CIDR or the one given, else null), v6 ]; null when it is none of these
     public static function network($v) {
 	$v = trim((string)$v);
-	if (preg_match('~^(\S+?)(?:/(\d{1,3}))?$~', $v, $m) && filter_var($m[1], FILTER_VALIDATE_IP)) {
+	if (preg_match('~^(\S+?)(?:/(\d{1,3}))?$~', $v, $m) && \util\Validator::rule('ip', $m[1])) {
 	    $v6 = str_contains($m[1], ':');
 	    $bits = isset($m[2]) ? (int)$m[2] : null;
 	    if ($bits !== null && $bits > ($v6 ? 128 : 32))
@@ -45,7 +45,7 @@ class Ip {
 	    $mask = $v6 || $bits === null ? null : long2ip($bits === 0 ? 0 : (0xffffffff << (32 - $bits)) & 0xffffffff);
 	    return [ 'ip' => $m[1], 'bits' => $bits, 'mask' => $mask, 'v6' => $v6 ];
 	}
-	if (preg_match('~^(\S+)\s+(\S+)$~', $v, $m) && filter_var($m[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && filter_var($m[2], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4))
+	if (preg_match('~^(\S+)\s+(\S+)$~', $v, $m) && \util\Validator::rule('ip', $m[1], 'any', [ 'flags' => FILTER_FLAG_IPV4 ]) && \util\Validator::rule('ip', $m[2], 'any', [ 'flags' => FILTER_FLAG_IPV4 ]))
 	    return [ 'ip' => $m[1], 'bits' => null, 'mask' => $m[2], 'v6' => false ];
 	return null;
     }
@@ -53,7 +53,7 @@ class Ip {
     //"start-end" of two addresses of one family: [ start, end ]; null when it is not
     public static function range($v) {
 	$range = array_map('trim', explode('-', (string)$v));
-	if (count($range) !== 2 || !filter_var($range[0], FILTER_VALIDATE_IP) || !filter_var($range[1], FILTER_VALIDATE_IP) || str_contains($range[0], ':') !== str_contains($range[1], ':'))
+	if (count($range) !== 2 || !\util\Validator::rule('ip', $range[0]) || !\util\Validator::rule('ip', $range[1]) || str_contains($range[0], ':') !== str_contains($range[1], ':'))
 	    return null;
 	return $range;
     }
@@ -66,7 +66,7 @@ class Ip {
 	    return false;
 	if (strlen($bin) === 16 && str_starts_with($bin, str_repeat("\0", 10) . "\xff\xff"))
 	    return self::isPrivateNetwork(inet_ntop(substr($bin, 12)));
-	if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_RES_RANGE))
+	if (!\util\Validator::rule('ip', $ip, 'any', [ 'flags' => FILTER_FLAG_NO_RES_RANGE ]))
 	    return false;
 	if (!array_filter([ '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', 'fc00::/7' ], fn($cidr) => self::inNetwork($bin, $cidr)))
 	    return false;
@@ -107,7 +107,7 @@ class Ip {
 
     //an address of the internet (not this machine, a private network, link-local, reserved, ...); NAT64 (64:ff9b::/96) by the IPv4 address it holds
     public static function isPublic($ip) {
-	if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE))
+	if (!\util\Validator::rule('ip', $ip, 'any', [ 'flags' => FILTER_FLAG_GLOBAL_RANGE ]))
 	    return false;
 	$bin = @inet_pton($ip);
 	if (strlen((string)$bin) === 16 && str_starts_with($bin, hex2bin('0064ff9b0000000000000000')))

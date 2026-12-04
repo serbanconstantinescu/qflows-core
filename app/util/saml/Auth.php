@@ -120,8 +120,8 @@ class Auth {
     //email (lower case), first name, last name of the claims
     public static function profile(SamlSettings $s, array $claims) {
 	$email = mb_strtolower(trim((string)(self::claim($s, $claims, 'attrEmail')[0] ?? '')));
-	if (!filter_var($email, FILTER_VALIDATE_EMAIL))
-	    $email = filter_var(mb_strtolower((string)$claims['nameId']), FILTER_VALIDATE_EMAIL) ? mb_strtolower((string)$claims['nameId']) : '';
+	if (!\util\Validator::rule('email', $email))
+	    $email = \util\Validator::rule('email', mb_strtolower((string)$claims['nameId'])) ? mb_strtolower((string)$claims['nameId']) : '';
 	$first = trim((string)(self::claim($s, $claims, 'attrFirstname')[0] ?? ''));
 	$last = trim((string)(self::claim($s, $claims, 'attrLastname')[0] ?? ''));
 	if ($first === '' || $last === '') {

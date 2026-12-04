@@ -45,7 +45,7 @@ class ChatController extends \sys\APIController {
 
 	//who may frame it: this page's frame-ancestors instead of the app's (sys\http\Response::CSP)
 	$origins = NodeTriggerChat::origins($cfg['embedOrigins'] ?? '');
-	$ancestors = $origins ? implode(' ', array_filter($origins, fn($o) => preg_match('~^https?://[A-Za-z0-9.-]+(:\d+)?$~', $o))) : '*';
+	$ancestors = $origins ? implode(' ', array_filter($origins, fn($o) => \util\Validator::rule('httpUrl', $o, 'any', [ 'origin' => true ]))) : '*';
 	unset($resp->headers['X-Frame-Options']);
 	$resp->addHeader('Content-Security-Policy', str_replace("frame-ancestors 'self'", 'frame-ancestors ' . ($ancestors !== '' ? $ancestors : "'self'"), \sys\http\Response::CSP));
 	$title = trim((string)($node['title'] ?? '')) !== '' && (string)$node['title'] !== 'Chat' ? (string)$node['title'] : (string)$wf->name;

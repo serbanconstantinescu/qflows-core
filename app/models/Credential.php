@@ -168,7 +168,7 @@ class Credential extends \sys\BaseModel {
 	    return [ [], null ];
 	$hosts = [];
 	foreach(preg_split('/[\s,;]+/', mb_strtolower(trim((string)($data['hosts'] ?? ''))), -1, PREG_SPLIT_NO_EMPTY) as $host) {
-	    if (!preg_match('/^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/', $host))
+	    if (!\util\Validator::rule('hostname', $host, 'any', [ 'wildcard' => true ]))
 		return [ [], "`{$host}` is not a host name: use names like api.example.com or *.example.com" ];
 	    $hosts[] = $host;
 	}

@@ -327,7 +327,7 @@ abstract class NodeAppEmailService extends \models\wf\WfNode {
 	$raw = $text($key);
 	if ($raw === '')
 	    return $default;
-	if (!preg_match('/^\d+$/', $raw) || (int)$raw < $min || (int)$raw > $max)
+	if (!\util\Validator::rule('integer', $raw, 'any', [ 'min' => $min, 'max' => $max ]))
 	    throw new \RuntimeException("{$label}: a whole number from {$min} to {$max}");
 	return (int)$raw;
     }
@@ -351,7 +351,7 @@ abstract class NodeAppEmailService extends \models\wf\WfNode {
 	    }
 	    foreach($found as $a) {
 		$email = trim((string)$a['email']);
-		if (!filter_var($email, FILTER_VALIDATE_EMAIL))
+		if (!\util\Validator::rule('email', $email))
 		    throw new \RuntimeException("{$label}: not an email address: `" . mb_substr($email, 0, 100) . '`');
 		$out[strtolower($email)] = [ 'email' => $email, 'name' => mb_substr(\util\EmailSend::headerText($a['name'] ?? ''), 0, 100) ];
 	    }
@@ -463,7 +463,7 @@ abstract class NodeAppEmailService extends \models\wf\WfNode {
     protected function apiCall(\Closure $text, \Closure $value) {
 	$method = isset(self::API_METHODS[(string)$this->cfg('method', 'GET')]) ? (string)$this->cfg('method', 'GET') : 'GET';
 	$path = '/' . ltrim($text('path'), '/');
-	if ($path === '/' || preg_match('~^/?[a-z]+:|\.\.|[\s\\\\]~i', $path))
+	if (!\util\Validator::rule('apiPath', $path))
 	    throw new \RuntimeException('Path: a path of the API (no address, no ..)');
 	$query = $this->jsonOf($value, 'query', 'Query');
 	array_walk_recursive($query, function(&$v) {

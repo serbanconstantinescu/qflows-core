@@ -151,7 +151,7 @@ class NodeAppYousignRequests extends NodeAppYousign {
 	}
 	if ($info['first_name'] === '' || $info['last_name'] === '')
 	    throw new \RuntimeException("{$label}: a first and a last name for {$info['email']}");
-	if (!filter_var($info['email'], FILTER_VALIDATE_EMAIL))
+	if (!\util\Validator::rule('email', $info['email']))
 	    throw new \RuntimeException("{$label}: not an email address: `" . mb_substr($info['email'], 0, 80) . '`');
 	if ($info['phone'] !== '') {
 	    $p = preg_replace('/[\s().\-]/', '', $info['phone']);
@@ -234,7 +234,7 @@ class NodeAppYousignRequests extends NodeAppYousign {
     }
 
     protected function intOf($t, $label, $min, $max) {
-	if (!preg_match('/^\d+$/', $t) || (int)$t < $min || (int)$t > $max)
+	if (!\util\Validator::rule('integer', $t, 'any', [ 'min' => $min, 'max' => $max ]))
 	    throw new \RuntimeException("{$label}: a whole number from {$min} to {$max}");
 	return (int)$t;
     }
@@ -273,7 +273,7 @@ class NodeAppYousignRequests extends NodeAppYousign {
 
     protected function idOf(\Closure $text, $key = 'requestId', $label = 'Signature request ID') {
 	$id = $text($key);
-	if (!preg_match('/^[0-9a-fA-F-]{36}$/', $id))
+	if (!\util\Validator::rule('uuid', $id))
 	    throw new \RuntimeException("{$label}: not one of Yousign's IDs: `" . mb_substr($id, 0, 40) . '`');
 	return strtolower($id);
     }

@@ -75,7 +75,7 @@ class NodeAppSesAccount extends NodeAppEmailService {
 
 	    case 'verify':
 		$id = strtolower($text('identity'));
-		if (!filter_var($id, FILTER_VALIDATE_EMAIL) && !preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $id))
+		if (!\util\Validator::rule('email', $id) && !\util\Validator::rule('hostname', $id, 'any', [ 'domain' => true ]))
 		    throw new \RuntimeException('Identity: an address or a domain');
 		$d = $S->request('POST', '/v2/email/identities', [], [ 'EmailIdentity' => $id ]);
 		$tokens = (array)($d['DkimAttributes']['Tokens'] ?? []);

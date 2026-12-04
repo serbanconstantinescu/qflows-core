@@ -202,7 +202,7 @@ class Validator {
 
 	    'ip' => function($value, $format = null, array $options = array()) {
 			$options += array('flags' => array());
-			return (boolean) filter_var($value, FILTER_VALIDATE_IP, $options);
+			return (bool)filter_var($value, FILTER_VALIDATE_IP, $options);
 	    },
 
 	    //missing = null, '', false or []; 0 and '0' are values
@@ -271,7 +271,7 @@ class Validator {
 
 	    'url' => function($value, $format = null, $options = []) {
 		$options += array('flags' => []);
-		return (boolean) filter_var($value, FILTER_VALIDATE_URL, $options);
+		return (bool)filter_var($value, FILTER_VALIDATE_URL, $options);
 	    },
 
 	    'notInList' => function($value, $format, $options) {
@@ -366,6 +366,97 @@ class Validator {
 	    //`cron`: a 5-field cron expression (util\Cron)
 	    'cron' => function($value) {
 		return is_string($value) && \util\Cron::isValid($value);
+	    },
+
+	    //CLD: 2026-12-04T10:00:00Z: `iban`: an IBAN (ISO 13616), any case, spaces allowed (groups of 4 as usually written): 2 country letters, 2 check digits,
+	    //11 to 30 letters / digits, the mod-97 check (util\PersonalData masks the valid ones)
+	    'iban' => function($value) {
+		if (!is_string($value))
+		    return false;
+		$iban = strtoupper(str_replace(' ', '', $value));
+		if (!preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/', $iban))
+		    return false;
+		$rest = 0;
+		foreach(str_split(substr($iban, 4) . substr($iban, 0, 4)) as $c)
+		    foreach(str_split(ctype_digit($c) ? $c : (string)(ord($c) - 55)) as $d)
+			$rest = ($rest * 10 + (int)$d) % 97;
+		return $rest === 1;
+	    },
+
+	    //CLD: 2026-12-04T10:00:00Z: `httpUrl`: an http:// or https:// address with a host ([user@]host[:port]), no spaces; options: `https` (https only),
+	    //`query` => false (no ? or #: a base address, e.g. an AI server's), `origin` (scheme, host and port only, a trailing / allowed: a browser's Origin, CSP frame-ancestors)
+	    'httpUrl' => function($value, $format, $options) {
+		if (!is_string($value) || !preg_match('~^(https?)://([^\s/?#]+)(\S*)$~i', $value, $m))
+		    return false;
+		if (!empty($options['https']) && strtolower($m[1]) !== 'https')
+		    return false;
+		if (!empty($options['origin']))
+		    return ($m[3] === '' || $m[3] === '/') && preg_match('~^(\[[0-9A-Fa-f:.]+\]|[^@:\[\]]+)(:\d{1,5})?$~', $m[2]) === 1;
+		return ($options['query'] ?? true) || strpbrk($m[3], '?#') === false;
+	    },
+
+	    //CLD: 2026-12-04T10:00:00Z: `integer`: a whole number in digits (an int, or text without sign, spaces, decimals or exponent); options: `signed` (a leading -
+	    //allowed), `min` / `max` (null: no end), `digits` (at most so many digits, or [ least, most ])
+	    'integer' => function($value, $format, $options) {
+		if (is_int($value))
+		    $value = (string)$value;
+		if (!is_string($value) || !preg_match(empty($options['signed']) ? '/^\d+$/' : '/^-?\d+$/', $value))
+		    return false;
+		if (isset($options['digits'])) {
+		    [ $least, $most ] = is_array($options['digits']) ? $options['digits'] : [ 1, $options['digits'] ];
+		    $n = strlen(ltrim($value, '-'));
+		    if ($n < $least || $n > $most)
+			return false;
+		}
+		if (isset($options['min']) && (int)$value < $options['min'])
+		    return false;
+		return !isset($options['max']) || (int)$value <= $options['max'];
+	    },
+
+	    //CLD: 2026-12-04T10:00:00Z: `hostname`: a DNS name, any case: labels of 1 to 63 letters, digits and - (not first or last), at most 253 characters; options:
+	    //`wildcard` (a leading *. allowed), `domain` (two labels or more, the last not only digits: example.com, not localhost or an IP address)
+	    'hostname' => function($value, $format, $options) {
+		if (!is_string($value) || strlen($value) > 253)
+		    return false;
+		$name = !empty($options['wildcard']) && str_starts_with($value, '*.') ? substr($value, 2) : $value;
+		$label = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
+		if (!preg_match("/^{$label}(?:\\.{$label})*$/", $name))
+		    return false;
+		return empty($options['domain']) || (str_contains($name, '.') && !ctype_digit(substr(strrchr($name, '.'), 1)));
+	    },
+
+	    //CLD: 2026-12-04T10:00:00Z: `hex`: hexadecimal digits (tokens, secrets, hashes), any case; options: `length` (exactly so many), `lower` (lower case only)
+	    'hex' => function($value, $format, $options) {
+		if (!is_string($value) || $value === '' || !ctype_xdigit($value))
+		    return false;
+		if (!empty($options['lower']) && strtolower($value) !== $value)
+		    return false;
+		return !isset($options['length']) || strlen($value) === (int)$options['length'];
+	    },
+
+	    //CLD: 2026-12-04T10:00:00Z: `uuid`: 8-4-4-4-12 hexadecimal digits, any case (GUIDs too)
+	    'uuid' => function($value) {
+		return is_string($value) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $value) === 1;
+	    },
+
+	    //CLD: 2026-12-04T10:00:00Z: `apiPath`: a path of an API, after its address (a leading / ignored): not empty, no scheme (another address), no .., no spaces,
+	    //\ or #; option `query` => false: no ? either
+	    'apiPath' => function($value, $format, $options) {
+		if (!is_string($value))
+		    return false;
+		$path = ltrim($value, '/');
+		if ($path === '' || preg_match('~^[a-z]+:|\.\.|[\s\\\\#]~i', $path))
+		    return false;
+		return ($options['query'] ?? true) || !str_contains($path, '?');
+	    },
+
+	    //CLD: 2026-12-04T10:00:00Z: `currencyCode`: three capital letters (ISO 4217, e.g. EUR); `countryCode`: two capital letters (ISO 3166 alpha-2, e.g. RO),
+	    //option `alpha3`: three (e.g. ROU)
+	    'currencyCode' => function($value) {
+		return is_string($value) && preg_match('/^[A-Z]{3}$/', $value) === 1;
+	    },
+	    'countryCode' => function($value, $format, $options) {
+		return is_string($value) && preg_match(empty($options['alpha3']) ? '/^[A-Z]{2}$/' : '/^[A-Z]{3}$/', $value) === 1;
 	    },
 
 	    //add `uniqueInProject` validator for names

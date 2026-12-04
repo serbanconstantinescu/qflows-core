@@ -241,7 +241,7 @@ abstract class NodeAppZendesk extends \models\wf\WfNode {
 	$t = trim(\util\Expression::toText($value));
 	if ($t === '')
 	    return null;
-	if (preg_match('/^\d{1,15}$/', $t))
+	if (\util\Validator::rule('integer', $t, 'any', [ 'digits' => 15 ]))
 	    return (int)$t;
 	return $find($t, $label);
     }

@@ -197,7 +197,7 @@ class Zendesk {
 	if (preg_match('~/tickets/(\d+)~', $v, $m))
 	    $v = $m[1];
 	$v = ltrim($v, '#');
-	if (!preg_match('/^\d{1,15}$/', $v) || (int)$v < 1)
+	if (!\util\Validator::rule('integer', $v, 'any', [ 'digits' => 15, 'min' => 1 ]))
 	    throw new \RuntimeException("{$label}: not a ticket id (a number, e.g. 123): `" . mb_substr($v, 0, 60) . '`');
 	return (int)$v;
     }

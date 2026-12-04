@@ -103,7 +103,7 @@ class NodeAppEntraUsers extends NodeAppEntra {
     private function properties(\Closure $text) {
 	$p = array_filter([ 'displayName' => $text('displayName'), 'givenName' => $text('givenName'), 'surname' => $text('surname'), 'jobTitle' => $text('jobTitle'),
 	    'department' => $text('department'), 'usageLocation' => strtoupper($text('usageLocation')) ], fn($v) => $v !== '');
-	if (isset($p['usageLocation']) && !preg_match('/^[A-Z]{2}$/', $p['usageLocation']))
+	if (isset($p['usageLocation']) && !\util\Validator::rule('countryCode', $p['usageLocation']))
 	    throw new \RuntimeException('Usage location: two letters, e.g. RO');
 	return array_merge($p, (array)($this->jsonOf('more', 'More properties') ?? []));
     }

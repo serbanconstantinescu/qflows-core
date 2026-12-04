@@ -70,22 +70,10 @@ class PersonalData {
 	$tokens = explode(' ', $s);
 	for($n = count($tokens); $n > 0; $n--) {
 	    $iban = implode(' ', array_slice($tokens, 0, $n));
-	    if (self::validIban(str_replace(' ', '', $iban)))
+	    if (\util\Validator::rule('iban', $iban))
 		return $this->placeholder('IBAN', $iban) . ($n < count($tokens) ? ' ' . implode(' ', array_slice($tokens, $n)) : '');
 	}
 	return $s;
-    }
-
-    public static function validIban($iban) {
-	$iban = strtoupper($iban);
-	$length = strlen($iban);
-	if ($length < 15 || $length > 34)
-	    return false;
-	$rest = 0;
-	foreach(str_split(substr($iban, 4) . substr($iban, 0, 4)) as $c)
-	    foreach(str_split(ctype_digit($c) ? $c : (string)(ord($c) - 55)) as $d)
-		$rest = ($rest * 10 + (int)$d) % 97;
-	return $rest === 1;
     }
 
     //the phone in $s: all of it, else what follows its first word (`100 0721234567`)

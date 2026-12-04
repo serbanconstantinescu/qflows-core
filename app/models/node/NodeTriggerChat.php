@@ -141,7 +141,7 @@ class NodeTriggerChat extends \models\wf\WfNode {
 	    }
 	}
 	foreach(self::origins($config['embedOrigins'] ?? '') as $origin) {
-	    if (!preg_match('~^https?://[A-Za-z0-9.-]+(:\d+)?$~', $origin)) {
+	    if (!\util\Validator::rule('httpUrl', $origin, 'any', [ 'origin' => true ])) {
 		$this->errors('config', "Sites that may embed it: `{$origin}` is not an address such as https://www.example.com");
 		$valid = false;
 	    }

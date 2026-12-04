@@ -266,7 +266,7 @@ class SamlSettings extends \sys\BaseModel {
     }
 
     public function domainList() {
-	return array_values(array_filter(array_map(fn($d) => ltrim(trim($d), '@'), preg_split('/[\s,;]+/', (string)$this->domains)), fn($d) => $d !== ''));
+	return array_values(array_filter(array_map(fn($d) => mb_strtolower(ltrim(trim($d), '@')), preg_split('/[\s,;]+/', (string)$this->domains)), fn($d) => $d !== ''));
     }
 
     //the role of a person with groups $groups: [ role id, the group row matched (null: the default role) ]; [ null, null ] = refused. A row's group matches a value the
@@ -292,7 +292,7 @@ class SamlSettings extends \sys\BaseModel {
 	$valid = parent::validates($options);
 	foreach([ 'idpMetadataUrl', 'idpSsoUrl' ] as $key) {
 	    $url = trim((string)$this->$key);
-	    if ($url !== '' && (!filter_var($url, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $url))) {
+	    if ($url !== '' && !\util\Validator::rule('httpUrl', $url)) {
 		$this->errors($key, 'not a web address (https://...)');
 		$valid = false;
 	    }
@@ -311,7 +311,7 @@ class SamlSettings extends \sys\BaseModel {
 	    }
 	}
 	foreach($this->domainList() as $d) {
-	    if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $d)) {
+	    if (!\util\Validator::rule('hostname', $d, 'any', [ 'domain' => true ])) {
 		$this->errors('domains', "not a domain: `{$d}`");
 		$valid = false;
 	    }

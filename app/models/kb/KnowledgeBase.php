@@ -262,7 +262,7 @@ class KnowledgeBase extends \sys\BaseModel {
     //web page $url: its text (as Read a web page: public addresses only unless HTTP_STEPS_ALLOW_PRIVATE), its title; the key is the address
     public static function urlSource($url, $timeout) {
 	$url = trim((string)$url);
-	if (!preg_match('~^https?://[^\s/?#]+~i', $url))
+	if (!\util\Validator::rule('httpUrl', $url))
 	    throw new \ErrorException('the page address must start with http:// or https:// (got `' . mb_substr($url, 0, 100) . '`)');
 	$r = \models\node\NodeAppHttp::request('GET', $url, [], null, $timeout, \models\node\NodeAppHttp::guard());
 	$shown = preg_replace('/[?#].*$/', '', $url);
@@ -448,7 +448,7 @@ class KnowledgeBase extends \sys\BaseModel {
 		break;
 	    case 'url':
 		$url = trim((string)($src['url'] ?? ''));
-		if (!preg_match('~^https?://[^\s/?#]+~i', $url))
+		if (!\util\Validator::rule('httpUrl', $url))
 		    throw new \ErrorException('the page address must start with http:// or https://');
 		[ $key, $title, $extra ] = [ $url, preg_replace('/[?#].*$/', '', $url), [ 'url' => $url ] ];
 		$src = [ 'type' => 'url', 'url' => $url ];

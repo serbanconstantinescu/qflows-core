@@ -125,7 +125,7 @@ class GitHub {
 		$installation = (string)($all[0]['id'] ?? '');
 	    }
 	}
-	if (!preg_match('/^\d{1,20}$/', $installation))
+	if (!\util\Validator::rule('integer', $installation, 'any', [ 'digits' => 20 ]))
 	    throw new \RuntimeException('no installation of the app found');
 	$d = $this->send('POST', "/app/installations/{$installation}/access_tokens", [], (object)[], $jwt);
 	$until = strtotime((string)($d['expires_at'] ?? '')) ?: time() + 3000;
@@ -264,7 +264,7 @@ class GitHub {
 	if (preg_match('~/(?:issues|pull|pulls)/(\d+)~', $v, $m))
 	    $v = $m[1];
 	$v = ltrim($v, '#');
-	if (!preg_match('/^\d{1,10}$/', $v) || (int)$v < 1)
+	if (!\util\Validator::rule('integer', $v, 'any', [ 'digits' => 10, 'min' => 1 ]))
 	    throw new \RuntimeException("{$label}: a number, e.g. 12: `" . mb_substr($v, 0, 60) . '`');
 	return (int)$v;
     }

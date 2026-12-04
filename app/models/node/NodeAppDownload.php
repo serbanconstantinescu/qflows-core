@@ -105,7 +105,7 @@ class NodeAppDownload extends NodeAppHttp {
 	//a data: URL: no request
 	if (stripos($url, 'data:') === 0)
 	    return $this->saveDataUrl($url);
-	if (!preg_match('~^https?://[^\s/?#]+~i', $url))
+	if (!\util\Validator::rule('httpUrl', $url))
 	    throw new \ErrorException('Download File: the URL must start with http:// or https:// or be a data: URL (got `' . mb_substr($url, 0, 100) . '`)');
 	$shownUrl = preg_replace('/[?#].*$/', '', $url);
 

@@ -91,7 +91,7 @@ class ProjectInvite extends \sys\BaseModel {
     }
 
     public static function findByToken($token) {
-	if (!is_string($token) || !preg_match('/^[a-f0-9]{48}$/', $token))
+	if (!\util\Validator::rule('hex', $token, 'any', [ 'length' => 48 ]))
 	    return null;
 	return \V::app()->om->findOne('ProjectInvite', [ 'token_hash' => hash('sha256', $token), 'expires_at' => [ '$gt' => new \MongoDB\BSON\UTCDateTime() ] ]);
     }

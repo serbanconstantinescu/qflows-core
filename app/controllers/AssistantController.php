@@ -212,7 +212,7 @@ class AssistantController extends \sys\BaseController {
 	if ($provider === 'system')
 	    $resp->sendJSON([ 'error' => 'System uses the model of this installation: nothing to connect' ], true, 400);
 	$url = trim((string)($data['url'] ?? ''));
-	if ($url !== '' && !preg_match('~^https?://[^\s?#]+$~i', $url))
+	if ($url !== '' && !\util\Validator::rule('httpUrl', $url, 'any', [ 'query' => false ]))
 	    $resp->sendJSON([ 'error' => 'Server URL: an http:// or https:// URL, without ? or #' ], true, 400);
 	$key = (string)($data['api_key'] ?? '');
 	if ($key === '' && $provider === WorkflowAssistant::providerOf($saved) && $url === trim((string)$saved->url))

@@ -72,7 +72,7 @@ class NodeAppShopProducts extends NodeAppShopify {
     protected function productGid(\Closure $value) {
 	$v = $value('product');
 	$t = is_array($v) ? '' : trim(\util\Expression::toText($v));
-	if ($t !== '' && preg_match('/^[a-z0-9][a-z0-9-]*$/', $t) && !preg_match('/^\d+$/', $t)) {
+	if ($t !== '' && preg_match('/^[a-z0-9][a-z0-9-]*$/', $t) && !\util\Validator::rule('integer', $t)) {
 	    $p = $this->findOne('products', 'handle:' . \util\vendor\Shopify::quoted($t), 'id handle');
 	    if (!$p || $p['handle'] !== $t)
 		throw new \RuntimeException("Product: no product with the handle `{$t}`");

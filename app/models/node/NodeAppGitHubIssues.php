@@ -86,7 +86,7 @@ class NodeAppGitHubIssues extends NodeAppGitHub {
 	$t = trim(\util\Expression::toText($value));
 	if ($t === '')
 	    return null;
-	if (preg_match('/^\d{1,10}$/', $t))
+	if (\util\Validator::rule('integer', $t, 'any', [ 'digits' => 10 ]))
 	    return (int)$t;
 	[ $all ] = $this->gh->pages("/repos/{$repo}/milestones", [ 'state' => 'all' ], 500);
 	foreach($all as $m)

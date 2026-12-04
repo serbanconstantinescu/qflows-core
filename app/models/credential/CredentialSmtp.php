@@ -85,7 +85,7 @@ class CredentialSmtp extends \models\Credential {
     //the server as util\EmailSend::transmit takes it (the host's checked address; $aid: the account whose setting allows private network addresses)
     public function server($aid) {
 	$host = trim((string)$this->host, " []");
-	if (!preg_match('/^[A-Za-z0-9.\-:]+$/', $host))
+	if (!\util\Validator::rule('hostname', $host) && !\util\Validator::rule('ip', $host))
 	    throw new \RuntimeException('SMTP server: not a host name or IP address: `' . mb_substr($host, 0, 64) . '`');
 	$address = $host;
 	if (!self::$testing) {

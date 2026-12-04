@@ -601,7 +601,7 @@ class NodeAppTable extends \models\wf\WfNode {
     private function pageSize($key, $label, $default, $lower, $upper) {
 	$v = $this->cfg($key, $default);
 	$v = trim(\util\Expression::toText($this->renderValue($v === null || $v === '' ? $default : $v)));
-	if (!preg_match('/^\d+$/', $v) || (int)$v < $lower || ($upper !== null && (int)$v > $upper))
+	if (!\util\Validator::rule('integer', $v, 'any', [ 'min' => $lower, 'max' => $upper ]))
 	    throw new \ErrorException("{$label}: `{$v}` is not a whole number " . ($upper === null ? "of {$lower} or more" : "from {$lower} to {$upper}"));
 	return (int)$v;
     }

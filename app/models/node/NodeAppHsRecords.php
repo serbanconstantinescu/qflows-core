@@ -89,7 +89,7 @@ class NodeAppHsRecords extends NodeAppHubSpot {
 	if (is_array($value))
 	    $value = $value['id'] ?? $value['hs_object_id'] ?? '';
 	$v = trim(\util\Expression::toText($value));
-	if (!preg_match('/^\d{1,20}$/', $v))
+	if (!\util\Validator::rule('integer', $v, 'any', [ 'digits' => 20 ]))
 	    throw new \RuntimeException("{$label}: not a record ID: `" . mb_substr($v, 0, 60) . '`');
 	return $v;
     }

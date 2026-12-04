@@ -126,7 +126,7 @@ class McpserverCommand extends \sys\BaseController {
     //--account (an account) and --server (an MCP server)
     private function target($req) {
 	$aid = (string)($req->params['account'] ?? '');
-	$acct = preg_match('/^[a-f0-9]{24}$/', $aid) ? \V::app()->om->findById('Account', $aid) : null;
+	$acct = \util\Validator::rule('oid', $aid) ? \V::app()->om->findById('Account', $aid) : null;
 	if (!$acct)
 	    $this->fail('--account=<id>: an account');
 	$id = (string)($req->params['server'] ?? '');

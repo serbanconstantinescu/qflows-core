@@ -180,7 +180,7 @@ class Http {
 	$host = trim((string)$host, '[]');
 	if ($host === '')
 	    return [ [], 'no host' ];
-	if (filter_var($host, FILTER_VALIDATE_IP))
+	if (\util\Validator::rule('ip', $host))
 	    $ips = [ $host ];
 	else {
 	    //IPv4 through the system's resolver (as curl: /etc/hosts too), IPv6 from DNS
@@ -224,7 +224,7 @@ class Http {
 		return $r;
 	    }
 	    $host = trim($parts['host'], '[]');
-	    if (!filter_var($host, FILTER_VALIDATE_IP)) {
+	    if (!\util\Validator::rule('ip', $host)) {
 		$port = (int)($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
 		$opts[CURLOPT_RESOLVE] = [ "{$host}:{$port}:" . (str_contains($ips[0], ':') ? '[' . $ips[0] . ']' : $ips[0]) ];
 	    }

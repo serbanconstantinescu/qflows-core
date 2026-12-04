@@ -297,7 +297,7 @@ class Auth {
 	$email = mb_strtolower(Client::first($entry, $s->get('attrEmail')));
 	if ($email === '' && $s->isAd())
 	    $email = mb_strtolower(Client::first($entry, 'userPrincipalName'));
-	if (!filter_var($email, FILTER_VALIDATE_EMAIL))
+	if (!\util\Validator::rule('email', $email))
 	    $email = '';
 	$first = trim(Client::first($entry, $s->get('attrFirstname')));
 	$last = trim(Client::first($entry, $s->get('attrLastname')));

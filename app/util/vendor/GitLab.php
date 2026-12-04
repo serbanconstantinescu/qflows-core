@@ -181,7 +181,7 @@ class GitLab {
 	    $v = trim((string)($this->cred->defaultProject ?? ''));
 	if ($v === '')
 	    throw new \RuntimeException("{$label}: empty, and the credential has no default project");
-	if (preg_match('/^\d{1,20}$/', $v))
+	if (\util\Validator::rule('integer', $v, 'any', [ 'digits' => 20 ]))
 	    return $v;
 	if (preg_match('~^https?://[^/]+/(.+?)(?:/-/.*|\.git)?/?$~', $v, $m))
 	    $v = $m[1];
@@ -198,7 +198,7 @@ class GitLab {
 	if (preg_match('~/-/(?:issues|merge_requests|work_items)/(\d+)~', $v, $m))
 	    $v = $m[1];
 	$v = ltrim($v, '#!');
-	if (!preg_match('/^\d{1,10}$/', $v) || (int)$v < 1)
+	if (!\util\Validator::rule('integer', $v, 'any', [ 'digits' => 10, 'min' => 1 ]))
 	    throw new \RuntimeException("{$label}: a number, e.g. 12: `" . mb_substr($v, 0, 60) . '`');
 	return (int)$v;
     }

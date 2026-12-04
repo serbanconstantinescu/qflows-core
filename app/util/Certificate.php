@@ -185,8 +185,8 @@ class Certificate {
 	    $names = [ (string)$commonName ];
 	foreach($names as $n) {
 	    $n = strtolower(rtrim(trim($n), '.'));
-	    if (filter_var($host, FILTER_VALIDATE_IP)) {
-		if (filter_var($n, FILTER_VALIDATE_IP) && inet_pton($n) === inet_pton($host))
+	    if (\util\Validator::rule('ip', $host)) {
+		if (\util\Validator::rule('ip', $n) && inet_pton($n) === inet_pton($host))
 		    return true;
 		continue;
 	    }

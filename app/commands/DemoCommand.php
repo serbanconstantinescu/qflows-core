@@ -647,7 +647,7 @@ J;
     //the host of this server's address when it is a public https one (the demo instance), else null
     private static function serverHost($base) {
 	$host = (string)parse_url($base, PHP_URL_HOST);
-	if (parse_url($base, PHP_URL_SCHEME) !== 'https' || $host === '' || $host === 'localhost' || filter_var($host, FILTER_VALIDATE_IP) || !str_contains($host, '.'))
+	if (parse_url($base, PHP_URL_SCHEME) !== 'https' || $host === '' || $host === 'localhost' || \util\Validator::rule('ip', $host) || !str_contains($host, '.'))
 	    return null;
 	return in_array($host, [ 'www.qflows.eu', 'example.com', 'expired.badssl.com' ], true) ? null : $host;
     }

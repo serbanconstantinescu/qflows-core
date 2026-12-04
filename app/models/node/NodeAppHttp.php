@@ -240,7 +240,7 @@ class NodeAppHttp extends \models\wf\WfNode {
 	    throw new \ErrorException("HTTP Request: unknown method `{$method}`");
 
 	$url = trim($this->textOf($this->cfg('url', '')));
-	if (!preg_match('~^https?://[^\s/?#]+~i', $url))
+	if (!\util\Validator::rule('httpUrl', $url))
 	    throw new \ErrorException('HTTP Request: the URL must start with http:// or https:// (got `' . mb_substr($url, 0, 100) . '`)');
 	$shownUrl = preg_replace('/[?#].*$/', '', $url);
 

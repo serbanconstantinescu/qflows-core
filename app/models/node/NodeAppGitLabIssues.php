@@ -84,7 +84,7 @@ class NodeAppGitLabIssues extends NodeAppGitLab {
 	$t = trim(\util\Expression::toText($value));
 	if ($t === '')
 	    return null;
-	if (preg_match('/^\d{1,20}$/', $t))
+	if (\util\Validator::rule('integer', $t, 'any', [ 'digits' => 20 ]))
 	    return (int)$t;
 	$found = $this->gl->request('GET', "/projects/{$project}/milestones", [ 'title' => $t ]);
 	if (!isset($found[0]['id']))
@@ -97,7 +97,7 @@ class NodeAppGitLabIssues extends NodeAppGitLab {
 	$t = trim(\util\Expression::toText($v));
 	if ($t === '')
 	    return null;
-	if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $t) && checkdate((int)substr($t, 5, 2), (int)substr($t, 8, 2), (int)substr($t, 0, 4)))
+	if (\util\Validator::rule('dateFormat', $t, 'any', [ 'format' => 'Y-m-d' ]))
 	    return $t;
 	$ts = strtotime($t);
 	if ($ts === false)

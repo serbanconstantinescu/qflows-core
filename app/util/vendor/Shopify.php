@@ -251,7 +251,7 @@ class Shopify {
 	$v = trim(Expression::toText($value));
 	if ($v === '')
 	    throw new \RuntimeException("{$label}: empty");
-	if (preg_match('/^\d{1,20}$/', $v))
+	if (\util\Validator::rule('integer', $v, 'any', [ 'digits' => 20 ]))
 	    return "gid://shopify/{$type}/{$v}";
 	if (preg_match(self::GID, $v, $m)) {
 	    if ($m[1] !== $type)

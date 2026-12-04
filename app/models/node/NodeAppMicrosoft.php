@@ -266,7 +266,7 @@ abstract class NodeAppMicrosoft extends \models\wf\WfNode {
 		$emails[] = trim($a['email']);
 	}
 	foreach($emails as $email) {
-	    if (!filter_var($email, FILTER_VALIDATE_EMAIL))
+	    if (!\util\Validator::rule('email', $email))
 		throw new \RuntimeException('not an email address: `' . mb_substr($email, 0, 100) . '`');
 	}
 	return array_values(array_unique($emails));

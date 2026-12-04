@@ -85,7 +85,7 @@ class Tiers {
 	$c = self::$accounts[$aid] ?? null;
 	if ($c === null || time() - $c[1] >= 30) {
 	    $om = \V::app()->om;
-	    $c = self::$accounts[$aid] = [ preg_match('/^[a-f0-9]{24}$/', $aid) ? $om->acrossAccounts(fn() => $om->findById('Account', $aid)) : null, time() ];
+	    $c = self::$accounts[$aid] = [ \util\Validator::rule('oid', $aid) ? $om->acrossAccounts(fn() => $om->findById('Account', $aid)) : null, time() ];
 	}
 	return $c[0];
     }

@@ -33,7 +33,7 @@ class NodeAppInfobipApi extends NodeAppInfobip {
     protected function runOperation($operation, \Closure $text, \Closure $value) {
 	$method = isset(self::METHODS[(string)$this->cfg('method', 'GET')]) ? (string)$this->cfg('method', 'GET') : 'GET';
 	$path = preg_replace('~^https://[a-z0-9-]+\.api(-[a-z0-9]+)?\.infobip\.com~i', '', $text('path'));
-	if ($path === '' || preg_match('~^https?://~i', $path))
+	if (!\util\Validator::rule('apiPath', $path))
 	    throw new \RuntimeException('Path: after the base URL, e.g. /sms/1/logs');
 	$query = $this->jsonOf('query', 'Query');
 	array_walk_recursive($query, function(&$v) {

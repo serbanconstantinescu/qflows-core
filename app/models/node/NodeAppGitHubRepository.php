@@ -178,7 +178,7 @@ class NodeAppGitHubRepository extends NodeAppGitHub {
 		if ($name === null)
 		    throw new \RuntimeException('Branch: the new branch\'s name');
 		$from = self::ref($value('ref')) ?? $this->defaultBranch($repo);
-		$sha = preg_match('/^[0-9a-f]{40}$/', $from) ? $from : (string)($this->gh->request('GET', "/repos/{$repo}/commits/" . rawurlencode($from), [], null, [])['sha'] ?? '');
+		$sha = \util\Validator::rule('hex', $from, 'any', [ 'length' => 40, 'lower' => true ]) ? $from : (string)($this->gh->request('GET', "/repos/{$repo}/commits/" . rawurlencode($from), [], null, [])['sha'] ?? '');
 		$d = $this->gh->request('POST', "/repos/{$repo}/git/refs", [], [ 'ref' => "refs/heads/{$name}", 'sha' => $sha ]);
 		return [ [ 'name' => $name, 'sha' => (string)($d['object']['sha'] ?? $sha), 'from' => $from ], "branch {$name} created from {$from}" ];
 	    case 'tags':
@@ -206,7 +206,7 @@ class NodeAppGitHubRepository extends NodeAppGitHub {
 	    case 'uploadAsset':
 		$tag = self::ref($value('tag'));
 		$release = null;
-		if ($tag !== null && preg_match('/^\d{1,20}$/', $tag)) {
+		if ($tag !== null && \util\Validator::rule('integer', $tag, 'any', [ 'digits' => 20 ])) {
 		    try {
 			$release = $this->gh->request('GET', "/repos/{$repo}/releases/{$tag}");
 		    } catch (\RuntimeException $e) {

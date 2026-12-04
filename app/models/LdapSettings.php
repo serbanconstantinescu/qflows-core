@@ -211,7 +211,7 @@ class LdapSettings extends \sys\BaseModel {
     }
 
     public function domainList() {
-	return array_values(array_filter(array_map(fn($d) => ltrim(trim($d), '@'), preg_split('/[\s,;]+/', (string)$this->domains)), fn($d) => $d !== ''));
+	return array_values(array_filter(array_map(fn($d) => mb_strtolower(ltrim(trim($d), '@')), preg_split('/[\s,;]+/', (string)$this->domains)), fn($d) => $d !== ''));
     }
 
     public function validates($options = []) {
@@ -244,7 +244,7 @@ class LdapSettings extends \sys\BaseModel {
 	    $valid = false;
 	}
 	foreach($this->domainList() as $d) {
-	    if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $d)) {
+	    if (!\util\Validator::rule('hostname', $d, 'any', [ 'domain' => true ])) {
 		$this->errors('domains', "not a domain: `{$d}`");
 		$valid = false;
 	    }

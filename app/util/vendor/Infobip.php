@@ -117,7 +117,7 @@ class Infobip {
     public static function number($v, $label = 'To') {
 	$t = preg_replace('/[\s().\-\/]/', '', trim(Expression::toText($v)));
 	$t = preg_replace('/^(\+|00)/', '', $t);
-	if (!preg_match('/^\d{6,15}$/', $t))
+	if (!\util\Validator::rule('integer', $t, 'any', [ 'digits' => [ 6, 15 ] ]))
 	    throw new \RuntimeException("{$label}: not a phone number in international format (e.g. 40722123456 or +40 722 123 456): `" . mb_substr(Expression::toText($v), 0, 40) . '`');
 	return $t;
     }

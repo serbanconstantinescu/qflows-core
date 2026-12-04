@@ -34,7 +34,7 @@ class NodeAppYousignApi extends NodeAppYousign {
     protected function runOperation($operation, \Closure $text, \Closure $value) {
 	$method = isset(self::METHODS[(string)$this->cfg('method', 'GET')]) ? (string)$this->cfg('method', 'GET') : 'GET';
 	$path = preg_replace('~^https://api(-sandbox)?\.yousign\.app/v3~i', '', $text('path'));
-	if ($path === '' || preg_match('~^https?://~i', $path))
+	if (!\util\Validator::rule('apiPath', $path))
 	    throw new \RuntimeException('Path: after /v3, e.g. /signature_requests');
 	$query = $this->jsonOf('query', 'Query');
 	$body = $this->settingOf('body');

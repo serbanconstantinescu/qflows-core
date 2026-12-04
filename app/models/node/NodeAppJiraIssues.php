@@ -217,7 +217,7 @@ class NodeAppJiraIssues extends NodeAppJira {
 		if (trim((string)($f['summary'] ?? '')) === '')
 		    throw new \RuntimeException('Summary: required to create an issue');
 		$type = $text('issueType') ?: 'Task';
-		$f = [ 'project' => [ 'key' => strtoupper($text('project')) ], 'issuetype' => preg_match('/^\d+$/', $type) ? [ 'id' => $type ] : [ 'name' => $type ] ] + $f;
+		$f = [ 'project' => [ 'key' => strtoupper($text('project')) ], 'issuetype' => \util\Validator::rule('integer', $type) ? [ 'id' => $type ] : [ 'name' => $type ] ] + $f;
 		if (($p = $text('parent')) !== '')
 		    $f['parent'] = [ 'key' => \util\vendor\Jira::issueKey($p, 'Parent') ];
 		$made = (array)$J->request('POST', "{$api}/issue", [], [ 'fields' => $f ]);

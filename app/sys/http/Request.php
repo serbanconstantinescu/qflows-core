@@ -63,7 +63,7 @@ class Request {
 	$proxies = $config['trusted_proxies'] ?? [];
 	if (!empty($proxies) && !empty($_SERVER['HTTP_X_FORWARDED_FOR']) && static::ipIn($this->userIP, $proxies)) {
 	    foreach(array_reverse(array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']))) as $ip) {
-		if (!filter_var($ip, FILTER_VALIDATE_IP))
+		if (!\util\Validator::rule('ip', $ip))
 		    break;
 		$this->userIP = $ip;
 		if (!static::ipIn($ip, $proxies))

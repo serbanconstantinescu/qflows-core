@@ -180,7 +180,7 @@ class Slack {
 	$secret = (string)$secret;
 	$timestamp = trim((string)$timestamp);
 	$signature = strtolower(trim((string)$signature));
-	if ($secret === '' || !preg_match('/^\d{1,12}$/', $timestamp) || !str_starts_with($signature, 'v0='))
+	if ($secret === '' || !\util\Validator::rule('integer', $timestamp, 'any', [ 'digits' => 12 ]) || !str_starts_with($signature, 'v0='))
 	    return false;
 	if (abs(($now ?? time()) - (int)$timestamp) > self::MAX_AGE)
 	    return false;

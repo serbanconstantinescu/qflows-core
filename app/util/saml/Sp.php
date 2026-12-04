@@ -343,8 +343,7 @@ class Sp {
 
     public static function fetch($url) {
 	$url = trim((string)$url);
-	$parts = parse_url($url);
-	if (!filter_var($url, FILTER_VALIDATE_URL) || strtolower($parts['scheme'] ?? '') !== 'https' || empty($parts['host']))
+	if (!\util\Validator::rule('httpUrl', $url, 'any', [ 'https' => true ]))
 	    throw new SamlException('not an https:// address');
 	//a public address only (not this machine, nor its network), the one connected to
 	//through util\Http (its `public` guard)

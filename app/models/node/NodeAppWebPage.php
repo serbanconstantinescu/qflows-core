@@ -58,7 +58,7 @@ class NodeAppWebPage extends NodeAppHttp {
     public function execute($edgeId = null) {
 	$vars = $this->exec->expressionVariables();
 	$url = trim(\util\Expression::toText(\util\Expression::render((string)$this->cfg('url', ''), $vars)));
-	if (!preg_match('~^https?://[^\s/?#]+~i', $url))
+	if (!\util\Validator::rule('httpUrl', $url))
 	    throw new \ErrorException('Read a web page: the address must start with http:// or https:// (got `' . mb_substr($url, 0, 100) . '`)');
 	$shownUrl = preg_replace('/[?#].*$/', '', $url);
 

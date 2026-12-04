@@ -75,7 +75,7 @@ class NodeAppMailjetEmail extends NodeAppEmailService {
 		if ($m['subject'] !== '')
 		    $msg['Subject'] = $m['subject'];
 		if ($m['template'] !== null) {
-		    if (!preg_match('/^\d{1,12}$/', $m['template']))
+		    if (!\util\Validator::rule('integer', $m['template'], 'any', [ 'digits' => 12 ]))
 			throw new \RuntimeException('Template: Mailjet\'s template ID, a number');
 		    $msg['TemplateID'] = (int)$m['template'];
 		    $msg['TemplateLanguage'] = true;

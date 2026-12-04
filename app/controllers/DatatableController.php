@@ -275,7 +275,7 @@ class DatatableController extends \sys\BaseController {
     //the kept upload $token of this user (its meta), or null
     private function keptUpload($token) {
 	$dir = $this->importDir();
-	$meta = preg_match('/^[0-9a-f]{32}$/', (string)$token) && is_file("{$dir}/{$token}.json") ? json_decode(file_get_contents("{$dir}/{$token}.json"), true) : null;
+	$meta = \util\Validator::rule('hex', (string)$token, 'any', [ 'length' => 32 ]) && is_file("{$dir}/{$token}.json") ? json_decode(file_get_contents("{$dir}/{$token}.json"), true) : null;
 	if (empty($meta) || $meta['aid'] !== (string)$this->account->_id || $meta['user'] !== (string)\V::app()->user->_id || !is_file("{$dir}/{$token}.{$meta['ext']}"))
 	    return null;
 	return $meta;

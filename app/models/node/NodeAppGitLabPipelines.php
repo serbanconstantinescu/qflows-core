@@ -92,7 +92,7 @@ class NodeAppGitLabPipelines extends NodeAppGitLab {
 	$v = trim(\util\Expression::toText($value));
 	if (preg_match('~/(?:pipelines|jobs)/(\d+)~', $v, $m))
 	    $v = $m[1];
-	if (!preg_match('/^\d{1,20}$/', $v))
+	if (!\util\Validator::rule('integer', $v, 'any', [ 'digits' => 20 ]))
 	    throw new \RuntimeException("{$label}: an ID (a number) or its address: `" . mb_substr($v, 0, 80) . '`');
 	return $v;
     }

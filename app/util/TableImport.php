@@ -170,7 +170,7 @@ class TableImport {
 	    }
 	}
 
-	if (self::allAre($values, fn($v) => filter_var(trim((string)$v), FILTER_VALIDATE_EMAIL) !== false))
+	if (self::allAre($values, fn($v) => \util\Validator::rule('email', trim((string)$v))))
 	    return [ 'type' => 'email', 'format' => null ];
 
 	foreach($values as $v) {

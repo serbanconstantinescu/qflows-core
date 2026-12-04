@@ -91,7 +91,7 @@ class Servers {
 	if (isset($in['command']) || (isset($in['type']) && !in_array((string)$in['type'], [ 'http', 'streamable-http' ], true)))
 	    return [ null, 'Only HTTP servers (Streamable HTTP: "type": "http", a url) are supported, not those started by a command' ];
 	$url = trim((string)($in['url'] ?? ''));
-	if (!preg_match('#^https?://[^\s/]+#i', $url) || filter_var($url, FILTER_VALIDATE_URL) === false)
+	if (!\util\Validator::rule('httpUrl', $url))
 	    return [ null, 'URL: the server\'s MCP endpoint (http://... or https://...)' ];
 	$label = trim((string)($in['label'] ?? ''));
 	if ($label === '' || mb_strlen($label) > 80)

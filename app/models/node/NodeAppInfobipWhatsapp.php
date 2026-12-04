@@ -104,7 +104,7 @@ class NodeAppInfobipWhatsapp extends NodeAppInfobip {
 		if (!isset(self::MEDIA[$type]))
 		    throw new \RuntimeException('Kind: not one of the choices');
 		$url = $text('mediaUrl');
-		if (!preg_match('~^https://\S+$~i', $url))
+		if (!\util\Validator::rule('httpUrl', $url, 'any', [ 'https' => true ]))
 		    throw new \RuntimeException('File address: an https address');
 		$content = array_filter([ 'mediaUrl' => $url, 'caption' => $type !== 'audio' ? $text('caption') : '', 'filename' => $type === 'document' ? $text('filename') : '' ], fn($v) => $v !== '');
 		$sent = [];

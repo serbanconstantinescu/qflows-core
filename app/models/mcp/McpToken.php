@@ -95,7 +95,7 @@ class McpToken extends \sys\BaseModel {
     //the token record of $token, or null
     public static function findByToken($token) {
 	$token = (string)$token;
-	if (!preg_match('/^' . self::PREFIX . '[a-f0-9]{40}$/', $token))
+	if (!str_starts_with($token, self::PREFIX) || !\util\Validator::rule('hex', substr($token, strlen(self::PREFIX)), 'any', [ 'length' => 40, 'lower' => true ]))
 	    return null;
 	return \V::app()->om->findOne('McpToken', [ 'token_hash' => hash('sha256', $token) ]);
     }

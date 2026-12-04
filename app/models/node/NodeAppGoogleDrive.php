@@ -633,7 +633,7 @@ class NodeAppGoogleDrive extends NodeAppGoogle {
 	$to = 'anyone with the link';
 	if (in_array($with, [ 'user', 'group' ], true)) {
 	    $to = trim($text('email'));
-	    if (!filter_var($to, FILTER_VALIDATE_EMAIL))
+	    if (!\util\Validator::rule('email', $to))
 		throw new \RuntimeException('not an email address: `' . mb_substr($to, 0, 100) . '`');
 	    $permission['emailAddress'] = $to;
 	    $notify = (bool)$this->cfg('notify', true);
@@ -643,7 +643,7 @@ class NodeAppGoogleDrive extends NodeAppGoogle {
 		$query['emailMessage'] = $message;
 	} elseif ($with === 'domain') {
 	    $to = strtolower(trim($text('domain')));
-	    if (!preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $to))
+	    if (!\util\Validator::rule('hostname', $to, 'any', [ 'domain' => true ]))
 		throw new \RuntimeException('not a domain: `' . mb_substr($to, 0, 100) . '`');
 	    $permission['domain'] = $to;
 	}

@@ -60,7 +60,7 @@ class NodeAppShopStore extends NodeAppShopify {
 		if (!isset(NodeTriggerShopify::TOPICS[$topic]))
 		    throw new \RuntimeException("Topic: not one Shopify has: `{$topic}`");
 		$url = $text('address');
-		if (!preg_match('~^https://[^\s/?#]+(/\S*)?$~', $url))
+		if (!\util\Validator::rule('httpUrl', $url, 'any', [ 'https' => true ]))
 		    throw new \RuntimeException('Address: an https:// address');
 		$w = self::subscribe($S, $topic, $url);
 		return [ $w, "{$topic} → {$url}" ];

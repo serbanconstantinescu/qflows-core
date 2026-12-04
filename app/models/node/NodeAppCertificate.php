@@ -165,7 +165,7 @@ class NodeAppCertificate extends NodeAppHttp {
 	    'verify_peer' => false,
 	    'verify_peer_name' => false,
 	    'allow_self_signed' => true,
-	    'SNI_enabled' => !filter_var($sni, FILTER_VALIDATE_IP),
+	    'SNI_enabled' => !\util\Validator::rule('ip', $sni),
 	    'peer_name' => $sni,
 	] ]);
 	$remote = 'ssl://' . (str_contains($target, ':') ? "[{$target}]" : $target) . ":{$port}";
@@ -192,7 +192,7 @@ class NodeAppCertificate extends NodeAppHttp {
 
     //the certificates of a file at a URL (PEM: each one in it, in order; else one certificate: a bare base64 body or DER)
     protected function readFile($url, $timeout) {
-	if (!preg_match('~^https?://[^\s/?#]+~i', $url))
+	if (!\util\Validator::rule('httpUrl', $url))
 	    throw new \RuntimeException('the file\'s URL must start with http:// or https://');
 	$r = \util\Http::request('GET', $url, self::guard() + [ 'timeout' => $timeout, 'maxBytes' => self::MAX_FILE, 'redirects' => 5 ]);
 	if ($r['tooLarge'])

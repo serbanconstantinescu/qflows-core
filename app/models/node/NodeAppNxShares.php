@@ -72,7 +72,7 @@ class NodeAppNxShares extends NodeAppNextcloud {
 	if (is_array($v))
 	    $v = $v['id'] ?? '';
 	$t = trim(\util\Expression::toText($v));
-	if (!preg_match('/^\d{1,12}$/', $t) && !preg_match('/^ocinternal:\d+$/', $t))
+	if (!\util\Validator::rule('integer', $t, 'any', [ 'digits' => 12 ]) && !preg_match('/^ocinternal:\d+$/', $t))
 	    throw new \RuntimeException('Share: not a share ID: `' . mb_substr($t, 0, 40) . '`');
 	return $t;
     }

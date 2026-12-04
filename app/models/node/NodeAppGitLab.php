@@ -225,7 +225,7 @@ abstract class NodeAppGitLab extends \models\wf\WfNode {
 	$ids = [];
 	foreach(self::names($value) as $u) {
 	    $u = ltrim($u, '@');
-	    if (preg_match('/^\d{1,20}$/', $u)) {
+	    if (\util\Validator::rule('integer', $u, 'any', [ 'digits' => 20 ])) {
 		$ids[] = (int)$u;
 		continue;
 	    }

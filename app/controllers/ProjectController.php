@@ -210,7 +210,7 @@ class ProjectController extends \sys\BaseController {
 	    chmod("{$dir}/{$token}", 0600);
 	} else {
 	    $token = (string)($data['token'] ?? '');
-	    $saved = preg_match('/^[0-9a-f]{32}$/', $token) && is_file("{$dir}/{$token}") ? json_decode((string)\V::app()->security->decrypt((string)file_get_contents("{$dir}/{$token}")), true) : null;
+	    $saved = \util\Validator::rule('hex', $token, 'any', [ 'length' => 32 ]) && is_file("{$dir}/{$token}") ? json_decode((string)\V::app()->security->decrypt((string)file_get_contents("{$dir}/{$token}")), true) : null;
 	    if (!is_array($saved) || array_intersect_key($saved, $owner) !== $owner)
 		$this->backTo($project, 'transfer', 'Not imported', 'The uploaded file is no longer available: upload it again');
 	    $bundle = $saved['bundle'];

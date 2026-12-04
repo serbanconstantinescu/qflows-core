@@ -237,7 +237,7 @@ abstract class NodeAppSlack extends \models\wf\WfNode {
 	$v = trim(\util\Expression::toText($value));
 	if (preg_match('/^<?@?([UW][A-Z0-9]{6,})>?$/', $v, $m))
 	    return $m[1];
-	if (str_contains($v, '@') && filter_var($v, FILTER_VALIDATE_EMAIL)) {
+	if (str_contains($v, '@') && \util\Validator::rule('email', $v)) {
 	    try {
 		return (string)($this->slack->call('users.lookupByEmail', [ 'email' => $v ])['user']['id'] ?? '');
 	    } catch (\RuntimeException $e) {
@@ -262,7 +262,7 @@ abstract class NodeAppSlack extends \models\wf\WfNode {
 	if (is_array($value))
 	    $value = $value['id'] ?? $value['email'] ?? '';
 	$v = trim(\util\Expression::toText($value));
-	if (preg_match('/^<?@?([UW][A-Z0-9]{6,})>?$/', $v) || (str_contains($v, '@') && filter_var($v, FILTER_VALIDATE_EMAIL)))
+	if (preg_match('/^<?@?([UW][A-Z0-9]{6,})>?$/', $v) || (str_contains($v, '@') && \util\Validator::rule('email', $v)))
 	    return (string)($this->slack->call('conversations.open', [ 'users' => $this->userId($v, $label) ])['channel']['id'] ?? '');
 	return $this->channel($v, $label);
     }

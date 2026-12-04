@@ -160,7 +160,7 @@ class FtpClient {
 
     //an MD5 fingerprint: 32 hex digits, with or without colons, `MD5:` prefix allowed
     public static function isFingerprint($value) {
-	return preg_match('/^[0-9a-f]{32}$/', self::fingerprint($value)) === 1;
+	return \util\Validator::rule('hex', self::fingerprint($value), 'any', [ 'length' => 32, 'lower' => true ]);
     }
 
     //a fingerprint as libcurl wants it (32 lower-case hex digits), or as people read it (aa:bb:...)

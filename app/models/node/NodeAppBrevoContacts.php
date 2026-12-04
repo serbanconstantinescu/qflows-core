@@ -62,7 +62,7 @@ class NodeAppBrevoContacts extends NodeAppEmailService {
 	    $p = trim(is_array($p) ? (string)($p['id'] ?? '') : \util\Expression::toText($p));
 	    if ($p === '')
 		continue;
-	    if (!preg_match('/^\d{1,10}$/', $p))
+	    if (!\util\Validator::rule('integer', $p, 'any', [ 'digits' => 10 ]))
 		throw new \RuntimeException("{$label}: not a list ID: `" . mb_substr($p, 0, 30) . '`');
 	    $ids[] = (int)$p;
 	}
@@ -103,7 +103,7 @@ class NodeAppBrevoContacts extends NodeAppEmailService {
 
 	    case 'list':
 		$list = $text('listId');
-		if ($list !== '' && !preg_match('/^\d{1,10}$/', $list))
+		if ($list !== '' && !\util\Validator::rule('integer', $list, 'any', [ 'digits' => 10 ]))
 		    throw new \RuntimeException('List ID: a number');
 		$since = $text('modifiedSince');
 		$q = [];
@@ -129,7 +129,7 @@ class NodeAppBrevoContacts extends NodeAppEmailService {
 	    case 'add':
 	    case 'remove':
 		$list = $text('listId');
-		if (!preg_match('/^\d{1,10}$/', $list))
+		if (!\util\Validator::rule('integer', $list, 'any', [ 'digits' => 10 ]))
 		    throw new \RuntimeException('List ID: a number');
 		$emails = array_column(self::addressesOf($value('emails'), 'Addresses'), 'email');
 		if (!$emails)

@@ -185,7 +185,7 @@ class SysCommand extends \sys\BaseController {
 	$id = $req->params['account'] ?? null;
 	$accounts = \V::app()->om->find('Account');
 	if ($id) {
-	    $acct = preg_match('/^[a-f0-9]{24}$/', (string)$id) ? \V::app()->om->findById('Account', $id) : null;
+	    $acct = \util\Validator::rule('oid', (string)$id) ? \V::app()->om->findById('Account', $id) : null;
 	    if (!$acct) {
 		echo "account not found: {$id}\n";
 		exit(1);
