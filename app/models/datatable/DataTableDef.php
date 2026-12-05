@@ -162,23 +162,17 @@ class DataTableDef extends \sys\BaseModel {
     //rows, shared by the Data Table step (models\node\NodeAppTable) and the MCP server's data table tools (util\mcp\ServerTools);
     //messages are \ErrorException for the user
 
-    //the table's columns: [ key => Field ] (its row model's schema, without the system fields)
     //CLD: 2026-11-28T10:00:00Z: its rows (or, $columns, its columns) changed: the account's open pages told (views/datatable/manage.php: datatable::changed; a shared table is
     //seen from other projects). $every: at most once in so many seconds from this process (util\Daemon::push)
     public function pushChanged($columns = false, $every = 0) {
 	\util\Daemon::push('datatable::changed', [ 'aid' => $this->aid ], [ 'table' => (string)$this->_id, 'columns' => (bool)$columns ], $every);
     }
 
+    //CLD: 2026-12-05T12:00:00+02:00: the table's columns: [ key => Field ], from its stored Field records (om->fieldDefs, cached), not bound to a row
     public function columns() {
-	if (!\V::app()->om->isDefined($this->iname))
-	    \V::app()->om->registerDataTables();
-	if (!\V::app()->om->isDefined($this->iname))
-	    return [];
 	$columns = [];
-	foreach(\V::app()->om->create($this->iname, [])->schema as $key => $f) {
-	    if (!in_array($key, [ '_id', 'aid', 'created_at', 'updated_at' ], true))
-		$columns[$key] = $f;
-	}
+	foreach(\V::app()->om->fieldDefs($this->iname) as $fDef)
+	    $columns[$fDef['key']] = \sys\fields\Field::create($fDef, [ 'exists' => true, 'objectName' => 'Field' ]);
 	return $columns;
     }
 
