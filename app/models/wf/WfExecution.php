@@ -96,9 +96,6 @@ class WfExecution extends \sys\BaseModel {
     //values of $input['vars'] become the first variables); $startNode: wfid of the trigger step that started it; only that step gets a token (default: all trigger steps)
     //CLD: 2026-12-01T12:00:00Z: $id: the execution's id when it was named beforehand (a scheduled run: util\Scheduler::tick), null = a new one
     public static function startFor($wf, $trigger = 'manual', $input = null, $startNode = null, $id = null) {
-	//none for a suspended account
-	if (\models\Account::isSuspended($wf->aid))
-	    throw new \ErrorException('the account is suspended');
 	$data = [
 	    'aid' => $wf->aid,
 	    'project' => $wf->project,

@@ -5344,14 +5344,6 @@ class CheckCommand extends \sys\BaseController {
 		$i->allowSuspended = $allow;
 		return $i->authenticateById((string)$user->_id) ? 'signs in' : $i->reason;
 	    };
-	    $starts = function() use ($account) {
-		try {
-		    \models\wf\WfExecution::startFor((object)[ 'aid' => $account->_id, 'project' => null, '_id' => null, 'nodes' => [], 'runVersion' => null ]);
-		    return 'starts';
-		} catch (\ErrorException $e) {
-		    return $e->getMessage();
-		}
-	    };
 	    $daemon = (new \ReflectionClass(\commands\DaemonCommand::class))->newInstanceWithoutConstructor();
 	    $daemon->config = [ 'max-per-account' => 0, 'max-per-project' => 0 ];
 	    $query = new \ReflectionMethod($daemon, 'allowed_jobs_query');
@@ -5361,13 +5353,12 @@ class CheckCommand extends \sys\BaseController {
 		\models\Account::suspendedIds(true);
 	    };
 
-	    $this->check('active: signs in, starts executions, its jobs run', [ false, 'signs in', 'starts', false ],
-		[ \models\Account::isSuspended($account->_id), $signIn(), $starts(), $waits() ]);
+	    $this->check('active: signs in, its jobs run', [ false, 'signs in', false ], [ \models\Account::isSuspended($account->_id), $signIn(), $waits() ]);
 	    $state('disabled');
-	    $this->check('suspended: no sign-in (a super-admin viewing it may), no execution, its jobs wait', [ true, 'This account is suspended: contact the administrator', 'signs in',
-		'the account is suspended', true ], [ \models\Account::isSuspended($account->_id), $signIn(), $signIn(true), $starts(), $waits() ]);
+	    $this->check('suspended: no sign-in (a super-admin viewing it may), its jobs wait', [ true, 'This account is suspended: contact the administrator', 'signs in', true ],
+		[ \models\Account::isSuspended($account->_id), $signIn(), $signIn(true), $waits() ]);
 	    $state('active');
-	    $this->check('reactivated: all of it again', [ false, 'signs in', 'starts', false ], [ \models\Account::isSuspended($account->_id), $signIn(), $starts(), $waits() ]);
+	    $this->check('reactivated: all of it again', [ false, 'signs in', false ], [ \models\Account::isSuspended($account->_id), $signIn(), $waits() ]);
 	} finally {
 	    \V::app()->var('rt.account', $restore);
 	    \models\Account::suspendedIds(true);

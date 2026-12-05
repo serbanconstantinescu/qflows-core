@@ -55,6 +55,9 @@ class FormController extends \sys\BaseController {
 	}
 	if (empty($node))
 	    $this->fail(404, 'This form does not exist.');
+	//CLD: 2026-12-05T12:00:00+02:00: a suspended account's form is neither shown nor sent (as a Chat's)
+	if (\models\Account::isSuspended($wf->aid))
+	    $this->fail(404, 'This form is not available now.');
 
 	$cfg = $node['config'];
 	$public = ($cfg['access'] ?? 'members') === 'public';

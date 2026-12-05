@@ -9,7 +9,7 @@
 	run($data)       worker: the scheduled step's work (its class's runScheduled, with the named execution id), on the workflow's published version
 	resume($data)    worker: a sleeping execution continued
 	start($data)     worker: an execution started by a web request (WfExecution::queue)
-    A job whose workflow, step or execution changed meanwhile (deleted, unpublished, resumed, cancelled) is skipped. Suspended accounts get no jobs.
+    A job whose workflow, step or execution changed meanwhile (deleted, unpublished, resumed, cancelled) is skipped. Suspended accounts get no jobs (a run() queued before is skipped).
 */
 
 namespace util;
@@ -158,6 +158,12 @@ class Scheduler {
 	}
 	if (empty($node)) {
 	    \V::app()->log->info("Scheduler: workflow {$wf->_id}: step {$data->node} is no longer a scheduled step, skipped");
+	    return;
+	}
+
+	//CLD: 2026-12-05T12:00:00+02:00: a job queued before its account was suspended (tick skips them from then on), or by a vendor's notification (triggers\Entra)
+	if (\models\Account::isSuspended($wf->aid)) {
+	    \V::app()->log->info("Scheduler: workflow {$wf->_id}: the account is suspended, skipped");
 	    return;
 	}
 

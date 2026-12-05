@@ -58,10 +58,13 @@ class APIController extends BaseController {
     }
 
     //refused with 409 unless the workflow is published: drafts are not started by their triggers (a published version has no errors: publishing refuses them).
+    //CLD: 2026-12-05T12:00:00+02:00: refused with 403 when its account is suspended (a 4xx: the vendors do not retry); the webhook and vendor triggers start no execution then.
     //Called after authentication: nothing is revealed before
     protected function requireRunnable($wf) {
 	if ($wf->status !== \models\Workflow::PUBLISHED)
 	    $this->refuse(409, 'The workflow is not published');
+	if (\models\Account::isSuspended($wf->aid))
+	    $this->refuse(403, 'The account is suspended');
     }
 
     //data sent by a caller as a variable value: keys a database field cannot have (`.`, leading `$`) left out, levels below MAX_DEPTH become null
