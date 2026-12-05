@@ -146,7 +146,9 @@ class CheckCommand extends \sys\BaseController {
 	$map = [];
 	foreach($elements as $e)
 	    $map[$e['wfid']] = $e;
-	return \V::app()->om->create('Workflow', [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'name' => 'Check: ' . $name, 'nodes' => $map ]);
+	//CLD: 2026-12-05T12:00:00+02:00: not saved: its trigger set here (as Workflow::beforeSave does), WfExecution::startFor starts at it
+	return \V::app()->om->create('Workflow', [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'name' => 'Check: ' . $name, 'nodes' => $map,
+	    'trigger' => \models\Workflow::triggerOf($map) ]);
     }
 
     //saves and runs a workflow of $elements with first variables $vars: the execution; null when the workflow is not valid (a failed check)

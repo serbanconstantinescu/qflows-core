@@ -106,9 +106,8 @@ class WfExecution extends \sys\BaseModel {
 	    //the published version it runs (a Workflow::forVersion copy), null = the draft (designer Run, sys::run)
 	    'version' => $wf->runVersion ? (int)$wf->runVersion->number : null,
 	];
-	//CLD: 2026-12-01T12:00:00Z: it starts at $startNode, by default at the trigger of $wf (Workflow.trigger: a forVersion copy's is its version's; a workflow not saved
-	//yet has none: from its steps)
-	$startNode ??= (($wf->trigger ?? null) ?: \models\Workflow::triggerOf($wf->nodes))['wfid'] ?? null;
+	//CLD: 2026-12-05T12:00:00+02:00: it starts at $startNode, by default at the trigger of $wf (Workflow.trigger, set when saved: a forVersion copy's is its version's)
+	$startNode ??= $wf->trigger['wfid'] ?? null;
 	if ($startNode !== null)
 	    $data['tokens'] = [ [ 'node' => (string)$startNode, 'edge' => null ] ];
 	if ($id !== null)
