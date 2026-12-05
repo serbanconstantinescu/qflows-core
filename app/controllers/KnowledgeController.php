@@ -22,18 +22,13 @@ namespace controllers;
 use models\kb\KnowledgeBase;
 use models\kb\EmbeddingSettings;
 
-class KnowledgeController extends \sys\BaseController {
+class KnowledgeController extends \sys\SignedInController {
 
     //files listed in the "Project files" choice at most (the newest)
     const MAX_FILE_CHOICES = 500;
 
     public function _init() {
 	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
 
 	$this->project = $this->currentProjectOrError();
     }

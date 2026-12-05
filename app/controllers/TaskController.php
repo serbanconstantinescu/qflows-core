@@ -10,18 +10,10 @@
 */
 namespace controllers;
 
-class TaskController extends \sys\BaseController {
-
-    public function _init() {
-	parent::_init();
-	//CLD: 2026-11-28T18:00:00+02:00: to the sign-in page (an ajax request: 401 with X-Login, app.session says the session has ended: sys\http\Response::redirect)
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	$this->account = \V::app()->var('rt.account');
-    }
+class TaskController extends \sys\SignedInController {
 
     public function list($req, $resp) {
-	$tasks = \models\wf\WfTask::openFor(\V::app()->user, $this->account->_id ?? null, null);
+	$tasks = \models\wf\WfTask::openFor(\V::app()->user, $this->account->_id, null);
 	$names = [];
 	$projects = [];
 	foreach($tasks as $t) {
@@ -35,13 +27,13 @@ class TaskController extends \sys\BaseController {
 
     //CLD: 2026-11-28T10:00:00Z: the sidebar's badge (layouts/main_aside.php counts the same)
     public function count($req, $resp) {
-	$resp->sendJSON([ 'ok' => true, 'count' => count(\models\wf\WfTask::openFor(\V::app()->user, $this->account->_id ?? null, null)) ]);
+	$resp->sendJSON([ 'ok' => true, 'count' => count(\models\wf\WfTask::openFor(\V::app()->user, $this->account->_id, null)) ]);
     }
 
     public function open($req, $resp) {
 	$id = (string)($req->query['id'] ?? '');
 	$post = $req->is('post');
-	$task = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne('WfTask', [ '_id' => $id, 'aid' => $this->account->_id ?? null ]) : null;
+	$task = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne('WfTask', [ '_id' => $id, 'aid' => $this->account->_id ]) : null;
 	if (!$task || !$task->isFor(\V::app()->user)) {
 	    if ($post)
 		$resp->sendJSON([ 'ok' => false, 'error' => 'This task does not exist, or it is not yours.' ], true, 404);

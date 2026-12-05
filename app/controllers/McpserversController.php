@@ -16,13 +16,11 @@ namespace controllers;
 use util\Services;
 use util\mcp\Servers;
 
-class McpserversController extends \sys\BaseController {
+class McpserversController extends \sys\SignedInController {
 
     public function _init() {
 	parent::_init();
 
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
 	if (($admin = Services::admin()) !== null)
 	    ($admin['require'])();
 	elseif (!Services::ownerSignedIn())

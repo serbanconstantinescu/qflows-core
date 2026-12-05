@@ -9,16 +9,9 @@
 
 namespace controllers;
 
-class DocsController extends \sys\BaseController {
+class DocsController extends \sys\SignedInController {
 
     const FILE = BASE . '/app/data/docs.json';
-
-    public function _init() {
-	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-    }
 
     public function index($req, $resp) {
 	$doc = $this->load();

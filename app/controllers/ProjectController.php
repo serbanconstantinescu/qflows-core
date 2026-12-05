@@ -2,15 +2,7 @@
 
 namespace controllers;
 
-class ProjectController extends \sys\BaseController {
-
-    public function _init() {
-	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	$this->account = \V::app()->var('rt.account');
-    }
+class ProjectController extends \sys\SignedInController {
 
     public function create($req, $resp) {
 	if (!$req->is('post'))
@@ -281,7 +273,7 @@ class ProjectController extends \sys\BaseController {
 	    $this->backTo($project, 'members', 'Not added', 'Choose a user or enter an email address, and a role');
 
 	$inviter = \V::app()->om->findById('User', \V::app()->user->_id);
-	$vars = [ 'inviter' => (string)$inviter, 'project' => (string)$project->name, 'account' => (string)($this->account->name ?? '') ?: (string)$this->account->hostname ];
+	$vars = [ 'inviter' => (string)$inviter, 'project' => (string)$project->name, 'account' => (string)$this->account->name ?: (string)$this->account->hostname ];
 	//absolute url from V::createAbsoluteUrl (app.env BASE_URL, always https://)
 
 	if ($user) {
@@ -355,7 +347,7 @@ class ProjectController extends \sys\BaseController {
 	    [ , $token ] = \models\user\ProjectInvite::start($project, (string)$invite->email, $invite->role, $inviter);
 	    //absolute url from V::createAbsoluteUrl (app.env BASE_URL, always https://)
 	    \util\EmailSend::system('project_invite', (string)$invite->email, [ 'inviter' => (string)$inviter, 'project' => (string)$project->name,
-		'account' => (string)($this->account->name ?? '') ?: (string)$this->account->hostname, 'link' => \V::app()->createAbsoluteUrl('/site/invite', [ 't' => $token ]),
+		'account' => (string)$this->account->name ?: (string)$this->account->hostname, 'link' => \V::app()->createAbsoluteUrl('/site/invite', [ 't' => $token ]),
 		'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ]);
 	    $this->addToast('success', 'OK', 'Invitation sent again to ' . $invite->email);
 	}

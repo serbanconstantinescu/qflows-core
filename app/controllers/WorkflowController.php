@@ -2,21 +2,12 @@
 
 namespace controllers;
 
-class WorkflowController extends \sys\BaseController {
+class WorkflowController extends \sys\SignedInController {
     //CLD: 2026-11-22T00:00:00Z: the Executions panel's variables (variablesView): entries of an open object / list at first (and per Show more), characters of a text at
     //first, of a text shown in full at most
     const VIEW_PAGE = 100;
     const VIEW_TEXT = 2000;
     const VIEW_TEXT_ALL = 100000;
-
-    public function _init() {
-	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
-    }
 
     public function create($req, $resp) {
 	if (!$req->is('post'))

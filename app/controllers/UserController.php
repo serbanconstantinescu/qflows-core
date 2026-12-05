@@ -2,17 +2,8 @@
 
 namespace controllers;
 
-class UserController extends \sys\BaseController {
+class UserController extends \sys\SignedInController {
     use DataTrait;
-
-    public function _init() {
-	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
-    }
 
     public function list($req, $resp) {
 	if (!\V::app()->user->can('User::list'))

@@ -15,29 +15,20 @@ namespace controllers;
 use \models\agent\AgentConversation;
 use \models\node\NodeTriggerChat;
 
-class AgentController extends \sys\BaseController {
-
-    public function _init() {
-	parent::_init();
-	//CLD: 2026-11-28T18:00:00+02:00: to the sign-in page (an ajax request: 401 with X-Login, app.session says the session has ended: sys\http\Response::redirect)
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
-    }
+class AgentController extends \sys\SignedInController {
 
     //the workflow of the published Chat trigger $token (Workflow.live_trigger) in this account, when the user may talk to it; null: not
     private function agent($token) {
 	if (!\models\TriggerToken::isToken((string)$token, 'hex'))
 	    return null;
-	$wf = \V::app()->om->findOne('Workflow', [ 'live_trigger.fqname' => 'trigger::chat', 'live_trigger.token' => (string)$token, 'aid' => $this->account->_id ?? null ]);
+	$wf = \V::app()->om->findOne('Workflow', [ 'live_trigger.fqname' => 'trigger::chat', 'live_trigger.token' => (string)$token, 'aid' => $this->account->_id ]);
 	return $wf && NodeTriggerChat::allows(\V::app()->user, $wf) ? $wf : null;
     }
 
     public function list($req, $resp) {
 	$agents = [];
 	$projects = [];
-	foreach(\V::app()->om->find('Workflow', [ 'aid' => $this->account->_id ?? null, 'live_trigger.fqname' => 'trigger::chat', 'status' => \models\Workflow::PUBLISHED ],
+	foreach(\V::app()->om->find('Workflow', [ 'aid' => $this->account->_id, 'live_trigger.fqname' => 'trigger::chat', 'status' => \models\Workflow::PUBLISHED ],
 	    [ 'sort' => [ 'live_trigger.title' => 1 ] ]) as $wf) {
 	    if (!NodeTriggerChat::allows(\V::app()->user, $wf))
 		continue;
@@ -114,7 +105,7 @@ class AgentController extends \sys\BaseController {
 
     //the user's own conversation ?conversation / $id, else 404
     private function own($id, $resp) {
-	$conv = AgentConversation::read((string)$id, $this->account->_id ?? null);
+	$conv = AgentConversation::read((string)$id, $this->account->_id);
 	//user ?? '': a conversation of another channel has none
 	if (!$conv || (string)($conv['user'] ?? '') !== (string)\V::app()->user->_id)
 	    $resp->sendJSON([ 'ok' => false, 'error' => 'This conversation is not yours.' ], true, 404);
@@ -140,9 +131,8 @@ class AgentController extends \sys\BaseController {
     public function conversations($req, $resp) {
 	if (!\V::app()->user->can('Account::update'))
 	    \V::app()->error(403, 'Unauthorized');
-	$aid = $this->account->_id ?? null;
 	if (isset($req->query['id'])) {
-	    $conv = AgentConversation::read((string)$req->query['id'], $aid);
+	    $conv = AgentConversation::read((string)$req->query['id'], $this->account->_id);
 	    if (!$conv)
 		\V::app()->error(404, 'Not found');
 	    if ($req->is('post')) {
@@ -155,13 +145,13 @@ class AgentController extends \sys\BaseController {
 	    return;
 	}
 	$list = [];
-	foreach(\V::app()->om->find('AgentConversation', [ 'aid' => $aid ], [ 'arrays' => true, 'sort' => [ 'last_at' => -1 ], 'limit' => 200, 'projection' => [ 'guest_key' => 0 ] ]) as $c)
+	foreach(\V::app()->om->find('AgentConversation', [ 'aid' => $this->account->_id ], [ 'arrays' => true, 'sort' => [ 'last_at' => -1 ], 'limit' => 200, 'projection' => [ 'guest_key' => 0 ] ]) as $c)
 	    $list[] = $c + [ 'agent' => $this->workflowName($c) ];
-	$this->render('conversations', [ 'list' => $list, 'retention' => (int)($this->account->execution_log_retention ?? 0) ]);
+	$this->render('conversations', [ 'list' => $list, 'retention' => (int)$this->account->execution_log_retention ]);
     }
 
     //the name of the workflow of conversation $c ('' when it is gone)
     private function workflowName($c) {
-	return (string)(\V::app()->om->findOne('Workflow', [ '_id' => $c['wf'], 'aid' => $this->account->_id ?? null ])->name ?? '');
+	return (string)(\V::app()->om->findOne('Workflow', [ '_id' => $c['wf'], 'aid' => $this->account->_id ])->name ?? '');
     }
 }

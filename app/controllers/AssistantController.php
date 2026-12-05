@@ -15,16 +15,9 @@ use models\assistant\AssistantSettings;
 use models\assistant\AssistantUsage;
 use models\assistant\AssistantChat;
 
-class AssistantController extends \sys\BaseController {
+class AssistantController extends \sys\SignedInController {
 
     //signed-in people only
-    public function _init() {
-	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	$this->account = \V::app()->var('rt.account');
-    }
 
     //workflow ?id of the current account that the user may $permName, else 404 / 403 (as WorkflowController::findWorkflow)
     private function findWorkflow($permName) {

@@ -13,15 +13,7 @@
 
 namespace controllers;
 
-class ShareController extends \sys\BaseController {
-
-    public function _init() {
-	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	$this->account = \V::app()->var('rt.account');
-    }
+class ShareController extends \sys\SignedInController {
 
     public function manage($req, $resp) {
 	$resource = $this->resource('share');

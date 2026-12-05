@@ -2,7 +2,7 @@
 
 namespace controllers;
 
-class CredentialController extends \sys\BaseController {
+class CredentialController extends \sys\SignedInController {
 
     use DataTrait;
 
@@ -16,11 +16,6 @@ class CredentialController extends \sys\BaseController {
 
     public function _init() {
 	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
 
 	$this->project = $this->currentProjectOrError();
     }

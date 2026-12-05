@@ -8,7 +8,7 @@
 
 namespace controllers;
 
-class TokenController extends \sys\BaseController {
+class TokenController extends \sys\SignedInController {
 
     use \controllers\DataTrait;
 
@@ -16,11 +16,6 @@ class TokenController extends \sys\BaseController {
 
     public function _init() {
 	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
 
 	$this->project = $this->currentProjectOrError();
 	//the tokens only of a project whose MCP server is on (Account::mcpEnabled)

@@ -2,17 +2,12 @@
 
 namespace controllers;
 
-class DatatableController extends \sys\BaseController {
+class DatatableController extends \sys\SignedInController {
 
     use DataTrait;
 
     public function _init() {
 	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
 
 	$this->project = $this->currentProjectOrError();
     }
@@ -762,7 +757,6 @@ class DatatableController extends \sys\BaseController {
 	    return $errors;
 
 	$iname = $dt->iname;
-	$aid = $this->account->_id;
 	$formats = [];
 	foreach($pairs as $c => $key)
 	    $formats[$c] = \util\TableImport::formatFor(array_column($dataRows, $c), $columns[$key]->type);
@@ -794,11 +788,11 @@ class DatatableController extends \sys\BaseController {
 		if (isset($byMatch[$m]))
 		    [ $row, $new ] = $plan[$byMatch[$m]];
 		else {
-		    $row = \V::app()->om->findOne($iname, [ 'aid' => $aid, $match => $cast ]);
+		    $row = \V::app()->om->findOne($iname, [ 'aid' => $this->account->_id, $match => $cast ]);
 		    $new = $row === null;
 		}
 	    }
-	    $row = $row ?: \V::app()->om->create($iname, [ 'aid' => $aid ]);
+	    $row = $row ?: \V::app()->om->create($iname, [ 'aid' => $this->account->_id ]);
 	    $row->assign($values);
 	    if (!$row->validates()) {
 		$skipped[] = $r + $firstRow;

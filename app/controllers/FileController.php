@@ -2,17 +2,12 @@
 
 namespace controllers;
 
-class FileController extends \sys\BaseController {
+class FileController extends \sys\SignedInController {
 
     use DataTrait;
 
     public function _init() {
 	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
 
 	$this->project = $this->currentProjectOrError();
     }

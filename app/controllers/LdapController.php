@@ -14,16 +14,12 @@ use models\LdapSettings;
 use util\ldap\Auth;
 use util\ldap\Client;
 
-class LdapController extends \sys\BaseController {
+class LdapController extends \sys\SignedInController {
 
     //signed-in people who may change the account
     public function _init() {
 	parent::_init();
 
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
 	if (!\V::app()->user->can('Account::update'))
 	    \V::app()->error(403, 'Unauthorized');
     }

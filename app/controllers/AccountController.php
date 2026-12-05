@@ -2,16 +2,7 @@
 
 namespace controllers;
 
-class AccountController extends \sys\BaseController {
-
-    public function _init() {
-	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
-    }
+class AccountController extends \sys\SignedInController {
 
     //several tabs (?__tab=), in this order: general, inbound, usage, services, ai, mcpservers:
     // general (the settings, Account::update) and usage (Account::usage); the first one the user may see by default
@@ -30,12 +21,11 @@ class AccountController extends \sys\BaseController {
 	if (!in_array($tab, $tabs, true))
 	    $tab = $tabs[0];
 
-	$account = $this->account;
 
 	if ($tab === 'inbound') {
 	    //new settings (not saved yet) for an account without them
 	    $settings = \V::app()->om->findOne('InboundMailSettings')
-		?: \V::app()->om->create('InboundMailSettings', [ 'aid' => $account->_id, 'prefix' => \models\InboundMailSettings::DEFAULT_PREFIX ]);
+		?: \V::app()->om->create('InboundMailSettings', [ 'aid' => $this->account->_id, 'prefix' => \models\InboundMailSettings::DEFAULT_PREFIX ]);
 	    if ($req->is('post')) {
 		$settings->assign($req->data, true);
 		if ($settings->validates() && $settings->save())
@@ -44,7 +34,7 @@ class AccountController extends \sys\BaseController {
 		    $this->addToast('error', 'Not saved', 'Check the settings marked in the form');
 	    }
 	    $domain = \util\InboundMail::domain();
-	    $this->render('settings', compact('account', 'tab', 'tabs', 'settings', 'domain'));
+	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'settings', 'domain'));
 	    return;
 	}
 
@@ -53,7 +43,7 @@ class AccountController extends \sys\BaseController {
 	if ($tab === 'ai') {
 	    $canPolicy = \util\Services::ownerSignedIn();
 	    $canMcp = \V::app()->user->can('Account::update');
-	    $policy = $canPolicy ? \models\agent\AgentPolicy::ofAccount($account->_id) : null;
+	    $policy = $canPolicy ? \models\agent\AgentPolicy::ofAccount($this->account->_id) : null;
 	    $projects = [];
 	    if ($canMcp)
 		foreach(\V::app()->om->find('Project', [], [ 'sort' => [ 'name' => 1 ] ]) as $p)
@@ -66,12 +56,12 @@ class AccountController extends \sys\BaseController {
 		    $data['allowed_writes'] = array_map('strval', (array)($data['allowed_writes'] ?? []));
 		    unset($data['allowed_families'], $data['mcp_projects']);
 		    $policy->assign($data, true);
-		    $policy->aid = $account->_id;
+		    $policy->aid = $this->account->_id;
 		    $ok = $policy->validates() && $policy->save();
 		}
 		if ($canMcp) {
-		    $account->mcp_projects = array_values(array_intersect(array_map('strval', (array)($req->data['mcp_projects'] ?? [])), array_keys($projects)));
-		    if ($account->validates() && $account->save())
+		    $this->account->mcp_projects = array_values(array_intersect(array_map('strval', (array)($req->data['mcp_projects'] ?? [])), array_keys($projects)));
+		    if ($this->account->validates() && $this->account->save())
 			$this->addEvent('sidebar::refresh');
 		    else
 			$ok = false;
@@ -86,45 +76,45 @@ class AccountController extends \sys\BaseController {
 	    if ($ownerIds)
 		foreach(\V::app()->om->find('User', [ '_id' => [ '$in' => $ownerIds ] ]) as $u)
 		    $owners[(string)$u->_id] = $u;
-	    $spent = $canPolicy ? \models\agent\AgentUsage::spent($account->_id) : 0;
-	    $this->render('settings', compact('account', 'tab', 'tabs', 'canPolicy', 'canMcp', 'policy', 'spent', 'projects', 'owners'));
+	    $spent = $canPolicy ? \models\agent\AgentUsage::spent($this->account->_id) : 0;
+	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'canPolicy', 'canMcp', 'policy', 'spent', 'projects', 'owners'));
 	    return;
 	}
 
 	if ($tab === 'mcpservers') {
 	    $servers = \util\mcp\Servers::all();
 	    $open = \models\mcp\McpServerSlot::open();
-	    $enabled = \models\mcp\McpServerAccess::serversOf($account->_id);
-	    $this->render('settings', compact('account', 'tab', 'tabs', 'servers', 'open', 'enabled'));
+	    $enabled = \models\mcp\McpServerAccess::serversOf($this->account->_id);
+	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'servers', 'open', 'enabled'));
 	    return;
 	}
 
 	if ($tab === 'services') {
 	    $services = \util\Services::withStatus();
-	    $this->render('settings', compact('account', 'tab', 'tabs', 'services'));
+	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'services'));
 	    return;
 	}
 
 	if ($tab === 'usage') {
-	    $usage = \util\Tiers::usage($account);
-	    $limits = \util\Tiers::limits($account);
+	    $usage = \util\Tiers::usage($this->account);
+	    $limits = \util\Tiers::limits($this->account);
 	    $projects = [];
 	    foreach(\V::app()->om->find('Project', [], [ 'sort' => [ 'name' => 1 ] ]) as $p)
 		$projects[(string)$p->_id] = $p;
-	    $this->render('settings', compact('account', 'tab', 'tabs', 'usage', 'limits', 'projects'));
+	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'usage', 'limits', 'projects'));
 	    return;
 	}
 
 	if ($req->is('post')) {
-	    $account->assign($req->data, true);
+	    $this->account->assign($req->data, true);
 
-	    if ($account->validates()) {
-		$account->save();
+	    if ($this->account->validates()) {
+		$this->account->save();
 		$this->addToast('success', 'OK', 'Preferences saved!');
 	    }
 	}
 
 
-	$this->render('settings', compact('account', 'tab', 'tabs'));
+	$this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs'));
     }
 }

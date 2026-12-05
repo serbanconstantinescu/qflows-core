@@ -13,13 +13,11 @@ namespace controllers;
 
 use util\Services;
 
-class ServicesController extends \sys\BaseController {
+class ServicesController extends \sys\SignedInController {
 
     public function _init() {
 	parent::_init();
 
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
 	//the administration's own check (util\Services::admin, hook services:admin)
 	if (($admin = Services::admin()) !== null)
 	    ($admin['require'])();

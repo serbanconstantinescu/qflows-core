@@ -8,7 +8,7 @@
 
 namespace controllers;
 
-class AuditController extends \sys\BaseController {
+class AuditController extends \sys\SignedInController {
 
     use DataTrait;
 
@@ -23,11 +23,6 @@ class AuditController extends \sys\BaseController {
 
     public function _init() {
 	parent::_init();
-
-	if (\V::app()->user->isGuest)
-	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
-	//the request's account (rt.account, set at sign-in), for the actions
-	$this->account = \V::app()->config('rt.account');
 
 	if ((\V::app()->request->query['log'] ?? '') === 'execution')
 	    $this->log = 'ExecutionLog';
