@@ -80,7 +80,7 @@ class NodeAppNxFiles extends NodeAppNextcloud {
     }
 
     //a name matches one of the patterns (globs separated by commas, any case); none: all
-    public static function matches($name, $patterns) {
+    public static function nameMatches($name, $patterns) {
 	$list = array_filter(array_map('trim', explode(',', (string)$patterns)), fn($p) => $p !== '');
 	foreach($list as $p)
 	    if (fnmatch(mb_strtolower($p), mb_strtolower((string)$name)))
@@ -105,7 +105,7 @@ class NodeAppNxFiles extends NodeAppNextcloud {
 	    foreach(array_slice($items, 1) as $it) {
 		if ($it['isFolder'] && $level < $depth)
 		    $queue[] = [ $it['path'], $level + 1 ];
-		if (($include === 'files' && $it['isFolder']) || ($include === 'folders' && !$it['isFolder']) || !self::matches($it['name'], $pattern))
+		if (($include === 'files' && $it['isFolder']) || ($include === 'folders' && !$it['isFolder']) || !self::nameMatches($it['name'], $pattern))
 		    continue;
 		if (count($all) >= $max)
 		    return [ $all, true ];

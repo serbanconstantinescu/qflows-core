@@ -436,7 +436,7 @@ class NodeAppFtp extends \models\wf\WfNode {
     }
 
     //whether $name (path $rel under the folder) matches $pattern; an empty pattern matches nothing (as `exclude`), unless $emptyAll
-    public static function matches($pattern, $name, $rel, $emptyAll = false) {
+    public static function nameMatches($pattern, $name, $rel, $emptyAll = false) {
 	$pattern = trim((string)$pattern);
 	if ($pattern === '')
 	    return $emptyAll;
@@ -576,7 +576,7 @@ class NodeAppFtp extends \models\wf\WfNode {
 		$limits = array_filter([ $after, $before, $youngest ], fn($t) => $t !== null);
 		$picked = [];
 		foreach($entries as $entry) {
-		    if (!self::matches($pattern, $entry['name'], $entry['rel'], true) || self::matches($exclude, $entry['name'], $entry['rel']))
+		    if (!self::nameMatches($pattern, $entry['name'], $entry['rel'], true) || self::nameMatches($exclude, $entry['name'], $entry['rel']))
 			continue;
 		    $isSignature = false;
 		    foreach($sigEndings as $ending)

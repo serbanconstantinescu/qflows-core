@@ -6648,7 +6648,7 @@ class CheckCommand extends \sys\BaseController {
 	    'Path: not a path in the files: `/a/../etc`', [ 1, 3, 15, 4 ], '2026-12-31', true ], [
 	    $N::path('Docs//./a b.pdf/'), $N::path(''), $N::path([ 'path' => '/Scans/x.pdf' ]), $thrown(fn() => $N::path('/a/../etc')),
 	    [ \models\node\NodeAppNxShares::permissions('read', true), \models\node\NodeAppNxShares::permissions('edit', false), \models\node\NodeAppNxShares::permissions('edit', true),
-		\models\node\NodeAppNxShares::permissions('drop', true) ], \models\node\NodeAppNxShares::date('2026-12-31'), \models\node\NodeAppNxFiles::matches('Invoice-7.PDF', '*.txt, invoice-*') ]);
+		\models\node\NodeAppNxShares::permissions('drop', true) ], \models\node\NodeAppNxShares::date('2026-12-31'), \models\node\NodeAppNxFiles::nameMatches('Invoice-7.PDF', '*.txt, invoice-*') ]);
 
 	$dir = sys_get_temp_dir() . '/qflows-check-nx-' . uniqid();
 	@mkdir("{$dir}/files/ncuser/Scans/sub", 0700, true);
