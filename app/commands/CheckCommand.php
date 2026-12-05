@@ -2991,7 +2991,7 @@ class CheckCommand extends \sys\BaseController {
 		[ count($joined), (string)($reload('a')->members[(string)$user->_id]['role'] ?? ''), (string)($reload('b')->members[(string)$user->_id]['role'] ?? ''),
 		$om->count('ProjectInvite', [ 'email' => 'zz-invite@example.com' ]) ]);
 
-	    $form = \models\user\InviteForm::create([], [ 'validateCurrentPassword' => false ]);
+	    $form = \models\user\InviteForm::create();
 	    $form->assign([ 'firstname' => '', 'lastname' => 'B', 'new_password' => 'weak', 'cfm_password' => 'other' ]);
 	    $form->validates();
 	    $this->check('invite: the form refuses an empty name, a weak password and a different confirmation', [ 'cfm_password', 'firstname', 'new_password' ],

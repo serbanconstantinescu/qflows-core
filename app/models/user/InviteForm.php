@@ -2,12 +2,12 @@
 
 /*
     the page of a project invitation (SiteController::invite) - the user's name, the password (twice). The password fields and
-    their rules are ChangePasswordForm's (create it with [ 'validateCurrentPassword' => false ]: no current password)
+    their rules are NewPasswordForm's
 */
 
 namespace models\user;
 
-class InviteForm extends ChangePasswordForm {
+class InviteForm extends NewPasswordForm {
 
     //the names are required (the schema's `required` is not checked by form models)
     public function _init() {
@@ -17,10 +17,9 @@ class InviteForm extends ChangePasswordForm {
     }
 
     public function getSchema() {
-	$password = array_values(array_filter(parent::getSchema(), fn($f) => $f['key'] !== 'crt_password'));
 	return array_merge([
 	    [ 'key' => 'firstname', 'type' => 'text', 'label' => 'First name', 'required' => true ],
 	    [ 'key' => 'lastname', 'type' => 'text', 'label' => 'Last name', 'required' => true ],
-	], $password);
+	], parent::getSchema());
     }
 }

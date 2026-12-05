@@ -86,7 +86,7 @@ class SiteController extends \sys\BaseController {
 	    \V::app()->var('rt.account', $account);
 	    $invite->accept($existing);
 	}
-	$form = \models\user\InviteForm::create([], [ 'validateCurrentPassword' => false ]);
+	$form = \models\user\InviteForm::create();
 	if ($invite && !$existing && $req->is('post')) {
 	    $form->assign($req->data);
 	    if ($form->validates()) {
@@ -171,7 +171,7 @@ class SiteController extends \sys\BaseController {
 	$this->render('forgot', compact('form', 'sent'));
     }
 
-    //the link of a "forgot" email: a new password (twice; ChangePasswordForm's rules); then the user's other sessions are ended, the user's links are used up, a
+    //the link of a "forgot" email: a new password (twice; NewPasswordForm's rules); then the user's other sessions are ended, the user's links are used up, a
     //"password changed" email is sent, and the user is signed in here (2FA still asked when set)
     public function reset($req, $resp) {
 	if (!\V::app()->user->isGuest)
@@ -184,7 +184,7 @@ class SiteController extends \sys\BaseController {
 	//a link of a user whose password is kept elsewhere (e.g. an LDAP user) does not work
 	if ($user && \sys\Identity::passwordSource($user) !== null)
 	    $user = null;
-	$form = \models\user\ChangePasswordForm::create([], [ 'validateCurrentPassword' => false ]);
+	$form = \models\user\NewPasswordForm::create();
 	if ($user && $req->is('post')) {
 	    $form->assign($req->data);
 	    if ($form->validates()) {

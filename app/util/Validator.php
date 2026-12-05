@@ -188,7 +188,7 @@ class Validator {
 	    },
 
 
-	    //custom rules, registered as ChangePasswordForm does; `values` = all form values
+	    //custom rules, registered as NewPasswordForm does; `values` = all form values
 	    'fieldKeyNotReserved' => function($value) {
 		$RESERVED_KEYS = [ '_id', 'aid', 'created_at', 'updated_at' ];
 		return !in_array($value, $RESERVED_KEYS, true);

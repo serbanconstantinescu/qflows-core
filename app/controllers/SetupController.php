@@ -76,7 +76,7 @@ class SetupController extends \sys\BaseController {
 	if (empty($server))
 	    $resp->redirect('/setup/server');
 
-	$form = \models\setup\AccountForm::create([], [ 'validateCurrentPassword' => false ]);
+	$form = \models\setup\AccountForm::create();
 	$error = null;
 	if ($req->is('post')) {
 	    $form->assign($req->data);

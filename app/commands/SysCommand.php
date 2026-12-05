@@ -136,7 +136,7 @@ class SysCommand extends \sys\BaseController {
 
 	$server = \models\setup\ServerForm::create();
 	$server->assign($input['server']);
-	$account = \models\setup\AccountForm::create([], [ 'validateCurrentPassword' => false ]);
+	$account = \models\setup\AccountForm::create();
 	$account->assign([ 'account_name' => $owner['account_name'] ?? '', 'username' => $owner['username'] ?? '', 'email' => $owner['email'] ?? '',
 	    'firstname' => $owner['firstname'] ?? '', 'lastname' => $owner['lastname'] ?? '',
 	    'new_password' => $owner['password'] ?? '', 'cfm_password' => $owner['password'] ?? '' ]);
