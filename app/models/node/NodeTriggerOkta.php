@@ -50,7 +50,7 @@ class NodeTriggerOkta extends \models\wf\WfNode {
 	$schedule = array_map(function($f) {
 	    $f['ui'] = ($f['ui'] ?? []) + [ 'hideIf' => [ 'key' => 'receive', 'operator' => 'eq', 'value' => 'hook' ] ];
 	    return $f;
-	}, \models\wf\WfSchedule::schema([ 'mode' => 'interval', 'every' => 5, 'every_unit' => 'minutes' ]));
+	}, \models\wf\WfSchedule::configSchema([ 'mode' => 'interval', 'every' => 5, 'every_unit' => 'minutes' ]));
 	return array_merge([
 	    [ 'key' => 'receive', 'type' => 'select', 'label' => 'Receive', 'required' => true, 'default' => 'poll', 'choices' => self::RECEIVE, 'ui' => [ 'width' => 6 ] ],
 	    [ 'key' => 'credential', 'type' => 'select', 'label' => 'Okta credential', 'choices' => NodeAppOkta::credentialChoices(), 'help' => 'Polling reads with it (okta.logs.read; an event hook needs none)',

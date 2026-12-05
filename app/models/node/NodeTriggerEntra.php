@@ -53,7 +53,7 @@ class NodeTriggerEntra extends \models\wf\WfNode {
 	$schedule = array_map(function($f) {
 	    $f['ui'] = ($f['ui'] ?? []) + [ 'hideIf' => [ 'key' => 'receive', 'operator' => 'eq', 'value' => 'notifications' ] ];
 	    return $f;
-	}, \models\wf\WfSchedule::schema([ 'mode' => 'interval', 'every' => 5, 'every_unit' => 'minutes' ]));
+	}, \models\wf\WfSchedule::configSchema([ 'mode' => 'interval', 'every' => 5, 'every_unit' => 'minutes' ]));
 	return array_merge([
 	    [ 'key' => 'credential', 'type' => 'select', 'label' => 'Entra ID credential', 'choices' => NodeAppEntra::credentialChoices(), 'required' => true,
 		'help' => 'Its app needs User.Read.All (users) and GroupMember.Read.All (memberships)', 'ui' => [ 'width' => 6 ] ],

@@ -18,7 +18,7 @@ class WfSchedule {
     //one time of `time` (HH:MM, 24 h; H:MM too)
     const TIME = '([01]?\d|2[0-3]):[0-5]\d';
 
-    public static function schema(array $defaults = []) {
+    public static function configSchema(array $defaults = []) {
 	$fields = [
 	    [
 		'key' => 'mode',

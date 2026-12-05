@@ -61,7 +61,7 @@ class NodeTriggerSlack extends \models\wf\WfNode {
 	$schedule = array_map(function($f) {
 	    $f['ui'] = ($f['ui'] ?? []) + [ 'hideIf' => [ 'key' => 'receive', 'operator' => 'eq', 'value' => 'events' ] ];
 	    return $f;
-	}, \models\wf\WfSchedule::schema([ 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ]));
+	}, \models\wf\WfSchedule::configSchema([ 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ]));
 	return array_merge([
 	    [
 		'key' => 'credential',

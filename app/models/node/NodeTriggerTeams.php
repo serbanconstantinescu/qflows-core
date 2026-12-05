@@ -48,7 +48,7 @@ class NodeTriggerTeams extends \models\wf\WfNode {
 		'help' => 'A chat id (the Teams step\'s List my chats); empty: every chat of the account',
 		'ui' => [ 'width' => 6 ],
 	    ],
-	], \models\wf\WfSchedule::schema([ 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ]));
+	], \models\wf\WfSchedule::configSchema([ 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ]));
     }
 
     public function validates($options = []) {

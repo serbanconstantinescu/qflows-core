@@ -53,7 +53,7 @@ class NodeTriggerS3 extends \models\wf\WfNode {
 	$schedule = array_map(function($f) {
 	    $f['ui'] = ($f['ui'] ?? []) + [ 'hideIf' => [ 'key' => 'receive', 'operator' => 'eq', 'value' => 'sns' ] ];
 	    return $f;
-	}, \models\wf\WfSchedule::schema([ 'mode' => 'interval', 'every' => 5, 'every_unit' => 'minutes' ]));
+	}, \models\wf\WfSchedule::configSchema([ 'mode' => 'interval', 'every' => 5, 'every_unit' => 'minutes' ]));
 	return array_merge([
 	    [
 		'key' => 'credential',

@@ -68,7 +68,7 @@ class NodeTriggerSalesforce extends \models\wf\WfNode {
 		'validate' => [ [ 'identifier', 'skipEmpty' => true, 'message' => 'Use letters, digits or underscore, not starting with a digit' ] ],
 		'ui' => [ 'width' => 6, 'variableName' => 'write' ],
 	    ],
-	], \models\wf\WfSchedule::schema([ 'mode' => 'interval', 'every' => 2, 'every_unit' => 'minutes' ]));
+	], \models\wf\WfSchedule::configSchema([ 'mode' => 'interval', 'every' => 2, 'every_unit' => 'minutes' ]));
     }
 
     public function validates($options = []) {

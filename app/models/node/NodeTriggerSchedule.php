@@ -14,10 +14,10 @@ class NodeTriggerSchedule extends \models\wf\WfNode {
     public static $scheduled = true;
     public static $scheduledOne = true;
 
-    //the schedule fields (model field definitions with rules), matching and checks are in models\wf\WfSchedule (WfSchedule::schema; shared with the other scheduled steps);
+    //the schedule fields (model field definitions with rules), matching and checks are in models\wf\WfSchedule (WfSchedule::configSchema; shared with the other scheduled steps);
     //this step has nothing else
     public static function configSchema() {
-	return \models\wf\WfSchedule::schema();
+	return \models\wf\WfSchedule::configSchema();
     }
 
     //the config is checked by its schema's rules (parent::validates); here only the weekdays (a list)
