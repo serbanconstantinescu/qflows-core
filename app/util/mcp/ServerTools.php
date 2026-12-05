@@ -319,7 +319,7 @@ class ServerTools {
 	    case 'query_table':
 		$t = self::table($args, $project, 'DataTable::readData', fn($permName, $o) => self::allowed($asUser, $permName, $o));
 		$columns = $t->columns();
-		$query = [ 'aid' => $aid ] + \util\Conditions::query(self::listArg($args, 'conditions'), (string)($args['match'] ?? 'all'), fn($name) => \models\datatable\DataTableDef::rowField($columns, $name));
+		$query = [ 'aid' => $aid ] + \util\Conditions::query(self::listArg($args, 'conditions'), (string)($args['match'] ?? 'all'), fn($name) => \models\datatable\DataTableRow::conditionField($columns, $name));
 		$options = [ 'skip' => max(0, (int)($args['offset'] ?? 0)), 'limit' => max(1, min(self::MAX_ROWS, (int)($args['limit'] ?? 50))) ];
 		$sortBy = trim((string)($args['sort_by'] ?? ''));
 		if ($sortBy !== '') {

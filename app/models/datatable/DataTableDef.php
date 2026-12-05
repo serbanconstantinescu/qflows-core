@@ -176,16 +176,4 @@ class DataTableDef extends \sys\BaseModel {
 	return $columns;
     }
 
-    //CLD: 2026-12-04T10:00:00Z: the field of a name in conditions on rows (util\Conditions::query): a column, id (or _id: the row's _id, an oid field), created_at /
-    //updated_at (dates); null: the table has no such column
-    public static function rowField(array $columns, $name) {
-	if ($name === 'id' || $name === '_id')
-	    return \sys\fields\Field::create([ 'type' => 'oid', 'key' => '_id' ]);
-	if (isset($columns[$name]))
-	    return $columns[$name];
-	if ($name === 'created_at' || $name === 'updated_at')
-	    return \sys\fields\Field::create([ 'type' => 'datetime', 'key' => $name ]);
-	return null;
-    }
-
 }
