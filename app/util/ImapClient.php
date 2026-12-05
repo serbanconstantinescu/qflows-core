@@ -190,7 +190,7 @@ class ImapClient {
 
     //select a folder (read-write): [ exists, uidvalidity, uidnext ]
     public function select($folder) {
-	$r = $this->command([ 'SELECT ', $this->astring(self::encodeFolder($folder)) ]);
+	$r = $this->command([ 'SELECT ', $this->astring(mb_convert_encoding((string)$folder, 'UTF7-IMAP', 'UTF-8')) ]);
 	$info = [ 'exists' => 0, 'uidvalidity' => null, 'uidnext' => null ];
 	foreach($r['untagged'] as $u) {
 	    $line = $u['line'];
@@ -268,7 +268,7 @@ class ImapClient {
     public function move(array $uids, $folder) {
 	if (empty($uids))
 	    return;
-	$target = $this->astring(self::encodeFolder($folder));
+	$target = $this->astring(mb_convert_encoding((string)$folder, 'UTF7-IMAP', 'UTF-8'));
 	if ($this->hasCapability('MOVE')) {
 	    $this->command([ 'UID MOVE ' . self::uidSet($uids) . ' ', $target ]);
 	    return;
@@ -325,11 +325,6 @@ class ImapClient {
 	if ($start !== null)
 	    $parts[] = $start === $prev ? (string)$start : "{$start}:{$prev}";
 	return implode(',', $parts);
-    }
-
-    //folder names travel as modified UTF-7 (RFC 3501 5.1.3)
-    public static function encodeFolder($name) {
-	return mb_convert_encoding((string)$name, 'UTF7-IMAP', 'UTF-8');
     }
 
     public static function decodeFolder($name) {

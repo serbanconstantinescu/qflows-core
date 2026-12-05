@@ -123,7 +123,7 @@ class Sp {
 
     public static function response(SamlSettings $s, $b64, $expected, $now = null) {
 	$now = $now ?? time();
-	$certs = $s->idpCertList();
+	$certs = Certificate::certificates($s->idpCerts, true);
 	if (!$certs)
 	    throw new SamlException('no IdP certificate in the settings');
 	$doc = self::decode($b64);

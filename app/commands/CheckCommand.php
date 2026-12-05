@@ -10772,7 +10772,7 @@ class CheckCommand extends \sys\BaseController {
 	$back->save();
 
 	//the panel: an open list reads only the parts holding the entries shown
-	$first = $E::storedValue($m2, 10);
+	$first = \models\wf\WfExecutionValue::assemble($m2, null, 10);
 	$this->check('panel: the first part only', [ true, (int)$m2['__parts'][0]['n'], $grown[0] ], [ count($first) < 3050, count($first), $first[0] ?? null ]);
 
 	//small again: back in the document, its parts deleted; a variable removed: its parts deleted

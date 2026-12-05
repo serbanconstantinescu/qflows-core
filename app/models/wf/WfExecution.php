@@ -36,7 +36,7 @@ class WfExecution extends \sys\BaseModel {
     //CLD: 2026-11-22T00:00:00Z: an execution too large to save (save()): its variables larger than this (bytes, as JSON) are replaced by a note
     const SAVE_VALUE_MAX = 1048576;
     //CLD: 2026-11-30T12:00:00Z: a variable or a step's field larger than this (bytes, as BSON) is stored apart (WfExecutionValue), the document keeps a marker
-    //(storageDocument, loadValues, storedValue)
+    //(storageDocument, loadValues; WfExecutionValue::assemble reads it)
     const STORE_VALUE_MIN = 262144;
 
     //runtime objects, keyed by wfid
@@ -330,11 +330,6 @@ class WfExecution extends \sys\BaseModel {
 	return is_array($v) && is_array($v['__parts'] ?? null) && isset($v['type']) && count($v) == 5;
     }
 
-    //the value of marker $m (the Executions panel reads the markers itself: WorkflowController::variablesView); $limit: a list's first items only (the parts holding them are read)
-    public static function storedValue($m, $limit = null) {
-	return WfExecutionValue::assemble($m, null, $limit);
-    }
-
     //a new execution (not saved) of workflow $wf's draft with the inputs of this finished one: the same trigger, input and first variables, so a change of the steps (e.g. a prompt)
     //can be compared. Not the raw message of an Email trigger (the end of a run removes it, this run must not take the original's) and not a wait on the workflow that called it (it must not resume
     //that one again). \ErrorException when it has not finished, or the trigger is another one now: the inputs would not fit
@@ -608,11 +603,6 @@ class WfExecution extends \sys\BaseModel {
 
     public function canRun() {
 	return in_array($this->state, [ 'new', 'run', 'sleep' ]);
-    }
-
-    //an execution of a test case
-    public function isTest() {
-	return !empty($this->test_run);
     }
 
     //run until the execution ends, fails, or only sleeping tokens are left; saves the execution. Runs in the daemon (or the console) only: the web requests queue

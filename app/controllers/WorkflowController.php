@@ -600,7 +600,7 @@ class WorkflowController extends \sys\BaseController {
 	    if ($v['n'] !== null && !isset($open[$p]))
 		return [ 'list' => (bool)$v['list'], 'n' => (int)$v['n'] ];
 	    $count = $v['n'];
-	    $v = \models\wf\WfExecution::storedValue($v, $v['list'] ? max(self::VIEW_PAGE, (int)($more[$p] ?? 0)) : null);
+	    $v = \models\wf\WfExecutionValue::assemble($v, null, $v['list'] ? max(self::VIEW_PAGE, (int)($more[$p] ?? 0)) : null);
 	}
 	if ($v instanceof \stdClass)
 	    $v = (array)$v;

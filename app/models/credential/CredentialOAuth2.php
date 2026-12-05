@@ -108,11 +108,6 @@ abstract class CredentialOAuth2 extends \models\Credential {
 	return $fields;
     }
 
-    //the consent was given
-    public function isAuthorized() {
-	return !empty($this->refresh_token);
-    }
-
     public function authUrl($state, $verifier) {
 	return \util\OAuth2::authUrl($this->authEndpoint(), [
 	    'client_id' => $this->clientId,
@@ -149,7 +144,7 @@ abstract class CredentialOAuth2 extends \models\Credential {
     public function accessToken() {
 	if (!empty($this->access_token) && (int)$this->expires_at > time() + 60)
 	    return $this->access_token;
-	if (!$this->isAuthorized())
+	if (empty($this->refresh_token))
 	    throw new \Exception('the credential is not connected: use Connect on it');
 
 	$tokens = \util\OAuth2::token($this->tokenEndpoint(), [

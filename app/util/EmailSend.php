@@ -21,11 +21,6 @@ class EmailSend {
 	];
     }
 
-    //the name given in EHLO: SMTP_FROM_DOMAIN, else (none, or app.env.example's empty placeholder) the host name
-    public static function heloName() {
-	return defined('SMTP_FROM_DOMAIN') && SMTP_FROM_DOMAIN !== '' ? (string)SMTP_FROM_DOMAIN : (string)gethostname();
-    }
-
     //an email through the installation's SMTP server (installationServer()); $data { sender, to / cc / bcc: [ address => name ], headers, body } (or the name of a file of it,
     //serialized: read, then deleted when sent); true when sent, -1 when not (logged)
     public static function send($data, $options = []) {
@@ -64,7 +59,7 @@ class EmailSend {
     //CLD: 2026-11-28T18:00:00+02:00: one message through an SMTP server (the installation's: send(); an SMTP server credential's: the Send email (SMTP) step).
     //$server: host, port (25), security (none | starttls: required | ssl: SSL/TLS from the start | auto: STARTTLS when offered), username + password (AUTH when both given),
     //address (the IP connected to, the host's checked one; default the host: its name checked in the certificate), insecure (the certificate not checked), helo
-    //(heloName()), dsn (NOTIFY= of each recipient; default NEVER when the server offers DSN, else none).
+    //(default SMTP_FROM_DOMAIN, else the host name), dsn (NOTIFY= of each recipient; default NEVER when the server offers DSN, else none).
     //$m: sender, to / cc / bcc ([ address => name ]), headers, body; null: only connected, encrypted and signed in (a credential's test).
     //$options: timeout (s, 300 as RFC 5321 4.5.3.2), debug (util\SMTP::DEBUG_*), logger, doVerp.
     //[ accepted: [ address ], rejected: [ address => the server's reply ], id: the server's queue id or null, tls, auth ]; \RuntimeException when not sent (no connection,
@@ -102,7 +97,8 @@ class EmailSend {
 	    throw new \RuntimeException("no connection to {$where}{$why}");
 	}
 	try {
-	    $helo = (string)($server['helo'] ?? self::heloName());
+	    //the name given in EHLO: the server's, else SMTP_FROM_DOMAIN, else (none, or app.env.example's empty placeholder) the host name
+	    $helo = (string)($server['helo'] ?? (defined('SMTP_FROM_DOMAIN') && SMTP_FROM_DOMAIN !== '' ? SMTP_FROM_DOMAIN : gethostname()));
 	    if (!$smtp->hello($helo))
 		throw new \RuntimeException("{$where} refused EHLO" . self::why($smtp));
 	    $tls = $security === 'ssl';

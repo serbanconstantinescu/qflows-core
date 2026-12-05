@@ -194,10 +194,6 @@ class NodeAppJiraIssues extends NodeAppJira {
 	return self::issueOf((array)$this->jira->request('GET', $this->jira->api() . '/issue/' . rawurlencode($key), [ 'fields' => $fields ]), $this->jira);
     }
 
-    protected function searchFields($text) {
-	return array_values(array_unique(array_merge(self::FIELDS, self::names($text('extraFields')))));
-    }
-
     // ------------------------------------------------------------------------------------
     //running
 
@@ -209,7 +205,7 @@ class NodeAppJiraIssues extends NodeAppJira {
 		$jql = $text('jql');
 		if ($jql === '')
 		    throw new \RuntimeException('JQL: empty');
-		[ $raw, $truncated ] = $J->search($jql, $this->searchFields($text), $this->maxItems());
+		[ $raw, $truncated ] = $J->search($jql, array_values(array_unique(array_merge(self::FIELDS, self::names($text('extraFields'))))), $this->maxItems());
 		$items = array_map(fn($i) => self::issueOf((array)$i, $J), $raw);
 		return [ [ 'items' => $items, 'count' => count($items), 'truncated' => $truncated ], \util\Format::plural(count($items), 'issue') . ($truncated ? ' (more left out)' : '') ];
 	    case 'create':

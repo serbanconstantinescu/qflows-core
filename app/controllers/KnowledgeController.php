@@ -38,11 +38,6 @@ class KnowledgeController extends \sys\BaseController {
 	$this->project = $this->currentProjectOrError();
     }
 
-    //an unsaved knowledge base of the current project (the permission checks of list / create)
-    private function proto() {
-	return \V::app()->om->create('KnowledgeBase', [ 'aid' => $this->account->_id, 'project' => $this->project->_id ]);
-    }
-
     //the knowledge base `id` of the current account and project, if the user has $permName on it (404 / 403 otherwise)
     private function findKb($permName) {
 	$oid = $this->getOidOrError();
@@ -81,7 +76,7 @@ class KnowledgeController extends \sys\BaseController {
     }
 
     public function create($req, $resp) {
-	$kb = $this->proto();
+	$kb = \V::app()->om->create('KnowledgeBase', [ 'aid' => $this->account->_id, 'project' => $this->project->_id ]);
 	if (!\V::app()->user->can('KnowledgeBase::create', [ 'object' => $kb ]))
 	    \V::app()->error(403, 'Unauthorized');
 	$settings = EmbeddingSettings::of($kb->aid);

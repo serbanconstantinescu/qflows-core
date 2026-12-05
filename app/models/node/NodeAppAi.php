@@ -679,7 +679,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	}
 	if ($turns) {
 	    $this->addHistory($state, $turns);
-	    $guard->readConversation();
+	    $guard->taint();
 	}
 	$this->exec->log($this->wfid, static::$label . ': conversation: ' . count($context['recent']) . ' earlier turn(s)' . ($context['summary'] !== '' ? ' and a summary' : ''));
 	$this->tracer->conversation([ 'turns' => count($context['recent']), 'summary' => $context['summary'] !== '', 'summarized' => $made ]);
@@ -859,7 +859,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 		    $results[] = null;
 		    continue;
 		} else {
-		    $guard->ran();
+		    $guard->taint();
 		    $started = microtime(true);
 		    try {
 			[ $text, $isError, $toolImages ] = ($tools[$tool]['run'])($args);
@@ -1260,7 +1260,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	$this->tracer->waiting();
 	$this->resume_at = $due;
 	$this->exec->log($this->wfid, static::$label . ': waiting for approval: ' . $task->title);
-	\models\ExecutionLog::record('ai.approval.ask', null, $task->title . ' - ' . self::callsText($items));
+	\models\ExecutionLog::record('ai.approval.ask', null, $task->title . ' - ' . implode('; ', array_map(fn($it) => $it['tool'] . ' ' . \util\JSON::encode($it['arguments']), $items)));
 	return self::SLEEP;
     }
 
@@ -1307,7 +1307,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 		if (!isset($tools[$p['tool']])) {
 		    [ $text, $isError ] = [ "the tool `{$p['tool']}` is no longer offered", true ];
 		} else {
-		    $this->guard->ran();
+		    $this->guard->taint();
 		    $started = microtime(true);
 		    try {
 			[ $text, $isError, $images ] = ($tools[$p['tool']]['run'])($p['args']);
@@ -1366,11 +1366,6 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	    $lines[] = "{$k}: " . (mb_strlen($text) > self::MAX_ARGUMENT_SHOWN ? mb_substr($text, 0, self::MAX_ARGUMENT_SHOWN) . '…' : $text);
 	}
 	return $lines ?: [ '(no arguments)' ];
-    }
-
-    //calls as one line for the logs: tool {arguments}; ...
-    protected static function callsText(array $items) {
-	return implode('; ', array_map(fn($it) => $it['tool'] . ' ' . \util\JSON::encode($it['arguments']), $items));
     }
 
     //an approval task's decisions as text (the audit log): approved / rejected: title (tool, arguments); the comment

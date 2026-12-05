@@ -32,12 +32,7 @@ class RemoteFileState extends \sys\BaseModel {
 	];
     }
 
-    //the key of a remote file in `seen`, and its version
-    public static function fileKey($path) {
-	return md5((string)$path);
-    }
-
-    //the time as listed (`listed`: an SFTP / LIST time is only to the minute, a stat would make it exact) and the size
+    //the version of a remote file in `seen` (its key: md5 of the path): the time as listed (`listed`: an SFTP / LIST time is only to the minute, a stat would make it exact) and the size
     public static function fileVersion($entry) {
 	return (int)($entry['listed'] ?? $entry['modified'] ?? 0) . '|' . (int)($entry['size'] ?? -1);
     }
@@ -70,7 +65,7 @@ class RemoteFileState extends \sys\BaseModel {
 
     public function isNew($entry) {
 	$seen = $this->seenMap();
-	$key = self::fileKey($entry['path']);
+	$key = md5((string)$entry['path']);
 	return !isset($seen[$key]) || (string)$seen[$key] !== self::fileVersion($entry);
     }
 
@@ -78,7 +73,7 @@ class RemoteFileState extends \sys\BaseModel {
     public function finish(array $taken) {
 	$seen = $this->seenMap();
 	foreach($taken as $entry) {
-	    $key = self::fileKey($entry['path']);
+	    $key = md5((string)$entry['path']);
 	    unset($seen[$key]);
 	    $seen[$key] = self::fileVersion($entry);
 	}

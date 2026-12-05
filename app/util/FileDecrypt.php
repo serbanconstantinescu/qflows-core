@@ -38,11 +38,6 @@ class FileDecrypt {
 	return self::stripEnding($name, self::EXTENSIONS[$method] ?? []);
     }
 
-    //whether $name ends with one of the method's endings
-    public static function looksEncrypted($name, $method) {
-	return self::decryptedName($name, $method) !== $name;
-    }
-
     //the compression of a file by its name ending (gzip / bzip2), or null
     public static function compression($name) {
 	return self::COMPRESSED[strtolower(pathinfo((string)$name, PATHINFO_EXTENSION))] ?? null;

@@ -250,19 +250,10 @@ class SamlSettings extends \sys\BaseModel {
     // ------------------------------------------------------------------------------------
     //the IdP, the person
 
-    //the IdP's certificates (PEM)
-    public function idpCertList() {
-	return Certificate::certificates($this->idpCerts, true);
-    }
-
     //the attribute names tried for $key (attrEmail, ...): the setting, else the usual ones
     public function attributeNames($key) {
 	$v = array_key_exists($key, $this->schema) ? trim((string)$this->$key) : '';
 	return $v !== '' ? [ $v ] : self::ATTRIBUTES[$key];
-    }
-
-    public function isTransient() {
-	return $this->nameIdFormat === self::TRANSIENT;
     }
 
     public function domainList() {
@@ -298,7 +289,7 @@ class SamlSettings extends \sys\BaseModel {
 	    }
 	}
 	if (trim((string)$this->idpCerts) !== '') {
-	    $certs = $this->idpCertList();
+	    $certs = Certificate::certificates($this->idpCerts, true);
 	    if (!$certs) {
 		$this->errors('idpCerts', 'no certificate (-----BEGIN CERTIFICATE-----)');
 		$valid = false;

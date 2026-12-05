@@ -32,12 +32,8 @@ class Role extends \sys\BaseModel {
 	$this->permissions['Account::manage'] = [ 'enabled' => $this->iname == 'owner', 'scope' => 'global', ];
     }
 
-    public function isPermissionEnabled($permName) {
-	return $this->permissions[$permName]['enabled'] ?? false;
-    }
-
     public function getPermissionScope($permName) {
-	if (!$this->isPermissionEnabled($permName))
+	if (!($this->permissions[$permName]['enabled'] ?? false))
 	    return null;
 
 	if (!$this->permissions[$permName]['enabled'])

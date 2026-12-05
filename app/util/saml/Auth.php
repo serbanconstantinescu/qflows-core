@@ -159,7 +159,7 @@ class Auth {
 	    $trace = &$opt['trace'];
 	$om = \V::app()->om;
 	$profile = self::profile($s, $claims);
-	$subject = $s->isTransient() || $claims['format'] === SamlSettings::TRANSIENT ? $profile['email'] : (string)$claims['nameId'];
+	$subject = $s->nameIdFormat === SamlSettings::TRANSIENT || $claims['format'] === SamlSettings::TRANSIENT ? $profile['email'] : (string)$claims['nameId'];
 	$trace[] = 'NameID: ' . $claims['nameId'] . ($claims['format'] !== '' ? ' (' . $claims['format'] . ')' : '');
 	foreach($claims['attributes'] as $name => $values)
 	    $trace[] = 'Attribute ' . $name . ': ' . implode('; ', $values);

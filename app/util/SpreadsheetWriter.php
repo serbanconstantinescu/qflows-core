@@ -85,7 +85,7 @@ class SpreadsheetWriter {
 	$in = fopen($this->dataPath, 'rb');
 	stream_copy_to_stream($in, $out);
 	fclose($in);
-	fwrite($out, '</sheetData>' . $this->autoFilter() . '</worksheet>');
+	fwrite($out, '</sheetData><autoFilter ref="' . $this->filterRange() . '"/></worksheet>');
 	fclose($out);
 	@unlink($this->dataPath);
 
@@ -214,10 +214,6 @@ class SpreadsheetWriter {
 
     private function filterRange() {
 	return 'A1:' . \util\SheetRows::columnName(max(count($this->columns), 1) - 1) . $this->nRows;
-    }
-
-    private function autoFilter() {
-	return '<autoFilter ref="' . $this->filterRange() . '"/>';
     }
 
     //Excel looks for the filter's range under this name

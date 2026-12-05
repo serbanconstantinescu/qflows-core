@@ -93,10 +93,6 @@ class Guard {
 	return $this->mask !== null;
     }
 
-    public function tainted() {
-	return $this->tainted;
-    }
-
     //the warning for an AI step of provider $capability with settings $config in account $aid: a Cost limit or the account's budget it cannot be counted in; null: none.
     //The step runs: with no price field to fill, a new model must not stop a workflow, and the owner sees that its spending is not limited
     public static function priceWarning($capability, array $config, $aid) {
@@ -201,8 +197,8 @@ class Guard {
 	return (is_array($input) && !empty($input['conversation'])) || !empty($this->step->exec->__test?->chat);
     }
 
-    //what is sent of a conversation's earlier turns came from outside: the run has read untrusted content (a lockdown holds)
-    public function readConversation() {
+    //the run has read untrusted content (a lockdown holds): a conversation's earlier turns sent, a tool's result
+    public function taint() {
 	$this->tainted = true;
     }
 
@@ -277,11 +273,6 @@ class Guard {
 	if (mb_strlen($text) > $max)
 	    $text = mb_substr($text, 0, $max) . "\n[cut: the result was longer than {$max} characters]";
 	return $this->wrap("tool {$tool}", $text);
-    }
-
-    //a tool ran: the run has read what it returned
-    public function ran() {
-	$this->tainted = true;
     }
 
     //what the model wrote ($value: a text, its tool arguments) with the masked values back

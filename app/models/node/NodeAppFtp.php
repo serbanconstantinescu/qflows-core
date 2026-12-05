@@ -620,7 +620,7 @@ class NodeAppFtp extends \models\wf\WfNode {
 			$result['skipped'][] = [ 'path' => $entry['path'], 'reason' => 'larger than ' . (int)($maxBytes / 1048576) . ' MB' ];
 			continue;
 		    }
-		    $decrypt = $decCred && ($decryptMode === 'all' || \util\FileDecrypt::looksEncrypted($entry['name'], (string)$decCred->method));
+		    $decrypt = $decCred && ($decryptMode === 'all' || \util\FileDecrypt::decryptedName($entry['name'], (string)$decCred->method) !== $entry['name']);
 		    $filename = self::savedName($entry['name'], $decrypt ? (string)$decCred->method : null, $decompress, $verifyMode === 'attached' ? (string)$verCred->method : null);
 		    if ($operation === 'download' && !\models\File::isAllowedName($filename)) {
 			$result['skipped'][] = [ 'path' => $entry['path'], 'reason' => "a type that cannot be saved: `{$filename}`" ];

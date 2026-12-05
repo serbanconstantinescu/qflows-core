@@ -193,7 +193,7 @@ class Tools {
 	    $step = empty($fam['alt']) ? (string)$class::$label : $fam['label'];
 	    $short = count($steps) > 1 ? trim(implode(' ', array_slice(explode(' ', $step), count((array)$common)))) : '';
 	    foreach($class::OPERATIONS as $op => $label)
-		$ops[self::toolName($fam['prefix'], $part, $op)] = [ 'class' => $class, 'op' => (string)$op, 'label' => "{$step}: {$label}", 'short' => ($short !== '' ? "{$short}: " : '') . $label,
+		$ops[substr(implode('_', array_filter([ $fam['prefix'], $part, self::snake($op) ], fn($p) => $p !== '')), 0, 64)] = [ 'class' => $class, 'op' => (string)$op, 'label' => "{$step}: {$label}", 'short' => ($short !== '' ? "{$short}: " : '') . $label,
 		    'writes' => $class::writes((string)$op) ];
 	}
 	return $ops;
@@ -232,10 +232,6 @@ class Tools {
 		return $c;
 	}
 	return null;
-    }
-
-    public static function toolName($prefix, $part, $op) {
-	return substr(implode('_', array_filter([ $prefix, $part, self::snake($op) ], fn($p) => $p !== '')), 0, 64);
     }
 
     //taskStatus => task_status, gz-endpoints => gz_endpoints

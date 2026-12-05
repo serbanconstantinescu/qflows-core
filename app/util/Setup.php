@@ -82,7 +82,7 @@ class Setup {
 	foreach(self::J_EXTENSIONS as $ext => $why)
 	    $extensions[$ext] = isset($extensions[$ext]) ? "{$extensions[$ext]}; {$why}" : $why;
 	$checks = self::phpChecks('', PHP_VERSION, $loaded, $extensions);
-	$checks[] = self::pcreCheck('', PCRE_VERSION, self::pcreUnicode());
+	$checks[] = self::pcreCheck('', PCRE_VERSION, @preg_match('/^\p{Lu}$/u', "\u{C9}") === 1);
 
 	//the steps' own needs: curl's HTTPS (required: HTTP, AI and Google steps, OAuth), then the FTP / SFTP steps' extensions, curl protocols,
 	//proc_open and programs (recommended)
@@ -181,17 +181,12 @@ class Setup {
 	    'value' => $number === '' ? 'unknown' : $number . ($unicode ? '' : ', no Unicode'), 'need' => self::PCRE_MIN . ' or newer, with Unicode: J regular expressions', 'required' => true ];
     }
 
-    //whether this PHP's PCRE matches Unicode (a property of a non-ASCII letter)
-    private static function pcreUnicode() {
-	return @preg_match('/^\p{Lu}$/u', "\u{C9}") === 1;
-    }
-
     //the command-line PHP's version and extensions: [ 'php' => version, 'ext' => [ lower case name => version ] ], or null when it cannot be run from the web PHP
     //(missing, or proc_open disabled)
     private static function cliInfo() {
 	if (!is_executable(self::CLI_PHP) || !function_exists('proc_open'))
 	    return null;
-	//pcre: [ PCRE_VERSION, Unicode support ] (as pcreUnicode)
+	//pcre: [ PCRE_VERSION, Unicode support ] (as in checks())
 	$code = '$e = []; foreach(get_loaded_extensions() as $x) $e[strtolower($x)] = phpversion($x) ?: "loaded"; '
 	    . 'echo json_encode([ "php" => PHP_VERSION, "ext" => $e, "pcre" => [ PCRE_VERSION, @preg_match("/^\\p{Lu}\$/u", "\\u{C9}") === 1 ] ]);';
 	$proc = @proc_open([ self::CLI_PHP, '-r', $code ], [ 1 => [ 'pipe', 'w' ], 2 => [ 'pipe', 'w' ] ], $pipes);

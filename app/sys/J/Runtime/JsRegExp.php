@@ -391,9 +391,4 @@ final class JsRegExp
         };
     }
 
-    /** The byte offset of code point index $index of $s. */
-    public static function byteOffset(string $s, int $index): int
-    {
-        return strlen(mb_substr($s, 0, $index, 'UTF-8'));
-    }
 }

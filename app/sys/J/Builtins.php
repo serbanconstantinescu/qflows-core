@@ -1054,7 +1054,7 @@ final class Builtins
                 return null;
             }
         }
-        $m = $re->matchAt($s, $from === 0 ? 0 : JsRegExp::byteOffset($s, $from), $vm);
+        $m = $re->matchAt($s, $from === 0 ? 0 : strlen(mb_substr($s, 0, $from, 'UTF-8')), $vm);
         if ($moving) {
             $re->lastIndex = $m === null ? 0 : mb_strlen(substr($s, 0, $m['end']), 'UTF-8');
         }
