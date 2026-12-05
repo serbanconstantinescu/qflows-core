@@ -6,7 +6,8 @@ class Session extends BaseObject implements \SessionHandlerInterface, \SessionUp
 
     public $noSessionPaths = [];
 
-    //requests whose path starts with $prefix get no session (no record, no cookie); call before the session opens (on:init)
+    //requests to the path $prefix or below it get no session (no record, no cookie); call before the session opens (on:init)
+    //CLD: 2026-12-05T23:20:00+02:00: by path segments: '/mcp' is /mcp and /mcp/..., not /mcpservers/... (the MCP servers page had no session: always sent to sign in)
     public function noSessionFor($prefix) {
 	if (!in_array($prefix, $this->noSessionPaths, true))
 	    $this->noSessionPaths[] = $prefix;
@@ -75,7 +76,8 @@ class Session extends BaseObject implements \SessionHandlerInterface, \SessionUp
 	if (\V::app()->config('app.mode') == 'web') {
 	    $path = (string)(\V::app()->request->uri['path'] ?? '');
 	    foreach($this->noSessionPaths as $prefix) {
-		if (strpos($path, $prefix) === 0)
+		$base = rtrim($prefix, '/');
+		if ($path === $base || str_starts_with($path, $base . '/'))
 		    return true;
 	    }
 	}
