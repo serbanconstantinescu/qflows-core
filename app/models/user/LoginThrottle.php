@@ -7,7 +7,7 @@
     MongoDB removes a record when its window and lock are over (expires_at, a TTL index; created by `v sys::indexes`)
     keys:
 	name:<sign-in name>   the user or email typed (lower case; counted whether or not such a user exists: a lock tells nothing about the accounts)
-        ip:<address>           the connection's address (REMOTE_ADDR: X-Forwarded-For is sent by the client); a success does not clear it
+        ip:<address>           the client's address (Request::userIP: the connection's; X-Forwarded-For only from a trusted proxy, app.trusted_proxies); a success does not clear it
 	tfa:<user id>          wrong 2FA codes; cleared only by a complete sign-in (the password alone does not give more code guesses)
 	reset_ip:<address>,
 	reset_email:<email>   "forgot password" requests (each one counts, not only failures)
@@ -69,16 +69,16 @@ class LoginThrottle extends \sys\BaseModel {
 	return 'name:' . mb_strtolower(trim((string)$login));
     }
 
-    public static function ipKey() {
-	return 'ip:' . (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    public static function ipKey($ip) {
+	return 'ip:' . (string)$ip;
     }
 
     public static function tfaKey($userId) {
 	return 'tfa:' . (string)$userId;
     }
 
-    public static function resetIpKey() {
-	return 'reset_ip:' . (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    public static function resetIpKey($ip) {
+	return 'reset_ip:' . (string)$ip;
     }
 
     public static function resetEmailKey($email) {

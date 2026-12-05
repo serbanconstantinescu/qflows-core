@@ -24,7 +24,7 @@ class SiteController extends \sys\BaseController {
 	    $form->assign($req->data);
 	    //the sign-in throttle (models\user\LoginThrottle): a locked name or address is refused before the password is checked
 	    $nameKey = \models\user\LoginThrottle::nameKey($form->username);
-	    $ipKey = \models\user\LoginThrottle::ipKey();
+	    $ipKey = \models\user\LoginThrottle::ipKey($req->userIP);
 	    $lockedFor = max(\models\user\LoginThrottle::lockedFor($nameKey), \models\user\LoginThrottle::lockedFor($ipKey));
 	    if ($lockedFor > 0) {
 		$form->errors('password', \models\user\LoginThrottle::message($lockedFor));
@@ -56,7 +56,7 @@ class SiteController extends \sys\BaseController {
 		    $nameLocked = \models\user\LoginThrottle::fail($nameKey);
 		    $ipLocked = \models\user\LoginThrottle::fail($ipKey);
 		    if ($nameLocked || $ipLocked) {
-			$what = $nameLocked ? 'sign-in name' : 'address ' . ($_SERVER['REMOTE_ADDR'] ?? '');
+			$what = $nameLocked ? 'sign-in name' : 'address ' . $req->userIP;
 			\V::app()->log->warn("SiteController: sign-in locked for {$what} (login `" . (string)$form->username . '`)');
 			if (!empty($failed))
 			    \models\AuditLog::record('login.locked', $failed, "too many failed sign-ins: {$what} locked", [], null, $failed);
@@ -142,7 +142,7 @@ class SiteController extends \sys\BaseController {
 	    $form->assign($req->data);
 	    //rate limits (models\user\LoginThrottle; SOC2.md gap 12): per address, refused with 429 once over; per email, nothing is sent once over, with the same answer
 	    //(the page tells nothing about the accounts)
-	    $ipKey = \models\user\LoginThrottle::resetIpKey();
+	    $ipKey = \models\user\LoginThrottle::resetIpKey($req->userIP);
 	    $ipLocked = \models\user\LoginThrottle::lockedFor($ipKey);
 	    if ($ipLocked > 0) {
 		$form->errors('email', \models\user\LoginThrottle::message($ipLocked));

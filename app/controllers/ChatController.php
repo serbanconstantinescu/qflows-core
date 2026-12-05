@@ -70,7 +70,7 @@ class ChatController extends \sys\APIController {
 	$text = trim(is_string($body['message'] ?? null) ? $body['message'] : '');
 	if ($text === '' || mb_strlen($text) > AgentConversation::MAX_MESSAGE)
 	    $this->fail(422, $text === '' ? 'Write a message first.' : 'The message is too long (at most ' . AgentConversation::MAX_MESSAGE . ' characters).');
-	$address = 'chat_ip:' . (string)($_SERVER['REMOTE_ADDR'] ?? '');
+	$address = 'chat_ip:' . \V::app()->request->userIP;
 	if (\models\user\LoginThrottle::lockedFor($address) > 0)
 	    $this->fail(429, 'Too many messages: try again later.');
 	$key = null;

@@ -5714,7 +5714,6 @@ class CheckCommand extends \sys\BaseController {
 	$account->save();
 	\V::app()->var('rt.account', $account);
 	$T = \models\user\LoginThrottle::class;
-	$server = $_SERVER;
 	$keys = [];
 	try {
 	    $roles = $account->setupRoles();
@@ -5747,15 +5746,13 @@ class CheckCommand extends \sys\BaseController {
 		$locks[] = [ $T::lockedFor($emailKey) > 0, $T::fail($emailKey) ];
 	    $this->check('signin: "forgot password" per email: 3 requests, the third locks it; the key is the lower-case email', [
 		[ [ false, false ], [ false, false ], [ false, true ] ], true, 'reset_email:' . $email ], [ $locks, $T::lockedFor($emailKey) > 3500, $emailKey ]);
-	    $_SERVER['REMOTE_ADDR'] = '198.51.100.' . random_int(1, 254);
-	    $keys[] = $ipKey = $T::resetIpKey();
+	    $keys[] = $ipKey = $T::resetIpKey('198.51.100.' . random_int(1, 254));
 	    $locked = [];
 	    foreach(range(1, 10) as $i)
 		$locked[] = $T::fail($ipKey);
 	    $this->check('signin: "forgot password" per address: the tenth request locks it for an hour', [ array_merge(array_fill(0, 9, false), [ true ]), true ],
 		[ $locked, $T::lockedFor($ipKey) > 3500 ]);
 	} finally {
-	    $_SERVER = $server;
 	    foreach($keys as $k)
 		$T::clear($k);
 	    \V::app()->var('rt.account', $restore);
