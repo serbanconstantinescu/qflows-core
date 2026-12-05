@@ -237,7 +237,7 @@ class Tiers {
 	$om = \V::app()->om;
 	$iname = (string)$iname;
 	if (!$om->isDefined($iname))
-	    $om->registerObject($iname, [ 'class' => '\sys\BaseModel', 'collection' => $iname ]);
+	    $om->registerObject($iname, [ 'class' => '\models\datatable\DataTableRow', 'collection' => $iname ]);
 	return (int)$om->acrossAccounts(fn() => $om->count($iname, [ 'aid' => $aid ]));
     }
 

@@ -577,8 +577,6 @@ class DatatableController extends \sys\BaseController {
 		$row->save();
 		$this->addToast('success', 'OK', 'Row added!');
 		$this->addEvent('object::created', [ 'object' => $dt->iname, 'oid' => (string)$row->_id ]);
-		//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-		$dt->pushChanged();
 		$this->sendEvents();
 	    }
 	}
@@ -595,12 +593,10 @@ class DatatableController extends \sys\BaseController {
 	if (empty($field) || $field->type !== 'object')
 	    \V::app()->error(404, 'Column not found');
 
-	$targetDef = \V::app()->om->getObjectDef((string)$field->object);
-	if (is_array($targetDef) && !empty($targetDef['_id'])) {
-	    $target = \V::app()->om->findOne('DataTableDef', [ '_id' => $targetDef['_id'] ]);
-	    if (empty($target) || !\V::app()->user->can('DataTable::readData', [ 'object' => $target ]))
-		\V::app()->error(403, 'Unauthorized');
-	}
+	//CLD: 2026-12-05T14:00:00+02:00: a row of a data table as target: its table decides (DataTableRow::checkAccess)
+	$target = \V::app()->om->getObjectDef((string)$field->object) ? \V::app()->om->create((string)$field->object, []) : null;
+	if ($target instanceof \models\datatable\DataTableRow && !\V::app()->user->can('DataTable::readData', [ 'object' => $target ]))
+	    \V::app()->error(403, 'Unauthorized');
 
 	[ $results, $more ] = $field->searchChoices($req->query['q'] ?? '', $req->query['page'] ?? 1);
 	//Response::sendJSON
@@ -619,8 +615,6 @@ class DatatableController extends \sys\BaseController {
 		$row->save();
 		$this->addToast('success', 'OK', 'Row saved!');
 		$this->addEvent('object::updated', [ 'object' => $dt->iname, 'oid' => (string)$row->_id ]);
-		//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-		$dt->pushChanged();
 		$this->sendEvents();
 	    }
 	}
@@ -637,8 +631,6 @@ class DatatableController extends \sys\BaseController {
 	$row->delete();
 	$this->addToast('success', 'OK', 'Row deleted!');
 	$this->addEvent('object::deleted', [ 'object' => $dt->iname, 'oid' => (string)$row->_id ]);
-	//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-	$dt->pushChanged();
 	$this->sendEvents();
     }
 

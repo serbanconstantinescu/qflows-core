@@ -330,7 +330,7 @@ class ServerTools {
 		}
 		$rows = [];
 		foreach($om->find($t->iname, $query, $options) as $row)
-		    $rows[] = \models\datatable\DataTableDef::rowValue($row, $columns);
+		    $rows[] = $row->toValue();
 		return [ 'rows' => $rows, 'count' => count($rows), 'total' => $om->count($t->iname, $query) ];
 
 	    case 'insert_rows':
@@ -352,8 +352,6 @@ class ServerTools {
 		    $row->save();
 		    $ids[] = (string)$row->_id;
 		}
-		//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-		$t->pushChanged();
 		return [ 'inserted' => count($ids), 'ids' => $ids ];
 
 	    case 'update_row':
@@ -361,15 +359,11 @@ class ServerTools {
 		$columns = $t->columns();
 		$row = self::rowFrom($t, $columns, $args['values'] ?? null, self::rowById($t, $args['id'] ?? ''), 'values: ');
 		$row->save();
-		//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-		$t->pushChanged();
-		return [ 'row' => \models\datatable\DataTableDef::rowValue($row, $columns) ];
+		return [ 'row' => $row->toValue() ];
 
 	    case 'delete_row':
 		$t = self::table($args, $project, 'DataTable::writeData', fn($permName, $o) => self::allowed($asUser, $permName, $o));
 		self::rowById($t, $args['id'] ?? '')->delete();
-		//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-		$t->pushChanged();
 		return [ 'deleted' => 1 ];
 
 	    //the structure of the data tables
@@ -724,7 +718,7 @@ class ServerTools {
 		throw new \ErrorException($prefix . "the table has no column `{$c}`");
 	}
 	$row = $row ?: \V::app()->om->create($t->iname, [ 'aid' => $t->aid ]);
-	\models\datatable\DataTableDef::assignRow($row, $item, $prefix);
+	$row->assignValues($item, $prefix);
 	return $row;
     }
 

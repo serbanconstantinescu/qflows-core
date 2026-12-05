@@ -258,11 +258,9 @@ class Memory {
 	if (isset($columns['source']))
 	    $values['source'] = (string)($ai->workflow->name ?? $ai->exec->wf ?? '');
 	$row = \V::app()->om->create($table->iname, [ 'aid' => $table->aid ]);
-	\models\datatable\DataTableDef::assignRow($row, $values);
+	$row->assignValues($values);
 	Tiers::check($table->aid, 'datatable_records', 1, $table->iname);
 	$row->save();
-	//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-	$table->pushChanged(false, 1);
 	return (string)$row->_id;
     }
 

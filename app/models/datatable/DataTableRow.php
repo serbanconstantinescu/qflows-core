@@ -1,0 +1,73 @@
+<?php
+
+/*
+    CLD: 2026-12-05T14:00:00+02:00: a row of a data table: an object of the table's iname (its own collection, registered by ObjectManager::registerDataTables),
+    whose schema is the table's columns (stored Field records) and created_at / updated_at. Its table (table()) decides the access (DataTable::readData /
+    writeData); a saved or deleted row tells the table's open pages (DataTableDef::pushChanged). The bulk writes (om->insertMany, deleteMany, updateMany)
+    run no model hooks: their callers push themselves
+*/
+namespace models\datatable;
+
+class DataTableRow extends \sys\BaseModel {
+
+    //[ iname => DataTableDef|null ] the tables of the rows loaded; forgotten with the data tables (ObjectManager::resetCache)
+    private static $tables = [];
+
+    public static function resetTableCache() {
+	self::$tables = [];
+    }
+
+    //its table (DataTableDef), null when the table is gone
+    public function table() {
+	$iname = $this->getObjectName();
+	if (!array_key_exists($iname, self::$tables))
+	    self::$tables[$iname] = \V::app()->om->findOne('DataTableDef', [ 'iname' => $iname, 'aid' => $this->aid ]);
+	return self::$tables[$iname];
+    }
+
+    //the table's permissions: read (a field's read) => DataTable::readData, any other short name => DataTable::writeData; a full name (DataTable::*) as given
+    public function checkAccess($userId, $permName, $params = []) {
+	if (strpos($permName, '::') === false)
+	    $permName = $permName === 'read' ? 'DataTable::readData' : 'DataTable::writeData';
+	return (bool)$this->table()?->checkAccess($userId, $permName);
+    }
+
+    //at most once a second from this process (a loop saves many rows); the last one is sent at the end of the process (util\Daemon::push)
+    public function afterSave() {
+	parent::afterSave();
+	$this->table()?->pushChanged(false, 1);
+    }
+
+    //after the delete (the row's data is gone by then)
+    public function delete($options = []) {
+	$table = $this->exists() ? $this->table() : null;
+	$deleted = parent::delete($options);
+	if ($deleted && $table)
+	    $table->pushChanged(false, 1);
+	return $deleted;
+    }
+
+    //sets $values (cast by the columns) and checks the column rules; \ErrorException for the user, its message starting with $prefix
+    public function assignValues(array $values, $prefix = '') {
+	$this->assign($values);
+	if (!$this->validates()) {
+	    $messages = [];
+	    foreach((array)$this->errors() as $key => $list)
+		$messages[] = "{$key}: " . implode(', ', (array)$list);
+	    throw new \ErrorException($prefix . 'the values do not pass the column rules (' . implode('; ', $messages) . ')');
+	}
+    }
+
+    //the row as a plain value: { id, <columns>, created_at, updated_at }, each by its field (BaseModel::value: ids as text, dates as ISO 8601, a Date column's
+    //as YYYY-MM-DD; updated_at null for a row never updated)
+    public function toValue() {
+	$value = [ 'id' => (string)$this->_id ];
+	foreach(array_keys($this->schema) as $c) {
+	    if ($c !== 'created_at' && $c !== 'updated_at')
+		$value[$c] = $this->value($c);
+	}
+	$value['created_at'] = $this->value('created_at');
+	$value['updated_at'] = $this->value('updated_at');
+	return $value;
+    }
+}

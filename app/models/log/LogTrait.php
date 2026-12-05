@@ -270,8 +270,11 @@ trait LogTrait {
 	    return $data['_id'] ?? null;
 	if (!empty($data['project']))
 	    return $data['project'];
+	//CLD: 2026-12-05T14:00:00+02:00: a row: its table (DataTableRow::table); a column: the table of its objectName
+	if ($o instanceof \models\datatable\DataTableRow)
+	    return $o->table()?->project;
 
-	$objectName = ($o instanceof \sys\fields\Field) ? ($data['objectName'] ?? null) : $o->getObjectName();
+	$objectName = ($o instanceof \sys\fields\Field) ? ($data['objectName'] ?? null) : null;
 	$def = $objectName ? \V::app()->om->getObjectDef($objectName) : null;
 	if (empty($def['_id']))
 	    return null;

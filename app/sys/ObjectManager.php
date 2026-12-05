@@ -27,7 +27,7 @@ class ObjectManager {
 	foreach ($dts as $dt) {
 	    $this->registry[$dt->iname] = [
 		'_id' => $dt->_id,
-		'class' => '\sys\BaseModel',
+		'class' => '\models\datatable\DataTableRow',
 		'collection' => $dt->iname,
 		'userSelectable' => true,
 		'name' => 'Data table: ' . $dt->name,
@@ -56,11 +56,12 @@ class ObjectManager {
 	return $this->fieldDefs[$key];
     }
 
-    //forget the cached data tables, fields and schemas (a DataTableDef or Field changed; the daemon before each job: another process may have changed them)
+    //forget the cached data tables (and the rows' tables), fields and schemas (a DataTableDef or Field changed; the daemon before each job: another process may have changed them)
     public function resetCache() {
 	$this->dataTablesFor = null;
 	$this->fieldDefs = [];
 	\sys\BaseModel::resetSchemaCache();
+	\models\datatable\DataTableRow::resetTableCache();
     }
 
     //get a list of fields in the form name => class for all available fields

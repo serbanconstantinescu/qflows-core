@@ -364,8 +364,9 @@ class NodeAppTable extends \models\wf\WfNode {
 	$op = (string)$this->cfg('operation', 'query');
 	try {
 	    $result = $this->run($op);
-	    //CLD: 2026-11-28T10:00:00Z: written: the table's open pages told, at most once a second (a loop writes many times; the last one sent with the run's next save)
-	    if (!in_array($op, self::READ_OPERATIONS, true) && $this->tableCache)
+	    //CLD: 2026-12-05T14:00:00+02:00: rows inserted in bulk (no model hooks): the table's open pages told, at most once a second (a loop writes many times; the last one
+	    //sent at the end of the process). Rows saved or deleted one by one tell them themselves (DataTableRow)
+	    if (in_array($op, [ 'insertMany', 'upsertMany' ], true) && $this->tableCache)
 		$this->tableCache[1]->pushChanged(false, 1);
 	} catch (\ErrorException $e) {
 	    if (\util\Validator::isIdentifier($name))
@@ -418,7 +419,7 @@ class NodeAppTable extends \models\wf\WfNode {
 		    $options['sort'] = [ ($sortBy === 'id' ? '_id' : $sortBy) => $this->cfg('sortDir', 'asc') === 'desc' ? -1 : 1 ];
 		$rows = [];
 		foreach(\V::app()->om->find($iname, $query, $options) as $row)
-		    $rows[] = \models\datatable\DataTableDef::rowValue($row, $columns);
+		    $rows[] = $row->toValue();
 		$total = \V::app()->om->count($iname, $query);
 		$this->exec->log($this->wfid, "table {$label}: query -> " . count($rows) . " of {$total} rows");
 		return [ 'rows' => $rows, 'count' => count($rows), 'total' => $total ];
@@ -426,23 +427,23 @@ class NodeAppTable extends \models\wf\WfNode {
 	    case 'get':
 		$row = $this->rowById($iname, $this->renderValue($this->cfg('rowId', '')), $aid, false);
 		$this->exec->log($this->wfid, "table {$label}: get -> " . ($row ? 'found' : 'not found'));
-		return [ 'row' => $row ? \models\datatable\DataTableDef::rowValue($row, $columns) : null ];
+		return [ 'row' => $row ? $row->toValue() : null ];
 
 	    case 'insert':
 		$row = \V::app()->om->create($iname, [ 'aid' => $aid ]);
-		\models\datatable\DataTableDef::assignRow($row, $this->dataValues($columns));
+		$row->assignValues($this->dataValues($columns));
 		//the tier's limit of rows in a data table (util\Tiers; the step fails with the message)
 		\util\Tiers::check($aid, 'datatable_records', 1, $iname);
 		$row->save();
 		$this->exec->log($this->wfid, "table {$label}: inserted row {$row->_id}");
-		return [ 'row' => \models\datatable\DataTableDef::rowValue($row, $columns) ];
+		return [ 'row' => $row->toValue() ];
 
 	    case 'insertMany':
 		$list = $this->rowsList($columns);
 		$models = [];
 		foreach($list as $i => $item) {
 		    $row = \V::app()->om->create($iname, [ 'aid' => $aid ]);
-		    \models\datatable\DataTableDef::assignRow($row, $item, 'item ' . ($i + 1) . ': ');
+		    $row->assignValues($item, 'item ' . ($i + 1) . ': ');
 		    $models[] = $row;
 		}
 		//the tier's limit of rows in a data table (util\Tiers): all of them, or none
@@ -465,13 +466,13 @@ class NodeAppTable extends \models\wf\WfNode {
 		$row = \V::app()->om->findOne($iname, [ 'aid' => $aid, $key => $match ]);
 		$operation = $row ? 'update' : 'insert';
 		$row = $row ?: \V::app()->om->create($iname, [ 'aid' => $aid ]);
-		\models\datatable\DataTableDef::assignRow($row, $values);
+		$row->assignValues($values);
 		//a new row: the tier's limit of rows in a data table (util\Tiers)
 		if ($operation === 'insert')
 		    \util\Tiers::check($aid, 'datatable_records', 1, $iname);
 		$row->save();
 		$this->exec->log($this->wfid, "table {$label}: upsert by {$key} -> {$operation} row {$row->_id}");
-		return [ 'row' => \models\datatable\DataTableDef::rowValue($row, $columns), 'operation' => $operation ];
+		return [ 'row' => $row->toValue(), 'operation' => $operation ];
 
 	    //CLD: 2026-11-22T12:00:00Z: a list upserted in one go: the rows already there read with a few queries (by the match column, indexed), the new ones inserted
 	    //and the changed ones updated in bulk writes; all items checked first (an error: nothing written). An item whose value repeats an earlier one's changes the
@@ -508,7 +509,7 @@ class NodeAppTable extends \models\wf\WfNode {
 			$rows[$k] = \V::app()->om->create($iname, [ 'aid' => $aid ]);
 			$new[$k] = $rows[$k];
 		    }
-		    \models\datatable\DataTableDef::assignRow($rows[$k], $item, 'item ' . ($i + 1) . ': ');
+		    $rows[$k]->assignValues($item, 'item ' . ($i + 1) . ': ');
 		}
 		//the tier's limit of rows in a data table (util\Tiers): all the new ones, or none
 		\util\Tiers::check($aid, 'datatable_records', count($new), $iname);
@@ -537,16 +538,16 @@ class NodeAppTable extends \models\wf\WfNode {
 
 	    case 'update':
 		$row = $this->rowById($iname, $this->renderValue($this->cfg('rowId', '')), $aid, true);
-		\models\datatable\DataTableDef::assignRow($row, $this->dataValues($columns));
+		$row->assignValues($this->dataValues($columns));
 		$row->save();
 		$this->exec->log($this->wfid, "table {$label}: updated row {$row->_id}");
-		return [ 'row' => \models\datatable\DataTableDef::rowValue($row, $columns) ];
+		return [ 'row' => $row->toValue() ];
 
 	    case 'updateMany':
 		$values = $this->dataValues($columns);
 		$updated = 0;
 		foreach(\V::app()->om->find($iname, [ 'aid' => $aid ] + \util\Conditions::query((array)$this->cfg('filter', []), $this->cfg('match', 'all'), fn($name) => \models\datatable\DataTableDef::rowField($columns, $name), true, $this->renderValue(...))) as $row) {
-		    \models\datatable\DataTableDef::assignRow($row, $values, "row {$row->_id}: ");
+		    $row->assignValues($values, "row {$row->_id}: ");
 		    $row->save();
 		    $updated++;
 		}

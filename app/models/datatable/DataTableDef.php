@@ -159,7 +159,7 @@ class DataTableDef extends \sys\BaseModel {
     }
 
     // ------------------------------------------------------------------------------------
-    //rows, shared by the Data Table step (models\node\NodeAppTable) and the MCP server's data table tools (util\mcp\ServerTools);
+    //rows (DataTableRow), shared by the Data Table step (models\node\NodeAppTable) and the MCP server's data table tools (util\mcp\ServerTools);
     //messages are \ErrorException for the user
 
     //CLD: 2026-11-28T10:00:00Z: its rows (or, $columns, its columns) changed: the account's open pages told (views/datatable/manage.php: datatable::changed; a shared table is
@@ -176,17 +176,6 @@ class DataTableDef extends \sys\BaseModel {
 	return $columns;
     }
 
-    //sets $values on row $row (cast by the columns) and checks the column rules
-    public static function assignRow($row, array $values, $prefix = '') {
-	$row->assign($values);
-	if (!$row->validates()) {
-	    $messages = [];
-	    foreach((array)$row->errors() as $key => $list)
-		$messages[] = "{$key}: " . implode(', ', (array)$list);
-	    throw new \ErrorException($prefix . 'the values do not pass the column rules (' . implode('; ', $messages) . ')');
-	}
-    }
-
     //CLD: 2026-12-04T10:00:00Z: the field of a name in conditions on rows (util\Conditions::query): a column, id (or _id: the row's _id, an oid field), created_at /
     //updated_at (dates); null: the table has no such column
     public static function rowField(array $columns, $name) {
@@ -197,17 +186,6 @@ class DataTableDef extends \sys\BaseModel {
 	if ($name === 'created_at' || $name === 'updated_at')
 	    return \sys\fields\Field::create([ 'type' => 'datetime', 'key' => $name ]);
 	return null;
-    }
-
-    //CLD: 2026-12-05T10:00:00+02:00: a row as a plain value: { id, <columns>, created_at, updated_at }, each by its field (BaseModel::value: ids as text, dates as ISO 8601,
-    //a Date column's as YYYY-MM-DD; updated_at null for a row never updated); $columns: the columns given
-    public static function rowValue($row, array $columns) {
-	$value = [ 'id' => (string)$row->_id ];
-	foreach(array_keys($columns) as $c)
-	    $value[$c] = $row->value($c);
-	$value['created_at'] = $row->value('created_at');
-	$value['updated_at'] = $row->value('updated_at');
-	return $value;
     }
 
 }
