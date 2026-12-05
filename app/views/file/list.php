@@ -6,6 +6,12 @@ $this->pageTitle = $folder ? 'Files: ' . $folder->filename : 'Files';
 
 $here = $folder ? [ 'folder' => $folder->_id ] : [];
 
+//Files, then the folders down to this one (each opens it); labels escaped here
+$crumbs = [ [ 'label' => 'Home', 'href' => '/site/index' ], [ 'label' => 'Files', 'href' => $folder ? '/file/list' : null ] ];
+foreach($folder ? array_merge($folder->folders(), [ $folder ]) : [] as $f)
+    $crumbs[] = [ 'label' => \V::app()->html->escape((string)$f->filename), 'href' => $f === $folder ? null : \V::app()->createUrl('/file/list', [ 'folder' => $f->_id ]) ];
+$crumbs = array_map(fn($c) => array_filter($c, fn($v) => $v !== null), $crumbs);
+
 $createBtn = '';
 if (\V::app()->user->can('File::create')) {
     $createBtn = \V::app()->html->link(
@@ -145,13 +151,7 @@ $script = "
 ?>
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
-    <?php
-	//Files, then the folders down to this one (each opens it); labels escaped here
-	$crumbs = [ [ 'label' => 'Home', 'href' => '/site/index' ], [ 'label' => 'Files', 'href' => $folder ? '/file/list' : null ] ];
-	foreach($folder ? array_merge($folder->folders(), [ $folder ]) : [] as $f)
-	    $crumbs[] = [ 'label' => \V::app()->html->escape((string)$f->filename), 'href' => $f === $folder ? null : \V::app()->createUrl('/file/list', [ 'folder' => $f->_id ]) ];
-	echo (new \sys\html\Breadcrumbs([ 'items' => array_map(fn($c) => array_filter($c, fn($v) => $v !== null), $crumbs) ]))->render();
-    ?>
+    <?= (new \sys\html\Breadcrumbs([ 'items' => $crumbs ]))->render() ?>
 </div>
 
 <div id="dropzone" class="main-body p-4">

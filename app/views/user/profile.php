@@ -1,5 +1,14 @@
 <?php
 $this->pageTitle = 'Settings::Personal';
+
+$roleName = (string)\V::app()->om->findById('Role', \V::app()->user->role)->name;
+//the account enforces MFA (sys\Boot::enforce_mfa sends the user here until 2FA is set up)
+$mfaEnforced = !empty(\V::app()->config('rt.account')->enforce_mfa);
+//a password kept elsewhere (e.g. an LDAP user's) is changed there
+$pwSource = \sys\Identity::passwordSource($user);
+$tfaActive = !empty($user->tfa_secret);
+$tfaUrl = \V::app()->createUrl($tfaActive ? '/user/tfa_deactivate' : '/user/tfa_activate');
+$tfaLabel = $tfaActive ? 'Deactivate' : 'Activate';
 ?>
 
 <div class="main-header py-2 px-3">
@@ -27,7 +36,7 @@ $this->pageTitle = 'Settings::Personal';
 		<div class="flex-grow-1" style="min-width:0;">
 		    <?php //escape user-editable user and role names ?>
 		    <div class="text-truncate"><?= \V::app()->html->escape((string)\V::app()->user->name) ?></div>
-		    <div class="text-muted small"><?= \V::app()->html->escape((string)\V::app()->om->findById('Role', \V::app()->user->role)->name) ?></div>
+		    <div class="text-muted small"><?= \V::app()->html->escape($roleName) ?></div>
 		</div>
 	    </div>
 	</div>
@@ -42,17 +51,14 @@ $this->pageTitle = 'Settings::Personal';
 	<div class="pt-4 w-50">
 	    <h6>Security</h6>
 
-	    <?php //the account enforces MFA (sys\Boot::enforce_mfa sends the user here until 2FA is set up) ?>
-	    <?php $mfaEnforced = !empty(\V::app()->config('rt.account')->enforce_mfa); ?>
-	    <?php if ($mfaEnforced && empty($user->tfa_secret)): ?>
+	    <?php if ($mfaEnforced && !$tfaActive): ?>
 	    <div class="alert alert-warning"><i class="bi bi-shield-lock me-1"></i>Your account requires two-factor authentication: activate it below to continue.</div>
 	    <?php endif; ?>
 
 	    <div class="form-group row mb-2">
 		<label for="field-password" class="col-sm-3 col-form-label">Password</label>
 		<div class="col-sm-9">
-		    <?php //a password kept elsewhere (e.g. an LDAP user's) is changed there ?>
-		    <?php if (($pwSource = \sys\Identity::passwordSource($user)) !== null): ?>
+		    <?php if ($pwSource !== null): ?>
 		    <div class="form-control-plaintext text-muted"><i class="bi bi-diagram-3 me-1"></i>Your <?= \V::app()->html->escape($pwSource) ?> password: change it in your directory</div>
 		    <?php else: ?>
 		    <a class="btn btn-outline-info" href="<?= \V::app()->createUrl('/user/self_change_password') ?>">Change</a>
@@ -60,23 +66,14 @@ $this->pageTitle = 'Settings::Personal';
 		</div>
 	    </div>
 
-	    <?php
-	    if (empty($user->tfa_secret)) {
-		$url = \V::app()->createUrl('/user/tfa_activate');
-		$label = 'Activate';
-	    } else {
-		$url = \V::app()->createUrl('/user/tfa_deactivate');
-		$label = 'Deactivate';
-	    }
-	    ?>
 	    <div class="form-group row mb-2">
 		<label for="field-2fa" class="col-sm-3 col-form-label">Two factor Auth</label>
 		<div class="col-sm-9">
 		    <?php //no Deactivate while the account enforces MFA ?>
-		    <?php if ($mfaEnforced && !empty($user->tfa_secret)): ?>
+		    <?php if ($mfaEnforced && $tfaActive): ?>
 		    <div class="form-control-plaintext text-muted"><i class="bi bi-shield-check me-1"></i>Active (required by your account)</div>
 		    <?php else: ?>
-		    <a class="btn btn-outline-info" href="<?= $url ?>"><?= $label ?></a>
+		    <a class="btn btn-outline-info" href="<?= $tfaUrl ?>"><?= $tfaLabel ?></a>
 		    <?php endif; ?>
 		</div>
 	    </div>

@@ -14,15 +14,33 @@ use util\Tiers;
 //the plan's badge only with tiers (the MultiTenant plugin: Tiers::enabled; without it there is no plan to show)
 $showTier = Tiers::enabled();
 
-//the rows of the limits: [ key, label, used, limit, unit ]
+//the rows of the limits: [ key, label, used, limit, unit, pct (null: no limit), the bar's color ]
 $rows = [];
 foreach(Tiers::LIMITS as $key => [ $label, $unit ]) {
     if (isset($usage['totals'][$key]))
-	$rows[] = [ $key, $label, $usage['totals'][$key], $limits[$key], $unit ];
+	[ $used, $limit ] = [ $usage['totals'][$key], $limits[$key] ];
     elseif (isset($usage['extra'][$key]))
-	$rows[] = [ $key, $label, $usage['extra'][$key][0], $usage['extra'][$key][1], $unit ];
+	[ $used, $limit ] = $usage['extra'][$key];
+    else
+	continue;
+    $pct = $limit === null ? null : ($limit > 0 ? min(100, round($used * 100 / $limit)) : 100);
+    $color = $pct === null ? 'bg-primary' : ($pct >= 100 ? 'bg-danger' : ($pct >= 80 ? 'bg-warning' : 'bg-success'));
+    $rows[] = [ $key, $label, $used, $limit, $unit, $pct, $color ];
 }
 $recordsLimit = $limits['datatable_records'];
+
+//the tier's features: [ label, included ]
+$features = [];
+foreach(Tiers::features() as $f => $label)
+    $features[] = [ $label, Tiers::has($account, $f) ];
+
+//the tables close to their limit (80% and more)
+$close = $recordsLimit === null ? [] : array_values(array_filter($usage['tables'], fn($t) => $recordsLimit > 0 ? $t['rows'] * 100 / $recordsLimit >= 80 : true));
+
+//per project: the account's projects, then what belongs to none of them (a project removed): [ project or null, usage ]
+$perProject = [];
+foreach(array_unique(array_merge(array_keys($projects), array_keys($usage['projects']))) as $pid)
+    $perProject[] = [ $projects[$pid] ?? null, $usage['projects'][$pid] ?? [ 'datatables' => 0, 'records' => 0, 'files_bytes' => 0 ] ];
 ?>
 
     <?php //the plan and its text only with the MultiTenant plugin (self-hosted without it: no plan to speak of) ?>
@@ -34,10 +52,7 @@ $recordsLimit = $limits['datatable_records'];
     <?php endif; ?>
 
     <div class="row g-3 mb-4 <?= $showTier ? '' : 'pt-4' ?>" style="max-width: 960px">
-	<?php foreach($rows as [ $key, $label, $used, $limit, $unit ]):
-	    $pct = $limit === null ? null : ($limit > 0 ? min(100, round($used * 100 / $limit)) : 100);
-	    $color = $pct === null ? 'bg-primary' : ($pct >= 100 ? 'bg-danger' : ($pct >= 80 ? 'bg-warning' : 'bg-success'));
-	?>
+	<?php foreach($rows as [ $key, $label, $used, $limit, $unit, $pct, $color ]): ?>
 	<div class="col-12 col-md-6">
 	    <div class="border rounded-3 p-3 h-100">
 		<div class="small text-muted"><?= \V::app()->html->escape($label) ?></div>
@@ -58,19 +73,16 @@ $recordsLimit = $limits['datatable_records'];
 	<?php endforeach; ?>
     </div>
 
-    <?php if ($features = Tiers::features()): ?>
+    <?php if ($features): ?>
     <h6>Features</h6>
     <ul class="list-unstyled small mb-4">
-	<?php foreach($features as $f => $label): $on = Tiers::has($account, $f); ?>
+	<?php foreach($features as [ $label, $on ]): ?>
 	<li><i class="bi <?= $on ? 'bi-check-circle text-success' : 'bi-x-circle text-muted' ?> me-1" aria-hidden="true"></i><?= \V::app()->html->escape($label) ?><?= $on ? '' : ' <span class="text-muted">(not included)</span>' ?></li>
 	<?php endforeach; ?>
     </ul>
     <?php endif; ?>
 
-    <?php
-    //the tables close to their limit (80% and more)
-    $close = $recordsLimit === null ? [] : array_values(array_filter($usage['tables'], fn($t) => $recordsLimit > 0 ? $t['rows'] * 100 / $recordsLimit >= 80 : true));
-    if ($close): ?>
+    <?php if ($close): ?>
     <h6>Data tables close to the row limit</h6>
     <div class="table-responsive mb-4" style="max-width: 960px">
 	<table class="table table-sm align-middle small">
@@ -93,13 +105,7 @@ $recordsLimit = $limits['datatable_records'];
 	<table class="table table-sm align-middle small">
 	    <thead><tr><th>Project</th><th class="text-end">Data tables</th><th class="text-end">Rows</th><th class="text-end">Files</th></tr></thead>
 	    <tbody>
-	    <?php
-	    //the account's projects, then what belongs to none of them (a project removed)
-	    $ids = array_unique(array_merge(array_keys($projects), array_keys($usage['projects'])));
-	    foreach($ids as $pid):
-		$u = $usage['projects'][$pid] ?? [ 'datatables' => 0, 'records' => 0, 'files_bytes' => 0 ];
-		$p = $projects[$pid] ?? null;
-	    ?>
+	    <?php foreach($perProject as [ $p, $u ]): ?>
 		<tr>
 		    <td><?= $p ? \V::app()->html->escape($p->name) . (!empty($p->personal) ? ' <span class="text-muted">(personal)</span>' : '') : '<span class="text-muted">(removed project)</span>' ?></td>
 		    <td class="text-end"><?= \util\Format::number($u['datatables']) ?></td>

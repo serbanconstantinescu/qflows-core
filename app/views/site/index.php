@@ -2,6 +2,7 @@
 $this->pageTitle = 'Overview';
 
 //the placeholder figures ($dashboardCfg, all 0) are replaced by the dashboard (app.Overview, SiteController::overview)
+\V::app()->cs->addPageScript("new app.Overview(document.getElementById('qflows-overview'), { url: '/site/overview' });");
 ?>
 
 <div class="main-header py-2 px-3">
@@ -52,5 +53,4 @@ $this->pageTitle = 'Overview';
     .qflows-overview .ov-periods .btn:not(.active), .qflows-overview .ov-refresh { color: var(--bs-body-color); }
     </style>
     <div class="qflows-overview" id="qflows-overview"></div>
-    <?php \V::app()->cs->addPageScript("new app.Overview(document.getElementById('qflows-overview'), { url: '/site/overview' });"); ?>
 </div>

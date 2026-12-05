@@ -18,6 +18,8 @@ $model = (string)$settings->model;
 $connectJs = \util\JSON::encode([ 'url' => \V::app()->createUrl('/assistant/connect'), 'auto' => $model !== '' && (string)$settings->provider !== 'system',
     'system' => $system !== null, 'urls' => \data\AiProviders::chatUrls() ]);
 $budget = AssistantSettings::budgetOf($settings);
+//this month's spending, in % of the budget
+$pct = $budget ? min(100, round($usage->cost / $budget * 100)) : 0;
 //\V::app()->html->escape() called directly
 
 //nowdoc: the script's text as is
@@ -190,9 +192,6 @@ JS . "}({$connectJs});");
 	    <div class="form-group row mb-2" data-assistant-provider="anthropic openai gemini mistral ollama lemonade lmstudio vllm litellm">
 		<label class="col-sm-3 col-form-label">This month</label>
 		<div class="col-sm-9 pt-2">
-		    <?php
-		    $pct = $budget ? min(100, round($usage->cost / $budget * 100)) : 0;
-		    ?>
 		    <div class="small"><?= sprintf('%.2f USD', $usage->cost) ?><?= $budget ? sprintf(' of %.2f USD', $budget) : '' ?>
 			&middot; <?= \util\Format::number((int)$usage->requests) ?> request(s), <?= \util\Format::number((int)$usage->input_tokens) ?> input / <?= \util\Format::number((int)$usage->output_tokens) ?> output tokens</div>
 		    <?php if ($budget): ?>

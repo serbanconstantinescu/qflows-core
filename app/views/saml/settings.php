@@ -1,5 +1,4 @@
 <?php
-//the certificate's end in the account's date format (util\Format::date)
 /*
     the SAML single sign-on settings page (SamlController::settings): the settings (app.smartform of models\saml\SamlSettings, in sections; posted
     as one JSON value `settings_json`: the groups' rows are an edit grid), Import of the IdP's metadata into the form (SamlController::import: nothing saved), the details of
@@ -36,7 +35,7 @@ $js = \util\JSON::encode([
     'importUrl' => \V::app()->createUrl('/saml/import'),
 ]);
 
-//the SP's details for the IdP
+//the SP's details for the IdP; the certificate's end is shown in the account's date format (util\Format::date)
 $expires = $settings->spCertExpires();
 $details = [
     'Entity ID (Identifier, Audience)' => $settings->spEntityId(),
@@ -181,7 +180,7 @@ JS . "}({$js});");
 	    <table class="table table-sm align-middle small">
 		<thead><tr><th>User</th><th>Email</th><th>Subject (NameID)</th><th>Last sign-in</th><th></th></tr></thead>
 		<tbody>
-		<?php foreach($links as $row): $u = $row['user']; $l = $row['link']; ?>
+		<?php foreach($links as [ 'user' => $u, 'link' => $l ]): ?>
 		    <tr>
 			<td><?= \V::app()->html->escape((string)$u) ?><?= $u->state !== 'active' ? ' <span class="badge text-bg-secondary">' . \V::app()->html->escape($u->state) . '</span>' : '' ?></td>
 			<td><?= \V::app()->html->escape($u->email) ?></td>

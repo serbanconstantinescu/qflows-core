@@ -1,5 +1,14 @@
 <?php
 $this->pageTitle = 'Project: ' . $project->name;
+
+//only known tabs (the value is used to build a require() path)
+$tab = \V::app()->request->query['__tab'] ?? 'general';
+//transfer (Export / import), with Project::transfer
+$tabs = [ 'general', 'members' ];
+if (\V::app()->user->can('Project::transfer', [ 'object' => $project ]))
+    $tabs[] = 'transfer';
+if (!in_array($tab, $tabs, true))
+    $tab = 'general';
 ?>
 
 
@@ -15,16 +24,6 @@ $this->pageTitle = 'Project: ' . $project->name;
 
 <div class="main-body p-4">
 
-    <?php
-    //only known tabs (the value is used to build a require() path)
-    $tab = \V::app()->request->query['__tab'] ?? 'general';
-    //transfer (Export / import), with Project::transfer
-    $tabs = [ 'general', 'members' ];
-    if (\V::app()->user->can('Project::transfer', [ 'object' => $project ]))
-	$tabs[] = 'transfer';
-    if (!in_array($tab, $tabs, true))
-	$tab = 'general';
-    require(dirname(__FILE__) . '/_header.php');
-    require(dirname(__FILE__) . '/_' . $tab . '.php');
-    ?>
+    <?php require(dirname(__FILE__) . '/_header.php'); ?>
+    <?php require(dirname(__FILE__) . '/_' . $tab . '.php'); ?>
 </div>

@@ -152,7 +152,7 @@ JS . "}({$js});");
 	    <table class="table table-sm align-middle small">
 		<thead><tr><th>User</th><th>Email</th><th>Directory name</th><th>DN</th><th>Last sign-in</th><th></th></tr></thead>
 		<tbody>
-		<?php foreach($links as $row): $u = $row['user']; $l = $row['link']; ?>
+		<?php foreach($links as [ 'user' => $u, 'link' => $l ]): ?>
 		    <tr>
 			<td><?= \V::app()->html->escape($u) ?><?= $u->state !== 'active' ? ' <span class="badge text-bg-secondary">' . \V::app()->html->escape($u->state) . '</span>' : '' ?></td>
 			<td><?= \V::app()->html->escape($u->email) ?></td>

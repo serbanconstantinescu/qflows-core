@@ -14,29 +14,25 @@
 
 	    <h5 class='mb-3 text-center'><?=\V::t('Sign in')?></h5>
 
-	    <?php
-	    echo \V::app()->form->field('username', [
+	    <?= \V::app()->form->field('username', [
 		'type' => 'text',
 		'label' => false,
 		'input' => [ 'placeholder' => \V::t('username'), 'class' => 'form-control form-control-lg mt-2', 'autofocus' => 1 ],
 		'bare' => true,
-	    ]);
-
-	    echo \V::app()->form->field('password', [
+	    ]) ?>
+	    <?= \V::app()->form->field('password', [
 		'type' => 'password',
 		'label' => false,
 		'input' => [ 'placeholder' => \V::t('password'), 'class' => 'form-control form-control-lg mt-2' ],
 		'bare' => true,
-	    ]);
-
-	    //"remember me" selects a persistent session
-	    echo \V::app()->form->field('rememberme', [
+	    ]) ?>
+	    <?php //"remember me" selects a persistent session ?>
+	    <?= \V::app()->form->field('rememberme', [
 		'type' => 'checkbox',
 		'label' => \V::t('Remember me'),
 		'hidden' => false,
 		'bare' => true,
-	    ]);
-	    ?>
+	    ]) ?>
 
 	    <div class='form-group mb-2 text-center pt-4'>
 		<button class='btn btn-primary' type='submit'><?= \V::t('Login') ?></button>

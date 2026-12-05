@@ -7,30 +7,23 @@ $name = \V::app()->html->escape($file->filename);
 $contentUrl = \V::app()->createUrl('/file/content', [ 'id' => $file->_id ]);
 $downloadUrl = \V::app()->createUrl('/file/content', [ 'id' => $file->_id, 'download' => 1 ]);
 
-$extension = $file->extension();
+//CLD: 2026-11-27T10:00:00+02:00: Files, the folders the file is in (each opens it), the file
+$crumbs = [ [ 'label' => 'Home', 'href' => '/site/index' ], [ 'label' => 'Files', 'href' => '/file/list' ] ];
+foreach($file->folders() as $f)
+    $crumbs[] = [ 'label' => \V::app()->html->escape((string)$f->filename), 'href' => \V::app()->createUrl('/file/list', [ 'folder' => $f->_id ]) ];
+$crumbs[] = [ 'label' => $name ];
 
-switch($extension) {
-    case 'pdf':
-	\V::app()->cs->addPageScript("new app.PdfViewer('#preview', { url: '{$contentUrl}' });");
-	break;
-    case 'docx':
-	\V::app()->cs->addPageScript("new app.DocxViewer('#preview', { url: '{$contentUrl}' });");
-	break;
-    case 'xlsx';
-	\V::app()->cs->addPageScript("new app.XlsxViewer('#preview', { url: '{$contentUrl}' });");
-	break;
-}
+//the preview: image, viewer (its script below) or none
+$extension = $file->extension();
+$viewers = [ 'pdf' => 'PdfViewer', 'docx' => 'DocxViewer', 'xlsx' => 'XlsxViewer' ];
+$preview = in_array($extension, [ 'png', 'jpg', 'jpeg', 'gif', 'webp' ], true) ? 'image' : (isset($viewers[$extension]) ? 'viewer' : 'none');
+
+if ($preview === 'viewer')
+    \V::app()->cs->addPageScript("new app.{$viewers[$extension]}('#preview', { url: '{$contentUrl}' });");
 ?>
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
-    <?php
-	//CLD: 2026-11-27T10:00:00+02:00: Files, the folders the file is in (each opens it), the file
-	$crumbs = [ [ 'label' => 'Home', 'href' => '/site/index' ], [ 'label' => 'Files', 'href' => '/file/list' ] ];
-	foreach($file->folders() as $f)
-	    $crumbs[] = [ 'label' => \V::app()->html->escape((string)$f->filename), 'href' => \V::app()->createUrl('/file/list', [ 'folder' => $f->_id ]) ];
-	$crumbs[] = [ 'label' => $name ];
-	echo (new \sys\html\Breadcrumbs([ 'items' => $crumbs ]))->render();
-    ?>
+    <?= (new \sys\html\Breadcrumbs([ 'items' => $crumbs ]))->render() ?>
     <div class="spacer"></div>
     <div>
 	<!-- no-pjax: a download is not a page -->
@@ -42,27 +35,18 @@ switch($extension) {
 <div class="main-body p-4">
     <div class="row">
 	<div class="col-lg-9">
-	    <?php
-		switch($extension) {
-		    case 'png': case 'jpg': case 'jpeg': case 'gif': case 'webp':
-			echo "
-			<div class='border rounded p-2 text-center bg-body-tertiary'>
-			    <img src='{$contentUrl}' alt='{$name}' class='img-fluid' style='max-height: 75vh'>
-			</div>
-			";
-			break;
-		    case 'pdf': case 'docx': case 'xlsx':
-			echo "<div id='preview'></div>";
-			break;
-		    default:
-			echo "
-			<div class='border rounded p-5 text-center text-muted'>
-			    <i class='bi bi-file-earmark fs-1 d-block mb-2'></i>
-			    No preview for this file type.
-			</div>
-			";
-		}
-	    ?>
+	    <?php if ($preview === 'image'): ?>
+	    <div class="border rounded p-2 text-center bg-body-tertiary">
+		<img src="<?= $contentUrl ?>" alt="<?= $name ?>" class="img-fluid" style="max-height: 75vh">
+	    </div>
+	    <?php elseif ($preview === 'viewer'): ?>
+	    <div id="preview"></div>
+	    <?php else: ?>
+	    <div class="border rounded p-5 text-center text-muted">
+		<i class="bi bi-file-earmark fs-1 d-block mb-2"></i>
+		No preview for this file type.
+	    </div>
+	    <?php endif; ?>
 	</div>
 
 	<div class="col-lg-3">

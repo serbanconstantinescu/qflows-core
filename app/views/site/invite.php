@@ -28,16 +28,17 @@ $this->pageTitle = \V::t('Join a project');
 	    <?=\V::app()->form->create($form, [ 'action' => '/site/invite?t=' . rawurlencode($token) ])?>
 	    <h5 class="mb-1 text-center"><?= \V::t('Join') ?> <?= \V::app()->html->escape($project->name) ?></h5>
 	    <p class="text-center text-muted small mb-3"><?= \V::app()->html->escape($account->name ?: $account->hostname) ?> &middot; <?= \V::app()->html->escape($invite->email) ?></p>
-	    <?php
-	    echo '<div class="row g-2"><div class="col-sm-6">';
-	    echo \V::app()->form->field('firstname', [ 'dir' => 'v', 'type' => 'text', 'label' => \V::t('First name'), 'input' => [ 'autofocus' => 1, 'autocomplete' => 'given-name' ] ]);
-	    echo '</div><div class="col-sm-6">';
-	    echo \V::app()->form->field('lastname', [ 'dir' => 'v', 'type' => 'text', 'label' => \V::t('Last name'), 'input' => [ 'autocomplete' => 'family-name' ] ]);
-	    echo '</div></div>';
-	    echo \V::app()->form->field('new_password', [ 'dir' => 'v', 'type' => 'password', 'label' => \V::t('Password'), 'input' => [ 'autocomplete' => 'new-password' ],
-		'help' => \V::t('At least 8 characters, with lower and upper case letters, a digit and a symbol') ]);
-	    echo \V::app()->form->field('cfm_password', [ 'dir' => 'v', 'type' => 'password', 'label' => \V::t('Password again'), 'input' => [ 'autocomplete' => 'new-password' ] ]);
-	    ?>
+	    <div class="row g-2">
+		<div class="col-sm-6">
+		    <?= \V::app()->form->field('firstname', [ 'dir' => 'v', 'type' => 'text', 'label' => \V::t('First name'), 'input' => [ 'autofocus' => 1, 'autocomplete' => 'given-name' ] ]) ?>
+		</div>
+		<div class="col-sm-6">
+		    <?= \V::app()->form->field('lastname', [ 'dir' => 'v', 'type' => 'text', 'label' => \V::t('Last name'), 'input' => [ 'autocomplete' => 'family-name' ] ]) ?>
+		</div>
+	    </div>
+	    <?= \V::app()->form->field('new_password', [ 'dir' => 'v', 'type' => 'password', 'label' => \V::t('Password'), 'input' => [ 'autocomplete' => 'new-password' ],
+		'help' => \V::t('At least 8 characters, with lower and upper case letters, a digit and a symbol') ]) ?>
+	    <?= \V::app()->form->field('cfm_password', [ 'dir' => 'v', 'type' => 'password', 'label' => \V::t('Password again'), 'input' => [ 'autocomplete' => 'new-password' ] ]) ?>
 	    <div class="form-group mb-2 text-center pt-3">
 		<button class="btn btn-primary" type="submit"><?= \V::t('Join the project') ?></button>
 	    </div>

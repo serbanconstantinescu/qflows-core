@@ -21,11 +21,9 @@ $this->pageTitle = \V::t('Set a new password');
 	    <?=\V::app()->form->create($form, [ 'action' => '/site/reset?t=' . rawurlencode($token) ])?>
 	    <h5 class="mb-1 text-center"><?= \V::t('Set a new password') ?></h5>
 	    <p class="text-center text-muted small mb-3"><?= \V::app()->html->escape((string)($user->username ?: $user->email)) ?></p>
-	    <?php
-	    echo \V::app()->form->field('new_password', [ 'dir' => 'v', 'type' => 'password', 'label' => \V::t('New password'), 'input' => [ 'autofocus' => 1, 'autocomplete' => 'new-password' ],
-		'help' => \V::t('At least 8 characters, with lower and upper case letters, a digit and a symbol') ]);
-	    echo \V::app()->form->field('cfm_password', [ 'dir' => 'v', 'type' => 'password', 'label' => \V::t('New password again'), 'input' => [ 'autocomplete' => 'new-password' ] ]);
-	    ?>
+	    <?= \V::app()->form->field('new_password', [ 'dir' => 'v', 'type' => 'password', 'label' => \V::t('New password'), 'input' => [ 'autofocus' => 1, 'autocomplete' => 'new-password' ],
+		'help' => \V::t('At least 8 characters, with lower and upper case letters, a digit and a symbol') ]) ?>
+	    <?= \V::app()->form->field('cfm_password', [ 'dir' => 'v', 'type' => 'password', 'label' => \V::t('New password again'), 'input' => [ 'autocomplete' => 'new-password' ] ]) ?>
 	    <p class="small text-muted mt-2 mb-0"><?= \V::t('You will be signed out everywhere else.') ?></p>
 	    <div class="form-group mb-2 text-center pt-3">
 		<button class="btn btn-primary" type="submit"><?= \V::t('Set the password') ?></button>

@@ -19,14 +19,12 @@
 	    <div class="alert alert-danger"><?= \V::app()->html->escape($error) ?> <a href="<?= \V::app()->createUrl('/site/login') ?>"><?= \V::t('Sign in') ?></a></div>
 	    <?php endif; ?>
 
-	    <?php
-	    echo \V::app()->form->field('code', [
+	    <?= \V::app()->form->field('code', [
 		'type' => 'text',
 		'label' => false,
 		'input' => [ 'placeholder' => \V::t('code'), 'class' => 'form-control form-control-lg mt-2', 'autofocus' => 1 ],
 		'bare' => true,
-	    ]);
-	    ?>
+	    ]) ?>
 
 	    <div class='form-group mb-2 text-center pt-4'>
 		<button class='btn btn-primary' type='submit'><?= \V::t('Verify') ?></button>

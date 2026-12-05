@@ -11,6 +11,17 @@ $this->pageTitle = 'Knowledge base settings';
 $model = (string)$settings->model;
 $connectJs = \util\JSON::encode([ 'url' => \V::app()->createUrl('/knowledge/connect'), 'auto' => $model !== '', 'urls' => \data\AiProviders::embeddingUrls() ]);
 
+//the stale knowledge bases: a link for those of the current project (the page opens the current project's)
+$staleRows = [];
+foreach($stale as $kb) {
+    $kbProject = \V::app()->om->findOne('Project', [ '_id' => $kb->project, 'aid' => $kb->aid ]);
+    $staleRows[] = [
+	'kb' => $kb,
+	'project' => $kbProject ? (string)$kbProject->name : '?',
+	'here' => (string)$kb->project === (string)\V::app()->user->crtProject,
+    ];
+}
+
 \V::app()->cs->addPageScript("+function(o) {" . <<<'JS'
     const form = document.getElementById('embedding-settings');
     if (!form)
@@ -125,17 +136,13 @@ JS . "}({$connectJs});");
 		</div>
 	    </div>
 
-	    <?php if ($stale): ?>
+	    <?php if ($staleRows): ?>
 	    <div class="alert alert-warning small mt-3">
 		<i class="bi bi-exclamation-triangle me-1"></i>Indexed with another model (re-index them on their page before they are searched again):
 		<ul class="mb-0 mt-1">
-		    <?php foreach($stale as $kb):
-			//a link for those of the current project (the page opens the current project's)
-			$project = \V::app()->om->findOne('Project', [ '_id' => $kb->project, 'aid' => $kb->aid ]);
-			$here = (string)$kb->project === (string)\V::app()->user->crtProject;
-		    ?>
+		    <?php foreach($staleRows as [ 'kb' => $kb, 'project' => $projectName, 'here' => $here ]): ?>
 		    <li><?php if ($here): ?><a href="<?= \V::app()->createUrl('/knowledge/manage', [ 'id' => $kb->_id ]) ?>"><?= \V::app()->html->escape($kb->name) ?></a><?php else: ?><?= \V::app()->html->escape($kb->name) ?><?php endif; ?>
-			&middot; project <?= \V::app()->html->escape($project ? (string)$project->name : '?') ?> &middot; <code><?= \V::app()->html->escape($kb->model) ?></code></li>
+			&middot; project <?= \V::app()->html->escape($projectName) ?> &middot; <code><?= \V::app()->html->escape($kb->model) ?></code></li>
 		    <?php endforeach; ?>
 		</ul>
 	    </div>

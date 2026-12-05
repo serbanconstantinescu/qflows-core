@@ -1,5 +1,28 @@
 <?php
 $this->pageTitle = 'Update role: ' . $role->name;
+
+//the permissions with a description, by group: [ group => [ [ name, description, scope choices, overridden ] ] ]
+$groups = [];
+foreach(\data\SysPermissions::get() as $name => $permissions) {
+    $groups[$name] = [];
+    foreach($permissions as $permDef) {
+	if (empty($permDef['desc']))
+	    continue;
+
+	$permName = $permDef['name'];
+
+	//fill in permission not present in role
+	if (empty($role->permissions[$permName]))
+	    $role->permissions[$permName] = [ 'enabled' => false, 'scope' => 'global' ];
+
+	//make scope look nice
+	$scopeChoices = [];
+	foreach($permDef['scopes'] ?? [] as $scope)
+	    $scopeChoices[$scope] = "Scope: $scope";
+
+	$groups[$name][] = [ $permName, $permDef['desc'], $scopeChoices, !empty($role->override[$permName]) ];
+    }
+}
 ?>
 
 <div class="main-header py-2 px-3">
@@ -31,68 +54,29 @@ $this->pageTitle = 'Update role: ' . $role->name;
 	<div class="pt-4"></div>
 	<div class="w-50">
 
-	    <?php
-	    $itemTpl = '
-	    <div class="list-group-item">
-		{:enabled}{:label}
-		<div class="float-end">
-		    {:scope}
+	    <?php foreach($groups as $name => $items): ?>
+	    <h6><?= $name ?></h6>
+	    <div class="list-group pb-3">
+		<?php foreach($items as [ $permName, $desc, $scopeChoices, $permHasOverride ]): ?>
+		<div class="list-group-item">
+		    <?= \V::app()->form->checkbox("permissions.{$permName}.enabled", [
+			'value' => 1,
+			'hidden' => true,
+			'checked' => $role->permissions[$permName]['enabled'],
+			'disabled' => $permHasOverride,
+			'class' => 'form-check-input me-1',
+		    ]) ?><?= $desc ?>
+		    <div class="float-end">
+			<?= \V::app()->form->select("permissions.{$permName}.scope", $scopeChoices, [
+			    'class' => 'form-select form-select-sm',
+			    'value' => $role->permissions[$permName]['scope'] ?? 'own',
+			    'disabled' => $permHasOverride,
+			]) ?>
+		    </div>
 		</div>
+		<?php endforeach; ?>
 	    </div>
-	    ';
-
-	    foreach(\data\SysPermissions::get() as $name => $permissions) {
-		$items = [];
-		foreach($permissions as $permDef) {
-		    if (empty($permDef['desc']))
-			continue;
-
-		    $permName = $permDef['name'];
-
-		    //fill in permission not present in role
-		    if (empty($role->permissions[$permName]))
-			$role->permissions[$permName] = [ 'enabled' => false, 'scope' => 'global' ];
-
-		    $permHasOverride = !empty($role->override[$permName]);
-
-		    //make scope look nice
-		    $scopeChoices = [];
-		    foreach($permDef['scopes'] ?? [] as $scope)
-			$scopeChoices[$scope] = "Scope: $scope";
-
-		    $items[] = \util\VString::insert($itemTpl, [
-			'label' => $permDef['desc'],
-			'enabled' => \V::app()->form->checkbox(
-			    "permissions.{$permName}.enabled",
-			    [
-				'value' => 1,
-				'hidden' => true,
-				'checked' => $role->permissions[$permName]['enabled'],
-				'disabled' => $permHasOverride,
-				'class' => 'form-check-input me-1',
-			    ]
-			),
-			'scope' => \V::app()->form->select(
-			    "permissions.{$permName}.scope",
-			    $scopeChoices,
-			    [
-				'class' => 'form-select form-select-sm',
-				'value' => $role->permissions[$permName]['scope'] ?? 'own',
-				'disabled' => $permHasOverride,
-			    ],
-			),
-		    ]);
-		}
-		$items = implode('', $items);
-
-		echo "
-		<h6>{$name}</h6>
-		<div class='list-group pb-3'>
-		    {$items}
-		</div>
-		";
-	    }
-	    ?>
+	    <?php endforeach; ?>
 	</div>
     <?= \V::app()->form->end() ?>
 </div>

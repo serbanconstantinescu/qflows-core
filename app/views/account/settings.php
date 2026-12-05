@@ -5,6 +5,21 @@
 	and usage (_usage.php: $usage, $limits, $projects)
 */
 $this->pageTitle = 'Account::Settings';
+
+//the tabs besides Settings and Usage: Services (_services.php: $services) and MCP servers (_mcpservers.php: $servers, $open, $enabled)
+//without the MultiTenant plugin; Inbound mail (_inbound.php: $settings, $domain; where Haraka is found); AI (_ai.php: $policy, $spent for the owners;
+//$projects, $owners for who may change the account)
+$labels = [
+    'general' => 'Settings',
+    'ai' => 'AI',
+    'inbound' => 'Inbound mail',
+    'usage' => 'Usage',
+    'services' => 'Services',
+    'mcpservers' => 'MCP servers'
+];
+$items = [];
+foreach($tabs as $t)
+    $items[$t] = [ 'label' => $labels[$t], 'href' => \V::app()->createUrl('/account/settings', [ '__tab' => $t ]) ];
 ?>
 
 <div class="main-header py-2 px-3">
@@ -20,22 +35,6 @@ $this->pageTitle = 'Account::Settings';
 	<h5 class="mb-0"><i class="bi bi-house-gear"></i> <?= \V::app()->html->escape((string)$account->name !== '' ? (string)$account->name : 'Account settings') ?></h5>
 	<div class="flex-fill"></div>
     </div>
-    <?php
-    //the tabs besides Settings and Usage: Services (_services.php: $services) and MCP servers (_mcpservers.php: $servers, $open, $enabled)
-    //without the MultiTenant plugin; Inbound mail (_inbound.php: $settings, $domain; where Haraka is found); AI (_ai.php: $policy, $spent for the owners;
-    //$projects, $owners for who may change the account)
-    $labels = [
-	'general' => 'Settings',
-	'ai' => 'AI',
-	'inbound' => 'Inbound mail',
-	'usage' => 'Usage',
-	'services' => 'Services',
-	'mcpservers' => 'MCP servers'
-    ];
-    $items = [];
-    foreach($tabs as $t)
-	$items[$t] = [ 'label' => $labels[$t], 'href' => \V::app()->createUrl('/account/settings', [ '__tab' => $t ]) ];
-    echo (new \sys\html\Nav([ 'items' => $items, 'active' => $tab ]))->render();
-    ?>
+    <?= (new \sys\html\Nav([ 'items' => $items, 'active' => $tab ]))->render() ?>
     <?php require(dirname(__FILE__) . '/_' . $tab . '.php'); ?>
 </div>

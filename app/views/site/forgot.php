@@ -17,13 +17,11 @@ $this->pageTitle = \V::t('Forgot username or password');
 	<?php else: ?>
 	    <?=\V::app()->form->create($form)?>
 	    <h5 class="mb-3 text-center"><?= \V::t('Forgot username or password?') ?></h5>
-	    <?php
-	    echo \V::app()->form->field('email', [
+	    <?= \V::app()->form->field('email', [
 		'type' => 'text',
 		'label' => false,
 		'input' => [ 'placeholder' => \V::t('your email'), 'class' => 'form-control form-control-lg mt-2', 'autofocus' => 1, 'autocomplete' => 'email' ],
-	    ]);
-	    ?>
+	    ]) ?>
 	    <p class="small text-muted mt-3 mb-0"><?= \V::t('We will send you the username and a link to set a new password.') ?></p>
 	    <div class="form-group mb-2 text-center pt-4">
 		<button class="btn btn-primary" type="submit"><?= \V::t('Send') ?></button>

@@ -8,20 +8,19 @@ $child = $current['child'];
 $shown = $child ?? $page;
 $this->pageTitle = ($shown['title'] ?? '') . ' - Documentation';
 
+//the breadcrumbs: Documentation, the section, the page (when a child page is shown), the page shown
+$crumbs = [
+    [ 'label' => 'Home', 'href' => '/site/index' ],
+    [ 'label' => 'Documentation', 'href' => \V::app()->createUrl('/docs/index') ],
+    [ 'label' => \V::app()->html->escape($section['title']), 'href' => \controllers\DocsController::pageUrl($section) ],
+];
+if ($child)
+    $crumbs[] = [ 'label' => \V::app()->html->escape($page['title']), 'href' => \controllers\DocsController::pageUrl($section, $page) ];
+$crumbs[] = [ 'label' => \V::app()->html->escape($shown['title']) ];
 ?>
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
-    <?php
-    $items = [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'Documentation', 'href' => \V::app()->createUrl('/docs/index') ],
-	[ 'label' => \V::app()->html->escape($section['title']), 'href' => \controllers\DocsController::pageUrl($section) ],
-    ];
-    if ($child)
-	$items[] = [ 'label' => \V::app()->html->escape($page['title']), 'href' => \controllers\DocsController::pageUrl($section, $page) ];
-    $items[] = [ 'label' => \V::app()->html->escape($shown['title']) ];
-    ?>
-    <?= (new \sys\html\Breadcrumbs([ 'items' => $items ]))->render() ?>
+    <?= (new \sys\html\Breadcrumbs([ 'items' => $crumbs ]))->render() ?>
 </div>
 
 <div class="main-body p-3 p-lg-4">
