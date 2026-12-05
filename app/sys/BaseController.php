@@ -24,7 +24,7 @@ class BaseController extends \sys\BaseObject {
 
 	//if ajax or pjax get CSRF token from server header instead of post
 	if (\V::app()->request->is('ajax') || \V::app()->request->is('pjax')) {
-	    $csrf_token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+	    $csrf_token = \V::app()->request->headers['x-csrf-token'] ?? null;
 	} else {
 	    $csrf_token = \V::app()->request->data[\V::app()->csrf->getKey()] ?? null;
 	}

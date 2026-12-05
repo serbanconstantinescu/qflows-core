@@ -24,7 +24,7 @@ class APIController extends BaseController {
     //a refused call: the JSON { error } answer, and, for a known workflow, an execution log entry (unknown tokens: no account to write to)
     protected function refuse($status, $error) {
 	if ($this->wf)
-	    \models\ExecutionLog::record($this->refused, $this->wf, $status . ': ' . $error . ' (' . ($_SERVER['REQUEST_METHOD'] ?? '') . ' from ' . \V::app()->request->userIP . ')');
+	    \models\ExecutionLog::record($this->refused, $this->wf, $status . ': ' . $error . ' (' . strtoupper(\V::app()->request->method) . ' from ' . \V::app()->request->userIP . ')');
 	\V::app()->response->sendJSON([ 'error' => $error ], true, $status);
     }
 
@@ -52,7 +52,7 @@ class APIController extends BaseController {
     //refused with 401 unless the request has `Authorization: Bearer <$secret>`
     protected function requireBearer($secret) {
 	$secret = (string)$secret;
-	$auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+	$auth = (string)(\V::app()->request->headers['authorization'] ?? '');
 	if ($secret === '' || stripos($auth, 'Bearer ') !== 0 || !hash_equals($secret, trim(substr($auth, 7))))
 	    $this->refuse(401, 'Unauthorized');
     }

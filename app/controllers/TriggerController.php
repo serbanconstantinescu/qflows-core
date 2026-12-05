@@ -43,21 +43,16 @@ class TriggerController extends \sys\APIController {
     //[ the workflow, its published version, the step, the step's config, the body ]
     protected function open($req, $type, $max = \data\Constants::MAX_REQUEST_BODY) {
 	[ $wf, $live, $node ] = $this->triggerOf($type, (string)($req->query['id'] ?? ''));
-	$this->requirePost();
-	return [ $wf, $live, $node, (array)$node['config'], $this->body($req, $max) ];
-    }
-
-    //refused with 405 unless a POST ($allow: the Allow header's methods)
-    protected function requirePost($allow = 'POST') {
-	if (strtoupper($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
-	    \V::app()->response->addHeader('Allow', $allow);
-	    $this->refuse(405, $allow === 'POST' ? 'Method not allowed, use POST' : 'Method not allowed');
+	if (!$req->is('post')) {
+	    \V::app()->response->addHeader('Allow', 'POST');
+	    $this->refuse(405, 'Method not allowed, use POST');
 	}
+	return [ $wf, $live, $node, (array)$node['config'], $this->body($req, $max) ];
     }
 
     //the body as sent (sys\http\Request); refused with 413 over $max
     protected function body($req, $max = \data\Constants::MAX_REQUEST_BODY) {
-	if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $max)
+	if ((int)($req->headers['content-length'] ?? 0) > $max)
 	    $this->refuse(413, 'Request body too large');
 	$raw = $req->body();
 	if (strlen($raw) > $max)

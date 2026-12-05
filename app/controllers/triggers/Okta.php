@@ -18,16 +18,19 @@ trait Okta {
 	$cfg = (array)$node['config'];
 	if (($cfg['receive'] ?? 'poll') !== 'hook')
 	    $this->refuse(409, 'The step does not receive an event hook (Receive: Read the System Log on a schedule)');
-	if (!\util\vendor\Okta::verify((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''), (string)($cfg['secret'] ?? '')))
+	if (!\util\vendor\Okta::verify((string)($req->headers['authorization'] ?? ''), (string)($cfg['secret'] ?? '')))
 	    $this->refuse(401, 'Unauthorized (the Authorization header is not the step\'s secret)');
-	if (strtoupper($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
-	    $challenge = (string)($_SERVER['HTTP_X_OKTA_VERIFICATION_CHALLENGE'] ?? '');
+	if ($req->is('get')) {
+	    $challenge = (string)($req->headers['x-okta-verification-challenge'] ?? '');
 	    if ($challenge === '')
 		$this->refuse(400, 'No verification challenge');
 	    $resp->sendJSON([ 'verification' => mb_substr($challenge, 0, 500) ]);
 	    return;
 	}
-	$this->requirePost('GET, POST');
+	if (!$req->is('post')) {
+	    $resp->addHeader('Allow', 'GET, POST');
+	    $this->refuse(405, 'Method not allowed');
+	}
 	$data = json_decode($this->body($req), true);
 	if (!is_array($data) || !is_array($data['data']['events'] ?? null))
 	    $this->refuse(400, 'Not an Okta event hook\'s request');

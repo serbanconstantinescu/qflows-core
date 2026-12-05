@@ -22,7 +22,7 @@ trait Slack {
 	    $this->refuse(409, 'The trigger\'s Slack credential is no longer available');
 	if (trim((string)$cred->signingSecret) === '')
 	    $this->refuse(401, 'Unauthorized (the credential has no signing secret)');
-	if (!\util\vendor\Slack::verify($raw, (string)($_SERVER['HTTP_X_SLACK_REQUEST_TIMESTAMP'] ?? ''), (string)($_SERVER['HTTP_X_SLACK_SIGNATURE'] ?? ''), trim((string)$cred->signingSecret)))
+	if (!\util\vendor\Slack::verify($raw, (string)($req->headers['x-slack-request-timestamp'] ?? ''), (string)($req->headers['x-slack-signature'] ?? ''), trim((string)$cred->signingSecret)))
 	    $this->refuse(401, 'Unauthorized (the signature does not match the signing secret, or the request is older than 5 minutes)');
 	$data = $this->json($raw);
 

@@ -23,19 +23,18 @@ class McpController extends \sys\APIController {
     //called by MCP clients: no CSRF token, the bearer token is the credential; the answers are sent with $resp->sendJSON (JSON, no-store; ends the request),
     //slashes and Unicode as they are; the error answers made by fail()
     public function serve($req, $resp) {
-	$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
-	if ($method !== 'POST') {
+	if (!$req->is('post')) {
 	    //GET would open a server-to-client stream: this server has none
 	    $resp->addHeader('Allow', 'POST');
 	    $resp->sendJSON($this->fail(null, -32000, 'Method not allowed: use POST'), true, 405, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 	}
 
-	$origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
-	if ($origin !== '' && strcasecmp((string)parse_url($origin, PHP_URL_HOST), (string)parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) !== 0)
+	$origin = (string)($req->headers['origin'] ?? '');
+	if ($origin !== '' && strcasecmp((string)parse_url($origin, PHP_URL_HOST), (string)parse_url('//' . $req->httpHost, PHP_URL_HOST)) !== 0)
 	    $resp->sendJSON($this->fail(null, -32000, 'Origin not allowed'), true, 403, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
 	//the token: its user signs in for this request only (no session), its project is the one the tools work on
-	$token = preg_match('/^Bearer\s+(\S+)$/i', trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? '')), $m) ? \models\mcp\McpToken::findByToken($m[1]) : null;
+	$token = preg_match('/^Bearer\s+(\S+)$/i', trim((string)($req->headers['authorization'] ?? '')), $m) ? \models\mcp\McpToken::findByToken($m[1]) : null;
 	$project = $token ? \V::app()->om->findOne('Project', [ '_id' => $token->project, 'aid' => $token->aid ]) : null;
 	$identity = new \sys\Identity();
 	if (!$token || !$project || !$identity->authenticateById($token->user)) {
@@ -55,11 +54,11 @@ class McpController extends \sys\APIController {
 	if (time() - $used >= self::TOUCH_EVERY)
 	    \V::app()->om->updateMany('McpToken', [ '_id' => $token->_id ], [ '$set' => [ 'last_used_at' => new \MongoDB\BSON\UTCDateTime() ] ]);
 
-	$version = (string)($_SERVER['HTTP_MCP_PROTOCOL_VERSION'] ?? '');
+	$version = (string)($req->headers['mcp-protocol-version'] ?? '');
 	if ($version !== '' && !in_array($version, self::PROTOCOL_VERSIONS, true))
 	    $resp->sendJSON($this->fail(null, -32600, "Unsupported MCP-Protocol-Version {$version}"), true, 400, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
-	if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > \data\Constants::MAX_REQUEST_BODY)
+	if ((int)($req->headers['content-length'] ?? 0) > \data\Constants::MAX_REQUEST_BODY)
 	    $resp->sendJSON($this->fail(null, -32600, 'Request too large'), true, 413, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 	//the body as sent (sys\http\Request), decoded whatever its content type; too large without a Content-Length (chunked): 413
 	if (strlen($req->body()) > \data\Constants::MAX_REQUEST_BODY)

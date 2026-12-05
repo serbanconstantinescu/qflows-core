@@ -19,14 +19,14 @@ class HookController extends \sys\APIController {
 	$cfg = $node['config'];
 
 	//size first (the HMAC check reads the body), then authentication, before anything else is revealed
-	if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > \data\Constants::MAX_REQUEST_BODY)
+	if ((int)($req->headers['content-length'] ?? 0) > \data\Constants::MAX_REQUEST_BODY)
 	    $this->refuse(413, 'Request body too large');
 
 
 	$this->authenticate($req, $cfg);
 
 	//method
-	$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+	$method = strtoupper($req->method);
 	$allowed = $cfg['method'] ?? 'POST';
 	if ($allowed !== 'ANY' && $method !== $allowed) {
 	    $resp->addHeader('Allow', $allowed);
@@ -50,7 +50,7 @@ class HookController extends \sys\APIController {
 	$vars = [ $name => [
 	    'method' => $method,
 	    'path' => '/hook/' . $token,
-	    'url' => \V::app()->createAbsoluteUrl('/hook/' . $token) . (($_SERVER['QUERY_STRING'] ?? '') !== '' ? '?' . $_SERVER['QUERY_STRING'] : ''),
+	    'url' => \V::app()->createAbsoluteUrl('/hook/' . $token) . (($req->uri['query'] ?? '') !== '' ? '?' . $req->uri['query'] : ''),
 	    'query' => $this->clean($query),
 	    'headers' => $this->requestHeaders($req, $cfg),
 	    'content_type' => $contentType,

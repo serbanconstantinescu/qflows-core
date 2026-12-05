@@ -35,7 +35,7 @@ class ChatController extends \sys\APIController {
 	    $this->fail(404, 'This chat is not available now.');
 
 	if (isset($req->query['poll'])) {
-	    $conv = $this->conversation($req->query['conversation'] ?? '', (string)($_SERVER['HTTP_X_CHAT_KEY'] ?? ''), $wf);
+	    $conv = $this->conversation($req->query['conversation'] ?? '', (string)($req->headers['x-chat-key'] ?? ''), $wf);
 	    if (!$conv)
 		$this->fail(404, 'This conversation is gone.');
 	    $resp->sendJSON([ 'ok' => true, 'messages' => AgentConversation::messagesAfter($conv, (int)($req->query['after'] ?? 0)), 'status' => AgentConversation::status($conv) ]);

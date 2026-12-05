@@ -114,7 +114,7 @@ class Request {
 	$parts = explode('+', strtolower($spec));
 	foreach($parts as $part) {
 	    //method
-	    if (in_array($part, [ 'get', 'post', 'put', 'patch', 'delete', 'options' ]) && $this->method != $part)
+	    if (in_array($part, [ 'get', 'head', 'post', 'put', 'patch', 'delete', 'options' ]) && $this->method != $part)
 		return false;
 
 	    //ajax, pjax

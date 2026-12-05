@@ -21,7 +21,10 @@ trait Entra {
 	    $resp->write(mb_substr($validation, 0, 2000), true);
 	    return;
 	}
-	$this->requirePost();
+	if (!$req->is('post')) {
+	    $resp->addHeader('Allow', 'POST');
+	    $this->refuse(405, 'Method not allowed, use POST');
+	}
 	$data = $this->json($this->body($req), 'Not Graph\'s notifications');
 	if (!is_array($data['value'] ?? null))
 	    $this->refuse(400, 'Not Graph\'s notifications');

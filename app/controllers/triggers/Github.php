@@ -17,21 +17,21 @@ trait Github {
 	[ $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
 	if (($cfg['receive'] ?? 'webhook') !== 'webhook')
 	    $this->refuse(409, 'The step does not receive a webhook (Receive: Check a repository on a schedule)');
-	if (!\util\vendor\GitHub::verify($raw, (string)($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? ''), (string)($cfg['secret'] ?? '')))
+	if (!\util\vendor\GitHub::verify($raw, (string)($req->headers['x-hub-signature-256'] ?? ''), (string)($cfg['secret'] ?? '')))
 	    $this->refuse(401, 'Unauthorized (the signature does not match the step\'s secret)');
 	$body = $raw;
-	if (str_starts_with(strtolower((string)($_SERVER['CONTENT_TYPE'] ?? '')), 'application/x-www-form-urlencoded')) {
+	if ($req->mediaType === 'application/x-www-form-urlencoded') {
 	    parse_str($raw, $form);
 	    $body = (string)($form['payload'] ?? '');
 	}
 	$data = $this->json($body);
-	$event = (string)($_SERVER['HTTP_X_GITHUB_EVENT'] ?? '');
+	$event = (string)($req->headers['x-github-event'] ?? '');
 	if ($event === 'ping') {
 	    $resp->sendJSON([ 'state' => 'pong', 'zen' => mb_substr((string)($data['zen'] ?? ''), 0, 200) ]);
 	    return;
 	}
 	$this->requireRunnable($wf);
-	$delivery = (string)($_SERVER['HTTP_X_GITHUB_DELIVERY'] ?? '');
+	$delivery = (string)($req->headers['x-github-delivery'] ?? '');
 	$value = NodeTriggerGitHub::valueOf($event, $data, $delivery);
 	if (!NodeTriggerGitHub::wanted($cfg, $value)) {
 	    $resp->sendJSON([ 'state' => 'ignored', 'event' => mb_substr($event, 0, 100), 'action' => mb_substr((string)($value['action'] ?? ''), 0, 100) ]);

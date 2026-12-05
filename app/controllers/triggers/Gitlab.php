@@ -17,11 +17,11 @@ trait Gitlab {
 	[ $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
 	if (($cfg['receive'] ?? 'webhook') !== 'webhook')
 	    $this->refuse(409, 'The step does not receive a webhook (Receive: Check a project on a schedule)');
-	if (!\util\vendor\GitLab::verify((string)($_SERVER['HTTP_X_GITLAB_TOKEN'] ?? ''), (string)($cfg['secret'] ?? '')))
+	if (!\util\vendor\GitLab::verify((string)($req->headers['x-gitlab-token'] ?? ''), (string)($cfg['secret'] ?? '')))
 	    $this->refuse(401, 'Unauthorized (the secret token is not the step\'s)');
 	$data = $this->json($raw);
 	$this->requireRunnable($wf);
-	$delivery = (string)($_SERVER['HTTP_X_GITLAB_EVENT_UUID'] ?? $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '');
+	$delivery = (string)($req->headers['x-gitlab-event-uuid'] ?? $req->headers['idempotency-key'] ?? '');
 	$value = NodeTriggerGitLab::valueOf($data, $delivery);
 	if (!NodeTriggerGitLab::wanted($cfg, $value)) {
 	    $resp->sendJSON([ 'state' => 'ignored', 'event' => mb_substr((string)($value['event'] ?? ''), 0, 100), 'action' => mb_substr((string)($value['action'] ?? ''), 0, 100) ]);

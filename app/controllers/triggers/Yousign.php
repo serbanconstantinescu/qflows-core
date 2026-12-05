@@ -15,7 +15,7 @@ trait Yousign {
 
     protected function yousignReceive($req, $resp, $type) {
 	[ $wf, $live, $node, $cfg, $raw ] = $this->open($req, $type);
-	if (!\util\vendor\Yousign::verify($raw, (string)($_SERVER['HTTP_X_YOUSIGN_SIGNATURE_256'] ?? ''), trim((string)($cfg['secretKey'] ?? ''))))
+	if (!\util\vendor\Yousign::verify($raw, (string)($req->headers['x-yousign-signature-256'] ?? ''), trim((string)($cfg['secretKey'] ?? ''))))
 	    $this->refuse(401, 'Unauthorized (the signature does not match the secret key)');
 	$data = $this->json($raw);
 	$cred = (string)($cfg['credential'] ?? '') !== '' ? NodeTriggerYousign::credentialOf($wf, $node) : null;
