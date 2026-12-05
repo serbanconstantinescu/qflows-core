@@ -384,6 +384,12 @@ class WfNode extends \sys\NestedModel {
 	return $valid;
     }
 
+    //CLD: 2026-12-05T12:00:00+02:00: whether a scheduled step ($scheduled = true) runs at the minute $t (local time): its schedule ($cfg: models\wf\WfSchedule);
+    //a step that does not always poll overrides it (e.g. GitHub receiving webhooks: never)
+    public static function matches(array $cfg, \DateTimeInterface $t) {
+	return WfSchedule::matches($cfg, $t);
+    }
+
     //what a scheduled step ($scheduled = true) does when its schedule matches (a worker of the daemon runs it): $wf the
     //workflow, $node the step's data, $at the scheduled minute (ISO 8601); override in the node classes
     public static function runScheduled($wf, array $node, $at) {

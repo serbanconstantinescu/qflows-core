@@ -93,10 +93,6 @@ class NodeTriggerNextcloud extends \models\wf\WfNode {
 	], \models\wf\WfSchedule::schema([ 'mode' => 'interval', 'every' => 5, 'every_unit' => 'minutes' ]));
     }
 
-    public static function matches(array $cfg, \DateTimeInterface $t) {
-	return \models\wf\WfSchedule::matches($cfg, $t);
-    }
-
     public function validates($options = []) {
 	$valid = parent::validates($options);
 	$error = \models\wf\WfSchedule::validate(is_array($this->config) ? $this->config : []);

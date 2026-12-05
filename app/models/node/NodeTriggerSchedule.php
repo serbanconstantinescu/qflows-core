@@ -20,10 +20,6 @@ class NodeTriggerSchedule extends \models\wf\WfNode {
 	return \models\wf\WfSchedule::schema();
     }
 
-    public static function matches(array $cfg, \DateTimeInterface $t) {
-	return \models\wf\WfSchedule::matches($cfg, $t);
-    }
-
     //the config is checked by its schema's rules (parent::validates); here only the weekdays (a list)
     public function validates($options = []) {
 	$valid = parent::validates($options);

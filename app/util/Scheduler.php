@@ -3,7 +3,7 @@
 /*
     the daemon's scheduling of workflows (hooked on daemon:tick in sys\Boot; the work runs as jobs, models\Job):
 	tick($ts)        master, each minute: the published workflows whose trigger is a scheduled step (Workflow.live_trigger; scheduledTypes: the step types with
-	                 `scheduled`, e.g. Schedule, the polling triggers) and matches the minute (models\wf\WfSchedule::matches, app.timezone) get a job run(), once per minute;
+	                 `scheduled`, e.g. Schedule, the polling triggers) and matches the minute (the step class's matches: models\wf\WfSchedule::matches unless it overrides it, app.timezone) get a job run(), once per minute;
 	                 a step that starts one execution ($scheduledOne: Schedule) gets its id named in the job (`exe`): it runs in that job
 	wake($ts)        master: the sleeping executions whose wake_at has come (any trigger, drafts too) get a job resume()
 	run($data)       worker: the scheduled step's work (its class's runScheduled, with the named execution id), on the workflow's published version
@@ -51,7 +51,7 @@ class Scheduler {
 	    if ($node === null)
 		continue;
 	    $cfg = is_array($node['config'] ?? null) ? $node['config'] : [];
-	    //CLD: 2026-11-25T14:00:00+02:00: the step's class decides (its matches(): WfSchedule's, or never when it does not poll, e.g. Slack message receiving events)
+	    //CLD: 2026-12-05T12:00:00+02:00: the step's class decides (matches(): WfNode's default is WfSchedule's; never when it does not poll, e.g. Slack receiving events)
 	    if (!$types[$node['fqname']]::matches($cfg, $t))
 		continue;
 
