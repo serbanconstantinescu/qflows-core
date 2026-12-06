@@ -162,12 +162,6 @@ class DataTableDef extends \sys\BaseModel {
     //rows (DataTableRow), shared by the Data Table step (models\node\NodeAppTable) and the MCP server's data table tools (util\mcp\ServerTools);
     //messages are \ErrorException for the user
 
-    //CLD: 2026-11-28T10:00:00Z: its rows (or, $columns, its columns) changed: the account's open pages told (views/datatable/manage.php: datatable::changed; a shared table is
-    //seen from other projects). $every: at most once in so many seconds from this process (util\Daemon::push)
-    public function pushChanged($columns = false, $every = 0) {
-	\util\Daemon::push('datatable::changed', [ 'aid' => $this->aid ], [ 'table' => (string)$this->_id, 'columns' => (bool)$columns ], $every);
-    }
-
     //CLD: 2026-12-05T12:00:00+02:00: the table's columns: [ key => Field ], from its stored Field records (om->fieldDefs, cached), not bound to a row
     public function columns() {
 	$columns = [];

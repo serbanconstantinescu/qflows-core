@@ -364,10 +364,10 @@ class NodeAppTable extends \models\wf\WfNode {
 	$op = (string)$this->cfg('operation', 'query');
 	try {
 	    $result = $this->run($op);
-	    //CLD: 2026-12-05T14:00:00+02:00: rows inserted in bulk (no model hooks): the table's open pages told, at most once a second (a loop writes many times; the last one
-	    //sent at the end of the process). Rows saved or deleted one by one tell them themselves (DataTableRow)
+	    //CLD: 2026-12-06T12:00:00+02:00: rows inserted in bulk (no model hooks): the table's open pages told (views/datatable/manage.php: datatable::changed),
+	    //at most once a second (a loop writes many times; the last one sent at the end of the process). Rows saved or deleted one by one tell them themselves (DataTableRow)
 	    if (in_array($op, [ 'insertMany', 'upsertMany' ], true) && $this->tableCache)
-		$this->tableCache[1]->pushChanged(false, 1);
+		\util\Daemon::push('datatable::changed', [ 'aid' => $this->tableCache[1]->aid ], [ 'table' => (string)$this->tableCache[1]->_id, 'columns' => false ], 1);
 	} catch (\ErrorException $e) {
 	    if (\util\Validator::isIdentifier($name))
 		$this->exec->setVariable($name, [ 'error' => $e->getMessage() ]);

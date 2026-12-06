@@ -414,8 +414,8 @@ class ServerTools {
 		$t = self::table($args, $project, 'DataTable::update', fn($permName, $o) => self::allowed($asUser, $permName, $o));
 		\sys\fields\Field::create(self::columnForm($t->iname, $aid, $args['column'] ?? null, $project, 'column: ')->data())->save();
 		$om->registerDataTables();
-		//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-		$t->pushChanged(true);
+		//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its columns again (views/datatable/manage.php: datatable::changed)
+		\util\Daemon::push('datatable::changed', [ 'aid' => $t->aid ], [ 'table' => (string)$t->_id, 'columns' => true ]);
 		return [ 'table' => self::tableInfo($t) ];
 
 	    case 'update_column':
@@ -441,8 +441,8 @@ class ServerTools {
 		$field->assign($form->data());
 		$field->save();
 		$om->registerDataTables();
-		//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-		$t->pushChanged(true);
+		//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its columns again (views/datatable/manage.php: datatable::changed)
+		\util\Daemon::push('datatable::changed', [ 'aid' => $t->aid ], [ 'table' => (string)$t->_id, 'columns' => true ]);
 		return [ 'table' => self::tableInfo($t) ];
 
 	    case 'delete_column':
@@ -454,8 +454,8 @@ class ServerTools {
 		if ($om->isDefined($t->iname))
 		    $om->updateMany($t->iname, [ 'aid' => $aid ], [ '$unset' => [ $key => '' ] ]);
 		$om->registerDataTables();
-		//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-		$t->pushChanged(true);
+		//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its columns again (views/datatable/manage.php: datatable::changed)
+		\util\Daemon::push('datatable::changed', [ 'aid' => $t->aid ], [ 'table' => (string)$t->_id, 'columns' => true ]);
 		return [ 'deleted' => $key, 'table' => self::tableInfo($t) ];
 
 	    case 'list_workflows':

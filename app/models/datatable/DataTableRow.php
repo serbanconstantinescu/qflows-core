@@ -3,7 +3,7 @@
 /*
     CLD: 2026-12-05T14:00:00+02:00: a row of a data table: an object of the table's iname (its own collection, registered by ObjectManager::registerDataTables),
     whose schema is the table's columns (stored Field records) and created_at / updated_at. Its table (table()) decides the access (DataTable::readData /
-    writeData); a saved or deleted row tells the table's open pages (DataTableDef::pushChanged). The bulk writes (om->insertMany, deleteMany, updateMany)
+    writeData); a saved or deleted row tells the table's open pages (util\Daemon::push: datatable::changed). The bulk writes (om->insertMany, deleteMany, updateMany)
     run no model hooks: their callers push themselves
 */
 namespace models\datatable;
@@ -35,7 +35,8 @@ class DataTableRow extends \sys\BaseModel {
     //at most once a second from this process (a loop saves many rows); the last one is sent at the end of the process (util\Daemon::push)
     public function afterSave() {
 	parent::afterSave();
-	$this->table()?->pushChanged(false, 1);
+	if ($table = $this->table())
+	    \util\Daemon::push('datatable::changed', [ 'aid' => $table->aid ], [ 'table' => (string)$table->_id, 'columns' => false ], 1);
     }
 
     //after the delete (the row's data is gone by then)
@@ -43,7 +44,7 @@ class DataTableRow extends \sys\BaseModel {
 	$table = $this->exists() ? $this->table() : null;
 	$deleted = parent::delete($options);
 	if ($deleted && $table)
-	    $table->pushChanged(false, 1);
+	    \util\Daemon::push('datatable::changed', [ 'aid' => $table->aid ], [ 'table' => (string)$table->_id, 'columns' => false ], 1);
 	return $deleted;
     }
 

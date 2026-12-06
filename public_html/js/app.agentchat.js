@@ -1,6 +1,6 @@
 //the chat of an agent: the app's page (views/agent/open.php: /agent/send, /agent/poll, /agent/remove) and the embeddable one (views/chat/embed.php: /chat/<token>; its conversation and
 //key kept in this browser). Messages as the designer's Assistant shows them (.wf-assistant .wfa-msg); an answer's html is the server's safe HTML (util\Markdown). What is new is polled: no streaming
-//CLD: 2026-11-28T10:00:00Z: the app's page polls when its conversation changes (app.live: chat::changed, AgentConversation::pushChanged) and after the live events were away (live::resync),
+//CLD: 2026-11-28T10:00:00Z: the app's page polls when its conversation changes (app.live: chat::changed, sent by util\Daemon::push) and after the live events were away (live::resync),
 //else every SAFETY ms while they are connected; one poll at a time (one asked meanwhile follows it). The embedded page (a guest: no live events) polls as before
 window.AgentChat = (function() {
     const POLL_FAST = 1000;

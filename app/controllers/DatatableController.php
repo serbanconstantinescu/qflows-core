@@ -480,8 +480,8 @@ class DatatableController extends \sys\SignedInController {
 		\sys\fields\Field::create($form->data())->save();
 
 		$this->addToast('success', 'OK', 'Column created!');
-		//CLD: 2026-11-28T10:00:00Z: the table's open pages load its columns again (DataTableDef::pushChanged)
-		$dt->pushChanged(true);
+		//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its columns again (views/datatable/manage.php: datatable::changed)
+		\util\Daemon::push('datatable::changed', [ 'aid' => $dt->aid ], [ 'table' => (string)$dt->_id, 'columns' => true ]);
 		$this->redirect(\V::app()->createUrl('/datatable/manage', [ 'id' => $dt->_id ]));
 	    } else {
 		\V::app()->log->debug('Column::errors: ' . print_r($form->errors(), true));
@@ -509,8 +509,8 @@ class DatatableController extends \sys\SignedInController {
 		$field->save();
 
 		$this->addToast('success', 'OK', 'Column saved!');
-		//CLD: 2026-11-28T10:00:00Z: the table's open pages load its columns again (DataTableDef::pushChanged)
-		$dt->pushChanged(true);
+		//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its columns again (views/datatable/manage.php: datatable::changed)
+		\util\Daemon::push('datatable::changed', [ 'aid' => $dt->aid ], [ 'table' => (string)$dt->_id, 'columns' => true ]);
 		$this->redirect(\V::app()->createUrl('/datatable/manage', [ 'id' => $dt->_id ]));
 	    }
 	}
@@ -534,8 +534,8 @@ class DatatableController extends \sys\SignedInController {
 	    \V::app()->om->updateMany($dt->iname, [], [ '$unset' => [ $key => '' ] ]);
 
 	$this->addToast('success', 'OK', 'Column deleted!');
-	//CLD: 2026-11-28T10:00:00Z: the table's open pages load its columns again (DataTableDef::pushChanged)
-	$dt->pushChanged(true);
+	//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its columns again (views/datatable/manage.php: datatable::changed)
+	\util\Daemon::push('datatable::changed', [ 'aid' => $dt->aid ], [ 'table' => (string)$dt->_id, 'columns' => true ]);
 	$this->redirect(\V::app()->createUrl('/datatable/manage', [ 'id' => $dt->_id ]));
     }
 
@@ -650,8 +650,8 @@ class DatatableController extends \sys\SignedInController {
 	\models\AuditLog::record('datatable.rows.delete', $dt, \util\Format::plural($n, 'row') . ' deleted');
 	$this->addToast('success', 'OK', \util\Format::plural($n, 'row') . ' deleted');
 	$this->addEvent('object::deleted', [ 'object' => $dt->iname, 'oid' => null ]);
-	//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-	$dt->pushChanged();
+	//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its rows again (views/datatable/manage.php: datatable::changed)
+	\util\Daemon::push('datatable::changed', [ 'aid' => $dt->aid ], [ 'table' => (string)$dt->_id, 'columns' => false ]);
 	$this->sendEvents();
     }
 
@@ -840,8 +840,8 @@ class DatatableController extends \sys\SignedInController {
 	$message = $details;
 	if ($skipped)
 	    $message .= '; skipped (not valid): row' . (count($skipped) > 1 ? 's ' : ' ') . implode(', ', array_slice($skipped, 0, 10)) . (count($skipped) > 10 ? '…' : '');
-	//CLD: 2026-11-28T10:00:00Z: the table's open pages told (DataTableDef::pushChanged)
-	$dt->pushChanged();
+	//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its rows again (views/datatable/manage.php: datatable::changed)
+	\util\Daemon::push('datatable::changed', [ 'aid' => $dt->aid ], [ 'table' => (string)$dt->_id, 'columns' => false ]);
 	$this->addToast($skipped ? 'warning' : 'success', 'Imported', $message);
 	$this->redirect(\V::app()->createUrl('/datatable/manage', [ 'id' => $dt->_id ]));
 	return null;

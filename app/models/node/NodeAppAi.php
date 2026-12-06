@@ -1224,7 +1224,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	$fields[] = [ 'type' => 'textarea', 'key' => 'comment', 'label' => 'Comment', 'helpText' => 'Optional: the agent reads it with a rejection', 'rows' => 2 ];
 	$unit = (string)$this->cfg('approvalTimeoutUnit', 'none');
 	$due = isset(\data\Constants::TIME_UNIT_SECONDS[$unit]) ? new \MongoDB\BSON\UTCDateTime((time() + max(1, (int)$this->cfg('approvalTimeout', 1)) * \data\Constants::TIME_UNIT_SECONDS[$unit]) * 1000) : null;
-	//the conversation it answers, if any (not_by; its chat page told: pushChanged)
+	//the conversation it answers, if any (not_by; its person's chat page told: chat::changed)
 	$chat = \models\agent\AgentConversation::ofExecution($exec);
 	$task = \V::app()->om->create('WfTask', [
 	    'aid' => $exec->aid,
@@ -1253,8 +1253,8 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	\util\Daemon::push('tasks::changed', [ 'aid' => $task->aid ], [ 'project' => (string)$task->project ]);
 	//a toast for who may approve (util\Toasts)
 	\util\Toasts::taskOpened($task);
-	if ($chat)
-	    \models\agent\AgentConversation::pushChanged($chat[0]);
+	if ($chat && !empty($chat[0]['user']))
+	    \util\Daemon::push('chat::changed', [ 'aid' => $chat[0]['aid'], 'user' => $chat[0]['user'] ], [ 'conversation' => (string)$chat[0]['_id'] ]);
 	//trace: the visit goes on in the same trace
 	$this->agentWait = [ 'task' => (string)$task->_id, 'file' => (string)$file, 'trace' => $this->tracer->id() ];
 	$this->tracer->waiting();

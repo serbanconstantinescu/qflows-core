@@ -71,10 +71,10 @@ class TaskController extends \sys\SignedInController {
 	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $task->execution, 'aid' => $task->aid ]);
 	if ($exe && $exe->canRun())
 	    $exe->queue('task completed by ' . (string)\V::app()->user->name);
-	//CLD: 2026-11-28T10:00:00Z: an AI step's approval: its chat page no longer says it waits (AgentConversation::pushChanged)
+	//CLD: 2026-12-06T12:00:00+02:00: an AI step's approval: its person's chat page no longer says it waits (app.agentchat: chat::changed)
 	$chat = $exe && (string)$task->kind === 'ai-approval' ? \models\agent\AgentConversation::ofExecution($exe) : null;
-	if ($chat)
-	    \models\agent\AgentConversation::pushChanged($chat[0]);
+	if ($chat && !empty($chat[0]['user']))
+	    \util\Daemon::push('chat::changed', [ 'aid' => $chat[0]['aid'], 'user' => $chat[0]['user'] ], [ 'conversation' => (string)$chat[0]['_id'] ]);
 
 	$resp->sendJSON([ 'ok' => true, 'message' => 'Done, thank you.' ]);
     }

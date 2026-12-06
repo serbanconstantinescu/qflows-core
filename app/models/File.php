@@ -136,8 +136,10 @@ class File extends FileEntry {
     public function delete($options = []) {
 	if (!empty($this->_id)) {
 	    self::_bucket()->delete($this->_id);
-	    //CLD: 2026-11-28T10:00:00Z: the project's Files pages told (FileEntry::pushChanged)
-	    self::pushChanged($this->metadata['aid'] ?? null, $this->metadata['project'] ?? null, 1);
+	    //CLD: 2026-12-06T12:00:00+02:00: the project's Files pages told (views/file/list.php: files::changed), at most once a second
+	    //(a step deleting files in a loop); none without a project
+	    if (!empty($this->metadata['aid']) && !empty($this->metadata['project']))
+		\util\Daemon::push('files::changed', [ 'aid' => $this->metadata['aid'], 'project' => $this->metadata['project'] ], [], 1);
 
 	    $this->_config['exists'] = false;
 	    $this->_data = [];
@@ -209,8 +211,10 @@ class File extends FileEntry {
 	    [ '_id' => $file_id ],
 	    [ '$set' => $set ]
 	);
-	//CLD: 2026-11-28T10:00:00Z: the project's Files pages told (FileEntry::pushChanged)
-	self::pushChanged($aid, $options['metadata']['project'] ?? null, 1);
+	//CLD: 2026-12-06T12:00:00+02:00: the project's Files pages told (views/file/list.php: files::changed), at most once a second
+	//(a step saving files in a loop); none without a project (a file kept for something else)
+	if (!empty($aid) && !empty($options['metadata']['project']))
+	    \util\Daemon::push('files::changed', [ 'aid' => $aid, 'project' => $options['metadata']['project'] ], [], 1);
 
 	return $file_id;
     }
