@@ -12,8 +12,8 @@
 	tools:
 	    set_workflow: the whole new canvas (steps + connections, built by util\WorkflowSpec::nodesFrom and checked by Workflow::validates, as when saving
 	    in the designer; refused settings go back to the model with the reasons, it fixes them);
-	    the project tools of util\mcp\ServerTools::forModels, as the user (their permissions apply; structure only unless the account lets it read data), but not
-	    update_workflow of this one; images in their results go to the model as images.
+	    the project tools of util\mcp\ServerTools::forModels that only read (readOnlyHint), as the user (their permissions apply; structure only unless the account lets it
+	    read data); images in their results go to the model as images.
 
     Nothing is saved here: the designer shows the new steps, the person reviews and saves them (and publishes) as always.
     The conversation is kept by the designer and sent back as text turns ([ { role, text } ]); thinking blocks are kept only within one request's loop.
@@ -153,7 +153,7 @@ class WorkflowAssistant extends \util\ai\ChatLoop {
 	return $messages;
     }
 
-    //the rules (the project tools change things at once, the canvas only with set_workflow; $readsData false: what the Assistant may not do, the account
+    //the rules (the project tools only read, the canvas changes with set_workflow; $readsData false: what the Assistant may not do, the account
     //lets it read the structure only); the step types are sent with them (the same for every request of the project: cached)
     private static function systemPrompt($readsData = true) {
 	return self::basePrompt() . ($readsData ? '' : "\n\n" . <<<'TXT'
@@ -176,7 +176,7 @@ How workflows work:
 How to work:
 - The current workflow is in the person's last message. set_workflow replaces the whole canvas, so always send every step and connection that should remain. Keep the ids of steps you keep: they keep their place and their server-set values. New steps are laid out automatically; relayout = true lays out every step again (use it when you restructure the workflow).
 - Give steps short, clear titles. Use the project tools (data tables, project variables, workflows, files) when the request refers to them, so the settings use real names.
-- The project tools also change things at once, unlike the canvas: they add, change and delete data tables, columns and rows, create and change other workflows, and run workflows. Use them only when the person asks for that; never delete anything they did not ask you to. The workflow on the canvas is changed with set_workflow only.
+- The project tools only read: you cannot create or change data tables, columns or rows, change other workflows, or run workflows. When the request needs one of those, build the workflow on the canvas and say what the person must create or change themselves. The workflow on the canvas is changed with set_workflow only.
 - set_workflow refuses only steps it cannot build (an unknown type, a connection to a missing step, ...): fix what it reports and call it again. Steps with wrong or missing settings are applied, and those settings are returned as to_fix: correct the ones you can, the person fills in the others. It also returns connection problems: fix the errors.
 - When the request is unclear in a way that changes what you would build, ask a short question instead of guessing. When something only the person can provide is missing (a credential that does not exist yet, an address, a URL), build the rest and say what to fill in.
 - Nothing is saved by you: the person reviews the canvas, then saves it (the floppy icon) and publishes it themselves.
@@ -200,17 +200,25 @@ TXT;
 	    ], 'required' => [ 'steps', 'connections' ] ],
 	] ];
 	foreach(\util\mcp\ServerTools::forModels() as $t) {
-	    //every tool (the structure tools only, unless the account lets it read data: a plugin's tools then too, what they read is not known);
+	    //the tools that only read (the structure tools only, unless the account lets it read data: a plugin's tools then too, what they read is not known);
 	    //a plugin's set_workflow would clash with the Assistant's own
-	    if ($t['name'] !== 'set_workflow' && $this->allowed($t['name']))
+	    if ($t['name'] !== 'set_workflow' && $this->allowed($t['name']) === null)
 		$tools[] = [ 'name' => $t['name'], 'description' => mb_substr($t['description'], 0, 1000), 'input_schema' => $t['inputSchema'] ];
 	}
 	return $tools;
     }
 
-    //whether the Assistant may use project tool $name: any when the account lets it read data, else the structure tools
+    //CLD: 2026-12-06T14:00:00Z: why the Assistant may not use project tool $name, else null: only the tools that change nothing (readOnlyHint; the changes it makes are
+    //on the canvas, which the person reviews and saves: writes would run unreviewed, unaudited), any of them when the account lets it read data, else the structure tools
     public function allowed($name) {
-	return $this->readsData || in_array($name, \util\mcp\ServerTools::STRUCTURE_TOOLS, true);
+	$tool = \util\mcp\ServerTools::forModels()[$name] ?? null;
+	if (!$tool)
+	    return "unknown tool `{$name}`";
+	if (($tool['annotations']['readOnlyHint'] ?? false) !== true)
+	    return "`{$name}` changes the project: the Assistant only reads; build the workflow on the canvas and tell the person what to create or change themselves";
+	if (!$this->readsData && !in_array($name, \util\mcp\ServerTools::STRUCTURE_TOOLS, true))
+	    return "`{$name}` reads the project's data, which this account does not let the Assistant read (Assistant settings)";
+	return null;
     }
 
     //call $id of tool $name ($args null: not JSON): [ id, text, isError, images: [ [ mimeType, data (base64) ] ] (a tool such as read_image) ];
@@ -222,20 +230,15 @@ TXT;
 		throw new \ErrorException('the arguments are not a JSON object: send them again');
 	    if ($name === 'set_workflow')
 		$result = $this->setWorkflow($args);
-	    //the workflow on the canvas is changed with set_workflow (update_workflow would save its draft behind the designer's back)
-	    elseif ($name === 'update_workflow' && in_array(trim((string)($args['workflow'] ?? '')), [ (string)$this->wf->_id, (string)$this->wf->name ], true))
-		throw new \ErrorException('this is the workflow on the canvas: change it with set_workflow');
-	    //a project tool (util\mcp\ServerTools::forModels), as the user, with the images of its result; a tool the account does not let it use (structure only)
-	    //is refused; a structure tool's result without the data (ServerTools::structureOnly)
-	    elseif (!$this->allowed($name))
-		throw new \ErrorException("`{$name}` reads the project's data, which this account does not let the Assistant read (Assistant settings)");
-	    elseif ($tool = \util\mcp\ServerTools::forModels()[$name] ?? null) {
-		$answer = ($tool['run'])($args, $this->project, true);
+	    //a project tool (util\mcp\ServerTools::forModels) the Assistant may use (allowed()), as the user, with the images of its result; a structure tool's result
+	    //without the data (ServerTools::structureOnly)
+	    elseif (($why = $this->allowed($name)) !== null)
+		throw new \ErrorException($why);
+	    else {
+		$answer = (\util\mcp\ServerTools::forModels()[$name]['run'])($args, $this->project, true);
 		$result = $this->readsData ? $answer[0] : \util\mcp\ServerTools::structureOnly($name, $answer[0]);
 		$images = (array)($answer[1] ?? []);
 	    }
-	    else
-		throw new \ErrorException("unknown tool `{$name}`");
 	    $text = \util\JSON::encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 	    $isError = false;
 	} catch (\ErrorException $e) {

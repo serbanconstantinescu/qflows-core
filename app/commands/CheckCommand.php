@@ -10481,17 +10481,20 @@ class CheckCommand extends \sys\BaseController {
 	    };
 	    $setData('structure');
 	    [ $tools, $system, $results ] = $ask();
-	    $this->check('access: Assistant, structure only: the structure tools (no rows, files, images, runs), a data tool refused, the variables without values, said in the prompt', [
-		true, false, false, false, true, true, true, false, true ], [
-		in_array('list_tables', $tools, true) && in_array('create_workflow', $tools, true) && in_array('list_variables', $tools, true),
+	    $this->check('access: Assistant, structure only: the structure tools that read (no rows, files, images, runs, changes), a data tool refused, the variables without values, said in the prompt', [
+		true, false, false, false, false, true, true, true, false, true ], [
+		in_array('list_tables', $tools, true) && in_array('get_workflow', $tools, true) && in_array('list_variables', $tools, true),
+		in_array('create_workflow', $tools, true) || in_array('create_table', $tools, true),
 		in_array('query_table', $tools, true), in_array('read_file', $tools, true), in_array('run_workflow', $tools, true),
 		!empty($results['q']['is_error']) && str_contains((string)$results['q']['content'], 'Assistant settings'),
 		str_contains((string)$results['v']['content'], $variable->name), empty($results['v']['is_error']), str_contains((string)$results['v']['content'], 'secret-value'),
 		str_contains($system, 'Privacy: this account lets you see the project\'s structure only') ]);
 	    $setData('data');
 	    [ $tools, $system, $results ] = $ask();
-	    $this->check('access: Assistant, structure and data: every tool, the variables\' values, no privacy note', [ true, true, true, false ], [
-		in_array('query_table', $tools, true) && in_array('read_file', $tools, true), str_contains((string)$results['v']['content'], 'secret-value'),
+	    $this->check('access: Assistant, structure and data: every tool that reads, none that changes, the variables\' values, no privacy note', [ true, false, true, true, false ], [
+		in_array('query_table', $tools, true) && in_array('read_file', $tools, true),
+		in_array('insert_rows', $tools, true) || in_array('run_workflow', $tools, true) || in_array('update_workflow', $tools, true),
+		str_contains((string)$results['v']['content'], 'secret-value'),
 		!str_contains((string)$results['q']['content'], 'Assistant settings'), str_contains($system, 'Privacy:') ]);
 	} finally {
 	    $account->mcp_projects = $mcpBefore;
