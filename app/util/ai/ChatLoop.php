@@ -2,7 +2,7 @@
 
 /*
     a conversation with the Assistant's model (the account's Assistant settings: models\assistant\AssistantSettings: provider, url, api_key, model, effort), with tools.
-    The designer's Assistant (util\WorkflowAssistant extends it), the judge of a workflow's tests (util\agent\TestRuns: complete()) and the plugins' chats (ProjectChat) speak
+    The Assistant (util\assistant\Agent: its conversations, the designer's panel included), the judge of a workflow's tests (util\agent\TestRuns: complete()) and the plugins speak
     to the model through it: run() is the loop of turns, with the caller's options (what a tool call does, waiting for the person, stopping, sending the model back to work);
     what a tool does and what the answer becomes are the caller's.
 
@@ -277,13 +277,13 @@ class ChatLoop {
 	return $text;
     }
 
-    //the turns until the model is done: a turn, its calls handled by the caller, their results added, again; the same loop for the designer's Assistant
-    //(util\WorkflowAssistant::ask) and the plugins' chats (ProjectChat). $o, how the caller wants it:
+    //the turns until the model is done: a turn, its calls handled by the caller, their results added, again; the same loop for every conversation of the Assistant
+    //(util\assistant\Agent::work). $o, how the caller wants it:
     //	calls    fn(array $calls, array $messages, int $round): the results of one turn's calls ([ [ id, text, isError, images ] ], one per call, in their order), or null:
     //	         the loop waits (a call waits for the person: the caller keeps $messages and goes on later, with round)
     //	text     fn(string $text): a turn's text, when it has one
     //	stop     fn(): bool, the person asked to stop (before each turn)
-    //	more     fn(int $round): the model is done (no calls): a message sending it back to work (the designer's reminders), null: done
+    //	more     fn(int $round): the model is done (no calls): a message sending it back to work (the canvas's reminders: util\assistant\Canvas), null: done
     //	round    the first round (default 1; going on after a wait: the round after the saved one); rounds: the most rounds (default MAX_ROUNDS)
     //	who, smaller   in the errors: who did not finish, what to ask for ('the assistant', 'a smaller change')
     //=> [ end: done | waiting | stopped | spent, round: the last round with a turn, why: spent, why (the budget or the credits) ];

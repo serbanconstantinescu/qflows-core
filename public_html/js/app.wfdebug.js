@@ -1,7 +1,7 @@
 if (!window.app)
     window.app = {};
 
-//the designer's Debug panel, a class as app.Workflow / app.WfAssistant:
+//the designer's Debug panel, a class as app.Workflow:
 //
 //   const debug = new app.WfDebug(panel, options);     (the panel element: .wf-debug-panel, or its selector)
 //

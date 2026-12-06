@@ -1,7 +1,7 @@
 if (!window.app)
     window.app = {};
 
-//the designer's Run and Executions panel, a class as app.Workflow / app.WfAssistant:
+//the designer's Run and Executions panel, a class as app.Workflow:
 //
 //   const executions = new app.WfExecutions(panel, options);     (the panel element: .exec-panel, or its selector)
 //

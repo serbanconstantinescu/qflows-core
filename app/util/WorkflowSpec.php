@@ -2,7 +2,7 @@
 
 /*
     a workflow as a compact spec, for agents - and back: the MCP tools (util\mcp\ServerTools: list_step_types, get_workflow, create_workflow, update_workflow)
-	and the designer's Assistant (util\WorkflowAssistant).
+	and the Assistant's canvas (util\assistant\Canvas).
 	steps:       [ { id, type (fqname, e.g. app::set), title, config, parent (a loop's id) } ]
 	connections: [ { from, to, output (the output's label, e.g. true / otherwise / error, or its number; default 0), input (default 0) } ]
 

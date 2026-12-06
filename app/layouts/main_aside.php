@@ -164,6 +164,13 @@ $dd_items = implode('', $dd_items);
 		    );
 		}
 
+		//the Assistant of the project (ConversationController): the person's conversations
+		echo \V::app()->html->link(
+		    '<i class="bi bi-stars"></i> Assistant',
+		    '/conversation/index',
+		    [ 'class' => 'nav-link', 'escape' => false ]
+		);
+
 		//the MCP server link (its tokens), when the project's MCP server is on (Account::mcpEnabled)
 		if ($crtAccount->mcpEnabled($crtProject->_id) && \V::app()->user->can('McpToken::list')) {
 		    echo \V::app()->html->link(

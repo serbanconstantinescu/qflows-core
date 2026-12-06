@@ -40,8 +40,9 @@ class Boot {
 	\V::app()->hooks->addHook('workflow:before-delete', [ \models\TriggerState::class, 'beforeWorkflowDelete' ]);
 	\V::app()->hooks->addHook('workflow:before-delete', [ \models\wf\WfTask::class, 'beforeWorkflowDelete' ]);
 
-	//the Assistant's conversation goes with its workflow
-	\V::app()->hooks->addHook('workflow:before-delete', [ \models\assistant\AssistantChat::class, 'beforeWorkflowDelete' ]);
+	//the Assistant's conversations go with their workflow, project or person
+	\V::app()->hooks->addHook('workflow:before-delete', [ \models\assistant\AssistantConversation::class, 'beforeWorkflowDelete' ]);
+	\V::app()->hooks->addHook('model:after-delete', [ \models\assistant\AssistantConversation::class, 'afterModelDelete' ]);
 	//the conversations with an agent go with its workflow; a run that stops ends its turn
 	\V::app()->hooks->addHook('workflow:before-delete', [ \models\agent\AgentConversation::class, 'beforeWorkflowDelete' ]);
 	\V::app()->hooks->addHook('execution:stopped', [ \models\agent\AgentConversation::class, 'afterRun' ]);

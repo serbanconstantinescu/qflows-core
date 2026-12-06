@@ -8,7 +8,7 @@
 #the options as name=value, saying what they choose (--mail=mailpit|host-haraka, --browser=yes|no, --code=image|working-tree); docker.sh help lists the commands and options.
 #docker compose itself works as well (from docker/: COMPOSE_FILE is in .env). Run as a user of the docker group (or root).
 #CLD: 2026-11-30T22:00:00Z: --plugins=<list> clones plugins kept in their own (public) repositories into the image (PLUGINS: their names, repositories) and turns them on;
-#itops (ITOps, its own repository since 2026-11-30) and chat (ProjectChat, 2026-12-06) off by default; demo / demo-delete
+#itops (ITOps, its own repository since 2026-11-30) off by default; demo / demo-delete
 #run demo::create / demo::delete in the app container, their options passed on (with Mailpit: its emails kept, --keep-emails)
 
 set -euo pipefail
@@ -25,11 +25,10 @@ declare -A PLUGINS=(
     [regional-ro]="RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git"
     [regional-eu]="RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git"
     [itops]="ITOps https://github.com/serbanconstantinescu/qflows-itops.git"
-    [chat]="ProjectChat https://github.com/serbanconstantinescu/qflows-chat.git"
 )
 #CLD: 2026-11-29T16:00:00+02:00: the regional ones on by default (a new .env, or one from before the plugins' setting), itops not; their order (the associative array has none)
 PLUGINS_DEFAULT=regional-ro,regional-eu
-PLUGINS_ORDER=(regional-ro regional-eu itops chat)
+PLUGINS_ORDER=(regional-ro regional-eu itops)
 BRANCH_DEFAULT="main"
 # the repository's working tree (docker/ is its own, never downloaded)
 CHECKOUT=0
@@ -65,7 +64,7 @@ Options (install, setup): what is not given is asked; the defaults are the curre
   --code=working-tree       development, in a clone of the repository only: its working tree mounted over the image's code
   --plugins=<list>|none     plugins, separated by commas (default: regional-ro,regional-eu): regional-ro (Romania: ANAF, BNR, e-Factura,
                             couriers, ...), regional-eu (VIES, ECB rates, TED tenders), itops (the IT products' steps: GravityZone, FortiGate, Veeam,
-                            Zabbix, VMware, ...), chat (the project chat, on the Assistant's model), cloned into the image (a change needs a build); the demo's Romanian and EU workflows need the
+                            Zabbix, VMware, ...), cloned into the image (a change needs a build); the demo's Romanian and EU workflows need the
                             regional ones. Left out later, a plugin stays named in plugins.json: "enabled": false turns it off
 
 HTTPS is yours: the site is on 127.0.0.1:8080 for your reverse proxy (README.md: Reverse proxy).
@@ -382,7 +381,7 @@ setup() {
     grep -q '^NFN_PLUGINS=' "$ENV_FILE" || current=$PLUGINS_DEFAULT
     if [ -z "$PLUGIN_LIST" ] && [ "$INTERACTIVE" -eq 1 ]; then
         local answer
-        read -r -p "Plugins to add, separated by commas: regional-ro (Romania: ANAF, BNR, e-Factura), regional-eu (VIES, ECB, TED), itops (IT products: GravityZone, FortiGate, Veeam, ...), chat (the project chat); none [${current:-none}] " answer
+        read -r -p "Plugins to add, separated by commas: regional-ro (Romania: ANAF, BNR, e-Factura), regional-eu (VIES, ECB, TED), itops (IT products: GravityZone, FortiGate, Veeam, ...); none [${current:-none}] " answer
         PLUGIN_LIST=$(plugin_list "${answer:-${current:-none}}")
     fi
     PLUGIN_LIST=${PLUGIN_LIST:-${current:-none}}

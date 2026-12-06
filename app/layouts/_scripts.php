@@ -19,7 +19,8 @@ $js_assets = [
     'app.wfdebug.js',
     //the designer's Tests panel
     'app.wftests.js',
-    'app.wfassistant.js',
+    //the Assistant: its page and the designer's panel
+    'app.assistant.js',
     'app.dataview.js',
     //the chat pages of the agents
     'app.agentchat.js',

@@ -15,7 +15,7 @@
 	                  query_knowledge_base, not search_knowledge_base: that is the AI steps' own tool (their Knowledge bases setting), offered next to these
     definitions() = the MCP tool list (name, title, description, inputSchema, annotations); call() = the result (plain array) or \ErrorException for the caller.
     STRUCTURE_TOOLS / structureOnly(): what the Assistant gets when the account lets it read the project's structure only.
-    forModels() = the project's own tools a model may use (models\node\NodeAppAi: without permission checks, the workflow's own step; util\WorkflowAssistant: as the user):
+    forModels() = the project's own tools a model may use (models\node\NodeAppAi: without permission checks, the workflow's own step; util\assistant\Tools: as the user):
 	these tools without NOT_FOR_MODELS, then the plugins' (hook `mcp:tools`: its argument is an \ArrayObject they add theirs to, $tools[name] = [ ... ]):
 	[ name => [ name, title, description, inputSchema, annotations?, run: fn(array $args, $project, bool $asUser = false) => [ result (an array), images: [ [ mimeType, data (base64) ] ] ] ] ];
 	\ErrorException when the tool fails ($asUser: the signed-in user's permissions apply)

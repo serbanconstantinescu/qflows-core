@@ -1,51 +1,46 @@
 <?php
 
 /*
-    the Assistant's panel on the right of the workflow designer,
-    rendered by views/workflow/index.php; $wf, $viewVersion.
+    the Assistant's panel on the right of the workflow designer, rendered by views/workflow/index.php; $wf, $viewVersion.
+    The workflow's conversation (models\assistant\AssistantConversation: shared by the people who may change the workflow, the canvas in focus; js/app.assistant.js).
     Opened / closed by the top-bar button (views/workflow/index.php), as last time + a close button
 */
 use util\ai\ChatLoop;
+use models\assistant\AssistantConversation;
 
-//the draft only, for people who may change it; Claude or an OpenAI-compatible model
-//the server, key and model of Assistant settings only: no credential
-//to choose; not set up (no model): a link to the settings
+//the draft only, for people who may change it; the server, key and model of Assistant settings; not set up (no model): a link to the settings
 $assistantOn = !$viewVersion && \V::app()->user->can('Workflow::update', [ 'object' => $wf ]);
-$assistantSettings = \V::app()->om->findOne('AssistantSettings', [ 'aid' => $wf->aid ]);
-$assistantReady = ChatLoop::isReady($assistantSettings);
-//the kept conversation (models\assistant\AssistantChat: messages, chatUrl, clearUrl) and who is viewing (uid: the others' messages are signed)
+$assistantReady = ChatLoop::isReady(\V::app()->om->findOne('AssistantSettings', [ 'aid' => $wf->aid ]));
+$assistantChat = $assistantOn && $assistantReady;
+$conversation = $assistantChat ? \V::app()->om->findOne('AssistantConversation', [ 'aid' => $wf->aid, 'wf' => $wf->_id ], [ 'arrays' => true ]) : null;
 $assistantJs = \util\JSON::encode([
-    'wfid' => (string)$wf->_id,
-    'url' => \V::app()->createUrl('/assistant/ask', [ 'id' => $wf->_id ]),
-    'chatUrl' => \V::app()->createUrl('/assistant/chat_add', [ 'id' => $wf->_id ]),
-    'clearUrl' => \V::app()->createUrl('/assistant/chat_clear', [ 'id' => $wf->_id ]),
+    'root' => 'wf-assistant-chat',
+    'base' => \V::app()->createUrl('/conversation'),
+    'wf' => (string)$wf->_id,
     'uid' => (string)\V::app()->user->_id,
-    'messages' => $assistantOn && $assistantReady ? \models\assistant\AssistantChat::messagesOf($wf) : [],
+    //the conversation as the page reads it (ConversationController::view: its access checks)
+    'conversation' => $conversation ? [ 'id' => (string)$conversation['_id'], 'state' => 'idle', 'messages' => [] ] : null,
+    'load' => (bool)$conversation,
+    'readsData' => \models\assistant\AssistantSettings::readsData($wf->aid),
 ]);
+$settingsUrl = \V::app()->createUrl('/assistant/settings');
+$canSettings = \V::app()->user->can('Account::update');
 
-//after the designer's own script (new app.Workflow): the panel as last time, then the conversation (only when it is there: the draft, people who may change it, set up)
-//new app.WfAssistant: it sets up both; the one of a previous designer page is destroyed by it
-\V::app()->cs->addPageScript("
-+function() {
-    new app.WfAssistant(document.getElementById('wf-assistant-panel'), {$assistantJs});
-}();
-");
+//after the designer's own script (new app.Workflow): the panel as last time, then the conversation (read at once: view)
+\V::app()->cs->addPageScript(\util\VString::insert('app.assistant.panel(document.getElementById("wf-assistant-panel"), {:options});', [
+    'options' => $assistantChat ? $assistantJs : 'null',
+]));
 ?>
 
 <!-- ---------- Right panel: the Assistant ---------- -->
 <div id="wf-assistant-panel" class="inspector border-start bg-white position-relative d-none" data-min-width="320" data-max-width="640" data-resize-direction="horizontal">
     <div class="inspector-resize-handle"></div>
     <?php //the conversation, the request. No `name` on its inputs: the panel is inside the canvas form ?>
-    <div class="inspector-body wf-assistant p-0">
+    <div class="inspector-body p-0 d-flex flex-column">
 	<div class="d-flex align-items-center gap-2 p-2 border-bottom">
 	    <i class="bi bi-stars text-primary"></i>
 	    <span class="fw-semibold">Assistant</span>
-	    <div class="ms-auto d-flex align-items-center gap-1">
-		<?php if ($assistantOn && $assistantReady): ?>
-		<button type="button" class="btn btn-sm btn-icon wfa-clear" title="New conversation"><i class="bi bi-plus-square"></i></button>
-		<?php endif; ?>
-		<button type="button" class="btn btn-sm btn-icon wfa-close" title="Close the Assistant"><i class="bi bi-x-lg"></i></button>
-	    </div>
+	    <button type="button" class="btn btn-sm btn-icon ms-auto wfa-close" title="Close the Assistant"><i class="bi bi-x-lg"></i></button>
 	</div>
 	<?php if (!$assistantOn): ?>
 	<div class="p-3 small text-muted">
@@ -54,20 +49,10 @@ $assistantJs = \util\JSON::encode([
 	<?php elseif (!$assistantReady): ?>
 	<div class="p-3 small text-muted">
 	    <p class="mb-2">Describe the workflow you need in your own words, and the Assistant builds its steps and connections here.</p>
-	    <?php //not set up: Assistant settings ?>
-	    <?php //the providers: System, or your own key (Claude, OpenAI, Gemini, Ollama, Lemonade) ?>
-	    <p class="mb-0"><i class="bi bi-plug me-1"></i>It is not set up yet: in <a href="<?= \V::app()->createUrl('/assistant/settings') ?>">Assistant settings</a>, choose System, or a provider (Claude, OpenAI, Gemini, Mistral, Ollama, Lemonade, LM Studio, vLLM, LiteLLM) with your key, and a model<?= \V::app()->user->can('Account::update') ? '' : ' (ask who manages the account)' ?>, then reopen this workflow.</p>
+	    <p class="mb-0"><i class="bi bi-plug me-1"></i>It is not set up yet: in <?php if ($canSettings): ?><a href="<?= \V::app()->html->escape($settingsUrl) ?>">Assistant settings</a><?php else: ?>Assistant settings<?php endif; ?>, choose System, or a provider (Claude, OpenAI, Gemini, Mistral, Ollama, Lemonade, LM Studio, vLLM, LiteLLM) with your key, and a model<?= $canSettings ? '' : ' (ask who manages the account)' ?>, then reopen this workflow.</p>
 	</div>
 	<?php else: ?>
-	    <div class="wfa-messages flex-grow-1 overflow-auto px-3 py-2" style="min-height: 0"></div>
-	    <div class="border-top p-2">
-		<textarea class="form-control form-control-sm mb-2 wfa-input" rows="3" placeholder="Describe the workflow or the change&hellip; (Enter sends, Shift+Enter: new line)"></textarea>
-		<div class="d-flex align-items-center gap-2">
-		    <span class="small text-muted text-truncate">Changes are saved automatically (Undo: Ctrl+Z)</span>
-		    <button type="button" class="btn btn-sm btn-primary ms-auto wfa-send"><i class="bi bi-send me-1"></i>Send</button>
-		    <button type="button" class="btn btn-sm btn-outline-secondary ms-auto wfa-stop d-none"><i class="bi bi-stop-fill me-1"></i>Stop</button>
-		</div>
-	    </div>
+	<div id="wf-assistant-chat" class="d-flex flex-column flex-grow-1" style="min-height: 0"></div>
 	<?php endif; ?>
     </div>
 </div>

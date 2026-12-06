@@ -1,7 +1,7 @@
 <?php
 
 /*
-    the Assistant's settings of an account, one document per account; read by WorkflowAssistant.
+    the Assistant's settings of an account, one document per account; read by the Assistant (util\ai\ChatLoop, util\assistant\Agent).
 
     the Assistant uses only these settings:
 	provider, server URL, API key, then the model, chosen from the ones the server lists (Connect on the settings page: AssistantController::connect).
@@ -100,7 +100,7 @@ class AssistantSettings extends \sys\BaseModel {
 		'default' => \data\AiProviders::DEFAULT_EFFORT,
 		'choices' => \data\AiProviders::EFFORT,
 	    ],
-	    //what the Assistant may read (util\WorkflowAssistant): structure (tables' columns, workflows, step types, file names, variable names) or structure and data
+	    //what the Assistant may read (util\assistant\Tools): structure (tables' columns, workflows, step types, file names, variable names) or structure and data
 	    //(rows, file contents, images, executions, variable values)
 	    [
 		'key' => 'data_access',

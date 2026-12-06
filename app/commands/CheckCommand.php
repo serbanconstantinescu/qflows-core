@@ -5930,8 +5930,9 @@ class CheckCommand extends \sys\BaseController {
 	}
     }
 
-    //the designer's Assistant with a scripted model (util\WorkflowAssistant::$transport): the request it sends, set_workflow refused then fixed,
-    //the steps that keep their place, the conversation sent back, failures
+    //the Assistant on a workflow's conversation (the canvas in focus) with a scripted model (util\assistant\Agent::$check, run inline as a user of the account): the request it sends,
+    //set_workflow refused then fixed, the steps that keep their place, the conversation sent back, failures; the conversation cards (util\assistant\Drafts::diff,
+    //util\assistant\Agent::tableOf)
     private function suiteAssistant() {
 	//the Assistant's settings (its server, key and model)
 	$cred = (object)[ 'provider' => 'anthropic', 'url' => 'https://api.invalid', 'api_key' => 'test', 'model' => 'claude-opus-5-5' ];
@@ -5955,27 +5956,48 @@ class CheckCommand extends \sys\BaseController {
 	$conn = [ [ 'from' => 'start', 'to' => 'check' ], [ 'from' => 'check', 'to' => 'big', 'output' => 'true' ] ];
 	$fixed = $steps;
 	$fixed[1]['config']['conditions'][0]['left'] = '{{ amount }}';
-	$a = new \util\WorkflowAssistant($wf, $this->project, $cred);
-	$a->transport = $scripted([
+	//request $message on canvas $nodes of the workflow's conversation ($earlier: its messages before), the model's calls through $transport, with $settings (default $cred) and
+	//$limits (budget, rates) => [ reply (the answer's last text), nodes (its canvas part's; null: the canvas was not changed), errors, warnings (the canvas's), to_fix, error
+	//(the answer failed), usage, cost, credits ]
+	$C = \models\assistant\AssistantConversation::class;
+	$ask = function($transport, $message, array $nodes, $settings = null, array $earlier = [], array $limits = []) use ($wf, $cred, $C) {
+	    $conv = $C::ofWorkflow($wf);
+	    $C::set($conv, [ 'messages' => $earlier, 'state' => 'working', 'pending' => null, 'stop' => false, 'checkpoints' => [], 'seen' => (object)[],
+		'canvas' => [ 'msg' => null, 'nodes' => \util\JSON::encode($nodes), 'changed' => false ] ]);
+	    $C::add($conv, [ 'id' => bin2hex(random_bytes(6)), 'role' => 'user', 'at' => new \MongoDB\BSON\UTCDateTime(), 'text' => $message, 'mode' => 'ask', 'context' => [] ]);
+	    \util\assistant\Agent::$check = [ 'user' => \V::app()->om->findOne('User', [ 'aid' => $wf->aid ]), 'settings' => $settings ?? $cred, 'transport' => $transport ] + $limits;
+	    try {
+		\util\assistant\Agent::run((object)[ 'aid' => $wf->aid, 'conversation' => (string)$conv['_id'] ]);
+	    } finally {
+		\util\assistant\Agent::$check = null;
+	    }
+	    $messages = $C::byId($conv['_id'], $wf->aid)['messages'];
+	    $m = end($messages);
+	    $texts = array_values(array_filter((array)$m['parts'], fn($p) => $p['type'] === 'text'));
+	    $canvas = array_values(array_filter((array)$m['parts'], fn($p) => $p['type'] === 'canvas'))[0] ?? null;
+	    return [ 'reply' => $texts ? end($texts)['text'] : '', 'nodes' => $canvas['nodes'] ?? null, 'errors' => $canvas['errors'] ?? 0, 'warnings' => $canvas['warnings'] ?? 0,
+		'to_fix' => $canvas['to_fix'] ?? [], 'error' => $m['error'] ?? null, 'usage' => $m['usage'] ?? [], 'cost' => $m['cost'] ?? 0, 'credits' => $m['credits'] ?? 0 ];
+	};
+	$said = fn($role, $text) => [ 'id' => bin2hex(random_bytes(6)), 'role' => $role, 'at' => new \MongoDB\BSON\UTCDateTime(), 'mode' => 'ask', 'context' => [] ]
+	    + ($role === 'user' ? [ 'text' => $text ] : [ 'parts' => [ [ 'type' => 'text', 'text' => $text, 'html' => '' ] ] ]);
+	$r = $ask($scripted([
 	    [ 'tool_use', [ [ 'type' => 'text', 'text' => 'Building.' ], $tool('t1', [ 'steps' => $steps, 'connections' => $conn ]) ] ],
 	    [ 'tool_use', [ $tool('t2', [ 'steps' => $fixed, 'connections' => $conn ]) ] ],
 	    [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Built: a check of the amount.' ] ] ],
-	], $sent);
-	$r = $a->ask([ [ 'role' => 'assistant', 'text' => 'ignored: before the first request' ], [ 'role' => 'user', 'text' => 'hello' ], [ 'role' => 'assistant', 'text' => 'Hi' ] ],
-	    'When the amount is above 10, mark it big', $existing);
+	], $sent), 'When the amount is above 10, mark it big', $existing, null, [ $said('assistant', 'ignored: before the first request'), $said('user', 'hello'), $said('assistant', 'Hi') ]);
 	$this->check('3 rounds, the last answer, the new steps', [ 3, 'Built: a check of the amount.', [ 'start', 'check', 'big' ] ],
-	    [ $r['rounds'], $r['reply'], array_values(array_map(fn($n) => $n['wfid'], array_filter($r['nodes'] ?? [], fn($n) => !empty($n['isNode'])))) ]);
+	    [ count($sent), $r['reply'], array_values(array_map(fn($n) => $n['wfid'], array_filter($r['nodes'] ?? [], fn($n) => !empty($n['isNode'])))) ]);
 	$byId = array_column($r['nodes'] ?? [], null, 'wfid');
 	$this->check('a kept step keeps its place; the If output label is the branch', [ 500, 'true' ],
 	    [ $byId['start']['geometry']['x'] ?? null, array_values(array_filter($r['nodes'] ?? [], fn($n) => !empty($n['isEdge']) && $n['toNode'] === 'big'))[0]['branch'] ?? null ]);
-	$this->check('connection problems returned (output false not connected)', [ 'warning' ], array_values(array_unique(array_column($r['problems'], 'level'))));
+	$this->check('connection problems counted on the card (output false not connected: a warning)', [ 0, true ], [ $r['errors'], $r['warnings'] > 0 ]);
 	$body = $sent[0][1];
 	$this->check('request: model, effort, cached step types, tools', [ 'claude-opus-5-5', 'high', 'ephemeral', true, true ],
 	    [ $body['model'], $body['output_config']['effort'] ?? null, $body['system'][1]['cache_control']['type'] ?? null, str_contains($body['system'][1]['text'], '"core::if"'),
 	    in_array('set_workflow', array_column($body['tools'], 'name'), true) ]);
 	$this->check('request: fallback on refusal', [ 'default', 'server-side-fallback-2026-07-01' ], [ $body['fallbacks'] ?? null, $sent[0][0]['anthropic-beta'] ?? null ]);
 	$this->check('request: the history from the first request of the person, the current steps in the last turn', [ [ 'user', 'assistant', 'user' ], true ],
-	    [ array_column($body['messages'], 'role'), str_contains($body['messages'][2]['content'], '"id": "old"') ]);
+	    [ array_column($body['messages'], 'role'), str_contains(\util\JSON::encode($body['messages'][2]['content']), '\\"id\\": \\"old\\"') ]);
 	$second = $sent[1][1]['messages'];
 	$result = end($second)['content'][0];
 	//wrong settings: applied, returned as to_fix
@@ -5985,23 +6007,17 @@ class CheckCommand extends \sys\BaseController {
 	$this->check('the assistant turn goes back as it came', 'Building.', $second[count($second) - 2]['content'][0]['text'] ?? null);
 
 	//the Assistant's settings given (models\assistant\AssistantSettings fields): their model and effort; an unknown effort: the default
-	$b = new \util\WorkflowAssistant($wf, $this->project, (object)[ 'model' => 'claude-sonnet-5-5', 'effort' => 'low' ]);
-	$c = new \util\WorkflowAssistant($wf, $this->project, (object)[ 'model' => 'claude-sonnet-5-5', 'effort' => 'extreme' ]);
-	$b->transport = $scripted([ [ 'end_turn', [ [ 'type' => 'text', 'text' => 'ok' ] ] ] ], $sentB);
-	$b->ask([], 'x', $existing);
-	$c->transport = $scripted([ [ 'end_turn', [ [ 'type' => 'text', 'text' => 'ok' ] ] ] ], $sentC);
-	$c->ask([], 'x', $existing);
+	$ask($scripted([ [ 'end_turn', [ [ 'type' => 'text', 'text' => 'ok' ] ] ] ], $sentB), 'x', $existing, (object)[ 'model' => 'claude-sonnet-5-5', 'effort' => 'low' ]);
+	$ask($scripted([ [ 'end_turn', [ [ 'type' => 'text', 'text' => 'ok' ] ] ] ], $sentC), 'x', $existing, (object)[ 'model' => 'claude-sonnet-5-5', 'effort' => 'extreme' ]);
 	$this->check('account settings: model and effort; an unknown effort is the default', [ 'claude-sonnet-5-5', 'low', 'high' ],
 	    [ $sentB[0][1]['model'], $sentB[0][1]['output_config']['effort'], $sentC[0][1]['output_config']['effort'] ]);
 
 	//a question: no change
-	$a->transport = $scripted([ [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Which mailbox?' ] ] ] ], $sent);
-	$r = $a->ask([], 'read my mail', $existing);
+	$r = $ask($scripted([ [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Which mailbox?' ] ] ] ], $sent), 'read my mail', $existing);
 	$this->check('an answer without set_workflow leaves the canvas', [ null, 'Which mailbox?' ], [ $r['nodes'], $r['reply'] ]);
 
 	//an OpenAI-compatible model (e.g. local), the server in the settings: the model from the server when the settings have none, tools as functions, arguments that are not
 	//JSON refused, results as `tool` messages, <think> left out
-	$o = new \util\WorkflowAssistant($wf, $this->project, (object)[ 'provider' => 'openai', 'url' => 'http://localhost:8000/api/v1', 'model' => '' ]);
 	$call = fn($id, $args) => [ 'id' => $id, 'type' => 'function', 'function' => [ 'name' => 'set_workflow', 'arguments' => $args ] ];
 	$oaSent = [];
 	$oaTurns = [
@@ -6010,11 +6026,10 @@ class CheckCommand extends \sys\BaseController {
 	    [ 'choices' => [ [ 'finish_reason' => 'tool_calls', 'message' => [ 'role' => 'assistant', 'content' => '', 'tool_calls' => [ $call('c2', \util\JSON::encode([ 'steps' => $fixed, 'connections' => $conn ])) ] ] ] ] ],
 	    [ 'choices' => [ [ 'finish_reason' => 'stop', 'message' => [ 'role' => 'assistant', 'content' => "<think>\nhmm\n</think>\nBuilt it." ] ] ], 'usage' => [ 'prompt_tokens' => 7, 'completion_tokens' => 3 ] ],
 	];
-	$o->transport = function($headers, $body, $path) use (&$oaTurns, &$oaSent) {
+	$r = $ask(function($headers, $body, $path) use (&$oaTurns, &$oaSent) {
 	    $oaSent[] = [ $path, $body === null ? null : json_decode(\util\JSON::encode($body), true) ];
 	    return json_decode(\util\JSON::encode(array_shift($oaTurns)));
-	};
-	$r = $o->ask([], 'When the amount is above 10, mark it big', $existing);
+	}, 'When the amount is above 10, mark it big', $existing, (object)[ 'provider' => 'openai', 'url' => 'http://localhost:8000/api/v1', 'model' => '' ]);
 	$this->check('openai: the server\'s model, then chat completions', [ '/models', '/chat/completions', 'Qwen3-8B-GGUF' ], [ $oaSent[0][0], $oaSent[1][0], $oaSent[1][1]['model'] ?? null ]);
 	$first = $oaSent[1][1];
 	$this->check('openai: the rules and step types in the system message, tools as functions, no Claude settings', [ 'system', true, 'function', 'set_workflow', false, false ],
@@ -6024,7 +6039,7 @@ class CheckCommand extends \sys\BaseController {
 	$this->check('openai: arguments that are not JSON go back as an error tool message', [ 'tool', 'c1', true ],
 	    [ $toolMsg['role'], $toolMsg['tool_call_id'], str_starts_with($toolMsg['content'], 'ERROR: the arguments are not a JSON object') ]);
 	$this->check('openai: the canvas built, the answer without <think>, the usage', [ 'Built it.', 3, 7 ],
-	    [ $r['reply'], count(array_filter($r['nodes'] ?? [], fn($n) => !empty($n['isNode']))), $r['usage']['input_tokens'] ]);
+	    [ $r['reply'], count(array_filter($r['nodes'] ?? [], fn($n) => !empty($n['isNode']))), $r['usage']['input'] ?? null ]);
 
 	//the provider of the settings; missing or unknown: Anthropic
 	$this->check('account provider: openai, gemini; unknown and missing are anthropic', [ 'openai', 'gemini', 'anthropic', 'anthropic' ], [ \util\ai\ChatLoop::providerOf((object)[ 'provider' => 'openai' ]),
@@ -6090,9 +6105,7 @@ class CheckCommand extends \sys\BaseController {
 	$this->check('budget: the account\'s; none with system (credits); 0 none', [ 10.0, null, null ],
 	    [ $AS::budgetOf((object)[ 'provider' => 'anthropic', 'budget' => 10 ]), $AS::budgetOf((object)[ 'provider' => 'system', 'budget' => 10 ]),
 	    $AS::budgetOf((object)[ 'provider' => 'anthropic', 'budget' => 0 ]) ]);
-	$s = new \util\WorkflowAssistant($wf, $this->project, (object)[ 'provider' => 'system', 'model' => 'ignored' ]);
-	$s->transport = $scripted([ [ 'end_turn', [ [ 'type' => 'text', 'text' => 'ok' ] ] ] ], $sentS);
-	$s->ask([], 'x', $existing);
+	$ask($scripted([ [ 'end_turn', [ [ 'type' => 'text', 'text' => 'ok' ] ] ] ], $sentS), 'x', $existing, (object)[ 'provider' => 'system', 'model' => 'ignored' ]);
 	$this->check('system: the installation\'s model and effort', [ 'claude-sonnet-5-5', 'low', 'sys-key' ], [ $sentS[0][1]['model'], $sentS[0][1]['output_config']['effort'], $sentS[0][0]['x-api-key'] ?? null ]);
 	//the System provider is a plugin's: none without it (the Assistant itself is core)
 	$AYS::$override = null;
@@ -6103,63 +6116,67 @@ class CheckCommand extends \sys\BaseController {
 	    [ $AS::pricesOf((object)[ 'model' => 'claude-opus-5-5' ]), $AS::pricesOf((object)[ 'model' => 'gpt-x', 'price_input' => 1, 'price_output' => 2 ]),
 	    $AS::pricesOf((object)[ 'provider' => 'ollama', 'model' => 'qwen' ]), $AS::pricesOf((object)[ 'provider' => 'openai', 'model' => 'gpt-x' ]) ]);
 	//10 input + 5 output tokens per turn at 4 / 20 USD per 1M: 0.00014 USD a turn; a budget of 0.0002 is spent after 2 turns
-	$a->budget = 0.0002;
-	$a->transport = $scripted([ [ 'tool_use', [ $tool('t1', [ 'steps' => $fixed, 'connections' => $conn ]) ] ], [ 'tool_use', [ $tool('t2', [ 'steps' => $fixed, 'connections' => $conn ]) ] ],
-	    [ 'end_turn', [ [ 'type' => 'text', 'text' => 'never' ] ] ] ], $sent);
-	$r = $a->ask([], 'x', $existing);
-	$a->budget = null;
-	$this->check('budget spent: stopped after 2 turns, the canvas kept, said, the cost', [ 2, 2, true, 'the monthly budget of the Assistant is spent', true, 0.00028 ],
-	    [ count($sent), $r['rounds'], $r['nodes'] !== null, $r['stopped'], str_contains($r['reply'], 'Stopped before finishing'), $r['cost'] ]);
+	$r = $ask($scripted([ [ 'tool_use', [ $tool('t1', [ 'steps' => $fixed, 'connections' => $conn ]) ] ], [ 'tool_use', [ $tool('t2', [ 'steps' => $fixed, 'connections' => $conn ]) ] ],
+	    [ 'end_turn', [ [ 'type' => 'text', 'text' => 'never' ] ] ] ], $sent), 'x', $existing, null, [], [ 'budget' => 0.0002 ]);
+	$this->check('budget spent: stopped after 2 turns, the canvas kept, said, the cost', [ 2, true, true, 0.00028 ],
+	    [ count($sent), $r['nodes'] !== null, str_contains($r['reply'], 'Stopped before finishing: the monthly budget of the Assistant is spent'), $r['cost'] ]);
 
 	//the System AI's credits (SystemAiWallet: rates, the wallet, reserve and settle) are checked by the MultiTenant plugin (its suite systemai)
 	//the loop limited by the reserved credits: 10 + 5 tokens a turn at 500 / 2500 credits per 1M = 0.0175 credits; 0.03 reserved: 2 turns;
 	//the credits counted by the System provider (here the check's own: util\AssistantSystem::$override)
 	$AYS::$override = $fakeSystem($sysConfig);
-	$a->rates = [ 500, 2500, 25 ];
-	$a->budget = 0.03;
-	$a->transport = $scripted([ [ 'tool_use', [ $tool('t1', [ 'steps' => $fixed, 'connections' => $conn ]) ] ], [ 'tool_use', [ $tool('t2', [ 'steps' => $fixed, 'connections' => $conn ]) ] ],
-	    [ 'end_turn', [ [ 'type' => 'text', 'text' => 'never' ] ] ] ], $sent);
-	$r = $a->ask([], 'x', $existing);
-	$credits = $a->credits;
-	$a->rates = $a->budget = null;
+	$r = $ask($scripted([ [ 'tool_use', [ $tool('t1', [ 'steps' => $fixed, 'connections' => $conn ]) ] ], [ 'tool_use', [ $tool('t2', [ 'steps' => $fixed, 'connections' => $conn ]) ] ],
+	    [ 'end_turn', [ [ 'type' => 'text', 'text' => 'never' ] ] ] ], $sent), 'x', $existing, null, [], [ 'budget' => 0.03, 'rates' => [ 500, 2500, 25 ] ]);
 	$AYS::$override = false;
-	$this->check('credits reserved used up: stopped after 2 turns, the credits counted', [ 2, 'the credits reserved for this request are used up', 0.035 ], [ count($sent), $r['stopped'], round($credits, 6) ]);
+	$this->check('credits reserved used up: stopped after 2 turns, the credits counted', [ 2, true, 0.035 ],
+	    [ count($sent), str_contains($r['reply'], 'the credits reserved for this request are used up'), round($r['credits'], 6) ]);
 
 	//a setting the model leaves wrong: the steps are applied, the setting is for the person; a refusal every time: said in the answer
-	$a->transport = $scripted([ [ 'tool_use', [ $tool('t1', [ 'steps' => $steps, 'connections' => $conn ]) ] ], [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Built it.' ] ] ] ], $sent);
-	$r = $a->ask([], 'x', $existing);
+	$r = $ask($scripted([ [ 'tool_use', [ $tool('t1', [ 'steps' => $steps, 'connections' => $conn ]) ] ], [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Built it.' ] ] ] ], $sent), 'x', $existing);
 	$this->check('settings left wrong: applied, listed for the person', [ 3, 1, true ],
 	    [ count(array_filter($r['nodes'] ?? [], fn($n) => !empty($n['isNode']))), count($r['to_fix']), str_contains($r['to_fix'][0] ?? '', 'Big?') ]);
-	$a->transport = $scripted([ [ 'tool_use', [ $tool('t1', [ 'steps' => [ [ 'id' => 'x', 'type' => 'app::nope' ] ], 'connections' => [] ]) ] ], [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Built it.' ] ] ] ], $sent);
-	$r = $a->ask([], 'x', $existing);
+	$r = $ask($scripted([ [ 'tool_use', [ $tool('t1', [ 'steps' => [ [ 'id' => 'x', 'type' => 'app::nope' ] ], 'connections' => [] ]) ] ], [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Built it.' ] ] ] ], $sent),
+	    'x', $existing);
 	$this->check('refused every time: the answer says the canvas was not changed', [ null, true ],
-	    [ $r['nodes'], str_ends_with($r['reply'], '(The canvas was not changed: steps[0]: unknown type `app::nope` (list_step_types))') ]);
+	    [ $r['nodes'], str_contains($r['reply'], '(The canvas was not changed: steps[0]: unknown type `app::nope` (list_step_types))') ]);
 	//stopping with connection errors on the canvas: reminded with the errors, then the fixed steps
 	$loose = [ 'steps' => $fixed, 'connections' => [ [ 'from' => 'start', 'to' => 'check' ] ] ];
-	$a->transport = $scripted([ [ 'tool_use', [ $tool('t1', $loose) ] ], [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Fixed everything.' ] ] ],
-	    [ 'tool_use', [ $tool('t2', [ 'steps' => $fixed, 'connections' => $conn ]) ] ], [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Connected.' ] ] ] ], $sent);
-	$r = $a->ask([], 'x', $existing);
+	$r = $ask($scripted([ [ 'tool_use', [ $tool('t1', $loose) ] ], [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Fixed everything.' ] ] ],
+	    [ 'tool_use', [ $tool('t2', [ 'steps' => $fixed, 'connections' => $conn ]) ] ], [ 'end_turn', [ [ 'type' => 'text', 'text' => 'Connected.' ] ] ] ], $sent), 'x', $existing);
 	$reminder = $sent[2][1]['messages'][count($sent[2][1]['messages']) - 1];
-	$this->check('connection errors left: reminded, then fixed', [ 4, 'Connected.', 'user', true, [] ],
-	    [ $r['rounds'], $r['reply'], $reminder['role'], str_contains((string)$reminder['content'], 'step `big`: Not connected to the trigger'), array_values(array_filter($r['problems'], fn($p) => $p['level'] === 'error')) ]);
+	$this->check('connection errors left: reminded, then fixed', [ 4, 'Connected.', 'user', true, 0 ],
+	    [ count($sent), $r['reply'], $reminder['role'], str_contains(\util\JSON::encode($reminder['content']), 'step `big`: Not connected to the trigger'), $r['errors'] ]);
 
 	$email = array_column(array_column(\util\WorkflowSpec::stepTypes(), 'settings', 'type')['app::send-email'] ?? [], null, 'key')['email'] ?? [];
 	$this->check('step types: the email designer\'s format is described', true, str_contains($email['format'] ?? '', 'blocks'));
 
-	//failures
-	$fails = function($turns, $message = 'x') use ($a, $scripted, $existing) {
-	    $a->transport = $scripted($turns, $sent);
-	    try {
-		$a->ask([], $message, $existing);
-		return 'not refused';
-	    } catch (\ErrorException $e) {
-		return $e->getMessage();
-	    }
-	};
-	$this->check('empty request', 'write what the workflow should do', $fails([], '  '));
+	//failures: said under the answer
+	$fails = fn($turns) => $ask($scripted($turns, $sent), 'x', $existing)['error'] ?? 'not refused';
 	$this->check('refusal', 'Claude declined the request', $fails([ [ 'refusal', [] ] ]));
-	$this->check('cut off', 'the answer was cut off: ask for a smaller change', $fails([ [ 'max_tokens', [ [ 'type' => 'text', 'text' => '...' ] ] ] ]));
-	$this->check('too many rounds', true, str_starts_with($fails(array_fill(0, 20, [ 'tool_use', [ $tool('t', [ 'steps' => [], 'connections' => 'no' ]) ] ])), 'the assistant did not finish'));
+	$this->check('cut off', 'the answer was cut off: ask for a smaller part of it', $fails([ [ 'max_tokens', [ [ 'type' => 'text', 'text' => '...' ] ] ] ]));
+	$this->check('too many rounds', true, str_starts_with($fails(array_fill(0, \util\assistant\Agent::MAX_ROUNDS + 5, [ 'tool_use', [ $tool('t', [ 'steps' => [], 'connections' => 'no' ]) ] ])),
+	    'the Assistant did not finish'));
+	$C::beforeWorkflowDelete($wf);
+
+	//the conversation cards, without the database or a model: a workflow change (util\assistant\Drafts::diff: steps added, removed, changed - not moved -, connections), a result's
+	//table (util\assistant\Agent::tableOf: the first list of objects, its columns, values as text, nested values as JSON, none for plain values)
+	$D = \util\assistant\Drafts::class;
+	$A = \util\assistant\Agent::class;
+	$n = fn($id, $fq, $config = [], $title = null, $x = 0) => [ 'wfid' => $id, 'isNode' => true, 'parentId' => null, 'fqname' => $fq, 'title' => $title ?? $id,
+	    'geometry' => [ 'x' => $x, 'y' => 0, 'w' => 120, 'h' => 120 ], 'config' => $config ];
+	$e = fn($from, $to, $port = 0) => [ 'wfid' => "e-{$from}-{$to}", 'isEdge' => true, 'fromNode' => $from, 'fromPort' => $port, 'toNode' => $to, 'toPort' => 0 ];
+	$old = [ $n('start', 'trigger::manual', [], 'Start'), $n('a', 'app::set', [ 'variable' => 'x', 'value' => '1' ], 'Set x'), $n('b', 'app::set', [], 'Gone'), $e('start', 'a'), $e('a', 'b') ];
+	$new = [ $n('start', 'trigger::manual', [], 'Start', 300), $n('a', 'app::set', [ 'variable' => 'x', 'value' => '2' ], 'Set x'), $n('c', 'core::if', [], 'Check'), $e('start', 'a'), $e('a', 'c') ];
+	$this->check('card: a change: added, removed, changed (a moved step is not), connections added and removed',
+	    [ 'added' => [ 'Check' ], 'removed' => [ 'Gone' ], 'changed' => [ 'Set x' ], 'connections' => 2 ], $D::diff($old, $new));
+	$this->check('card: a new workflow: every step added', [ [ 'Start', 'Set x', 'Gone' ], [], 2 ], array_values(array_intersect_key($D::diff([], $old), [ 'added' => 1, 'removed' => 1, 'connections' => 1 ])));
+	$this->check('card: a result\'s table: the rows of { rows, count }, columns of all rows, values as text, nested as JSON, total', [
+	    'columns' => [ 'id', 'name', 'paid', 'tags' ], 'rows' => [ [ '1', 'Ana', 'true', '' ], [ '2', 'Bob', 'false', '["a","b"]' ] ], 'total' => 2 ],
+	    $A::tableOf([ 'rows' => [ [ 'id' => 1, 'name' => 'Ana', 'paid' => true ], [ 'id' => 2, 'name' => 'Bob', 'paid' => false, 'tags' => [ 'a', 'b' ] ] ], 'count' => 2 ]));
+	$this->check('card: a table of a list itself; none for plain values, a list of texts, an empty list', [ [ 'k' ], null, null, null ], [
+	    $A::tableOf([ [ 'k' => 'v' ] ])['columns'] ?? null, $A::tableOf([ 'count' => 3 ]), $A::tableOf([ 'names' => [ 'a', 'b' ] ]), $A::tableOf([ 'rows' => [] ]) ]);
+	$long = str_repeat('x', $A::TABLE_CELL + 10);
+	$this->check('card: a long value cut on the card', mb_substr($long, 0, $A::TABLE_CELL) . '…', $A::tableOf([ [ 'v' => $long ] ])['rows'][0][0] ?? null);
     }
 
     //LDAP: BER and filters, the clients (each driver PHP has here: the built-in one, and the ldap extension's
@@ -10463,37 +10480,47 @@ class CheckCommand extends \sys\BaseController {
 	    $variable = $om->create('CredentialVariable', [ 'aid' => $account->_id, 'project' => $this->project->_id, 'name' => 'check_access_' . uniqid(), 'value' => 'secret-value', 'description' => 'd' ]);
 	    $variable->save();
 	    $settings = (object)[ 'provider' => 'anthropic', 'url' => 'https://api.invalid', 'api_key' => 'test', 'model' => 'claude-opus-5-5' ];
+	    //a request to the Assistant on a workflow's conversation (util\assistant\Agent, inline: Agent::$check) => [ the tools offered, the system prompt, the results by call id ]
 	    $ask = function() use ($settings) {
 		$sent = [];
-		$a = new \util\WorkflowAssistant($this->workflow('access', []), $this->project, $settings);
+		$wf = $this->workflow('access', []);
+		$C = \models\assistant\AssistantConversation::class;
+		$conv = $C::ofWorkflow($wf);
+		$C::set($conv, [ 'messages' => [], 'state' => 'working', 'pending' => null, 'stop' => false, 'canvas' => [ 'msg' => null, 'nodes' => '[]', 'changed' => false ] ]);
+		$C::add($conv, [ 'id' => 'm1', 'role' => 'user', 'at' => new \MongoDB\BSON\UTCDateTime(), 'text' => 'x', 'mode' => 'agent', 'context' => [] ]);
 		$turns = [
 		    [ 'tool_use', [ [ 'type' => 'tool_use', 'id' => 'q', 'name' => 'query_table', 'input' => [ 'table' => 'x' ] ], [ 'type' => 'tool_use', 'id' => 'v', 'name' => 'list_variables', 'input' => (object)[] ] ] ],
 		    [ 'end_turn', [ [ 'type' => 'text', 'text' => 'ok' ] ] ],
 		];
-		$a->transport = function($headers, $body, $path = '') use (&$turns, &$sent) {
+		\util\assistant\Agent::$check = [ 'user' => \V::app()->om->findOne('User', [ 'aid' => $wf->aid ]), 'settings' => $settings, 'transport' => function($headers, $body, $path = '') use (&$turns, &$sent) {
 		    $sent[] = json_decode(\util\JSON::encode($body), true);
 		    [ $stop, $content ] = array_shift($turns);
 		    return json_decode(\util\JSON::encode([ 'stop_reason' => $stop, 'content' => $content, 'usage' => [ 'input_tokens' => 1, 'output_tokens' => 1 ] ]));
-		};
-		$a->ask([], 'x', []);
+		} ];
+		try {
+		    \util\assistant\Agent::run((object)[ 'aid' => $wf->aid, 'conversation' => (string)$conv['_id'] ]);
+		} finally {
+		    \util\assistant\Agent::$check = null;
+		    $C::beforeWorkflowDelete($wf);
+		}
 		$results = array_column(end($sent[1]['messages'])['content'], null, 'tool_use_id');
 		return [ array_column($sent[0]['tools'], 'name'), $sent[0]['system'][0]['text'] ?? '', $results ];
 	    };
 	    $setData('structure');
 	    [ $tools, $system, $results ] = $ask();
-	    $this->check('access: Assistant, structure only: the structure tools that read (no rows, files, images, runs, changes), a data tool refused, the variables without values, said in the prompt', [
-		true, false, false, false, false, true, true, true, false, true ], [
-		in_array('list_tables', $tools, true) && in_array('get_workflow', $tools, true) && in_array('list_variables', $tools, true),
-		in_array('create_workflow', $tools, true) || in_array('create_table', $tools, true),
+	    $this->check('access: Assistant (Agent mode), structure only: the structure tools (no rows, files, images, runs), a data tool refused, the variables without values, said in the prompt', [
+		true, true, false, false, false, true, true, true, false, true ], [
+		in_array('list_tables', $tools, true) && in_array('get_workflow', $tools, true) && in_array('list_variables', $tools, true) && in_array('set_workflow', $tools, true),
+		in_array('create_workflow', $tools, true) && in_array('create_table', $tools, true),
 		in_array('query_table', $tools, true), in_array('read_file', $tools, true), in_array('run_workflow', $tools, true),
 		!empty($results['q']['is_error']) && str_contains((string)$results['q']['content'], 'Assistant settings'),
 		str_contains((string)$results['v']['content'], $variable->name), empty($results['v']['is_error']), str_contains((string)$results['v']['content'], 'secret-value'),
 		str_contains($system, 'Privacy: this account lets you see the project\'s structure only') ]);
 	    $setData('data');
 	    [ $tools, $system, $results ] = $ask();
-	    $this->check('access: Assistant, structure and data: every tool that reads, none that changes, the variables\' values, no privacy note', [ true, false, true, true, false ], [
+	    $this->check('access: Assistant (Agent mode), structure and data: every tool (the changes wait for Run / Skip), the variables\' values, no privacy note', [ true, true, true, true, false ], [
 		in_array('query_table', $tools, true) && in_array('read_file', $tools, true),
-		in_array('insert_rows', $tools, true) || in_array('run_workflow', $tools, true) || in_array('update_workflow', $tools, true),
+		in_array('insert_rows', $tools, true) && in_array('run_workflow', $tools, true) && in_array('update_workflow', $tools, true),
 		str_contains((string)$results['v']['content'], 'secret-value'),
 		!str_contains((string)$results['q']['content'], 'Assistant settings'), str_contains($system, 'Privacy:') ]);
 	} finally {

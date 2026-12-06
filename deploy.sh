@@ -26,7 +26,6 @@ PLUGIN_REPOS=(
     "RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git Romania: ANAF, BNR, e-Factura, couriers"
     "RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git the EU: VIES, ECB rates, TED tenders"
     "ITOps https://github.com/serbanconstantinescu/qflows-itops.git the IT operations steps: GravityZone, FortiGate, Sophos, Wazuh, Veeam, Synology, Checkmk, Zabbix, PatchMon, VMware, Proxmox, Hyper-V, GLPI, Intune, Namecheap"
-    "ProjectChat https://github.com/serbanconstantinescu/qflows-chat.git the project chat: ask about a project's data, have workflows built"
 )
 #the plugins of PLUGIN_REPOS updated with the app (cloned ones) and the ones cloned (missing ones): ask_plugins, or every cloned one for status
 PLUGINS_UPDATE=()

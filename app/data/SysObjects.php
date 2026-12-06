@@ -1134,9 +1134,10 @@ class SysObjects {
 	    'TriggerState' => [
 		'class' => 'models\TriggerState',
 	    ],
-	    //not in the audit log: deleting a workflow would copy its conversation there (SOC2.md gap 11); the workflow's deletion is recorded
-	    'AssistantChat' => [
-		'class' => 'models\assistant\AssistantChat',
+	    //the conversations with the Assistant: not in the audit log (deleting a workflow would copy its conversation there, SOC2.md gap 11; the writes the Assistant makes are
+	    //recorded as the person's)
+	    'AssistantConversation' => [
+		'class' => 'models\assistant\AssistantConversation',
 		'auditLog' => false,
 	    ],
 	    //the IMAP trigger's check state and the Human task's tasks; the check state is not in the audit log
