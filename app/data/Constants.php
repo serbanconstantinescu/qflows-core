@@ -46,6 +46,22 @@ class Constants {
     //CLD: 2026-11-22T00:00:00Z: the step executions of a run (one run() call), and of one pass of a loop (models\wf\WfExecution: protects against endless loops)
     const RUN_MAX_STEPS = 100000;
 
+    //inbound email (models\MailPoll, util\MailParser, the Read emails step, the Email inbound trigger)
+    //a message's MIME structure at most, against hostile messages (util\MailParser): nested multiparts, parts in total
+    const MAIL_MAX_DEPTH = 20;
+    const MAIL_MAX_PARTS = 500;
+    //the headers kept as a variable (MailPoll::headerVars): names, characters per value
+    const MAIL_MAX_HEADERS = 200;
+    const MAIL_MAX_HEADER = 2000;
+    //text / html kept per message (bytes): the message starting a run (MailPoll::messageVars' default), a message of a list (Read emails, Gmail)
+    const MAIL_MAX_BODY = 512 * 1024;
+    const MAIL_MAX_LIST_BODY = 64 * 1024;
+    //Read emails and its polling (MailPoll): messages per read, a message's size (MB)
+    const MAIL_MAX_MESSAGES = 50;
+    const MAIL_MAX_SIZE_MB = 50;
+    //the messages of one conversation accepted in an hour (the Email inbound trigger's Keep conversations)
+    const MAIL_MAX_THREAD_RATE = 20;
+
     //the objects of a project that can be shared with other projects of the account and moved to another one (ShareController: the `object` parameter)
     const PROJECT_KINDS = [
 	'DataTableDef',

@@ -22,10 +22,6 @@ namespace util;
  */
 class MailParser {
 
-    //protection against hostile messages
-    const MAX_DEPTH = 20;       //nested multiparts
-    const MAX_PARTS = 500;      //MIME parts in total
-
     protected $headers = [];        //lower-case name => [ decoded values ]
     protected $rawHeaders = [];     //lower-case name => [ raw (unfolded) values ]
     protected $text = '';
@@ -126,7 +122,7 @@ class MailParser {
     /* ---------- MIME structure ---------- */
 
     protected function parsePart(array $headers, $body, $depth) {
-	if (++$this->nParts > self::MAX_PARTS || $depth > self::MAX_DEPTH)
+	if (++$this->nParts > \data\Constants::MAIL_MAX_PARTS || $depth > \data\Constants::MAIL_MAX_DEPTH)
 	    return;
 
 	[ $type, $params ] = self::parseHeaderValue($headers['content-type'][0] ?? 'text/plain');

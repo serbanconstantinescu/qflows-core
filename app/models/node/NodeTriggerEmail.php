@@ -23,8 +23,6 @@ class NodeTriggerEmail extends \models\wf\WfNode {
 
     //its token format (Workflow.live_trigger; without it, `hex`)
     const TOKEN_FORMAT = 'code';
-    //the messages of one conversation accepted in an hour (Keep conversations)
-    const MAX_THREAD_RATE = 20;
 
     //only where Haraka is installed with qflows's plugin (util\InboundMail::found): else not in the palette, and a workflow with it cannot run (Workflow::validateFlow)
     public static function available() {
@@ -209,7 +207,7 @@ class NodeTriggerEmail extends \models\wf\WfNode {
     }
 
     //run $exe of an email (MailPoll::startMessage: its variable has the message) in its conversation: the one whose messages it replies to, when it comes from the same sender (an address that knows a
-    //Message-ID does not get into someone else's conversation), else a new one. Sets its variables. False: more than MAX_THREAD_RATE messages of that conversation in the last hour (a loop)
+    //Message-ID does not get into someone else's conversation), else a new one. Sets its variables. False: more than data\Constants::MAIL_MAX_THREAD_RATE messages of that conversation in the last hour (a loop)
     public static function threadEmail($exe, $live, array $node, $rcpt) {
 	$name = \util\Validator::isIdentifier((string)($node['config']['variable'] ?? '')) ? (string)$node['config']['variable'] : 'mail';
 	$msg = (array)$exe->getVariable($name, []);
@@ -220,7 +218,7 @@ class NodeTriggerEmail extends \models\wf\WfNode {
 	$conv = $ids ? \V::app()->om->findOne('AgentConversation', [ 'aid' => $live->aid, 'wf' => $live->_id, 'channel' => 'email', 'refs' => [ '$in' => $ids ], 'user_email' => $from ], [ 'arrays' => true ]) : null;
 	if ($conv) {
 	    $hourAgo = new \MongoDB\BSON\UTCDateTime((time() - 3600) * 1000);
-	    if (\V::app()->om->count('AgentMessage', [ 'conversation' => $conv['_id'], 'aid' => $conv['aid'], 'role' => 'user', 'at' => [ '$gte' => $hourAgo ] ]) >= self::MAX_THREAD_RATE)
+	    if (\V::app()->om->count('AgentMessage', [ 'conversation' => $conv['_id'], 'aid' => $conv['aid'], 'role' => 'user', 'at' => [ '$gte' => $hourAgo ] ]) >= \data\Constants::MAIL_MAX_THREAD_RATE)
 		return false;
 	}
 	$mail = [ 'to' => $from, 'subject' => (string)($msg['subject'] ?? ''), 'reply_to' => (string)$rcpt ];

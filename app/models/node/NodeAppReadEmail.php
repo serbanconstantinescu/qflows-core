@@ -34,10 +34,6 @@ class NodeAppReadEmail extends \models\wf\WfNode {
 	'delete' => 'Delete them',
     ];
 
-    const MAX_MESSAGES = 50;
-    const MAX_SIZE_MB = 50;
-    const MAX_BODY = 64 * 1024;
-
     //the step's checks (called by Workflow::validates)
     public function validates($options = []) {
 	$valid = parent::validates($options);
@@ -151,7 +147,7 @@ class NodeAppReadEmail extends \models\wf\WfNode {
 		'required' => true,
 		'default' => 10,
 		'help' => 'Oldest first; the rest wait for the next run',
-		'validate' => [ [ 'inRange', 'lower' => 1, 'upper' => self::MAX_MESSAGES, 'skipEmpty' => true, 'message' => 'Between 1 and ' . self::MAX_MESSAGES ] ],
+		'validate' => [ [ 'inRange', 'lower' => 1, 'upper' => \data\Constants::MAIL_MAX_MESSAGES, 'skipEmpty' => true, 'message' => 'Between 1 and ' . \data\Constants::MAIL_MAX_MESSAGES ] ],
 		'ui' => [ 'limit' => true, 'step' => 1, 'width' => 6 ],
 	    ],
 	    [
@@ -162,7 +158,7 @@ class NodeAppReadEmail extends \models\wf\WfNode {
 		'required' => true,
 		'default' => 25,
 		'help' => 'Larger messages are skipped',
-		'validate' => [ [ 'inRange', 'lower' => 1, 'upper' => self::MAX_SIZE_MB, 'skipEmpty' => true, 'message' => 'Between 1 and ' . self::MAX_SIZE_MB ] ],
+		'validate' => [ [ 'inRange', 'lower' => 1, 'upper' => \data\Constants::MAIL_MAX_SIZE_MB, 'skipEmpty' => true, 'message' => 'Between 1 and ' . \data\Constants::MAIL_MAX_SIZE_MB ] ],
 		'ui' => [ 'limit' => true, 'step' => 1, 'width' => 6 ],
 	    ],
 	];

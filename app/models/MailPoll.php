@@ -26,9 +26,6 @@ class MailPoll extends \sys\BaseModel {
     //a crashed poller frees the step after this many seconds
     const LOCK_SECONDS = 600;
 
-    //text / html kept in the execution (variables and input) per message
-    const MAX_BODY = 512 * 1024;
-
     public function getSchema() {
 	return [
 	    [
@@ -185,8 +182,8 @@ class MailPoll extends \sys\BaseModel {
 	$after = $cfg['after'] ?? 'none';
 	$moveTo = trim((string)($cfg['moveTo'] ?? ''));
 
-	$max = max(1, min(\models\node\NodeAppReadEmail::MAX_MESSAGES, (int)($cfg['maxMessages'] ?? 10)));
-	$maxSize = max(1, min(\models\node\NodeAppReadEmail::MAX_SIZE_MB, (int)($cfg['maxSize'] ?? 25))) * 1024 * 1024;
+	$max = max(1, min(\data\Constants::MAIL_MAX_MESSAGES, (int)($cfg['maxMessages'] ?? 10)));
+	$maxSize = max(1, min(\data\Constants::MAIL_MAX_SIZE_MB, (int)($cfg['maxSize'] ?? 25))) * 1024 * 1024;
 	$saveAttachments = filter_var($cfg['saveAttachments'] ?? true, FILTER_VALIDATE_BOOLEAN);
 
 	//the credential (a variant of models\Credential) opens the connection
@@ -250,7 +247,7 @@ class MailPoll extends \sys\BaseModel {
 
 		//the message object (messageVars(), shared with startMessage() of the Email inbound trigger), with the mailbox's fields, is added to the list; bodies kept shorter
 		//(the list is stored in the execution)
-		[ $msg ] = self::messageVars($raw, [ 'saveAttachments' => $saveAttachments, 'filesFolder' => (string)($cfg['filesFolder'] ?? ''), 'maxBody' => \models\node\NodeAppReadEmail::MAX_BODY,
+		[ $msg ] = self::messageVars($raw, [ 'saveAttachments' => $saveAttachments, 'filesFolder' => (string)($cfg['filesFolder'] ?? ''), 'maxBody' => \data\Constants::MAIL_MAX_LIST_BODY,
 		    'mail' => [ 'account' => (string)$cred->name, 'folder' => $folder, 'uid' => (int)$uid ],
 		    'meta' => [ 'project' => $exec->project, 'aid' => $exec->aid, 'wf' => $exec->wf ] ]);
 		$mails[] = $msg;
@@ -310,7 +307,7 @@ class MailPoll extends \sys\BaseModel {
     }
 
     //message $raw as [ the variable's object, the execution input (without vars) ]; $o: saveAttachments,
-    //mail (fields first in the object), input (fields first in the input), meta (project, aid, wf of the saved attachment files), maxBody (text / html kept, default MAX_BODY),
+    //mail (fields first in the object), input (fields first in the input), meta (project, aid, wf of the saved attachment files), maxBody (text / html kept, default data\Constants::MAIL_MAX_BODY),
     //CLD: 2026-11-27T12:00:00+02:00: filesFolder (the path of the folder of Files the attachments go in, made when missing; a path that cannot be a folder's: the top level, logged)
     public static function messageVars($raw, array $o = []) {
 	$saveAttachments = !empty($o['saveAttachments']);
@@ -323,7 +320,7 @@ class MailPoll extends \sys\BaseModel {
 		\V::app()->log->warn('mail attachments: saved at the top level of Files: ' . $e->getMessage());
 	    }
 	}
-	$maxBody = (int)($o['maxBody'] ?? self::MAX_BODY);
+	$maxBody = (int)($o['maxBody'] ?? \data\Constants::MAIL_MAX_BODY);
 	$mail = new \util\MailParser($raw);
 
 	//attachments -> project files
@@ -401,27 +398,24 @@ class MailPoll extends \sys\BaseModel {
 	return array_values(array_filter(array_map(fn($a) => (string)($a['email'] ?? ''), $list), 'strlen'));
     }
 
-    //at most MAX_BODY bytes, cut on a UTF-8 boundary
     //the headers as a variable: lower-case name => its value, or a list of values when the header appears several times (e.g. received); at
-    //most MAX_HEADERS names and MAX_HEADER characters per value; names a database field cannot have (`.`, leading `$`) are left out
-    const MAX_HEADERS = 200;
-    const MAX_HEADER = 2000;
+    //most data\Constants::MAIL_MAX_HEADERS names and MAIL_MAX_HEADER characters per value; names a database field cannot have (`.`, leading `$`) are left out
     protected static function headerVars(array $headers) {
 	$vars = [];
 	foreach($headers as $name => $values) {
 	    $name = (string)$name;
 	    if ($name === '' || str_contains($name, '.') || $name[0] === '$')
 		continue;
-	    $values = array_map(fn($v) => mb_substr((string)$v, 0, self::MAX_HEADER, 'UTF-8'), array_values((array)$values));
+	    $values = array_map(fn($v) => mb_substr((string)$v, 0, \data\Constants::MAIL_MAX_HEADER, 'UTF-8'), array_values((array)$values));
 	    $vars[$name] = count($values) == 1 ? $values[0] : $values;
-	    if (count($vars) >= self::MAX_HEADERS)
+	    if (count($vars) >= \data\Constants::MAIL_MAX_HEADERS)
 		break;
 	}
 	return $vars;
     }
 
-    //$max: default MAX_BODY
-    protected static function cut($s, $max = self::MAX_BODY) {
+    //at most $max bytes, cut on a UTF-8 boundary
+    protected static function cut($s, $max = \data\Constants::MAIL_MAX_BODY) {
 	if (strlen($s) <= $max)
 	    return $s;
 	return mb_strcut($s, 0, $max, 'UTF-8');
