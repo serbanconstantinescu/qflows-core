@@ -285,7 +285,7 @@ class Transfer {
 
 	foreach($bundle['credentials'] as $i => $c) {
 	    $type = (string)($c['type'] ?? '');
-	    $class = \models\Credential::classFor($type);
+	    $class = $om->isDefined($type) && $om->isVariant($type) === 'Credential' ? $om->getObjectClass($type) : null;
 	    $existing = $om->findOne('Credential', [ 'name' => (string)$c['name'] ] + $inProject);
 	    $notes = [];
 	    if (!$class || !\util\Tiers::allows($project->aid, $type)) {

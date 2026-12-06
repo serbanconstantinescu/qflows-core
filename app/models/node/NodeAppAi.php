@@ -476,7 +476,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	if (!$variants)
 	    return $map;
 	//the project's credentials and those shared with it
-	foreach(\V::app()->om->find(\models\Credential::FAMILY, [ 'aid' => \V::app()->config('rt.account')->_id ?? null, '__variant' => [ '$in' => $variants ] ] + \models\Credential::visibleInQuery(\V::app()->user->crtProject)) as $c)
+	foreach(\V::app()->om->find('Credential', [ 'aid' => \V::app()->config('rt.account')->_id ?? null, '__variant' => [ '$in' => $variants ] ] + \models\Credential::visibleInQuery(\V::app()->user->crtProject)) as $c)
 	    $map[(string)$c->_id] = array_values(array_map('strval', (array)($c->models ?? [])));
 	return $map;
     }

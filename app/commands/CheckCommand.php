@@ -1571,7 +1571,7 @@ class CheckCommand extends \sys\BaseController {
 	    [ isset($all['app::outlook-mail']), isset($all['app::outlook-calendar']), isset($all['app::onedrive']), isset($all['app::excel']), isset($all['app::teams']),
 		$mail::outLabelsFor([ 'onError' => 'output' ]) ]);
 	$this->check('Microsoft: the credentials and what they provide (Microsoft 365 Mail: IMAP, still)', [ [ 'imap' ], [ 'msmail', 'http' ], [ 'mscalendar', 'http' ],
-	    [ 'msfiles', 'msexcel', 'http' ], [ 'msteams', 'http' ] ], array_map(fn($c) => \models\Credential::classFor($c)::$provides ?? null,
+	    [ 'msfiles', 'msexcel', 'http' ], [ 'msteams', 'http' ] ], array_map(fn($c) => \V::app()->om->getObjectClass($c)::$provides ?? null,
 	    [ 'CredentialMicrosoftMail', 'CredentialMicrosoftOutlook', 'CredentialMicrosoftCalendar', 'CredentialMicrosoftFiles', 'CredentialMicrosoftTeams' ]));
 	$this->check('Microsoft: the Graph scopes (User.Read + the permissions, on graph.microsoft.com)', 'https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/Mail.Send',
 	    \models\credential\CredentialMicrosoftOutlook::serviceScope());

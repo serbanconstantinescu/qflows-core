@@ -21,9 +21,6 @@ class Credential extends \sys\BaseModel {
     const SHARE_LEVELS = [ 'use' => 'Use in workflows' ];
     const SHARE_PERMS = [ 'use' => [] ];
 
-    //the family's registry name (variants: 'variant-of' => FAMILY)
-    const FAMILY = 'Credential';
-
     protected static $collection = 'credentials';
     public static $indexes = [
 	[ [ 'aid' => 1, 'project' => 1, '__variant' => 1 ], [] ],
@@ -154,7 +151,7 @@ class Credential extends \sys\BaseModel {
 
     //the name is unique among all the kinds of credentials
     protected function moveFamily() {
-	return self::FAMILY;
+	return 'Credential';
     }
 
     //a credential an HTTP step can send anywhere: the Share dialog asks for its hosts
@@ -242,15 +239,6 @@ class Credential extends \sys\BaseModel {
 	return (string)$this->name;
     }
 
-    //the class of variant $name; null when it is not a credential variant (e.g. its plugin was disabled)
-    public static function classFor($name) {
-	$name = (string)$name;
-	$om = \V::app()->om;
-	if ($name === '' || !$om->isDefined($name) || $om->isVariant($name) !== 'Credential')
-	    return null;
-	return $om->getObjectClass($name);
-    }
-
     //names of the variants providing $capability
     public static function variantsProviding($capability) {
 	return array_keys(array_filter(\V::app()->om->getVariants('Credential'), fn($class) => in_array($capability, $class::$provides, true)));
@@ -324,7 +312,7 @@ class Credential extends \sys\BaseModel {
 	//read once per request (each AI step's form asks the same ones)
 	return \models\wf\WfNode::rememberedChoices("credentials:{$aid}:{$projectId}:{$capability}", function() use ($variants, $aid, $projectId) {
 	    $choices = [];
-	    foreach(\V::app()->om->find(self::FAMILY, [ 'aid' => $aid, '__variant' => [ '$in' => $variants ] ] + self::visibleInQuery($projectId)) as $c)
+	    foreach(\V::app()->om->find('Credential', [ 'aid' => $aid, '__variant' => [ '$in' => $variants ] ] + self::visibleInQuery($projectId)) as $c)
 		$choices[] = [ 'value' => (string)$c->_id, 'label' => $c->choiceLabel($projectId) ];
 	    return $choices;
 	});
@@ -344,7 +332,7 @@ class Credential extends \sys\BaseModel {
 	if (!\V::app()->user->can('Credential::create'))
 	    return [];
 	$types = [];
-	foreach(\V::app()->om->getVariants(self::FAMILY) as $name => $class)
+	foreach(\V::app()->om->getVariants('Credential') as $name => $class)
 	    if (in_array($capability, $class::$provides, true) && \util\Tiers::allows($account, $name) && $class::available())
 		$types[] = [ 'type' => $name, 'label' => $class::$label, 'icon' => $class::$icon, 'group' => $class::$group ];
 	usort($types, fn($a, $b) => [ $a['group'], $a['label'] ] <=> [ $b['group'], $b['label'] ]);

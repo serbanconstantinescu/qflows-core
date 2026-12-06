@@ -73,8 +73,8 @@ class CredentialController extends \sys\SignedInController {
 	if (!\util\Tiers::allows($this->account, $type))
 	    \V::app()->error(403, \util\Tiers::featureMessage($this->account, \V::app()->om->registry[$type]['feature']));
 	//a type this PHP cannot use (Credential::available(): e.g. a database type without its PDO driver)
-	$class = \models\Credential::classFor($type);
-	if ($class !== null && !$class::available())
+	$class = \V::app()->om->getObjectClass($type);
+	if (!$class::available())
 	    \V::app()->error(409, 'This credential type is not available: the server lacks the PHP extension it needs');
 
 	$cred = \V::app()->om->create($type, [ 'aid' => $this->account->_id, 'project' => $this->project->_id ]);
