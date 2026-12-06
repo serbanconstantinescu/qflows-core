@@ -5947,7 +5947,11 @@ class CheckCommand extends \sys\BaseController {
 	    };
 	};
 	$tool = fn($id, $input) => [ 'type' => 'tool_use', 'id' => $id, 'name' => 'set_workflow', 'input' => $input ];
+	//saved: a workflow's conversation needs its id (removed with the others the suites made)
 	$wf = $this->workflow('assistant', []);
+	if (!$wf->save())
+	    return $this->fail('assistant: the workflow was not saved: ' . json_encode($wf->errors()));
+	$this->created[] = $wf->_id;
 	$existing = [ self::node('start', 'trigger::manual'), self::node('old', 'app::set', [ 'variable' => 'x', 'value' => '1' ]), self::edge('e0', 'start', 'old') ];
 	$existing[0]['geometry'] = [ 'x' => 500, 'y' => 400, 'w' => 120, 'h' => 120 ];
 
@@ -5997,7 +6001,7 @@ class CheckCommand extends \sys\BaseController {
 	    in_array('set_workflow', array_column($body['tools'], 'name'), true) ]);
 	$this->check('request: fallback on refusal', [ 'default', 'server-side-fallback-2026-07-01' ], [ $body['fallbacks'] ?? null, $sent[0][0]['anthropic-beta'] ?? null ]);
 	$this->check('request: the history from the first request of the person, the current steps in the last turn', [ [ 'user', 'assistant', 'user' ], true ],
-	    [ array_column($body['messages'], 'role'), str_contains(\util\JSON::encode($body['messages'][2]['content']), '\\"id\\": \\"old\\"') ]);
+	    [ array_column($body['messages'], 'role'), str_contains(is_string($c = $body['messages'][2]['content']) ? $c : implode("\n", array_column($c, 'text')), '"id": "old"') ]);
 	$second = $sent[1][1]['messages'];
 	$result = end($second)['content'][0];
 	//wrong settings: applied, returned as to_fix
@@ -10484,6 +10488,8 @@ class CheckCommand extends \sys\BaseController {
 	    $ask = function() use ($settings) {
 		$sent = [];
 		$wf = $this->workflow('access', []);
+		$wf->save();
+		$this->created[] = $wf->_id;
 		$C = \models\assistant\AssistantConversation::class;
 		$conv = $C::ofWorkflow($wf);
 		$C::set($conv, [ 'messages' => [], 'state' => 'working', 'pending' => null, 'stop' => false, 'canvas' => [ 'msg' => null, 'nodes' => '[]', 'changed' => false ] ]);
