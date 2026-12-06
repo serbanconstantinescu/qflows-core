@@ -31,6 +31,9 @@ class Migrations {
 	[ 'id' => 'liveTriggers', 'version' => '0.99.995', 'label' => 'the workflows\' trigger and live_trigger, the versions\' trigger set; collection trigger_tokens dropped', 'method' => 'liveTriggers' ],
 	//CLD: 2026-12-04T12:00:00+02:00: the accounts' date formats hold the app's instead of empty (models\Account: no "Default" choice)
 	[ 'id' => 'accountDateFormats', 'version' => '0.99.1001', 'label' => 'the accounts\' empty date_format / datetime_format set to the app\'s (app.format.date / app.format.datetime)', 'method' => 'accountDateFormats' ],
+	//CLD: 2026-12-07T12:00:00+02:00: one Assistant (0.99.1013): the designer's conversations (assistant_chats) and the ProjectChat plugin's (project_conversations) moved into
+	//models\assistant\AssistantConversation
+	[ 'id' => 'assistantConversations', 'version' => '0.99.1014', 'label' => 'the workflows\' Assistant conversations (assistant_chats) and the project chats (project_conversations) moved to assistant_conversations; the old collections dropped', 'method' => 'assistantConversations' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -278,5 +281,75 @@ class Migrations {
 	    $done[] = "{$from} to {$to}";
 	}
 	return $done ? ($dryRun ? 'would rename ' : 'renamed ') . implode(', ', $done) : 'nothing to rename';
+    }
+
+    //assistant_chats: one per workflow ({ aid, wf, messages: the panel's: { id, role, text, error, unchanged, change { steps, errors, warnings, toFix }, credits, uid, by, at (ISO) } })
+    //as a workflow's conversation (its messages as the Assistant's: text parts, a canvas change as an applied canvas part, an error as the answer's error); a workflow that has one
+    //already, or is gone, is left out. project_conversations (the plugin's) as they were, their person's messages theirs, Allow changes as the person's. Then both dropped
+    protected static function assistantConversations($dryRun) {
+	$db = \V::app()->mongo->selectDatabase(\models\assistant\AssistantConversation::_database());
+	$names = iterator_to_array($db->listCollectionNames(), false);
+	$to = $db->selectCollection(\models\assistant\AssistantConversation::_collection());
+	$at = fn($v) => $v instanceof \MongoDB\BSON\UTCDateTime ? $v : new \MongoDB\BSON\UTCDateTime((is_string($v) && ($t = strtotime($v)) ? $t : time()) * 1000);
+	$moved = $skipped = $projects = 0;
+	if (in_array('assistant_chats', $names, true)) {
+	    foreach($db->selectCollection('assistant_chats')->find([], [ 'typeMap' => \sys\Mongo::TYPEMAP ]) as $chat) {
+		$wf = $db->selectCollection(\models\Workflow::_collection())->findOne([ '_id' => $chat['wf'] ?? null ], [ 'projection' => [ 'project' => 1, 'name' => 1, 'aid' => 1 ], 'typeMap' => \sys\Mongo::TYPEMAP ]);
+		if (!$wf || !($chat['messages'] ?? null) || $to->countDocuments([ 'aid' => $chat['aid'], 'wf' => $chat['wf'] ])) {
+		    $skipped++;
+		    continue;
+		}
+		$messages = [];
+		foreach((array)$chat['messages'] as $m) {
+		    $text = (string)($m['text'] ?? '');
+		    $out = [ 'id' => (string)($m['id'] ?? bin2hex(random_bytes(6))), 'role' => ($m['role'] ?? '') === 'user' ? 'user' : 'assistant', 'at' => $at($m['at'] ?? null) ];
+		    if ($out['role'] === 'user') {
+			$out += [ 'uid' => (string)($m['uid'] ?? ''), 'by' => (string)($m['by'] ?? ''), 'text' => $text, 'mode' => 'ask', 'context' => [] ];
+		    } else {
+			$out['parts'] = [];
+			if (!empty($m['error']))
+			    $out['error'] = $text;
+			elseif ($text !== '')
+			    $out['parts'][] = [ 'type' => 'text', 'text' => $text, 'html' => \util\Markdown::toHtml($text) ];
+			if (is_array($m['change'] ?? null))
+			    $out['parts'][] = [ 'type' => 'canvas', 'steps' => (int)($m['change']['steps'] ?? 0), 'errors' => (int)($m['change']['errors'] ?? 0),
+				'warnings' => (int)($m['change']['warnings'] ?? 0), 'to_fix' => array_values((array)($m['change']['toFix'] ?? [])), 'status' => 'applied' ];
+			if (!empty($m['credits']))
+			    $out['credits'] = (float)$m['credits'];
+		    }
+		    $messages[] = $out;
+		}
+		$now = new \MongoDB\BSON\UTCDateTime();
+		if (!$dryRun)
+		    $to->insertOne([ 'aid' => $chat['aid'], 'project' => $wf['project'], 'wf' => $chat['wf'], 'title' => (string)($wf['name'] ?? ''), 'state' => 'idle', 'messages' => $messages,
+			'integrations' => (object)[], 'seen' => (object)[], 'checkpoints' => [], 'allow' => [], 'created_at' => $chat['created_at'] ?? $now, 'updated_at' => $chat['updated_at'] ?? $now ]);
+		$moved++;
+	    }
+	    if (!$dryRun)
+		$db->dropCollection('assistant_chats');
+	}
+	if (in_array('project_conversations', $names, true)) {
+	    foreach($db->selectCollection('project_conversations')->find([], [ 'typeMap' => \sys\Mongo::TYPEMAP ]) as $c) {
+		if ($to->countDocuments([ '_id' => $c['_id'] ])) {
+		    $skipped++;
+		    continue;
+		}
+		foreach((array)($c['messages'] ?? []) as $i => $m)
+		    if (($m['role'] ?? '') === 'user')
+			$c['messages'][$i]['uid'] = (string)$c['uid'];
+		$c['allow'] = !empty($c['allow_writes']) ? [ $c['uid'] ] : [];
+		$c['asker'] = $c['uid'];
+		//a conversation left working or waiting by the plugin's job: idle (its job is gone)
+		$c['state'] = 'idle';
+		unset($c['allow_writes'], $c['pending'], $c['job']);
+		if (!$dryRun)
+		    $to->insertOne($c);
+		$projects++;
+	    }
+	    if (!$dryRun)
+		$db->dropCollection('project_conversations');
+	}
+	return ($dryRun ? 'would move ' : 'moved ') . "{$moved} workflow conversations and {$projects} project chats" . ($skipped ? ", {$skipped} left out (workflow gone, empty, or already there)" : '')
+	    . (array_intersect([ 'assistant_chats', 'project_conversations' ], $names) ? ($dryRun ? '; would drop ' : '; dropped ') . implode(', ', array_intersect([ 'assistant_chats', 'project_conversations' ], $names)) : '');
     }
 }
