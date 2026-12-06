@@ -1788,7 +1788,7 @@ class CheckCommand extends \sys\BaseController {
 	    $lms = $make('CredentialLmStudio', "http://127.0.0.1:{$port}/api/v1", 'check-key');
 	    $this->check('LM Studio: the step type; the credential: what it provides, its default address, its Test; the Assistant\'s address; local', [ true, [ 'lmstudio', 'http' ], 'http://localhost:1234/v1', '2 models: Qwen3-8B-GGUF, Gemma-3-4b-it-GGUF', 'http://localhost:1234/v1', true, 900 ],
 		[ isset($all['app::lmstudio']), \models\credential\CredentialLmStudio::$provides, $om->create('CredentialLmStudio', [ 'aid' => $this->account->_id ])->baseUrl, $refused($lms),
-		\util\WorkflowAssistant::credentialOf((object)[ 'provider' => 'lmstudio' ])->baseUrl, \data\AiProviders::isLocal('lmstudio'), \models\node\NodeAppLmStudio::MAX_TIMEOUT ]);
+		\util\ai\ChatLoop::credentialOf((object)[ 'provider' => 'lmstudio' ])->baseUrl, \data\AiProviders::isLocal('lmstudio'), \models\node\NodeAppLmStudio::MAX_TIMEOUT ]);
 	    @unlink($log);
 	    $exe = $flow('lmstudio', 'app::lmstudio', [ 'model' => 'Qwen3-8B-GGUF', 'temperature' => '0.3', 'tools' => [] ], $lms);
 	    $sent = $requests('/api/v1/chat/completions');
@@ -1799,7 +1799,7 @@ class CheckCommand extends \sys\BaseController {
 	    $vll = $make('CredentialVllm', "http://127.0.0.1:{$port}/api/v1", 'check-key');
 	    $this->check('vLLM: the step type; the credential: what it provides, its default address, its Test; the Assistant\'s address; local; embeddings', [ true, [ 'vllm', 'http' ], 'http://localhost:8000/v1', '2 models: Qwen3-8B-GGUF, Gemma-3-4b-it-GGUF', 'http://localhost:8000/v1', true, 900, true ],
 		[ isset($all['app::vllm']), \models\credential\CredentialVllm::$provides, $om->create('CredentialVllm', [ 'aid' => $this->account->_id ])->baseUrl, $refused($vll),
-		\util\WorkflowAssistant::credentialOf((object)[ 'provider' => 'vllm' ])->baseUrl, \data\AiProviders::isLocal('vllm'), \models\node\NodeAppVllm::MAX_TIMEOUT, isset(\data\AiProviders::forEmbeddings()['vllm']) ]);
+		\util\ai\ChatLoop::credentialOf((object)[ 'provider' => 'vllm' ])->baseUrl, \data\AiProviders::isLocal('vllm'), \models\node\NodeAppVllm::MAX_TIMEOUT, isset(\data\AiProviders::forEmbeddings()['vllm']) ]);
 	    @unlink($log);
 	    $exe = $flow('vllm', 'app::vllm', [ 'model' => 'Qwen3-8B-GGUF', 'temperature' => '0.3', 'tools' => [] ], $vll);
 	    $sent = $requests('/api/v1/chat/completions');
@@ -1810,7 +1810,7 @@ class CheckCommand extends \sys\BaseController {
 	    $lit = $make('CredentialLiteLlm', "http://127.0.0.1:{$port}/api/v1", 'check-key');
 	    $this->check('LiteLLM: the step type; the credential: what it provides, its default address, its Test; the Assistant\'s address; local; embeddings', [ true, [ 'litellm', 'http' ], 'http://localhost:4000/v1', '2 models: Qwen3-8B-GGUF, Gemma-3-4b-it-GGUF', 'http://localhost:4000/v1', true, 900, true ],
 		[ isset($all['app::litellm']), \models\credential\CredentialLiteLlm::$provides, $om->create('CredentialLiteLlm', [ 'aid' => $this->account->_id ])->baseUrl, $refused($lit),
-		\util\WorkflowAssistant::credentialOf((object)[ 'provider' => 'litellm' ])->baseUrl, \data\AiProviders::isLocal('litellm'), \models\node\NodeAppLiteLlm::MAX_TIMEOUT, isset(\data\AiProviders::forEmbeddings()['litellm']) ]);
+		\util\ai\ChatLoop::credentialOf((object)[ 'provider' => 'litellm' ])->baseUrl, \data\AiProviders::isLocal('litellm'), \models\node\NodeAppLiteLlm::MAX_TIMEOUT, isset(\data\AiProviders::forEmbeddings()['litellm']) ]);
 	    @unlink($log);
 	    $exe = $flow('litellm', 'app::litellm', [ 'model' => 'Qwen3-8B-GGUF', 'temperature' => '0.3', 'tools' => [] ], $lit);
 	    $sent = $requests('/api/v1/chat/completions');
@@ -1824,7 +1824,7 @@ class CheckCommand extends \sys\BaseController {
 	    $this->check('Mistral: the step type; the credential: what it provides, its default address, a key required, its Test; the Assistant\'s address; cloud', [ true, [ 'mistral', 'http' ],
 		'https://api.mistral.ai/v1', true, '2 models: Qwen3-8B-GGUF, Gemma-3-4b-it-GGUF', 'https://api.mistral.ai/v1', true, true ], [ isset($all['app::mistral']), \models\credential\CredentialMistral::$provides,
 		$om->create('CredentialMistral', [ 'aid' => $this->account->_id ])->baseUrl, isset(((array)$noKey->errors())['apiKey']), $refused($mis),
-		\util\WorkflowAssistant::credentialOf((object)[ 'provider' => 'mistral' ])->baseUrl, \data\AiProviders::isCloud('mistral'), isset(\data\AiProviders::forEmbeddings()['mistral']) ]);
+		\util\ai\ChatLoop::credentialOf((object)[ 'provider' => 'mistral' ])->baseUrl, \data\AiProviders::isCloud('mistral'), isset(\data\AiProviders::forEmbeddings()['mistral']) ]);
 	    @unlink($log);
 	    $exe = $flow('mistral', 'app::mistral', [ 'model' => 'mistral-small-latest', 'temperature' => '0.2', 'tools' => [] ], $mis);
 	    $sent = $requests('/api/v1/chat/completions');
@@ -6027,13 +6027,13 @@ class CheckCommand extends \sys\BaseController {
 	    [ $r['reply'], count(array_filter($r['nodes'] ?? [], fn($n) => !empty($n['isNode']))), $r['usage']['input_tokens'] ]);
 
 	//the provider of the settings; missing or unknown: Anthropic
-	$this->check('account provider: openai, gemini; unknown and missing are anthropic', [ 'openai', 'gemini', 'anthropic', 'anthropic' ], [ \util\WorkflowAssistant::providerOf((object)[ 'provider' => 'openai' ]),
-	    \util\WorkflowAssistant::providerOf((object)[ 'provider' => 'gemini' ]), \util\WorkflowAssistant::providerOf((object)[ 'provider' => 'nope' ]),
-	    \util\WorkflowAssistant::providerOf(null) ]);
+	$this->check('account provider: openai, gemini; unknown and missing are anthropic', [ 'openai', 'gemini', 'anthropic', 'anthropic' ], [ \util\ai\ChatLoop::providerOf((object)[ 'provider' => 'openai' ]),
+	    \util\ai\ChatLoop::providerOf((object)[ 'provider' => 'gemini' ]), \util\ai\ChatLoop::providerOf((object)[ 'provider' => 'nope' ]),
+	    \util\ai\ChatLoop::providerOf(null) ]);
 
 	//the server of the settings (credentialOf): its URL or the provider's, the key as the provider
 	//wants it; ready with a model; the models it lists (Connect)
-	$WA = \util\WorkflowAssistant::class;
+	$WA = \util\ai\ChatLoop::class;
 	$srv = $WA::credentialOf((object)[ 'provider' => 'openai', 'url' => ' http://localhost:8000/api/v1 ', 'api_key' => 'k1' ]);
 	$this->check('settings server: URL, Bearer key, provides openai', [ 'http://localhost:8000/api/v1', [ 'Authorization' => 'Bearer k1' ], true, false ],
 	    [ $srv->baseUrl, $srv->httpAuth()['headers'], $srv->provides('openai'), $srv->provides('anthropic') ]);

@@ -15,7 +15,7 @@
 #    scripts/setup_playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
 #  CLD: 2026-11-17T02:00:00+02:00: the plugins kept in their own repositories (PLUGIN_REPOS: RegionalRO, RegionalEU; asked, on by default) cloned into app/plugins/ with the
 #  app's files and turned on in plugins.json (an entry set to "enabled": false stays off); run again, those behind their origin are updated when asked (as the app's code)
-#  CLD: 2026-11-30T22:00:00Z: the plugin ITOps (its own repository since 2026-11-30, it was in the app's) asked, no by default (run again: as plugins.json has it), cloned
+#  CLD: 2026-12-06T18:00:00+02:00: the plugins ITOps (its own repository since 2026-11-30, it was in the app's) and ProjectChat asked, no by default (run again: as plugins.json has it), cloned
 #  and updated as the plugins above, and turned on or off in plugins.json
 #
 # Run again: an app already set up keeps its settings and account (only the options are asked);
@@ -42,6 +42,7 @@ PLUGIN_REPOS=(
     "RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git"
     "RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git"
     "ITOps https://github.com/serbanconstantinescu/qflows-itops.git"
+    "ProjectChat https://github.com/serbanconstantinescu/qflows-chat.git"
 )
 BRANCH_DEFAULT="main"
 PHPV="85"
@@ -316,26 +317,26 @@ install_plugins() {
         "$BASE" "${names[@]}" || echo "! the plugins were not turned on in plugins.json (above)"
 }
 
-#CLD: 2026-11-29T15:00:00+02:00: the plugin ITOps (the IT products' steps): on when plugins.json names it, unless "enabled": false
-itops_on() {
+#CLD: 2026-12-06T18:00:00+02:00: the plugins off by default (ITOps, ProjectChat): plugin $1 on when plugins.json names it, unless "enabled": false
+plugin_on() {
     [ -f "$BASE/plugins.json" ] && command -v php >/dev/null 2>&1 && php -r '$j = json_decode((string)file_get_contents($argv[1]), true);
-        $p = is_array($j) && array_key_exists("ITOps", $j) ? $j["ITOps"] : false;
-        exit($p !== false && (!is_array($p) || ($p["enabled"] ?? true) !== false) ? 0 : 1);' "$BASE/plugins.json"
+        $p = is_array($j) && array_key_exists($argv[2], $j) ? $j[$argv[2]] : false;
+        exit($p !== false && (!is_array($p) || ($p["enabled"] ?? true) !== false) ? 0 : 1);' "$BASE/plugins.json" "$1"
 }
 
-#ITOps turned on (OPT_ITOPS=1) or off in plugins.json when it is not so yet (its other settings, e.g. products, kept), as the app's user; PLUGINS_CHANGED=1 when it was
-set_itops() {
+#plugin $1 turned on ($2=1) or off in plugins.json when it is not so yet (its other settings, e.g. ITOps' products, kept), as the app's user; PLUGINS_CHANGED=1 when it was
+set_plugin() {
     local out
-    out=$(as_user /usr/bin/php -r '$f = $argv[1] . "/plugins.json"; $on = $argv[2] === "1";
+    out=$(as_user /usr/bin/php -r '$f = $argv[1] . "/plugins.json"; $name = $argv[2]; $on = $argv[3] === "1";
         $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : [];
-        if (!is_array($j)) { fwrite(STDERR, "! $f is not JSON: ITOps was not turned " . ($on ? "on" : "off") . "\n"); exit(0); }
-        $p = array_key_exists("ITOps", $j) ? (is_array($j["ITOps"]) ? $j["ITOps"] : []) : null;
+        if (!is_array($j)) { fwrite(STDERR, "! $f is not JSON: $name was not turned " . ($on ? "on" : "off") . "\n"); exit(0); }
+        $p = array_key_exists($name, $j) ? (is_array($j[$name]) ? $j[$name] : []) : null;
         if (($p !== null && ($p["enabled"] ?? true) !== false) === $on) exit(0);
         $p = $p ?? [];
         $p["enabled"] = $on;
-        $j["ITOps"] = $p;
+        $j[$name] = $p;
         file_put_contents("$f.tmp", json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n"); rename("$f.tmp", $f);
-        echo "+ plugins.json: ITOps turned " . ($on ? "on" : "off") . "\n";' "$BASE" "$OPT_ITOPS") || { echo "! ITOps was not turned on or off in plugins.json (above)"; return 0; }
+        echo "+ plugins.json: $name turned " . ($on ? "on" : "off") . "\n";' "$BASE" "$1" "$2") || { echo "! $1 was not turned on or off in plugins.json (above)"; return 0; }
     [ -z "$out" ] || { echo "$out"; PLUGINS_CHANGED=1; }
 }
 
@@ -469,12 +470,17 @@ ask_yes OPT_PLUGINS "The Romanian and EU public-registry steps (the plugins Regi
 
 # the plugin ITOps: off by default; run again, as plugins.json has it
 ITOPS_WAS=0
-! itops_on || ITOPS_WAS=1
+! plugin_on ITOps || ITOPS_WAS=1
 ask_yes OPT_ITOPS "The IT operations steps (the plugin ITOps: GravityZone, FortiGate, Sophos, Wazuh, Veeam, Synology, Checkmk, Zabbix, PatchMon, VMware, Proxmox, Hyper-V, GLPI, Intune, Namecheap)" "$([ "$ITOPS_WAS" -eq 1 ] && echo y || echo n)"
+# the plugin ProjectChat (a chat with a project's data, on the Assistant's model): off by default; run again, as plugins.json has it
+CHAT_WAS=0
+! plugin_on ProjectChat || CHAT_WAS=1
+ask_yes OPT_CHAT "The project chat (the plugin ProjectChat: ask about a project's data, have workflows built, on the Assistant's model)" "$([ "$CHAT_WAS" -eq 1 ] && echo y || echo n)"
 #CLD: 2026-11-30T22:00:00Z: the plugins chosen (their repositories cloned or updated)
 PLUGINS_CHOSEN=()
 [ "$OPT_PLUGINS" -eq 0 ] || PLUGINS_CHOSEN+=(RegionalRO RegionalEU)
 [ "$OPT_ITOPS" -eq 0 ] || PLUGINS_CHOSEN+=(ITOps)
+[ "$OPT_CHAT" -eq 0 ] || PLUGINS_CHOSEN+=(ProjectChat)
 [ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || [ ! -d "$BASE/app" ] || check_plugins "${PLUGINS_CHOSEN[@]}"
 
 # one question; scripts/setup_playwright.sh install updates it when it is there
@@ -586,6 +592,7 @@ if [ "${#PLUGINS_CHOSEN[@]}" -gt 0 ]; then
     [ "${#PLUGINS_UPDATE[@]}" -eq 0 ] || echo "  - update the plugins $(IFS=,; echo "${PLUGINS_UPDATE[*]}" | sed 's/,/, /g')"
 fi
 [ "$OPT_ITOPS" -eq "$ITOPS_WAS" ] || echo "  - turn the plugin ITOps $([ "$OPT_ITOPS" -eq 1 ] && echo on || echo off) in plugins.json"
+[ "$OPT_CHAT" -eq "$CHAT_WAS" ] || echo "  - turn the plugin ProjectChat $([ "$OPT_CHAT" -eq 1 ] && echo on || echo off) in plugins.json"
 echo "  - set up PHP-FPM, nginx and the certificate for $DOMAIN$([ "$OPT_LE" -eq 1 ] && echo " (Let's Encrypt)")"
 [ "$SET_UP" -eq 0 ] && echo "  - set up the app (it asks the database, the outgoing email and the first account)$([ "$RESETUP" -eq 1 ] && echo "; app.env kept as app.env.bak-<time>")"
 [ "$MONGO_REAUTH" -eq 1 ] && echo "  - turn MongoDB's sign-in off until its users are made again"
@@ -744,7 +751,8 @@ for d in logs tmp run var var/php/session var/php/wsdlcache var/php/opcache etc 
     [ -d "$BASE/$d" ] || install -d -o "$APP_USER" -g "$APP_USER" -m 750 "$BASE/$d"
 done
 [ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || install_plugins "${PLUGINS_CHOSEN[@]}"
-set_itops
+set_plugin ITOps "$OPT_ITOPS"
+set_plugin ProjectChat "$OPT_CHAT"
 
 step "PHP-FPM"
 #php.ini: qflows's (the package's kept as php.ini.installer_save), with the server's time zone

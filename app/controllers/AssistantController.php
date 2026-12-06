@@ -11,6 +11,7 @@
 namespace controllers;
 
 use util\WorkflowAssistant;
+use util\ai\ChatLoop;
 use models\assistant\AssistantSettings;
 use models\assistant\AssistantUsage;
 use models\assistant\AssistantChat;
@@ -40,40 +41,12 @@ class AssistantController extends \sys\SignedInController {
 	$wf = $this->findWorkflow('Workflow::update');
 	$data = is_array($req->data) ? $req->data : [];
 
-	//the Assistant's settings (models\assistant\AssistantSettings)
+	//the Assistant's settings (models\assistant\AssistantSettings): the monthly budget, or System credits reserved, limit the request (ChatLoop::reserve), settled after it
 	$settings = \V::app()->om->findOne('AssistantSettings', [ 'aid' => $wf->aid ]);
-
-	if (!WorkflowAssistant::isReady($settings))
-	    $resp->sendJSON([ 'error' => 'The Assistant is not set up: connect to a server and choose a model in Assistant settings (Settings menu)' ], true, 400);
-
-	//the monthly budget (AssistantSettings::budgetOf): refused once it is spent, else what is left limits the request (WorkflowAssistant::$budget)
-	$budget = AssistantSettings::budgetOf($settings);
-	$left = $budget !== null ? $budget - AssistantUsage::current($wf->aid)->cost : null;
-	if ($left !== null && $left <= 0)
-	    $resp->sendJSON([ 'error' => sprintf('The Assistant\'s monthly budget (%.2f USD) is spent: it is available again next month, or raise the budget in Assistant settings (Settings menu)', $budget) ], true, 429);
-
-	//System: paid in credits. The model's rates (AssistantWallet::ratesOf), then credits reserved (at most the installation's per-request limit, within
-	//the account's monthly limit): they limit the request (WorkflowAssistant::$budget, in credits); settled after it (settle)
-	$hold = null;
-	$rates = null;
-	//the provider of a plugin (util\AssistantSystem: its rates, reserve, settle)
-	$system = WorkflowAssistant::providerOf($settings) === 'system' ? \util\AssistantSystem::provider() : null;
-	if ($system !== null) {
-	    //System AI's credits (plugins\MultiTenant: SystemAiWallet, SystemAi::maxCreditsPerRequest)
-	    $rates = $system->rates(WorkflowAssistant::resolve($settings));
-	    if ($rates === null) {
-		\V::app()->log->error('Assistant: no credit rates for the System AI model (its plugin\'s credit rates)');
-		$resp->sendJSON([ 'error' => 'The Assistant of this installation is not priced yet: ask its administrator' ], true, 503);
-	    }
-	    try {
-		$hold = $system->reserve($wf->aid, (int)$settings->credit_cap ?: null);
-	    } catch (\ErrorException $e) {
-		$resp->sendJSON([ 'error' => $e->getMessage() ], true, 503);
-	    }
-	    if ($hold === null)
-		$resp->sendJSON([ 'error' => 'The Assistant\'s credits are used up' . ((int)$settings->credit_cap ? ' (or the account\'s monthly limit is reached)' : '')
-		    . ': the monthly allowance comes back on the 1st; ask who manages the account for a top-up' ], true, 429);
-	    $left = $hold[1];
+	try {
+	    $reserved = ChatLoop::reserve($wf->aid, $settings);
+	} catch (\ErrorException $e) {
+	    $resp->sendJSON([ 'error' => $e->getMessage() ], true, $e->getCode() ?: 400);
 	}
 	$project = \V::app()->om->findOne('Project', [ '_id' => $wf->project, 'aid' => $wf->aid ]);
 	if (empty($project))
@@ -91,19 +64,17 @@ class AssistantController extends \sys\SignedInController {
 	$assistant = null;
 	try {
 	    $assistant = new WorkflowAssistant($wf, $project, $settings);
-	    $assistant->budget = $left;
-	    $assistant->rates = $rates;
+	    [ $assistant->budget, $assistant->rates ] = $reserved;
 	    $result = $assistant->ask(is_array($history) ? $history : [], (string)($data['message'] ?? ''), $nodes);
 	} catch (\ErrorException $e) {
 	    //the tokens of a failed request were spent too
-	    $this->addUsage($wf->aid, $assistant);
-	    $this->settle($system, $wf, $hold, $assistant);
+	    ChatLoop::settle($wf->aid, $reserved, $assistant, $wf->_id);
 	    $resp->sendJSON([ 'error' => $e->getMessage() ], true, 502);
 	}
-	$this->addUsage($wf->aid, $assistant);
 	//System: the credits it used, and those left
-	if ($hold !== null)
-	    [ $result['credits'], $result['credits_left'] ] = $this->settle($system, $wf, $hold, $assistant);
+	[ $credits, $left ] = ChatLoop::settle($wf->aid, $reserved, $assistant, $wf->_id);
+	if ($reserved[3] !== null)
+	    [ $result['credits'], $result['credits_left'] ] = [ $credits, $left ];
 	$resp->sendJSON($result);
     }
 
@@ -127,26 +98,6 @@ class AssistantController extends \sys\SignedInController {
 	$wf = $this->findWorkflow('Workflow::update');
 	AssistantChat::clear($wf);
 	$resp->sendJSON([ 'cleared' => true ]);
-    }
-
-    //System: reservation $hold of workflow $wf's account settled with what $assistant used (nothing when no model answered: the reservation is
-    //freed) => [ credits charged, credits left ]
-    // the System provider's settle (util\AssistantSystem)
-    private function settle($system, $wf, $hold, $assistant) {
-	if ($hold === null || $system === null)
-	    return [ 0, null ];
-	return $system->settle($wf->aid, $hold, $assistant, (string)$wf->_id);
-    }
-
-    //what $assistant spent (its last ask()) added to account $aid's month (AssistantUsage); nothing when no model answered
-    private function addUsage($aid, $assistant) {
-	if ($assistant === null || !array_sum($assistant->usage))
-	    return;
-	try {
-	    AssistantUsage::add($aid, $assistant->cost, $assistant->usage);
-	} catch (\Exception $e) {
-	    \V::app()->log->error('Assistant: the usage was not recorded: ' . $e->getMessage());
-	}
     }
 
     //the Assistant's settings of the account (models\assistant\AssistantSettings;), for who may change the account
@@ -188,7 +139,7 @@ class AssistantController extends \sys\SignedInController {
     }
 
     //Connect on the settings page (POST, JSON): `provider`, `url`, `api_key` as in the form (not saved yet) => { models: [ { id, label } ] }
-    //(WorkflowAssistant::models), or { error }. An empty API key is the saved one, but only for the saved provider and Server URL: never sent to another server
+    //(ChatLoop::models), or { error }. An empty API key is the saved one, but only for the saved provider and Server URL: never sent to another server
     public function connect($req, $resp) {
 	if (!$req->is('post'))
 	    \V::app()->error(405, 'Method not allowed');
@@ -208,11 +159,11 @@ class AssistantController extends \sys\SignedInController {
 	if ($url !== '' && !\util\Validator::rule('httpUrl', $url, 'any', [ 'query' => false ]))
 	    $resp->sendJSON([ 'error' => 'Server URL: an http:// or https:// URL, without ? or #' ], true, 400);
 	$key = (string)($data['api_key'] ?? '');
-	if ($key === '' && $provider === WorkflowAssistant::providerOf($saved) && $url === trim((string)$saved->url))
+	if ($key === '' && $provider === ChatLoop::providerOf($saved) && $url === trim((string)$saved->url))
 	    $key = (string)$saved->api_key;
 
 	try {
-	    $models = WorkflowAssistant::models((object)[ 'provider' => $provider, 'url' => $url, 'api_key' => $key ]);
+	    $models = ChatLoop::models((object)[ 'provider' => $provider, 'url' => $url, 'api_key' => $key ]);
 	} catch (\ErrorException $e) {
 	    $resp->sendJSON([ 'error' => $e->getMessage() ], true, 502);
 	}

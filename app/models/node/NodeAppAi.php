@@ -951,7 +951,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 		throw new \ErrorException("{$what}: " . $e->getMessage());
 	    }
 	    $clients[] = $client;
-	    $tools += $this->mcpTools($client, $prefix, $what, $label, $allow);
+	    $tools += static::mcpTools($client, $prefix, $what, $label, $allow);
 	}
 	return $tools;
     }
@@ -1018,8 +1018,8 @@ abstract class NodeAppAi extends \models\wf\WfNode {
     }
 
     //the tools of MCP session $client (initialized here) named <$prefix>_<tool>, described with [$label];
-    //$allow: the tool names offered (null: all); $what names the server in errors
-    protected function mcpTools($client, $prefix, $what, $label, $allow) {
+    //$allow: the tool names offered (null: all); $what names the server in errors. Public: the plugins' chats offer the MCP servers' tools too (ProjectChat)
+    public static function mcpTools($client, $prefix, $what, $label, $allow) {
 	try {
 	    $client->initialize();
 	    $list = $client->listTools();

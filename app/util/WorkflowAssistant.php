@@ -4,12 +4,9 @@
     the Assistant of the workflow designer (right-side inspector):
 	the person describes a workflow or a change in their own words, the model builds it on the canvas.
 
-    The server: the Assistant's settings (models\assistant\AssistantSettings: provider, url, api_key, model, effort), not a credential of the project;
-	the provider (System: the installation's server, AssistantSettings::system; Claude, OpenAI, Gemini, Ollama, Lemonade) is resolved to its server (resolve)
-	and spoken to with its protocol (data\AiProviders: anthropic | openai), raw HTTP as models\node\NodeAppClaude / NodeAppOpenAI;
-	no model in the settings (OpenAI-compatible): the first one the server lists. models(): the server's models (the settings page's Connect).
+    The server, its protocol and the spending: util\ai\ChatLoop (the Assistant's settings: models\assistant\AssistantSettings, not a credential of the project).
 
-    An agent loop (turnAnthropic / turnOpenAI, the same loop for both):
+    An agent loop (ask(): ChatLoop::turn until the model answers):
 	the system prompt holds the rules and the step types (util\WorkflowSpec::stepTypes; cached: the same for every request of the project),
 	the last user turn holds the designer's current steps (unsaved changes included) as a spec (util\WorkflowSpec::toSpec), then the request;
 	tools:
@@ -20,29 +17,21 @@
 
     Nothing is saved here: the designer shows the new steps, the person reviews and saves them (and publishes) as always.
     The conversation is kept by the designer and sent back as text turns ([ { role, text } ]); thinking blocks are kept only within one request's loop.
-    The cost of each turn is counted (AssistantSettings::pricesOf, or credits with $rates); with $budget the loop stops once it is spent:
-	what was built so far is returned, `stopped` says why.
+    With $budget the loop stops once it is spent: what was built so far is returned, `stopped` says why.
 
     ask() = { reply, nodes (the designer's data; null when the canvas was not changed), problems (Workflow::validateFlow of the new steps), to_fix, rounds, usage, cost, stopped };
-	\ErrorException on failure. complete(): one question without tools or the Assistant's prompts (the judge of a test: util\agent\TestRuns).
+	\ErrorException on failure.
 */
 
 namespace util;
 
 use models\assistant\AssistantSettings;
 
-class WorkflowAssistant {
-    const MAX_TOKENS = 32000;
+class WorkflowAssistant extends \util\ai\ChatLoop {
     //most calls to the model per request (each tool use is one more)
     const MAX_ROUNDS = 12;
     //how many times a model that stops with connection errors on the canvas is asked to fix them
     const MAX_REMINDERS = 2;
-    //per call to the model (s)
-    const TIMEOUT = 600;
-    //for listing the server's models (Connect, s)
-    const MODELS_TIMEOUT = 20;
-    //the largest answer read (bytes)
-    const MAX_RESPONSE = 10 * 1024 * 1024;
     //earlier turns sent back, and their length (characters)
     const MAX_HISTORY = 20;
     const MAX_TURN = 10000;
@@ -52,7 +41,6 @@ class WorkflowAssistant {
     private $wf;
     //whether the account lets the Assistant read the project's data (AssistantSettings::readsData), else its structure only (ServerTools::STRUCTURE_TOOLS)
     private $readsData = false;
-    private $cred;
     private $project;
     //the designer's steps while the model works: [ element ] (a list, as the designer sends them)
     private $nodes = [];
@@ -62,166 +50,14 @@ class WorkflowAssistant {
     private $toFix = [];
     private $lastError = null;
 
-    private $model;
-    private $effort;
-    private $provider;
-    //the API the provider speaks: anthropic | openai; the prices [ input, output, cache read ] USD per 1M tokens (null: not known)
-    private $protocol;
-    private $prices;
-
-    //what may still be spent by this request (null: no limit); what the last ask() or complete() spent: cost (USD), usage (tokens), set also when it fails;
-    //with $rates (System: the credits per 1M tokens, AssistantWallet::ratesOf) $budget is in credits, and $credits what was used
-    public $budget = null;
-    public $cost = 0.0;
-    public $usage = [];
-    public $rates = null;
-    public $credits = 0.0;
-
-    //the call to the API: fn(array $headers, ?array $body (null: GET), string $path (/v1/messages, /chat/completions, /models)) => object (the decoded answer);
-    //null = HTTP (the checks give their own)
-    public $transport = null;
-
-    //$settings: the Assistant's settings (models\assistant\AssistantSettings, or an object with the same fields; default: those of the workflow's account);
-    //the provider, the server and its key are the settings' (credentialOf)
+    //$settings: the Assistant's settings (models\assistant\AssistantSettings, or an object with the same fields; default: those of the workflow's account)
     public function __construct($wf, $project, $settings = null) {
+	parent::__construct($wf->aid, $settings);
 	$this->wf = $wf;
 	$this->project = $project;
 	$this->readsData = AssistantSettings::readsData($wf->aid);
-	$settings = $settings ?? \V::app()->om->findOne('AssistantSettings', [ 'aid' => $wf->aid ]);
-	//System: the installation's server
-	$settings = self::resolve($settings);
-
-	$this->provider = self::providerOf($settings);
-	$this->protocol = \data\AiProviders::DATA[$this->provider]['protocol'];
-	$this->cred = self::credentialOf($settings);
-	$this->prices = AssistantSettings::pricesOf($settings);
-	//OpenAI-compatible: the model ('' = the server's first, see turnOpenAI); effort is Claude's only
-	if ($this->protocol === 'openai') {
-	    $this->model = trim((string)($settings->model ?? ''));
-	    return;
-	}
-	$model = trim((string)($settings->model ?? ''));
-	$this->model = $model !== '' ? $model : \data\AiProviders::DEFAULT_MODEL;
-	//an unknown effort is the default (the API refuses it)
-	$effort = (string)($settings->effort ?? '');
-	$this->effort = array_key_exists($effort, \data\AiProviders::EFFORT) ? $effort : \data\AiProviders::DEFAULT_EFFORT;
     }
 
-    //the server of the Assistant's settings $settings (provider, url, api_key; System: the installation's server, resolve) as a credential: baseUrl,
-    //httpAuth by the provider's protocol (Anthropic: x-api-key and anthropic-version, as models\credential\CredentialAnthropic; OpenAI-compatible: Bearer, when there is a key),
-    //provides (the provider)
-    public static function credentialOf($settings) {
-	$settings = self::resolve($settings);
-	$provider = self::providerOf($settings);
-	$url = trim((string)($settings->url ?? ''));
-	return new class($provider, $url !== '' ? $url : \data\AiProviders::chatUrls()[$provider], (string)($settings->api_key ?? '')) {
-	    public function __construct(private $provider, public $baseUrl, private $apiKey) {}
-	    public function httpAuth() {
-		if (\data\AiProviders::DATA[$this->provider]['protocol'] === 'anthropic')
-		    return [ 'headers' => [ 'x-api-key' => $this->apiKey, 'anthropic-version' => \data\AiProviders::DATA['anthropic']['api_version'] ], 'query' => [] ];
-		return [ 'headers' => $this->apiKey !== '' ? [ 'Authorization' => 'Bearer ' . $this->apiKey ] : [], 'query' => [] ];
-	    }
-	    public function provides($capability) { return $capability === $this->provider; }
-	};
-    }
-
-    //whether the Assistant can work with $settings: a model was chosen (after a Connect, on the settings page); System: when the installation provides a server
-    public static function isReady($settings) {
-	if (self::providerOf($settings) === 'system')
-	    return AssistantSettings::systemAvailable();
-	return trim((string)($settings->model ?? '')) !== '';
-    }
-
-    //$settings with the System provider replaced by the installation's server (AssistantSettings::system: its provider, URL, key, model, effort,
-    //prices; the account's own fields are not used); others as they are. Fails when the installation provides none
-    public static function resolve($settings) {
-	if (self::providerOf($settings) !== 'system')
-	    return $settings;
-	$system = AssistantSettings::system();
-	if ($system === null)
-	    throw new \ErrorException('this installation provides no System AI: choose a provider and set your key in Assistant settings (Settings menu)');
-	return $system;
-    }
-
-    //the models the server of $settings lists, by the provider's protocol (Anthropic: GET /v1/models, OpenAI-compatible: GET /models): [ { id, label } ], in the server's
-    //order; Gemini's ids come as models/<id>: listed without the prefix (its chat completions take both). \ErrorException when it cannot be reached or refuses the key.
-    //$transport: as the instances' (the checks)
-    public static function models($settings, $transport = null) {
-	$settings = self::resolve($settings);
-	$provider = self::providerOf($settings);
-	$protocol = \data\AiProviders::DATA[$provider]['protocol'];
-	$cred = self::credentialOf($settings);
-	$path = $protocol === 'anthropic' ? '/v1/models?limit=1000' : '/models';
-	$headers = $cred->httpAuth()['headers'];
-	$r = $transport !== null ? $transport($headers, null, $path)
-	    : self::http(rtrim((string)$cred->baseUrl, '/') . $path, $headers, null, self::nameOf($provider), self::MODELS_TIMEOUT);
-	$r = json_decode(\util\JSON::encode($r), true);
-	$models = [];
-	foreach((array)($r['data'] ?? []) as $m) {
-	    $id = is_array($m) ? trim((string)($m['id'] ?? '')) : '';
-	    if ($provider === 'gemini')
-		$id = preg_replace('~^models/~', '', $id);
-	    if ($id === '' || isset($models[$id]))
-		continue;
-	    $name = trim((string)($m['display_name'] ?? ''));
-	    $models[$id] = [ 'id' => $id, 'label' => $name !== '' && $name !== $id ? "{$name} ({$id})" : $id ];
-	}
-	return array_values($models);
-    }
-
-    //the provider of the Assistant's settings $settings (a missing or unknown value: the default)
-    public static function providerOf($settings) {
-	$p = (string)($settings->provider ?? '');
-	return array_key_exists($p, AssistantSettings::providers()) ? $p : AssistantSettings::DEFAULT_PROVIDER;
-    }
-
-    //who answers, in messages
-    private static function nameOf($provider) {
-	return \data\AiProviders::name($provider, 'The server');
-    }
-
-    //the cost (USD) of $usage (tokens) at the prices; 0 when they are not known (the settings ask for them when there is a budget)
-    private function costOf(array $usage) {
-	if ($this->prices === null)
-	    return 0.0;
-	[ $in, $out, $cacheRead ] = $this->prices;
-	return ((int)($usage['input_tokens'] ?? 0) * $in + (int)($usage['output_tokens'] ?? 0) * $out
-	    + (int)($usage['cache_read_input_tokens'] ?? 0) * $cacheRead + (int)($usage['cache_creation_input_tokens'] ?? 0) * $in * \util\AiPrices::CACHE_WRITE) / 1000000;
-    }
-
-    //one question without tools or the Assistant's prompts (the judge of a test: util\agent\TestRuns): the answer's text. cost, usage, credits: of this call. \ErrorException when it fails
-    public function complete($system, $prompt) {
-	$this->usage = [ 'input_tokens' => 0, 'output_tokens' => 0, 'cache_read_input_tokens' => 0, 'cache_creation_input_tokens' => 0 ];
-	$this->cost = 0.0;
-	$this->credits = 0.0;
-	$usage = [];
-	if ($this->protocol === 'openai') {
-	    if ($this->model === '')
-		$this->model = $this->serverModel();
-	    $r = json_decode(\util\JSON::encode($this->request('/chat/completions', $this->cred->httpAuth()['headers'], [ 'model' => $this->model, 'messages' => [ [ 'role' => 'system', 'content' => $system ], [ 'role' => 'user', 'content' => $prompt ] ] ])), true);
-	    if (!is_array($r['choices'][0]['message'] ?? null))
-		throw new \ErrorException('the server answered without a message');
-	    $text = trim(preg_replace('~<think>.*?</think>~s', '', (string)($r['choices'][0]['message']['content'] ?? '')));
-	    $usage = [ 'input_tokens' => (int)($r['usage']['prompt_tokens'] ?? 0), 'output_tokens' => (int)($r['usage']['completion_tokens'] ?? 0) ];
-	} else {
-	    $r = $this->request('/v1/messages', $this->cred->httpAuth()['headers'], [ 'model' => $this->model, 'max_tokens' => self::MAX_TOKENS, 'system' => $system, 'messages' => [ [ 'role' => 'user', 'content' => $prompt ] ], 'output_config' => [ 'effort' => $this->effort ] ]);
-	    foreach([ 'input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens' ] as $k)
-		$usage[$k] = (int)($r->usage->{$k} ?? 0);
-	    if ((string)($r->stop_reason ?? '') === 'refusal')
-		throw new \ErrorException('Claude declined the request');
-	    $text = [];
-	    foreach(is_array($r->content ?? null) ? $r->content : [] as $block)
-		if ((string)($block->type ?? '') === 'text')
-		    $text[] = (string)$block->text;
-	    $text = trim(implode("\n", $text));
-	}
-	foreach($usage as $k => $n)
-	    $this->usage[$k] += $n;
-	$this->cost = $this->costOf($usage);
-	if ($this->rates !== null)
-	    $this->credits = AssistantSystem::provider()->credits($this->rates, $usage);
-	return $text;
-    }
 
     //one request of the person: $message, after the earlier turns $history ([ { role: user | assistant, text } ]), on the designer's current $nodes (a list or a map)
     public function ask(array $history, $message, array $nodes) {
@@ -237,36 +73,27 @@ class WorkflowAssistant {
 	$spec = \util\WorkflowSpec::toSpec($this->wf);
 	unset($spec['id'], $spec['status']);
 	$messages = self::historyMessages($history);
-	$messages[] = [ 'role' => 'user', 'content' => "The workflow on the canvas now (unsaved changes included):\n```json\n"
-	    . \util\JSON::encode($spec, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . "\n```\n\n" . mb_substr($message, 0, self::MAX_TURN) ];
+	$messages[] = $this->userMessage("The workflow on the canvas now (unsaved changes included):\n```json\n"
+	    . \util\JSON::encode($spec, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . "\n```\n\n" . mb_substr($message, 0, self::MAX_TURN));
 
 	$tools = $this->tools();
-	//the provider's turns (turnAnthropic / turnOpenAI: the model's turn added to $messages, as the provider wants them) and tool results (addResults)
-	if ($this->protocol === 'openai')
-	    array_unshift($messages, [ 'role' => 'system', 'content' => self::systemPrompt($this->readsData) . "\n\n" . self::stepTypesText() ]);
+	//the rules, then the step types (cached: the same for every request of the project)
+	$system = [ [ self::systemPrompt($this->readsData), false ], [ self::stepTypesText(), true ] ];
 	//$this->usage, $this->cost: also known when the request fails
-	$this->usage = [ 'input_tokens' => 0, 'output_tokens' => 0, 'cache_read_input_tokens' => 0, 'cache_creation_input_tokens' => 0 ];
-	$this->cost = 0.0;
-	$this->credits = 0.0;
+	$this->reset();
 	$stopped = null;
 	$reply = '';
 	$reminders = 0;
 	for($round = 1; ; $round++) {
 	    //the budget (with credits: the credits reserved for it) is spent: no more turns (the last turn's tools ran: the canvas keeps what it built)
-	    if ($round > 1 && $this->budget !== null && ($this->rates !== null ? $this->credits : $this->cost) >= $this->budget) {
+	    if ($round > 1 && $this->spent()) {
 		$stopped = $this->rates !== null ? 'the credits reserved for this request are used up' : 'the monthly budget of the Assistant is spent';
 		$round--;
 		break;
 	    }
 	    if ($round > self::MAX_ROUNDS)
 		throw new \ErrorException('the assistant did not finish in ' . self::MAX_ROUNDS . ' rounds: ask for a smaller change');
-	    $turn = $this->protocol === 'openai' ? $this->turnOpenAI($messages, $tools) : $this->turnAnthropic($messages, $tools);
-	    foreach($turn['usage'] as $k => $n)
-		$this->usage[$k] += $n;
-	    $this->cost += $this->costOf($turn['usage']);
-	    if ($this->rates !== null)
-		//the System provider counts them (util\AssistantSystem)
-		$this->credits += AssistantSystem::provider()->credits($this->rates, $turn['usage']);
+	    $turn = $this->turn($messages, $tools, $system);
 	    if ($turn['text'] !== '')
 		$reply = $turn['text'];
 	    $results = [];
@@ -440,35 +267,6 @@ TXT;
 	return [ $id, $text === '' ? '(empty)' : $text, $isError, $images ];
     }
 
-    //the results of the calls of one turn added to $messages: Anthropic, one user turn of tool_result blocks (their images as image blocks in them);
-    //OpenAI, one `tool` message per call, then the images in one user message
-    private function addResults(array &$messages, array $results) {
-	if ($this->protocol === 'openai') {
-	    $images = [];
-	    foreach($results as [ $id, $text, $isError, $resultImages ]) {
-		$messages[] = [ 'role' => 'tool', 'tool_call_id' => $id, 'content' => ($isError ? 'ERROR: ' : '') . $text . ($resultImages ? ' [' . count($resultImages) . ' image(s): in the next message]' : '') ];
-		foreach($resultImages as $image)
-		    $images[] = $image;
-	    }
-	    if ($images) {
-		$content = [ [ 'type' => 'text', 'text' => 'The images returned by the tools:' ] ];
-		foreach($images as $image)
-		    $content[] = [ 'type' => 'image_url', 'image_url' => [ 'url' => 'data:' . $image[0] . ';base64,' . $image[1] ] ];
-		$messages[] = [ 'role' => 'user', 'content' => $content ];
-	    }
-	    return;
-	}
-	$messages[] = [ 'role' => 'user', 'content' => array_map(function($r) {
-	    $body = $r[1];
-	    if ($r[3]) {
-		$body = [ [ 'type' => 'text', 'text' => $r[1] ] ];
-		foreach($r[3] as $image)
-		    $body[] = [ 'type' => 'image', 'source' => [ 'type' => 'base64', 'media_type' => $image[0], 'data' => $image[1] ] ];
-	    }
-	    return [ 'type' => 'tool_result', 'tool_use_id' => $r[0], 'content' => $body, 'is_error' => $r[2] ];
-	}, $results) ];
-    }
-
     //set_workflow: the new steps, checked as when saving, kept for the designer also when settings are wrong (a setting only the person can give, e.g. a data table
     //that does not exist yet, must not refuse the whole canvas): the wrong settings are returned (to_fix) for the model to correct, else for the person;
     //only steps that cannot be built at all (WorkflowSpec::nodesFrom: unknown type, missing step, ...) are refused
@@ -497,129 +295,8 @@ TXT;
 	return $result;
     }
 
-    // ------------------------------------------------------------------------------------
-    //the API
-
     //the step types for the system prompt
     private static function stepTypesText() {
 	return "The step types (type, settings, outputs, variables):\n" . \util\JSON::encode(\util\WorkflowSpec::stepTypes(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    }
-
-    //one turn of Claude, added to $messages: { text, calls: [ [ id, name, args ] ], stop: tool_use | end | pause | cut, usage }
-    private function turnAnthropic(array &$messages, array $tools) {
-	$body = [
-	    //the account's model and effort
-	    'model' => $this->model,
-	    'max_tokens' => self::MAX_TOKENS,
-	    'system' => [
-		[ 'type' => 'text', 'text' => self::systemPrompt($this->readsData) ],
-		[ 'type' => 'text', 'text' => self::stepTypesText(), 'cache_control' => [ 'type' => 'ephemeral' ] ],
-	    ],
-	    'messages' => $messages,
-	    'tools' => $tools,
-	    'output_config' => [ 'effort' => $this->effort ],
-	    //the conversation so far (rounds of this request) is cached too
-	    'cache_control' => [ 'type' => 'ephemeral' ],
-	];
-	$headers = $this->cred->httpAuth()['headers'];
-	//a declined request is retried on the model Anthropic recommends (as NodeAppClaude)
-	if (preg_match(\data\AiProviders::DATA['anthropic']['fallback_models'], $this->model)) {
-	    $body['fallbacks'] = 'default';
-	    $headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
-	}
-	$r = $this->request('/v1/messages', $headers, $body);
-
-	$stop = (string)($r->stop_reason ?? '');
-	if ($stop === 'refusal') {
-	    $d = $r->stop_details ?? null;
-	    throw new \ErrorException('Claude declined the request' . (!empty($d->explanation) ? ': ' . $d->explanation : ''));
-	}
-	$content = is_array($r->content ?? null) ? $r->content : [];
-	//the whole turn goes back as it came (thinking blocks included)
-	$messages[] = [ 'role' => 'assistant', 'content' => $content ];
-	$text = [];
-	$calls = [];
-	foreach($content as $block) {
-	    $type = (string)($block->type ?? '');
-	    if ($type === 'text')
-		$text[] = (string)$block->text;
-	    elseif ($type === 'tool_use')
-		$calls[] = [ (string)$block->id, (string)$block->name, is_object($block->input ?? null) ? json_decode(\util\JSON::encode($block->input), true) ?: [] : [] ];
-	}
-	$usage = [];
-	foreach([ 'input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens' ] as $k)
-	    $usage[$k] = (int)($r->usage->{$k} ?? 0);
-	return [ 'text' => trim(implode("\n", $text)), 'calls' => $calls, 'usage' => $usage,
-	    'stop' => [ 'max_tokens' => 'cut', 'pause_turn' => 'pause', 'tool_use' => 'tool_use' ][$stop] ?? 'end' ];
-    }
-
-    //one turn of an OpenAI-compatible model (as turnAnthropic). No max_tokens: the server's own limit (local models have small contexts); reasoning
-    //between <think> tags is left out of the answer (as NodeAppOpenAI)
-    private function turnOpenAI(array &$messages, array $tools) {
-	if ($this->model === '')
-	    $this->model = $this->serverModel();
-	$body = [ 'model' => $this->model, 'messages' => $messages, 'tools' => [] ];
-	foreach($tools as $t)
-	    $body['tools'][] = [ 'type' => 'function', 'function' => [ 'name' => $t['name'], 'description' => $t['description'], 'parameters' => $t['input_schema'] ] ];
-	$r = json_decode(\util\JSON::encode($this->request('/chat/completions', $this->cred->httpAuth()['headers'], $body)), true);
-
-	$choice = is_array($r['choices'][0] ?? null) ? $r['choices'][0] : null;
-	if (!$choice || !is_array($choice['message'] ?? null))
-	    throw new \ErrorException('the server answered without a message');
-	$msg = $choice['message'];
-	//the assistant turn back into the conversation, its tool calls with it
-	$turn = [ 'role' => 'assistant', 'content' => isset($msg['content']) ? (string)$msg['content'] : null ];
-	$calls = [];
-	if (!empty($msg['tool_calls']) && is_array($msg['tool_calls'])) {
-	    $turn['tool_calls'] = $msg['tool_calls'];
-	    foreach($msg['tool_calls'] as $i => $tc) {
-		$args = $tc['function']['arguments'] ?? '';
-		$args = is_array($args) ? $args : (trim((string)$args) === '' ? [] : json_decode((string)$args, true));
-		$calls[] = [ (string)($tc['id'] ?? 'call_' . $i), (string)($tc['function']['name'] ?? ''), is_array($args) ? $args : null ];
-	    }
-	}
-	$messages[] = $turn;
-	$finish = (string)($choice['finish_reason'] ?? '');
-	return [ 'text' => trim(preg_replace('~<think>.*?</think>~s', '', (string)($msg['content'] ?? ''))), 'calls' => $calls,
-	    'usage' => [ 'input_tokens' => (int)($r['usage']['prompt_tokens'] ?? 0), 'output_tokens' => (int)($r['usage']['completion_tokens'] ?? 0) ],
-	    'stop' => $calls ? 'tool_use' : ($finish === 'length' ? 'cut' : 'end') ];
-    }
-
-    //no model in the account settings: the first one the server lists (GET <base URL>/models)
-    private function serverModel() {
-	$r = json_decode(\util\JSON::encode($this->request('/models', $this->cred->httpAuth()['headers'], null)), true);
-	$id = is_array($r['data'][0] ?? null) ? trim((string)($r['data'][0]['id'] ?? '')) : '';
-	if ($id === '')
-	    throw new \ErrorException('the server lists no model: choose one in Assistant settings (Settings menu)');
-	return $id;
-    }
-
-    //a call to the credential's API ($body null: GET): the decoded answer (objects)
-    private function request($path, array $headers, $body) {
-	if ($this->transport !== null)
-	    return ($this->transport)($headers, $body, $path);
-	return self::http(rtrim((string)$this->cred->baseUrl, '/') . $path, $headers, $body, self::nameOf($this->provider));
-    }
-
-    //$body null: GET (the server's models); $name: who answers, in messages; $timeout (s)
-    private static function http($url, array $headers, ?array $body, $name, $timeout = self::TIMEOUT) {
-	$o = [ 'headers' => $headers + [ 'Content-Type' => 'application/json', 'Accept' => 'application/json' ], 'timeout' => $timeout, 'maxBytes' => self::MAX_RESPONSE ];
-	if ($body !== null)
-	    $o['json'] = $body;
-	$r = \util\Http::request($body !== null ? 'POST' : 'GET', $url, $o);
-	if ($r['tooLarge'])
-	    throw new \ErrorException('the answer is too large');
-	//the OpenAI-compatible servers' error shapes: { error: { message } }, { error: text }, { message }
-	if ($r['error'] !== null)
-	    throw new \ErrorException("no answer from " . \util\Http::shown($url) . ": {$r['error']}");
-	$status = $r['status'];
-	$data = json_decode($r['body']);
-	if ($status >= 400) {
-	    $m = is_object($data) ? ($data->error->message ?? (is_string($data->error ?? null) ? $data->error : ($data->message ?? null))) : null;
-	    throw new \ErrorException("{$name} answered HTTP status {$status}" . (is_string($m) && $m !== '' ? ': ' . mb_substr($m, 0, 500) : ''));
-	}
-	if (!is_object($data))
-	    throw new \ErrorException("{$name} did not answer JSON (is the Server URL in Assistant settings right?)");
-	return $data;
     }
 }

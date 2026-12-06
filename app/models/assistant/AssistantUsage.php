@@ -3,7 +3,7 @@
 /*
     what the Assistant spent, per account and calendar month (UTC): one document `<aid>:<YYYY-MM>`, with the cost (USD, counted with the
     settings' prices: AssistantSettings::pricesOf), the tokens and the requests. Checked against the monthly budget before each request (AssistantController::ask) and by the
-    agent loop (WorkflowAssistant::$budget); added to after each request, also a failed one (the tokens were spent).
+    agent loop (util\ai\ChatLoop::$budget); added to after each request, also a failed one (the tokens were spent).
     Written with an atomic upsert ($inc), not with save(): requests of the same account may end at the same time
 */
 
@@ -57,7 +57,7 @@ class AssistantUsage extends \sys\BaseModel {
 	];
     }
 
-    //adds one request of account $aid: $cost (USD), $usage (the tokens: WorkflowAssistant::ask()'s usage)
+    //adds one request of account $aid: $cost (USD), $usage (the tokens: util\ai\ChatLoop's usage)
     public static function add($aid, $cost, array $usage) {
 	$input = (int)($usage['input_tokens'] ?? 0) + (int)($usage['cache_read_input_tokens'] ?? 0) + (int)($usage['cache_creation_input_tokens'] ?? 0);
 	\V::app()->om->updateOne('AssistantUsage', [ '_id' => (string)$aid . ':' . gmdate('Y-m'), 'aid' => \V::app()->om->to_oid($aid) ], [

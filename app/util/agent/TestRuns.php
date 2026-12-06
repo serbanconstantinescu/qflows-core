@@ -13,12 +13,11 @@ namespace util\agent;
 
 use models\wf\WfTestCase;
 use models\wf\WfTestRun;
-use util\AssistantSystem;
 use util\Expression;
 use util\Format;
 use util\JSON;
 use util\PersonalData;
-use util\WorkflowAssistant;
+use util\ai\ChatLoop;
 
 class TestRuns {
     public static $inline = false;
@@ -499,24 +498,10 @@ class TestRuns {
     private static function judge(array $check, $last, array $calls, $wf) {
 	if (!$last)
 	    return self::failedCheck('No AI step ran');
+	//the account's Assistant (util\ai\ChatLoop): its monthly budget, System credits reserved
 	$settings = \V::app()->om->findOne('AssistantSettings', [ 'aid' => $wf->aid ]);
-	if (!$settings || !WorkflowAssistant::isReady($settings))
-	    return self::failedCheck('Not judged: no provider is chosen: connect one and choose a model in Assistant settings (Settings menu)');
-	$budget = \models\assistant\AssistantSettings::budgetOf($settings);
-	if ($budget !== null && \models\assistant\AssistantUsage::current($wf->aid)->cost >= $budget)
-	    return self::failedCheck('Not judged: the monthly budget in Assistant settings is spent');
-	$system = WorkflowAssistant::providerOf($settings) === 'system' ? AssistantSystem::provider() : null;
-	$hold = null;
-	$rates = null;
 	try {
-	    if ($system !== null) {
-		$rates = $system->rates(WorkflowAssistant::resolve($settings));
-		if ($rates === null)
-		    return self::failedCheck('Not judged: the System AI is not priced yet');
-		$hold = $system->reserve($wf->aid, (int)$settings->credit_cap ?: null);
-		if ($hold === null)
-		    return self::failedCheck('Not judged: the credits are used up');
-	    }
+	    $reserved = ChatLoop::reserve($wf->aid, $settings);
 	} catch (\ErrorException $e) {
 	    return self::failedCheck('Not judged: ' . $e->getMessage());
 	}
@@ -526,28 +511,21 @@ class TestRuns {
 	$mark = 'answer_' . bin2hex(random_bytes(6));
 	$tools = implode(', ', array_unique(array_column($calls, 'tool'))) ?: 'none';
 	$prompt = "Rubric:\n{$check['rubric']}\n\nTools the agent called: {$tools}\n\n<{$mark}>\n" . str_replace($mark, '', $answer) . "\n</{$mark}>";
-	$assistant = null;
+	$judge = null;
 	try {
-	    $assistant = new WorkflowAssistant($wf, null, $settings);
-	    $assistant->rates = $rates;
-	    $text = $assistant->complete(self::JUDGE_SYSTEM, $prompt);
+	    $judge = new ChatLoop($wf->aid, $settings);
+	    $judge->rates = $reserved[1];
+	    $text = $judge->complete(self::JUDGE_SYSTEM, $prompt);
 	} catch (\ErrorException $e) {
 	    $text = null;
 	    $error = $e->getMessage();
 	}
-	$spent = [ 'tokens' => [ 'input' => (int)($assistant->usage['input_tokens'] ?? 0), 'output' => (int)($assistant->usage['output_tokens'] ?? 0) ], 'cost' => [ 'usd' => null, 'credits' => null ] ];
-	if ($assistant && array_sum($assistant->usage)) {
-	    try {
-		\models\assistant\AssistantUsage::add($wf->aid, $assistant->cost, $assistant->usage);
-	    } catch (\Exception $e) {
-		\V::app()->log->error('TestRuns: the usage was not recorded: ' . $e->getMessage());
-	    }
-	}
-	if ($hold !== null) {
-	    $spent['cost']['credits'] = (float)($system->settle($wf->aid, $hold, $assistant, (string)$wf->_id)[0] ?? 0);
-	} elseif ($assistant && $assistant->cost > 0) {
-	    $spent['cost']['usd'] = round($assistant->cost, 6);
-	}
+	$spent = [ 'tokens' => [ 'input' => (int)($judge->usage['input_tokens'] ?? 0), 'output' => (int)($judge->usage['output_tokens'] ?? 0) ], 'cost' => [ 'usd' => null, 'credits' => null ] ];
+	$credits = ChatLoop::settle($wf->aid, $reserved, $judge, $wf->_id)[0];
+	if ($reserved[3] !== null)
+	    $spent['cost']['credits'] = (float)$credits;
+	elseif ($judge && $judge->cost > 0)
+	    $spent['cost']['usd'] = round($judge->cost, 6);
 	if ($text === null)
 	    return self::failedCheck('Not judged: ' . ($error ?? 'no answer'), $spent);
 	$verdict = json_decode(preg_replace('/^```(?:json)?\s*|\s*```$/i', '', trim($text)), true);

@@ -5,14 +5,14 @@
     rendered by views/workflow/index.php; $wf, $viewVersion.
     Opened / closed by the top-bar button (views/workflow/index.php), as last time + a close button
 */
-use util\WorkflowAssistant;
+use util\ai\ChatLoop;
 
 //the draft only, for people who may change it; Claude or an OpenAI-compatible model
 //the server, key and model of Assistant settings only: no credential
 //to choose; not set up (no model): a link to the settings
 $assistantOn = !$viewVersion && \V::app()->user->can('Workflow::update', [ 'object' => $wf ]);
 $assistantSettings = \V::app()->om->findOne('AssistantSettings', [ 'aid' => $wf->aid ]);
-$assistantReady = WorkflowAssistant::isReady($assistantSettings);
+$assistantReady = ChatLoop::isReady($assistantSettings);
 //the kept conversation (models\assistant\AssistantChat: messages, chatUrl, clearUrl) and who is viewing (uid: the others' messages are signed)
 $assistantJs = \util\JSON::encode([
     'wfid' => (string)$wf->_id,
