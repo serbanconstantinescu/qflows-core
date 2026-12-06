@@ -6,7 +6,7 @@
 
     The server, its protocol and the spending: util\ai\ChatLoop (the Assistant's settings: models\assistant\AssistantSettings, not a credential of the project).
 
-    An agent loop (ask(): ChatLoop::turn until the model answers):
+    An agent loop (ask(): ChatLoop::run until the model answers):
 	the system prompt holds the rules and the step types (util\WorkflowSpec::stepTypes; cached: the same for every request of the project),
 	the last user turn holds the designer's current steps (unsaved changes included) as a spec (util\WorkflowSpec::toSpec), then the request;
 	tools:
@@ -28,8 +28,6 @@ namespace util;
 use models\assistant\AssistantSettings;
 
 class WorkflowAssistant extends \util\ai\ChatLoop {
-    //most calls to the model per request (each tool use is one more)
-    const MAX_ROUNDS = 12;
     //how many times a model that stops with connection errors on the canvas is asked to fix them
     const MAX_REMINDERS = 2;
     //earlier turns sent back, and their length (characters)
@@ -81,43 +79,28 @@ class WorkflowAssistant extends \util\ai\ChatLoop {
 	$system = [ [ self::systemPrompt($this->readsData), false ], [ self::stepTypesText(), true ] ];
 	//$this->usage, $this->cost: also known when the request fails
 	$this->reset();
-	$stopped = null;
 	$reply = '';
 	$reminders = 0;
-	for($round = 1; ; $round++) {
-	    //the budget (with credits: the credits reserved for it) is spent: no more turns (the last turn's tools ran: the canvas keeps what it built)
-	    if ($round > 1 && $this->spent()) {
-		$stopped = $this->rates !== null ? 'the credits reserved for this request are used up' : 'the monthly budget of the Assistant is spent';
-		$round--;
-		break;
-	    }
-	    if ($round > self::MAX_ROUNDS)
-		throw new \ErrorException('the assistant did not finish in ' . self::MAX_ROUNDS . ' rounds: ask for a smaller change');
-	    $turn = $this->turn($messages, $tools, $system);
-	    if ($turn['text'] !== '')
-		$reply = $turn['text'];
-	    $results = [];
-	    foreach($turn['calls'] as [ $id, $name, $args ])
-		$results[] = $this->runTool($id, $name, $args);
-	    if ($turn['stop'] === 'cut' && !$results)
-		throw new \ErrorException('the answer was cut off: ask for a smaller change');
-	    if ($turn['stop'] === 'pause')
-		continue;
+	$run = $this->run($messages, $tools, $system, [
+	    'who' => 'the assistant', 'smaller' => 'a smaller change',
+	    'text' => function($text) use (&$reply) { $reply = $text; },
+	    'calls' => fn($calls) => array_map(fn($c) => $this->runTool(...$c), $calls),
 	    //the model stops while the canvas it built has connection errors (small models do, and say they fixed them): reminded, with the errors
-	    if (!$results && $this->changed && $reminders < self::MAX_REMINDERS && $round < self::MAX_ROUNDS) {
+	    'more' => function() use (&$reminders) {
+		if (!$this->changed || $reminders >= self::MAX_REMINDERS)
+		    return null;
 		$this->wf->nodes = $this->nodes;
 		$errors = array_values(array_filter(\util\WorkflowSpec::problems($this->wf), fn($p) => $p['level'] === 'error'));
-		if ($errors) {
-		    $reminders++;
-		    $messages[] = [ 'role' => 'user', 'content' => "The canvas still has these connection errors:\n" . implode("\n", array_map(fn($p) => '- ' . (isset($p['step']) ? "step `{$p['step']}`: " : '') . $p['message'], $errors))
-			. "\nFix them now: call set_workflow with every step and every connection (each step except the trigger needs an incoming connection), then answer." ];
-		    continue;
-		}
-	    }
-	    if (!$results)
-		break;
-	    $this->addResults($messages, $results);
-	}
+		if (!$errors)
+		    return null;
+		$reminders++;
+		return "The canvas still has these connection errors:\n" . implode("\n", array_map(fn($p) => '- ' . (isset($p['step']) ? "step `{$p['step']}`: " : '') . $p['message'], $errors))
+		    . "\nFix them now: call set_workflow with every step and every connection (each step except the trigger needs an incoming connection), then answer.";
+	    },
+	]);
+	$round = $run['round'];
+	//the budget spent: the last turn's tools ran, the canvas keeps what it built
+	$stopped = $run['why'] ?? null;
 
 	$problems = [];
 	if ($this->changed) {

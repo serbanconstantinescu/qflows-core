@@ -3,12 +3,14 @@
 /*
     a conversation with the Assistant's model (the account's Assistant settings: models\assistant\AssistantSettings: provider, url, api_key, model, effort), with tools.
     The designer's Assistant (util\WorkflowAssistant extends it), the judge of a workflow's tests (util\agent\TestRuns: complete()) and the plugins' chats (ProjectChat) speak
-    to the model through it; the loop around the turns (how many rounds, what a tool call does, when to stop) is theirs.
+    to the model through it: run() is the loop of turns, with the caller's options (what a tool call does, waiting for the person, stopping, sending the model back to work);
+    what a tool does and what the answer becomes are the caller's.
 
     The provider (System: the installation's server, AssistantSettings::system; Claude, OpenAI, Gemini, Ollama, Lemonade, ...) is resolved to its server (resolve) and spoken
     to with its protocol (data\AiProviders: anthropic | openai), raw HTTP as models\node\NodeAppClaude / NodeAppOpenAI; no model in the settings (OpenAI-compatible): the first
     one the server lists. models(): the server's models (the settings page's Connect).
 
+	run(&$messages, $tools, $system, $o) the turns until the model is done (or waits for the person, is stopped, spent the budget)
 	turn(&$messages, $tools, $system)   one call to the model: its turn added to $messages as the provider wants it => { text, calls: [ [ id, name, args ] ], stop, usage }
 	addResults(&$messages, $results)    the results of the calls of one turn ([ [ id, text, isError, images ] ]) added to $messages
 	userMessage($text)                  a message of the person, as $messages hold it
@@ -27,6 +29,8 @@ use util\AssistantSystem;
 
 class ChatLoop {
     const MAX_TOKENS = 32000;
+    //most calls to the model per request (run(); each tool use is one more)
+    const MAX_ROUNDS = 12;
     //per call to the model (s)
     const TIMEOUT = 600;
     //for listing the server's models (Connect, s)
@@ -271,6 +275,50 @@ class ChatLoop {
 	}
 	$this->count($usage);
 	return $text;
+    }
+
+    //the turns until the model is done: a turn, its calls handled by the caller, their results added, again; the same loop for the designer's Assistant
+    //(util\WorkflowAssistant::ask) and the plugins' chats (ProjectChat). $o, how the caller wants it:
+    //	calls    fn(array $calls, array $messages, int $round): the results of one turn's calls ([ [ id, text, isError, images ] ], one per call, in their order), or null:
+    //	         the loop waits (a call waits for the person: the caller keeps $messages and goes on later, with round)
+    //	text     fn(string $text): a turn's text, when it has one
+    //	stop     fn(): bool, the person asked to stop (before each turn)
+    //	more     fn(int $round): the model is done (no calls): a message sending it back to work (the designer's reminders), null: done
+    //	round    the first round (default 1; going on after a wait: the round after the saved one); rounds: the most rounds (default MAX_ROUNDS)
+    //	who, smaller   in the errors: who did not finish, what to ask for ('the assistant', 'a smaller change')
+    //=> [ end: done | waiting | stopped | spent, round: the last round with a turn, why: spent, why (the budget or the credits) ];
+    //\ErrorException: not done in `rounds` rounds, an answer cut off without calls
+    public function run(array &$messages, array $tools, array $system, array $o) {
+	$rounds = $o['rounds'] ?? self::MAX_ROUNDS;
+	$smaller = $o['smaller'] ?? 'a smaller part of it';
+	for($round = $o['round'] ?? 1; ; $round++) {
+	    if (isset($o['stop']) && $o['stop']())
+		return [ 'end' => 'stopped', 'round' => $round - 1 ];
+	    //the budget (with credits: those reserved for the request) spent: no more turns (the last turn's calls ran)
+	    if ($round > 1 && $this->spent())
+		return [ 'end' => 'spent', 'round' => $round - 1,
+		    'why' => $this->rates !== null ? 'the credits reserved for this request are used up' : 'the monthly budget of the Assistant is spent' ];
+	    if ($round > $rounds)
+		throw new \ErrorException(($o['who'] ?? 'the model') . " did not finish in {$rounds} rounds: ask for {$smaller}");
+	    $turn = $this->turn($messages, $tools, $system);
+	    if ($turn['text'] !== '' && isset($o['text']))
+		$o['text']($turn['text']);
+	    if ($turn['stop'] === 'cut' && !$turn['calls'])
+		throw new \ErrorException("the answer was cut off: ask for {$smaller}");
+	    if ($turn['stop'] === 'pause')
+		continue;
+	    if (!$turn['calls']) {
+		$more = isset($o['more']) && $round < $rounds ? $o['more']($round) : null;
+		if ($more === null)
+		    return [ 'end' => 'done', 'round' => $round ];
+		$messages[] = $this->userMessage($more);
+		continue;
+	    }
+	    $results = $o['calls']($turn['calls'], $messages, $round);
+	    if ($results === null)
+		return [ 'end' => 'waiting', 'round' => $round ];
+	    $this->addResults($messages, $results);
+	}
     }
 
     //a message of the person ($text) as $messages hold it
