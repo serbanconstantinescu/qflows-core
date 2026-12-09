@@ -12,7 +12,7 @@ if (!window.app)
  * who asked), charts (Chart.js), the workflow changes (added / removed / changed steps; Open in designer, Revert), the canvas changes. The input: Ask / Agent mode, Allow changes
  * (the person's own), @-mentions (mentions).
  *
- * app.assistant.start(o): o = { root (element id), list (the page's list of conversations: id), base (/conversation), pageUrl (the page: a new conversation), conversation (as
+ * app.assistant.start(o): o = { root (element id), base (/conversation), pageUrl (the page: a new conversation), conversation (as
  *   ConversationController::shown, or null), load (read it at once), readsData, project (its name), uid (the viewer), wf (the designer: the workflow's id), designer (fn: its
  *   app.Workflow), compact }
  * app.assistant.panel(panel, o): the designer's panel: open / closed as last time (localStorage), the top-bar buttons (.btn-assistant-toggle) toggle it, .wfa-close closes it;
@@ -433,11 +433,11 @@ window.app.assistant = (function() {
 	    input.value = '';
 	    state.context = [];
 	    render();
-	    if (isNew && state.conv && !o.wf && o.pageUrl) {
-		const url = `${o.pageUrl}?conversation=${encodeURIComponent(state.conv.id)}`;
-		history.replaceState(history.state, '', url);
-		document.getElementById(o.list)?.insertAdjacentHTML('afterbegin',
-		    `<a class="list-group-item list-group-item-action small text-truncate active" href="${esc(url)}">${esc(state.conv.title)}<div class="text-muted" style="font-size: .75rem">now</div></a>`);
+	    //CLD: 2026-12-09T14:00:00Z: a project's conversation: its address (a new one), and the sidebar's list (layouts/main_aside.php: the latest first) rendered again
+	    if (state.conv && !o.wf && o.pageUrl) {
+		if (isNew)
+		    history.replaceState(history.state, '', `${o.pageUrl}?conversation=${encodeURIComponent(state.conv.id)}`);
+		app.sidebar?.reload(false);
 	    }
 	}
 

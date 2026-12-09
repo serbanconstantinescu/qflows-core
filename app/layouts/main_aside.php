@@ -15,17 +15,24 @@ foreach (\V::app()->om->find('Project', [ 'aid' => $crtAccount->_id, '$or' => [ 
 }
 $canUpdateProject = $user->can('Project::update', [ 'object' => $crtProject ]);
 $canCreateProject = $user->can('Project::create');
+$canCreateWf = $user->can('Workflow::create');
+
+//CLD: 2026-12-09T14:00:00Z: the New menu above Overview: a chat (a new conversation with the Assistant), a workflow, a project, each for who may create it
+$newMenu = array_filter([
+    [ 'icon' => 'bi-stars', 'label' => 'Chat', 'url' => '/conversation/index', 'post' => false ],
+    $canCreateWf ? [ 'icon' => 'bi-diagram-3', 'label' => 'Workflow', 'url' => '/workflow/create', 'post' => true ] : null,
+    $canCreateProject ? [ 'icon' => 'bi-folder2', 'label' => 'Project', 'url' => '/project/create', 'post' => true ] : null,
+]);
 
 //CLD: 2026-11-28T10:00:00Z: the My tasks badge (qf-tasks-badge) is kept up to date by app.live (tasks::changed)
 $openTasks = count(\models\wf\WfTask::openFor($user, $crtProject->aid, null));
 
-//CLD: 2026-12-09T12:00:00Z: the Assistant (ConversationController: the person's conversations) in the top menu, after My tasks; Agents with a robot icon (bi-chat-dots was the chats')
+//CLD: 2026-12-09T14:00:00Z: Agents with a robot icon (bi-chat-dots was the chats'); the Assistant is a heading of its own, with the person's conversations (below)
 $topMenu = [
     [ 'icon' => 'bi-speedometer', 'label' => \V::t('Overview'), 'url' => '/site/index' ],
     [ 'icon' => 'bi-ui-checks', 'label' => 'Forms', 'url' => '/form/list' ],
     [ 'icon' => 'bi-robot', 'label' => 'Agents', 'url' => '/agent/list' ],
     [ 'icon' => 'bi-person-check', 'label' => 'My tasks', 'url' => '/task/list', 'badge' => $openTasks ],
-    [ 'icon' => 'bi-stars', 'label' => 'Assistant', 'url' => '/conversation/index' ],
 ];
 
 //the project's workspace; the MCP server link (its tokens) when the project's MCP server is on (Account::mcpEnabled)
@@ -39,7 +46,6 @@ $workspaceMenu = array_filter([
 
 //the project's workflows
 $wfTemplate = \V::app()->om->create('Workflow', [ 'aid' => $crtProject->aid, 'project' => $crtProject->_id ]);
-$canCreateWf = $user->can('Workflow::create');
 $canReadWf = $user->can('Workflow::read');
 $wfs = $canReadWf ? iterator_to_array(\V::app()->om->find('Workflow', [ 'project' => $crtProject->_id ]), false) : [];
 //CLD: 2026-11-27T15:00:00+02:00: in the project's order (workflow_order: a name dragged up or down, app.js; WorkflowController::order), the others after them as created;
@@ -95,6 +101,19 @@ $sharedWorkflows = array_map(fn($w) => [
     'name' => (string)$w->name,
 ], array_values($sharedWfs));
 
+//CLD: 2026-12-09T14:00:00Z: the person's conversations with the Assistant in this project (private: AssistantConversation::listFor), the latest first: the first
+//$chatsShown, the others (up to its LIST_LIMIT) behind Show all; each with Delete (app.js: .qf-chat-remove)
+$chatsShown = 10;
+$chats = [];
+foreach (\models\assistant\AssistantConversation::listFor($crtAccount->_id, $crtProject->_id, $user->_id) as $i => $c)
+    $chats[] = [
+	'id' => (string)$c['_id'],
+	'url' => \V::app()->createUrl('/conversation/index', [ 'conversation' => $c['_id'] ]),
+	'title' => (string)($c['title'] ?? '') !== '' ? (string)$c['title'] : 'A conversation',
+	'more' => $i >= $chatsShown,
+    ];
+$chatsMore = max(0, count($chats) - $chatsShown);
+
 //the Settings view; the plugins add theirs (layout:settings-menu), the system logs after them
 $settingsMenu = array_filter([
     [ 'icon' => 'bi-person-circle', 'label' => 'Personal', 'url' => '/user/profile' ],
@@ -148,17 +167,6 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 	<a href="<?= \V::app()->createUrl('/project/settings') ?>" class="p-1" title="Project settings"><i class="bi bi-gear"></i></a>
 	<?php endif; ?>
 
-	<?php if ($canCreateProject): ?>
-	<div class="dropdown">
-	    <a href="#" class="p-1" id="newMenuBtn" data-bs-toggle="dropdown" aria-expanded="false" title="New">
-		<i class="bi bi-plus-lg"></i>
-	    </a>
-	    <div class="dropdown-menu py-0 bg-white" aria-labelledby="newMenuBtn">
-		<a class="dropdown-item px-2" href="/project/create" data-method="post"><i class="bi bi-folder2"></i> New project</a>
-	    </div>
-	</div>
-	<?php endif; ?>
-
 	<a href="#" class="btn-collapse-sidebar p-1" title="Collapse sidebar">
 	    <i class="bi bi-layout-sidebar-inset"></i>
 	</a>
@@ -172,6 +180,14 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 
 	<!-- top menu -->
 	<div class="flex-shrink-0 px-2">
+	    <div class="dropdown mb-1">
+		<button type="button" class="btn btn-sm btn-outline-secondary w-100 text-start dropdown-toggle" id="newMenuBtn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-plus-lg me-1"></i>New</button>
+		<div class="dropdown-menu py-0 bg-white w-100" aria-labelledby="newMenuBtn">
+		    <?php foreach ($newMenu as $item): ?>
+		    <a class="dropdown-item px-2" href="<?= \V::app()->html->escape($item['url']) ?>"<?php if ($item['post']): ?> data-method="post"<?php endif; ?>><i class="bi <?= $item['icon'] ?> me-2"></i><?= \V::app()->html->escape($item['label']) ?></a>
+		    <?php endforeach; ?>
+		</div>
+	    </div>
 	    <nav class="nav flex-column d-flex min-height-0 overflow-hidden flex-fill">
 		<?php foreach ($topMenu as $item): ?>
 		<a href="<?= \V::app()->html->escape($item['url']) ?>" class="nav-link"><i class="bi <?= $item['icon'] ?>"></i> <?= \V::app()->html->escape($item['label']) ?><?php if (!empty($item['badge'])): ?> <span class="badge rounded-pill text-bg-primary ms-1 qf-tasks-badge"><?= $item['badge'] ?></span><?php endif; ?></a>
@@ -213,6 +229,28 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 		    <?php endforeach; ?>
 		</ul>
 		<?php endif; ?>
+
+		<div class="sidebar-heading">
+		    <i class="bi bi-stars"></i><span>Assistant</span>
+		    <a href="/conversation/index" class="ms-auto" title="New chat"><i class="bi bi-plus-lg"></i></a>
+		</div>
+		<ul class="nav flex-column sidebar-group">
+		    <?php foreach ($chats as $chat): ?>
+		    <?php // the hidden ones: .collapse on the item, its row inside (d-flex is !important: it would keep them shown) ?>
+		    <li class="nav-item<?= $chat['more'] ? ' collapse qf-chats-more' : '' ?>"><div class="d-flex align-items-center">
+			<a href="<?= \V::app()->html->escape($chat['url']) ?>" class="nav-link flex-fill text-truncate" title="<?= \V::app()->html->escape($chat['title']) ?>"><?= \V::app()->html->escape($chat['title']) ?></a>
+			<div class="dropdown flex-shrink-0 sidebar-item-menu">
+			    <a href="#" class="px-2 py-1 d-block text-body-secondary" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Actions"><i class="bi bi-three-dots-vertical small"></i></a>
+			    <ul class="dropdown-menu dropdown-menu-end py-0 bg-white">
+				<a class="dropdown-item text-danger px-2 qf-chat-remove" href="#" data-conversation="<?= \V::app()->html->escape($chat['id']) ?>"><i class="bi bi-trash me-2"></i>Delete</a>
+			    </ul>
+			</div>
+		    </div></li>
+		    <?php endforeach; ?>
+		    <?php if ($chatsMore): ?>
+		    <li class="nav-item"><a href="#" class="nav-link text-body-secondary small qf-chats-toggle" data-bs-toggle="collapse" data-bs-target=".qf-chats-more" aria-expanded="false">Show all (<?= $chatsMore ?> more)</a></li>
+		    <?php endif; ?>
+		</ul>
 	    </div>
 	</div>
 

@@ -157,10 +157,15 @@ window.app.sidebar = (function() {
 	    }
 
 	    //if an `a` with current url is not found, leave active the latest
-	    const crtLink = sidebar.find('a[href="' + url.pathname + '"]');
+	    //CLD: 2026-12-09T14:00:00Z: the menu links only (a.nav-link: not the New menu, the headings' +); the address with its query first (a conversation, a workflow),
+	    //else its path; a link behind Show all (the Assistant's older conversations) shown
+	    let crtLink = sidebar.find('a.nav-link[href="' + url.pathname + url.search + '"]');
+	    if (!crtLink.length)
+		crtLink = sidebar.find('a.nav-link[href="' + url.pathname + '"]');
 	    if (crtLink.length) {
 		sidebar.find('a.nav-link').removeClass('active');
 		crtLink.addClass('active');
+		crtLink.closest('.collapse:not(.show)').addClass('show');
 		//the view holding the link shown
 		const sidebarViewParent = crtLink.closest('.sidebar-view');
 		if (sidebarViewParent.length)
@@ -224,6 +229,25 @@ window.app.sidebar = (function() {
 	    });
 	    window.addEventListener('popstate', closeDrawer);
 	    mobileQuery.addEventListener('change', closeDrawer);
+
+	    //CLD: 2026-12-09T14:00:00Z: Delete in a conversation's menu (the Assistant's, layouts/main_aside.php): asked first (as the Assistant page), POSTed to /conversation/remove;
+	    //the conversation open on this page: the Assistant page again (a new conversation), else the sidebar rendered again
+	    sidebar.on('click', '.qf-chat-remove', async function(e) {
+		e.preventDefault();
+		const id = this.dataset.conversation;
+		if (!confirm('Delete this conversation?'))
+		    return;
+		try {
+		    await app.utils.post('/conversation/remove', { conversation: id });
+		} catch (err) {
+		    app.utils.toastText('error', 'Not deleted', err.message);
+		    return;
+		}
+		if (new URL(location.href).searchParams.get('conversation') === id)
+		    window.location.href = '/conversation/index';
+		else
+		    api.reload(false);
+	    });
 
 	    //CLD: 2026-11-27T15:00:00+02:00: a list of the sidebar reordered by dragging its names (.sidebar-sortable: the project's workflows, layouts/main_aside.php). Mouse / pen:
 	    //a press that moves more than DRAG_PX starts the drag (a click still opens the item; the click after a drag is dropped); touch: a press held HOLD_MS (a swipe still

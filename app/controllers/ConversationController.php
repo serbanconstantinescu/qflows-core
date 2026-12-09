@@ -2,10 +2,10 @@
 
 /*
     the conversations with the Assistant (models\assistant\AssistantConversation; the answers: util\assistant\Agent, a daemon job per message, as the person who wrote it):
-	a project's   the Assistant page of the current project (sidebar: Assistant), for its members: their own conversations only
+	a project's   the Assistant page of the current project, for its members: their own conversations only (listed in the sidebar's Assistant: layouts/main_aside.php)
 	a workflow's  the designer's panel (views/assistant/_designer_panel.php): one per workflow, for the people who may change it (Workflow::update), the canvas in focus
     /conversation/<action>:
-	index        GET ?conversation=   the page: the person's conversations on the left, the conversation (js/app.assistant.js)
+	index        GET ?conversation=   the page: the conversation (js/app.assistant.js), none: a new one
 	view         GET ?conversation=   a conversation as the pages show it (also polled; assistant::changed says when)
 	send         POST { conversation | wf (a workflow's), message, mode: ask | agent, context: [ { kind, id, label } ], nodes (a workflow's: the designer's canvas, JSON) }
 	decide       POST { conversation, decisions: { call id: run | skip } }   the calls waiting for the person who asked
@@ -27,14 +27,12 @@ use util\assistant\Agent;
 class ConversationController extends \sys\SignedInController {
     public function index($req, $resp) {
 	$project = $this->currentProjectOrError();
-	$list = AssistantConversation::listFor($this->account->_id, $project->_id, \V::app()->user->_id);
 	$current = !empty($req->query['conversation']) ? $this->find($req->query['conversation'], false) : null;
 	if ($current && (!empty($current['wf']) || (string)$current['project'] !== (string)$project->_id))
 	    $current = null;
 	$settings = \V::app()->om->findOne('AssistantSettings', [ 'aid' => $this->account->_id ]);
 	$this->render('index', [
 	    'project' => $project,
-	    'conversations' => $list,
 	    'current' => $current ? $this->shown($current) : null,
 	    'ready' => $settings && \util\ai\ChatLoop::isReady($settings),
 	    'readsData' => \models\assistant\AssistantSettings::readsData($this->account->_id),
