@@ -9,12 +9,11 @@
     Fields: project, uid (project: its person), wf (workflow: its workflow), title, state (idle | working: a job answers | waiting: a call waits for Run / Skip), job (the job answering),
 	stop (someone asked it to stop), asker (who wrote the request being answered, or the last one),
 	messages: [ { id, role: user | assistant, at, ... } ] (the newest MAX_MESSAGES)
-	    user:      uid, by (their name), text, mode (ask | agent), context: [ { kind, id, label } ] (the @-mentions)
+	    user:      uid, by (their name), text, context: [ { kind, id, label } ] (the @-mentions)
 	    assistant: parts: [ { type: text, text, html } | { type: tool, id, tool, title, kind, writes, args, status (running | ok | error | asked | skipped), result, table, log }
 	               | { type: chart, chart } | { type: diff, ... } | { type: canvas, nodes, steps, errors, warnings, to_fix, status (new | applied | declined) } ], usage, cost, credits, error
 	canvas (workflow: the designer's steps as the request found them, then as the Assistant changed them: { msg, nodes (JSON) }; util\assistant\Canvas),
-	pending (state waiting: the model's conversation of the turn as JSON, the round, the results so far, the calls asked, the decisions), allow (the people who let changes run
-	without asking, until something read from outside in the same request: util\assistant\Agent), integrations ({ key => credential id or '' }: the integrations and MCP servers in use),
+	pending (state waiting: the model's conversation of the turn as JSON, the round, the results so far, the calls asked, the decisions), integrations ({ key => credential id or '' }: the integrations and MCP servers in use),
 	seen ({ workflow id => draft_rev }: the drafts the model read), checkpoints ([ { id, wf, name, nodes, at } ]: the drafts before the Assistant changed them, for Revert),
 	created_at, updated_at
     Removed with its project, its person (project) or its workflow (workflow): sys\Boot
@@ -56,7 +55,7 @@ class AssistantConversation extends \sys\BaseModel {
 
     //the fields of a new conversation
     private static function fresh() {
-	return [ 'state' => 'idle', 'messages' => [], 'integrations' => (object)[], 'seen' => (object)[], 'checkpoints' => [], 'allow' => [], 'updated_at' => new \MongoDB\BSON\UTCDateTime() ];
+	return [ 'state' => 'idle', 'messages' => [], 'integrations' => (object)[], 'seen' => (object)[], 'checkpoints' => [], 'updated_at' => new \MongoDB\BSON\UTCDateTime() ];
     }
 
     //a new conversation of user $uid in project $project (of account $aid), titled after its first message => its id

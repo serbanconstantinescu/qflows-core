@@ -7,9 +7,8 @@
     /conversation/<action>:
 	index        GET ?conversation=   the page: the conversation (js/app.assistant.js), none: a new one
 	view         GET ?conversation=   a conversation as the pages show it (also polled; assistant::changed says when)
-	send         POST { conversation | wf (a workflow's), message, mode: ask | agent, context: [ { kind, id, label } ], nodes (a workflow's: the designer's canvas, JSON) }
+	send         POST { conversation | wf (a workflow's), message, context: [ { kind, id, label } ], nodes (a workflow's: the designer's canvas, JSON) }
 	decide       POST { conversation, decisions: { call id: run | skip } }   the calls waiting for the person who asked
-	allow        POST { conversation, allow }   Allow changes, the person's own (their changes run without asking, util\assistant\Agent::asks)
 	stop         POST { conversation }
 	revert       POST { conversation, checkpoint }   a workflow change put back (util\assistant\Drafts::revert)
 	canvas       POST { conversation, message, status: applied | declined }   a workflow's: what became of the canvas an answer built (the designer put it on its canvas, or not)
@@ -72,7 +71,7 @@ class ConversationController extends \sys\SignedInController {
 	    if (is_array($c) && isset(\util\assistant\Mentions::KINDS[(string)($c['kind'] ?? '')]) && trim((string)($c['id'] ?? '')) !== '')
 		$context[] = [ 'kind' => (string)$c['kind'], 'id' => mb_substr((string)$c['id'], 0, 200), 'label' => mb_substr((string)($c['label'] ?? ''), 0, 200) ];
 	$m = [ 'id' => bin2hex(random_bytes(6)), 'role' => 'user', 'at' => new \MongoDB\BSON\UTCDateTime(), 'uid' => (string)\V::app()->user->_id, 'by' => (string)\V::app()->user->name,
-	    'text' => $text, 'mode' => ($body['mode'] ?? '') === 'agent' ? 'agent' : 'ask', 'context' => $context ];
+	    'text' => $text, 'context' => $context ];
 	//one request at a time: taken only while the conversation is idle
 	if (!AssistantConversation::set($conv, [ 'state' => 'working', 'stop' => false, 'pending' => null, 'job' => null, 'asker' => \V::app()->user->_id ] + $fields,
 	    [ 'state' => [ '$in' => [ 'idle', null ] ] ]))
@@ -97,14 +96,6 @@ class ConversationController extends \sys\SignedInController {
 	if (!AssistantConversation::set($conv, [ 'state' => 'working', 'stop' => false, 'job' => null, 'pending.decisions' => (object)$decisions ], [ 'state' => 'waiting' ]))
 	    $this->fail('Nothing waits for your decision now.', 409);
 	$this->queue($conv);
-	$resp->sendJSON([ 'ok' => true, 'conversation' => $this->shown($this->find($conv['_id'])) ]);
-    }
-
-    public function allow($req, $resp) {
-	$body = $this->post($req);
-	$conv = $this->find($body['conversation'] ?? '');
-	\V::app()->om->updateOne('AssistantConversation', [ '_id' => $conv['_id'], 'aid' => $conv['aid'] ],
-	    [ (!empty($body['allow']) ? '$addToSet' : '$pull') => [ 'allow' => \V::app()->user->_id ] ]);
 	$resp->sendJSON([ 'ok' => true, 'conversation' => $this->shown($this->find($conv['_id'])) ]);
     }
 
@@ -279,7 +270,7 @@ class ConversationController extends \sys\SignedInController {
 	}
     }
 
-    //conversation $conv as the pages show it: { id, title, wf, state, asker, mine (the person asked the request being answered), allow (theirs), messages }; a canvas that was
+    //conversation $conv as the pages show it: { id, title, wf, state, asker, mine (the person asked the request being answered), messages }; a canvas that was
     //applied or declined without its steps; a `working` one whose job failed is released first
     private function shown(array $conv) {
 	if (($conv['state'] ?? '') === 'working' && !$this->jobRuns($conv)) {
@@ -296,6 +287,6 @@ class ConversationController extends \sys\SignedInController {
 	}
 	$me = (string)\V::app()->user->_id;
 	return [ 'id' => (string)$conv['_id'], 'title' => (string)($conv['title'] ?? ''), 'wf' => isset($conv['wf']) ? (string)$conv['wf'] : null, 'state' => (string)($conv['state'] ?? 'idle'),
-	    'mine' => (string)($conv['asker'] ?? '') === $me, 'allow' => in_array($me, array_map('strval', (array)($conv['allow'] ?? [])), true), 'messages' => $messages ];
+	    'mine' => (string)($conv['asker'] ?? '') === $me, 'messages' => $messages ];
     }
 }

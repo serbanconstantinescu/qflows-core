@@ -5968,7 +5968,7 @@ class CheckCommand extends \sys\BaseController {
 	    $conv = $C::ofWorkflow($wf);
 	    $C::set($conv, [ 'messages' => $earlier, 'state' => 'working', 'pending' => null, 'stop' => false, 'checkpoints' => [], 'seen' => (object)[],
 		'canvas' => [ 'msg' => null, 'nodes' => \util\JSON::encode($nodes), 'changed' => false ] ]);
-	    $C::add($conv, [ 'id' => bin2hex(random_bytes(6)), 'role' => 'user', 'at' => new \MongoDB\BSON\UTCDateTime(), 'text' => $message, 'mode' => 'ask', 'context' => [] ]);
+	    $C::add($conv, [ 'id' => bin2hex(random_bytes(6)), 'role' => 'user', 'at' => new \MongoDB\BSON\UTCDateTime(), 'text' => $message, 'context' => [] ]);
 	    \util\assistant\Agent::$check = [ 'user' => \V::app()->om->findOne('User', [ 'aid' => $wf->aid ]), 'settings' => $settings ?? $cred, 'transport' => $transport ] + $limits;
 	    try {
 		\util\assistant\Agent::run((object)[ 'aid' => $wf->aid, 'conversation' => (string)$conv['_id'] ]);
@@ -5982,7 +5982,7 @@ class CheckCommand extends \sys\BaseController {
 	    return [ 'reply' => $texts ? end($texts)['text'] : '', 'nodes' => $canvas['nodes'] ?? null, 'errors' => $canvas['errors'] ?? 0, 'warnings' => $canvas['warnings'] ?? 0,
 		'to_fix' => $canvas['to_fix'] ?? [], 'error' => $m['error'] ?? null, 'usage' => $m['usage'] ?? [], 'cost' => $m['cost'] ?? 0, 'credits' => $m['credits'] ?? 0 ];
 	};
-	$said = fn($role, $text) => [ 'id' => bin2hex(random_bytes(6)), 'role' => $role, 'at' => new \MongoDB\BSON\UTCDateTime(), 'mode' => 'ask', 'context' => [] ]
+	$said = fn($role, $text) => [ 'id' => bin2hex(random_bytes(6)), 'role' => $role, 'at' => new \MongoDB\BSON\UTCDateTime(), 'context' => [] ]
 	    + ($role === 'user' ? [ 'text' => $text ] : [ 'parts' => [ [ 'type' => 'text', 'text' => $text, 'html' => '' ] ] ]);
 	$r = $ask($scripted([
 	    [ 'tool_use', [ [ 'type' => 'text', 'text' => 'Building.' ], $tool('t1', [ 'steps' => $steps, 'connections' => $conn ]) ] ],
@@ -10493,7 +10493,7 @@ class CheckCommand extends \sys\BaseController {
 		$C = \models\assistant\AssistantConversation::class;
 		$conv = $C::ofWorkflow($wf);
 		$C::set($conv, [ 'messages' => [], 'state' => 'working', 'pending' => null, 'stop' => false, 'canvas' => [ 'msg' => null, 'nodes' => '[]', 'changed' => false ] ]);
-		$C::add($conv, [ 'id' => 'm1', 'role' => 'user', 'at' => new \MongoDB\BSON\UTCDateTime(), 'text' => 'x', 'mode' => 'agent', 'context' => [] ]);
+		$C::add($conv, [ 'id' => 'm1', 'role' => 'user', 'at' => new \MongoDB\BSON\UTCDateTime(), 'text' => 'x', 'context' => [] ]);
 		$turns = [
 		    [ 'tool_use', [ [ 'type' => 'tool_use', 'id' => 'q', 'name' => 'query_table', 'input' => [ 'table' => 'x' ] ], [ 'type' => 'tool_use', 'id' => 'v', 'name' => 'list_variables', 'input' => (object)[] ] ] ],
 		    [ 'end_turn', [ [ 'type' => 'text', 'text' => 'ok' ] ] ],
@@ -10514,7 +10514,7 @@ class CheckCommand extends \sys\BaseController {
 	    };
 	    $setData('structure');
 	    [ $tools, $system, $results ] = $ask();
-	    $this->check('access: Assistant (Agent mode), structure only: the structure tools (no rows, files, images, runs), a data tool refused, the variables without values, said in the prompt', [
+	    $this->check('access: Assistant, structure only: the structure tools (no rows, files, images, runs), a data tool refused, the variables without values, said in the prompt', [
 		true, true, false, false, false, true, true, true, false, true ], [
 		in_array('list_tables', $tools, true) && in_array('get_workflow', $tools, true) && in_array('list_variables', $tools, true) && in_array('set_workflow', $tools, true),
 		in_array('create_workflow', $tools, true) && in_array('create_table', $tools, true),
@@ -10524,7 +10524,7 @@ class CheckCommand extends \sys\BaseController {
 		str_contains($system, 'Privacy: this account lets you see the project\'s structure only') ]);
 	    $setData('data');
 	    [ $tools, $system, $results ] = $ask();
-	    $this->check('access: Assistant (Agent mode), structure and data: every tool (the changes wait for Run / Skip), the variables\' values, no privacy note', [ true, true, true, true, false ], [
+	    $this->check('access: Assistant, structure and data: every tool (the changes wait for Run / Skip), the variables\' values, no privacy note', [ true, true, true, true, false ], [
 		in_array('query_table', $tools, true) && in_array('read_file', $tools, true),
 		in_array('insert_rows', $tools, true) && in_array('run_workflow', $tools, true) && in_array('update_workflow', $tools, true),
 		str_contains((string)$results['v']['content'], 'secret-value'),

@@ -9,8 +9,8 @@ if (!window.app)
  *     changed it meanwhile), then the server is told (canvas: applied / declined); anyone else, or later, can apply it with Apply. Undo puts the steps back (and Ctrl+Z).
  * What changed is announced by assistant::changed (app.live): the conversation is read again (view); without live events it is polled while the Assistant works. Each answer:
  * its text (the server's safe HTML: util\Markdown), a card per tool call (arguments, result, its rows as a table: CSV, Save as data table; Run / Skip when it waits for the person
- * who asked), charts (Chart.js), the workflow changes (added / removed / changed steps; Open in designer, Revert), the canvas changes. The input: Ask / Agent mode, Allow changes
- * (the person's own), @-mentions (mentions).
+ * who asked), charts (Chart.js), the workflow changes (added / removed / changed steps; Open in designer, Revert), the canvas changes. The input: the message, @-mentions (mentions); each change waits for
+ * Run / Skip.
  *
  * app.assistant.start(o): o = { root (element id), base (/conversation), pageUrl (the page: a new conversation), conversation (as
  *   ConversationController::shown, or null), load (read it at once), readsData, project (its name), uid (the viewer), wf (the designer: the workflow's id), designer (fn: its
@@ -23,7 +23,6 @@ window.app.assistant = (function() {
     const SAFETY = 15000;
     const MENTION_DELAY = 200;
     const OPEN_KEY = 'qflows.wf.assistant.open';
-    const MODE_KEY = 'qflows.assistant.mode';
     const KIND_ICONS = { table: 'bi-table', workflow: 'bi-diagram-3', kb: 'bi-journal-bookmark', file: 'bi-file-earmark', execution: 'bi-play-circle', integration: 'bi-plug' };
     const STATUS = {
 	running: '<span class="spinner-border spinner-border-sm text-secondary"></span>',
@@ -48,7 +47,6 @@ window.app.assistant = (function() {
 	const designer = () => (o.designer ? o.designer() : null);
 	const state = {
 	    conv: o.conversation || null,
-	    mode: localStorage.getItem(MODE_KEY) === 'agent' ? 'agent' : 'ask',
 	    context: [],
 	    decisions: {},
 	    open: new Set(),
@@ -64,10 +62,6 @@ window.app.assistant = (function() {
 	root.innerHTML = `
 	    <div class="d-flex align-items-center gap-2 border-bottom px-3 py-2">
 		<strong class="flex-fill text-truncate as-title"></strong>
-		<div class="form-check form-switch mb-0 small as-allow-wrap" title="Your changes run without asking you first, until the Assistant reads data or something from outside in the same request">
-		    <input class="form-check-input as-allow" type="checkbox" role="switch" id="${o.root}-allow">
-		    <label class="form-check-label" for="${o.root}-allow">Allow changes</label>
-		</div>
 		<button type="button" class="btn btn-sm btn-link as-remove d-none ${o.wf ? '' : 'text-danger'}" title="${o.wf ? 'New conversation (for everyone who may change this workflow)' : 'Delete this conversation'}"><i class="bi ${o.wf ? 'bi-plus-square' : 'bi-trash'}"></i></button>
 	    </div>
 	    <div class="as-list wf-assistant flex-fill overflow-y-auto ${o.compact ? 'px-3 py-2' : 'p-3'}" style="min-height: 0" aria-live="polite"></div>
@@ -77,12 +71,6 @@ window.app.assistant = (function() {
 		<div class="list-group position-absolute shadow-sm as-mentions d-none" style="bottom: 100%; left: .5rem; width: ${o.compact ? 'calc(100% - 1rem)' : '24rem'}; max-height: 18rem; overflow-y: auto; z-index: 1050"></div>
 		${o.compact ? '<textarea class="form-control form-control-sm mb-2 wfa-input as-input" rows="3" maxlength="8000" aria-label="Your message"></textarea>' : ''}
 		<div class="d-flex gap-2 align-items-end">
-		    <div class="btn-group btn-group-sm flex-shrink-0" role="group" aria-label="Mode">
-			<input type="radio" class="btn-check" name="${o.root}-mode" id="${o.root}-ask" value="ask">
-			<label class="btn btn-outline-primary" for="${o.root}-ask" title="Reads only: nothing in the project is changed${o.wf ? ' (the canvas is)' : ''}">Ask</label>
-			<input type="radio" class="btn-check" name="${o.root}-mode" id="${o.root}-agent" value="agent">
-			<label class="btn btn-outline-primary" for="${o.root}-agent" title="May also change things: you run or skip each change">Agent</label>
-		    </div>
 		    ${o.compact ? '<span class="flex-fill"></span>' : '<textarea class="form-control wfa-input as-input" rows="2" maxlength="8000" aria-label="Your message"></textarea>'}
 		    <button type="button" class="btn ${o.compact ? 'btn-sm ' : ''}btn-primary as-send" title="Send"><i class="bi bi-send"></i></button>
 		    <button type="button" class="btn ${o.compact ? 'btn-sm ' : ''}btn-outline-danger as-stop d-none" title="Stop"><i class="bi bi-stop-fill"></i></button>
@@ -95,7 +83,6 @@ window.app.assistant = (function() {
 	const menu = q('.as-mentions');
 	input.placeholder = o.wf ? 'Describe the workflow or the change… @ to point at a table, file… (Enter sends)'
 	    : `Ask about ${o.project}, or what to build. @ to point at a table, workflow, file...`;
-	q(`#${o.root}-${state.mode}`).checked = true;
 
 	const working = () => state.conv && state.conv.state === 'working';
 	const waiting = () => state.conv && state.conv.state === 'waiting';
@@ -121,8 +108,6 @@ window.app.assistant = (function() {
 	    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
 	    q('.as-title').textContent = o.wf ? 'Conversation' : (c ? c.title : 'New conversation');
 	    q('.as-remove').classList.toggle('d-none', !c || (o.wf && !c.messages.length));
-	    q('.as-allow').checked = !!(c && c.allow);
-	    q('.as-allow-wrap').classList.toggle('d-none', state.mode !== 'agent');
 	    for (const ch of state.charts)
 		ch.destroy();
 	    state.charts = [];
@@ -180,11 +165,10 @@ window.app.assistant = (function() {
 
 	function userHtml(m) {
 	    const ctx = (m.context || []).map((x) => `<span class="badge text-bg-light border me-1"><i class="bi ${KIND_ICONS[x.kind] || 'bi-at'} me-1"></i>${esc(x.label)}</span>`).join('');
-	    const mode = m.mode === 'agent' ? '<span class="badge text-bg-warning me-1" title="Agent mode">Agent</span>' : '';
 	    //someone else's (a workflow's conversation): their name
 	    const by = m.uid && m.uid !== o.uid && m.by ? `<span class="text-muted me-1" style="font-size: .75rem">${esc(m.by)}</span>` : '';
 	    return `<div class="d-flex flex-column align-items-end mb-3">
-		${ctx || mode || by ? `<div class="mb-1">${by}${mode}${ctx}</div>` : ''}
+		${ctx || by ? `<div class="mb-1">${by}${ctx}</div>` : ''}
 		<div class="wfa-msg wfa-user rounded-3 px-2 py-1 small" style="white-space: pre-wrap">${esc(m.text)}</div>
 		<div class="text-muted" style="font-size: .7rem">${esc(m.at)}</div></div>`;
 	}
@@ -417,7 +401,7 @@ window.app.assistant = (function() {
 		return;
 	    const isNew = !state.conv;
 	    state.scroll = true;
-	    const body = { message: text, mode: state.mode, context: state.context };
+	    const body = { message: text, context: state.context };
 	    //the designer: the workflow's conversation, with the canvas as it is now
 	    if (o.wf) {
 		body.wf = o.wf;
@@ -632,19 +616,6 @@ window.app.assistant = (function() {
 		    state.open.delete(d.dataset.key);
 	    }
 	}, true);
-
-	root.addEventListener('change', (e) => {
-	    if (e.target.name === `${o.root}-mode`) {
-		state.mode = e.target.value;
-		localStorage.setItem(MODE_KEY, state.mode);
-		render();
-	    } else if (e.target.classList.contains('as-allow')) {
-		if (state.conv)
-		    act('allow', { allow: e.target.checked });
-		else
-		    e.target.checked = false;
-	    }
-	});
 
 	//the picker closed by a click elsewhere (the listener goes with the page)
 	const outside = (e) => {

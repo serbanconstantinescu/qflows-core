@@ -62,12 +62,10 @@ class Tools {
 	$this->build();
     }
 
-    //the tools as the API takes them ([ { name, description, input_schema } ]): $mode ask: only those that do not change anything
-    public function forModel($mode) {
+    //the tools as the API takes them ([ { name, description, input_schema } ])
+    public function forModel() {
 	$list = [];
 	foreach($this->tools as $t) {
-	    if ($mode === 'ask' && $t['writes'])
-		continue;
 	    $schema = json_decode(\util\JSON::encode($t['schema'] ?: [ 'type' => 'object', 'properties' => (object)[] ]));
 	    if (is_object($schema) && !isset($schema->properties))
 		$schema->properties = (object)[];

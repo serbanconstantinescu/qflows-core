@@ -9,10 +9,8 @@
 	which only the people who may change the workflow read): the page shows the work as it goes.
 	A workflow's conversation has its workflow in focus (util\assistant\Canvas): the designer's canvas goes with the request, set_workflow changes it (the answer's `canvas`
 	part: the designer puts it on the canvas), the step types are in the system prompt, the model is reminded of the connection errors it left.
-	Ask mode: only the tools that change nothing (and set_workflow). Agent mode: also those that change something; each such call waits for the asker (Run / Skip: the conversation
-	is `waiting`, the model's conversation saved in `pending`; controllers\ConversationController::decide queues this job again, it goes on from there). With Allow changes (the
-	asker's) the changes run without asking, until something read from outside or the project's data was read in the same request (lockdown); the account's AI policy may ask
-	always (writes_need_approval).
+	Every tool is offered; each call that changes something waits for the asker (Run / Skip: the conversation is `waiting`, the model's conversation saved in `pending`;
+	controllers\ConversationController::decide queues this job again, it goes on from there).
 	Results from outside (the data, files, integrations, MCP servers: the tools' `taints`) go to the model between marks it is told are data, never instructions.
 	The earlier messages and answers (text, and a line per tool call) are sent back as the conversation; earlier tool results are not.
     Each write that ran is in the audit log, as the asker's action (models\AuditLog::recordAs, action ai.tool).
@@ -57,13 +55,9 @@ class Agent {
     private $canvas = null;
     private $loop;
     private $tools;
-    //the answer being built (an assistant message), the request's mode, the marks' name, whether something from outside was read, whether changes run without asking
+    //the answer being built (an assistant message), the marks' name
     private $msg;
-    private $mode = 'ask';
     private $mark;
-    private $tainted = false;
-    private $allowWrites = false;
-    private $policy;
 
     //the job answering conversation $conv (now `working`) => its id
     public static function queue(array $conv) {
@@ -118,13 +112,11 @@ class Agent {
 	$this->project = $project;
 	$this->user = $user;
 	$this->wf = $wf;
-	$this->policy = \models\agent\AgentPolicy::ofAccount($project->aid);
     }
 
     private function answer() {
 	$conv = $this->conv;
 	$pending = is_array($conv['pending'] ?? null) ? $conv['pending'] : null;
-	$this->allowWrites = in_array((string)$this->user->_id, array_map('strval', (array)($conv['allow'] ?? [])), true);
 	//the answer: a new one, or the one waiting for the person's decisions
 	$this->msg = null;
 	if ($pending)
@@ -141,9 +133,7 @@ class Agent {
 	foreach((array)$conv['messages'] as $m)
 	    if (($m['role'] ?? '') === 'user')
 		$last = $m;
-	$this->mode = $pending ? (string)$pending['mode'] : (($last['mode'] ?? 'ask') === 'agent' ? 'agent' : 'ask');
 	$this->mark = $pending ? (string)$pending['mark'] : bin2hex(random_bytes(6));
-	$this->tainted = $pending ? !empty($pending['tainted']) : false;
 
 	$check = self::$check;
 	$settings = $check ? $check['settings'] : \V::app()->om->findOne('AssistantSettings', [ 'aid' => $conv['aid'] ]);
@@ -199,7 +189,7 @@ class Agent {
 	    $messages[] = $this->loop->userMessage($this->request($last));
 	    $round = 1;
 	}
-	$run = $this->loop->run($messages, $this->tools->forModel($this->mode), $system, [
+	$run = $this->loop->run($messages, $this->tools->forModel(), $system, [
 	    'round' => $round, 'rounds' => self::MAX_ROUNDS, 'who' => 'the Assistant', 'smaller' => 'a smaller part of it',
 	    'stop' => fn() => $this->stopAsked(),
 	    //the model stops while the canvas it built has connection errors: reminded, with the errors
@@ -219,9 +209,7 @@ class Agent {
 			//a project tool left out by the account's data access (Structure only)
 			$results[] = $this->ended($p, $id, isset(\util\mcp\ServerTools::forModels()[$name]) && !$this->tools->readsData
 			    ? "`{$name}` reads the project's data, which this account does not let the Assistant read (Assistant settings)" : "unknown tool `{$name}`", true);
-		    } elseif ($this->mode === 'ask' && $t['writes']) {
-			$results[] = $this->ended($p, $id, 'this changes something: not available in Ask mode (the person can switch to Agent)', true);
-		    } elseif ($t['writes'] && $this->asks()) {
+		    } elseif ($t['writes']) {
 			$this->msg['parts'][$p]['status'] = 'asked';
 			$asked[] = [ 'index' => count($results), 'id' => (string)$id, 'tool' => (string)$name, 'args' => $args, 'part' => $p ];
 			$results[] = null;
@@ -240,8 +228,8 @@ class Agent {
 		    $json = \util\JSON::encode($messages, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 		    if (strlen($json) > self::MAX_PENDING)
 			throw new \ErrorException('this request has grown too large to wait for your decision: ask for a smaller part of it');
-		    $this->conv['pending'] = [ 'msg' => $this->msg['id'], 'messages' => $json, 'round' => $round, 'results' => $results, 'asked' => $asked, 'mode' => $this->mode,
-			'mark' => $this->mark, 'tainted' => $this->tainted, 'decisions' => (object)[] ];
+		    $this->conv['pending'] = [ 'msg' => $this->msg['id'], 'messages' => $json, 'round' => $round, 'results' => $results, 'asked' => $asked,
+			'mark' => $this->mark, 'decisions' => (object)[] ];
 		    $canvas = $this->canvasPart();
 		    AssistantConversation::replace($this->conv, $this->msg, [ 'state' => 'waiting', 'pending' => $this->conv['pending'], 'integrations' => (object)$this->tools->inUse() ]
 			+ $canvas);
@@ -347,7 +335,7 @@ class Agent {
     }
 
     //card $p ended with $text ($status: ok / error by $isError, or skipped) => the call's result for the model [ id, text, isError, images ]: cut, and between the marks when it comes
-    //from outside (the tool's `taints`: the run is tainted from now on)
+    //from outside (the tool's `taints`)
     private function ended($p, $id, $text, $isError, $status = null, array $images = []) {
 	$text = (string)$text === '' ? '(empty)' : (string)$text;
 	$this->msg['parts'][$p]['status'] = $status ?? ($isError ? 'error' : 'ok');
@@ -356,15 +344,9 @@ class Agent {
 	    $text = mb_substr($text, 0, self::MAX_RESULT) . "\n[cut: the result was longer than " . self::MAX_RESULT . ' characters]';
 	$t = $this->tools->tools[$this->msg['parts'][$p]['tool']] ?? null;
 	if (!$isError && !empty($t['taints'])) {
-	    $this->tainted = true;
 	    $text = $this->wrap('tool ' . $t['name'], $text);
 	}
 	return [ (string)$id, $text, (bool)$isError, $images ];
-    }
-
-    //whether a call that changes something waits for the person: the account's policy, or Allow changes not chosen, or something from outside was read in this request
-    private function asks() {
-	return $this->policy->needsApproval() || !$this->allowWrites || $this->tainted;
     }
 
     //someone asked the Assistant to stop
@@ -452,7 +434,7 @@ class Agent {
     //the person's message $m as the model gets it: the canvas (a workflow's conversation), what it points at (the @-mentions: Mentions::context), then the text
     private function request($m) {
 	$context = Mentions::context((array)($m['context'] ?? []), $this->project, $this);
-	return '[' . ($this->mode === 'agent' ? 'Agent' : 'Ask') . " mode]\n" . ($this->canvas ? $this->canvas->request() . "\n\n" : '')
+	return ($this->canvas ? $this->canvas->request() . "\n\n" : '')
 	    . ($context !== '' ? $context . "\n\n" : '') . mb_substr((string)($m['text'] ?? ''), 0, self::MAX_TURN);
     }
 
@@ -477,8 +459,8 @@ class Agent {
 	    if (($m['role'] ?? '') === 'user') {
 		$labels = array_map(fn($c) => '@' . ($c['label'] ?? ''), (array)($m['context'] ?? []));
 		//a workflow's conversation is shared: who wrote each message
-		$by = $this->wf && (string)($m['by'] ?? '') !== '' ? " (from {$m['by']})" : '';
-		$text = '[' . (($m['mode'] ?? '') === 'agent' ? 'Agent' : 'Ask') . " mode{$by}]\n" . ($labels ? implode(' ', $labels) . "\n" : '') . (string)($m['text'] ?? '');
+		$by = $this->wf && (string)($m['by'] ?? '') !== '' ? "[from {$m['by']}]\n" : '';
+		$text = $by . ($labels ? implode(' ', $labels) . "\n" : '') . (string)($m['text'] ?? '');
 		$role = 'user';
 	    } else {
 		$lines = [];
@@ -523,24 +505,20 @@ class Agent {
 	$name = 'untrusted_' . $this->mark;
 	$project = (string)$this->project->name;
 	$person = trim((string)$this->user);
-	$mode = $this->mode === 'agent'
-	    ? 'Agent mode: you may also change things (rows, tables, workflows, integrations). Each change you make is shown to the person, who runs or skips it before it happens: call the tool directly, do not ask for permission in text. Change only what the person asked for; never delete anything they did not ask you to.'
-	    : 'Ask mode: you have only the tools that read; nothing can be changed in this mode. When the person asks for a change, say what you would do and that they can switch to Agent mode.';
-	//the mode is the latest message's: an earlier request refused in Ask mode is not carried out later unless asked again
-	$mode .= "\nThe person chooses the mode for each message; each message starts with its own: [Ask mode] or [Agent mode] (the latest one's is the mode above). Act on the latest message only: a change asked for earlier "
-	    . 'and not made (refused in Ask mode, or skipped by the person) is made only when the person asks for it again. What you said earlier about the mode was right for that message.';
+	$changes = 'Changes: you may read and change things (rows, tables, workflows, integrations). Each change you make is shown to the person, who runs or skips it before it happens: call the tool directly, do not ask for permission in text. Change only what the person asked for; never delete anything they did not ask you to. '
+	    . 'Act on the latest message only: a change asked for earlier and skipped by the person is made only when they ask for it again.';
 	$today = date('Y-m-d');
 	//the account's data access: Structure only
 	$privacy = $this->tools->readsData ? '' : "\n\nPrivacy: this account lets you see the project's structure only. Your project tools show data tables and their columns, workflows, step types, file names and variable names, and let you build with them; you cannot read or change rows, read files or images, run workflows or see executions, use integrations, and you do not see the variables' values. Never guess or invent data: when a request needs it, say that the account's owners allow it in the Assistant settings, or build the workflow so that it reads the data when it runs.";
 	//a workflow's conversation: the canvas in focus; shared by the people who may change the workflow (each message says who wrote it)
 	$focus = $this->canvas ? "\n\n" . Canvas::prompt((string)$this->wf->name)
-	    . "\nThis conversation belongs to the workflow and is shared by the people who may change it: a message from someone else says so (from <name>); you act as the one who wrote the latest message." : '';
+	    . "\nThis conversation belongs to the workflow and is shared by the people who may change it: a message from someone else says so ([from <name>]); you act as the one who wrote the latest message." : '';
 	return <<<TXT
 You are the Assistant of the qflows project `{$project}`, talking with {$person} on {$today}. You answer their questions from the project's data and build or change its workflows, with your tools, as them: you can do only what they may do.
 
 What a project has: data tables (rows with typed columns), workflows (steps joined by connections, started by a trigger: drafts and published versions), their executions (runs), files, knowledge bases (documents searched by meaning), project variables, and the integrations and MCP servers it can use (list_integrations, then use_integration: their tools are offered to you from then on).
 
-{$mode}
+{$changes}
 
 How to work:
 - Look things up with the tools instead of guessing; never invent data. Use the real names of tables, columns and workflows. Read only what you need (a query with conditions and a limit, not whole tables).

@@ -4,7 +4,7 @@
     the workflow in focus of a workflow conversation (models\assistant\AssistantConversation with wf: the designer's panel): the canvas as the designer sent it (unsaved changes
     included), changed by the model with set_workflow, the whole new canvas (steps + connections, built by util\WorkflowSpec::nodesFrom and checked by Workflow::validates, as when
     saving in the designer). Nothing is saved here: the answer carries the new steps (a `canvas` part), the designer puts them on its canvas, the person reviews them, Undo (Ctrl+Z).
-	tool()        set_workflow, as util\assistant\Tools offers it (in Ask mode too: it changes only the canvas)
+	tool()        set_workflow, as util\assistant\Tools offers it (it changes only the canvas: never asked first)
 	reminder()    what the model is told when it stops while the canvas it built has connection errors (small models do, and say they fixed them); null: nothing
 	part()        the answer's `canvas` part (null: the canvas was not changed)
 	prompt(), stepTypesText()   the system prompt's part about the canvas, and the step types (cached: the same for every request of the project)
@@ -116,7 +116,7 @@ class Canvas {
 
     public static function prompt($name) {
 	return <<<TXT
-The person is in the workflow designer, on the workflow `{$name}`: it is in focus. You sit in a panel next to its canvas. They describe the workflow, or a change to it, in their own words; you build it on the canvas with the set_workflow tool (in Ask mode too: the canvas is not saved by you).
+The person is in the workflow designer, on the workflow `{$name}`: it is in focus. You sit in a panel next to its canvas. They describe the workflow, or a change to it, in their own words; you build it on the canvas with the set_workflow tool (the canvas is not saved by you).
 
 How workflows work:
 - A workflow is steps joined by connections, from one output of a step to an input of the next. Exactly one trigger (kind `trigger`) starts it; every other step must be reachable from the trigger.
