@@ -1,11 +1,19 @@
 <?php
 
-//every conversation of the account, for its owners (AgentController::conversations)
+//every conversation of the account, for its owners (AgentController::conversations); the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
 $this->pageTitle = 'Conversations with agents';
+$header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
+    'expand' => (new \sys\html\BtnExpandSidebar())->render(),
+    'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
+	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => 'Agents', 'href' => '/agent/list' ],
+	[ 'label' => 'Conversations' ],
+    ]]))->render(),
+]);
+echo $header;
 echo \util\VString::insert('
-<div class="p-3">
-    <div class="mb-2"><a href="/agent/list" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Agents</a></div>
+<div class="main-body p-3">
     <h4 class="mb-1"><i class="bi bi-chat-left-text me-2"></i>Conversations with agents</h4>
     <div class="small text-muted mb-3">{:retention}</div>
 ', [ 'retention' => \V::app()->html->escape($retention > 0 ? "Kept {$retention} days after their last message (Account settings: log retention)." : 'Kept until they are deleted (Account settings: log retention).') ]);

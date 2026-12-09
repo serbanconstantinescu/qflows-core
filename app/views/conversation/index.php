@@ -1,6 +1,6 @@
 <?php
 //the Assistant of the project (ConversationController::index): a conversation (js/app.assistant.js; the person's conversations are in the sidebar); not set up: a note, with the
-//Assistant settings link for who may change the account
+//Assistant settings link for who may change the account; the header has Expand sidebar (shown while it is collapsed) and the breadcrumbs, as the other pages
 
 $this->pageTitle = 'Assistant';
 $newUrl = \V::app()->createUrl('/conversation/index');
@@ -19,7 +19,14 @@ if ($ready)
 	]),
     ]));
 ?>
-<div class="p-3 d-flex flex-column" style="height: calc(100vh - 3.5rem)">
+<div class="main-header py-2 px-3">
+    <?= (new \sys\html\BtnExpandSidebar())->render() ?>
+    <?= (new \sys\html\Breadcrumbs([ 'items' => [
+	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => 'Assistant' ],
+    ]]))->render() ?>
+</div>
+<div class="p-3 d-flex flex-column flex-fill" style="min-height: 0">
     <div class="d-flex align-items-center mb-2">
 	<h4 class="mb-0 flex-fill"><i class="bi bi-stars me-2"></i>Assistant <span class="text-muted fs-6">of <?= \V::app()->html->escape($project->name) ?></span></h4>
     </div>

@@ -1,6 +1,6 @@
 <?php
 
-//the chat page of an agent (AgentController::open): the user's conversations on the left, the conversation (public_html/js/app.agentchat.js)
+//the chat page of an agent (AgentController::open): the user's conversations on the left, the conversation (public_html/js/app.agentchat.js); the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
 $this->pageTitle = $title;
 $id = 'agent-chat-' . bin2hex(random_bytes(4));
@@ -16,9 +16,17 @@ foreach($conversations as $c) {
 	'at' => \V::app()->html->escape(\util\Format::datetime($c['last_at'] ?? null)),
     ]);
 }
+$header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
+    'expand' => (new \sys\html\BtnExpandSidebar())->render(),
+    'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
+	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => 'Agents', 'href' => '/agent/list' ],
+	[ 'label' => \V::app()->html->escape($title) ],
+    ]]))->render(),
+]);
 $tpl = '
-<div class="p-3 d-flex flex-column" style="height: calc(100vh - 3.5rem)">
-    <div class="mb-2"><a href="/agent/list" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Agents</a></div>
+{:header}
+<div class="p-3 d-flex flex-column flex-fill min-height-0">
     <div class="d-flex align-items-center mb-2"><h4 class="mb-0 flex-fill"><i class="bi bi-chat-dots me-2"></i>{:title}</h4></div>
     <div class="row g-3 flex-fill min-height-0">
 	<div class="col-md-3 d-none d-md-flex flex-column h-100 min-height-0">
@@ -32,6 +40,7 @@ $tpl = '
 </div>
 ';
 echo \util\VString::insert($tpl, [
+    'header' => $header,
     'title' => \V::app()->html->escape($title),
     'token' => \V::app()->html->escape($link->token),
     'rows' => $rows,

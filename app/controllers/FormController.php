@@ -85,7 +85,7 @@ class FormController extends \sys\BaseController {
 	if (!$post) {
 	    if ($guest)
 		$this->layout = 'form';
-	    $this->render('open', [ 'title' => $title, 'form' => $form, 'url' => '/form/' . $token, 'submitLabel' => (string)($cfg['submitLabel'] ?? 'Send') ]);
+	    $this->render('open', [ 'title' => $title, 'inApp' => !$guest, 'form' => $form, 'url' => '/form/' . $token, 'submitLabel' => (string)($cfg['submitLabel'] ?? 'Send') ]);
 	    return;
 	}
 

@@ -1,10 +1,19 @@
 <?php
 $this->pageTitle = (string)$task->title;
 //CLD: 2026-12-03T13:37:21+02:00: the message scrolls in its own box (at most half the window), the form and buttons below it; the rest scrolls in .main-body (a long form)
+//the header: Expand sidebar (while it is collapsed), the breadcrumbs
+$header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
+    'expand' => (new \sys\html\BtnExpandSidebar())->render(),
+    'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
+	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => 'My tasks', 'href' => '/task/list' ],
+	[ 'label' => \V::app()->html->escape((string)$task->title) ],
+    ]]))->render(),
+]);
 $tpl = '
+{:header}
 <div class="main-body">
 <div class="p-3" style="max-width: 900px">
-    <div class="mb-2"><a href="/task/list" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>My tasks</a></div>
     <div class="card shadow-sm"><div class="card-body">
 	<h4 class="mb-2">{:title}</h4>
 	{:instructions}
@@ -25,6 +34,7 @@ if ($task->state !== 'open' || $expired) {
     $content = $this->renderFile('/views/form/_fill', compact('form', 'url', 'submitLabel'));
 }
 echo \util\VString::insert($tpl, [
+    'header' => $header,
     'title' => \V::app()->html->escape((string)$task->title),
     'instructions' => trim((string)$task->instructions) !== ''
 	? \util\VString::insert('<div class="mb-3 overflow-y-auto" style="white-space: pre-line; overflow-wrap: anywhere; max-height: 50vh" tabindex="0">{:text}</div>', [ 'text' => \V::app()->html->escape($task->instructions) ])

@@ -1,9 +1,17 @@
 <?php
 
-//the published forms of the current project (FormController::list)
+//the published forms of the current project (FormController::list); the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
 $this->pageTitle = 'Forms';
-echo "<div class='p-3'><h4 class='mb-3'><i class='bi bi-ui-checks me-2'></i>Forms</h4>";
+$header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
+    'expand' => (new \sys\html\BtnExpandSidebar())->render(),
+    'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
+	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => 'Forms' ],
+    ]]))->render(),
+]);
+echo $header;
+echo "<div class='main-body p-3'><h4 class='mb-3'><i class='bi bi-ui-checks me-2'></i>Forms</h4>";
 if (!$forms) {
     echo "<div class='text-muted'>No published forms: add a Form trigger to a workflow and publish it.</div></div>";
     return;

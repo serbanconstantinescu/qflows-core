@@ -1,6 +1,6 @@
 <?php
 
-//one conversation, read only, for the account's owners (AgentController::conversations): the messages, what the tools did on each turn, a link to each run
+//one conversation, read only, for the account's owners (AgentController::conversations): the messages, what the tools did on each turn, a link to each run; the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
 $this->pageTitle = (string)($conv['title'] ?: 'A conversation');
 $toolsOf = [];
@@ -20,9 +20,19 @@ foreach($turns as $m) {
 	'at' => \V::app()->html->escape($m['at'] ? \util\Format::datetime(new \MongoDB\BSON\UTCDateTime(strtotime($m['at']) * 1000)) : ''),
     ]);
 }
+$header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
+    'expand' => (new \sys\html\BtnExpandSidebar())->render(),
+    'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
+	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => 'Agents', 'href' => '/agent/list' ],
+	[ 'label' => 'Conversations', 'href' => '/agent/conversations' ],
+	[ 'label' => \V::app()->html->escape($this->pageTitle) ],
+    ]]))->render(),
+]);
 $tpl = '
+{:header}
+<div class="main-body">
 <div class="p-3" style="max-width: 1000px">
-    <div class="mb-2"><a href="/agent/conversations" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Conversations with agents</a></div>
     <div class="d-flex align-items-center mb-1">
 	<h4 class="mb-0 flex-fill">{:title}</h4>
 	<a href="/agent/conversations?id={:id}" data-method="post" data-confirm="Delete this conversation?" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Delete</a>
@@ -31,8 +41,10 @@ $tpl = '
     {:summary}
     <div class="wf-assistant">{:rows}</div>
 </div>
+</div>
 ';
 echo \util\VString::insert($tpl, [
+    'header' => $header,
     'title' => \V::app()->html->escape((string)($conv['title'] ?: 'A conversation')),
     'id' => \V::app()->html->escape((string)$conv['_id']),
     'agent' => \V::app()->html->escape($agent),

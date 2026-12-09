@@ -1,9 +1,17 @@
 <?php
 
-//the agents the user may talk to (AgentController::list)
+//the agents the user may talk to (AgentController::list); the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
 $this->pageTitle = 'Agents';
-echo \util\VString::insert('<div class="p-3"><div class="d-flex align-items-center mb-3"><h4 class="mb-0 flex-fill"><i class="bi bi-chat-dots me-2"></i>Agents</h4>{:all}</div>', [
+$header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
+    'expand' => (new \sys\html\BtnExpandSidebar())->render(),
+    'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
+	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => 'Agents' ],
+    ]]))->render(),
+]);
+echo $header;
+echo \util\VString::insert('<div class="main-body p-3"><div class="d-flex align-items-center mb-3"><h4 class="mb-0 flex-fill"><i class="bi bi-chat-dots me-2"></i>Agents</h4>{:all}</div>', [
     'all' => \V::app()->user->can('Account::update') ? '<a class="btn btn-sm btn-outline-secondary" href="/agent/conversations"><i class="bi bi-chat-left-text me-1"></i>All conversations</a>' : '',
 ]);
 if (!$agents) {

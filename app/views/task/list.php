@@ -17,6 +17,15 @@ $this->pageTitle = 'My tasks';
 })();
 JS);
 //CLD: 2026-12-03T13:01:20+02:00: .main-body scrolls (the page itself does not): a long list can be read to its end
+$header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
+    'expand' => (new \sys\html\BtnExpandSidebar())->render(),
+    'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
+	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => 'My tasks' ],
+    ]]))->render(),
+]);
+//the header (Expand sidebar while it is collapsed, the breadcrumbs) stays outside the part loaded again
+echo $header;
 echo "<div class='main-body p-3' id='task-list-page'><h4 class='mb-3'><i class='bi bi-person-check me-2'></i>My tasks</h4>";
 if (!$tasks) {
     echo "<div class='text-muted'>No open tasks for you.</div></div>";
