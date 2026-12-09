@@ -180,8 +180,9 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 
 	<!-- top menu -->
 	<div class="flex-shrink-0 px-2">
-	    <div class="dropdown mb-1">
-		<button type="button" class="btn btn-sm btn-outline-secondary w-100 text-start dropdown-toggle" id="newMenuBtn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-plus-lg me-1"></i>New</button>
+	    <?php //CLD: 2026-12-09T16:00:00Z: the New menu stands out: a primary button, the sidebar's only filled one ?>
+	    <div class="dropdown mt-1 mb-2">
+		<button type="button" class="btn btn-primary w-100 d-flex align-items-center dropdown-toggle fw-semibold" id="newMenuBtn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-plus-circle me-2"></i><span class="flex-fill text-start">New</span></button>
 		<div class="dropdown-menu py-0 bg-white w-100" aria-labelledby="newMenuBtn">
 		    <?php foreach ($newMenu as $item): ?>
 		    <a class="dropdown-item px-2" href="<?= \V::app()->html->escape($item['url']) ?>"<?php if ($item['post']): ?> data-method="post"<?php endif; ?>><i class="bi <?= $item['icon'] ?> me-2"></i><?= \V::app()->html->escape($item['label']) ?></a>
