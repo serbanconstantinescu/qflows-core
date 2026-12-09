@@ -180,9 +180,9 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 
 	<!-- top menu -->
 	<div class="flex-shrink-0 px-2">
-	    <?php //CLD: 2026-12-09T16:00:00Z: the New menu stands out: a primary button, the sidebar's only filled one ?>
+	    <?php //CLD: 2026-12-09T17:00:00Z: the New menu stands out: small, filled in the emphasis color (dark; light in the dark theme), the sidebar's only filled button ?>
 	    <div class="dropdown mt-1 mb-2">
-		<button type="button" class="btn btn-primary w-100 d-flex align-items-center dropdown-toggle fw-semibold" id="newMenuBtn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-plus-circle me-2"></i><span class="flex-fill text-start">New</span></button>
+		<button type="button" class="btn btn-sm w-100 d-flex align-items-center dropdown-toggle" style="--bs-btn-bg: var(--bs-emphasis-color); --bs-btn-color: var(--bs-body-bg); --bs-btn-border-color: var(--bs-emphasis-color); --bs-btn-hover-bg: var(--bs-secondary-color); --bs-btn-hover-color: var(--bs-body-bg); --bs-btn-hover-border-color: var(--bs-secondary-color); --bs-btn-active-bg: var(--bs-secondary-color); --bs-btn-active-color: var(--bs-body-bg); --bs-btn-active-border-color: var(--bs-secondary-color)" id="newMenuBtn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-plus-lg me-2"></i><span class="flex-fill text-start">New</span></button>
 		<div class="dropdown-menu py-0 bg-white w-100" aria-labelledby="newMenuBtn">
 		    <?php foreach ($newMenu as $item): ?>
 		    <a class="dropdown-item px-2" href="<?= \V::app()->html->escape($item['url']) ?>"<?php if ($item['post']): ?> data-method="post"<?php endif; ?>><i class="bi <?= $item['icon'] ?> me-2"></i><?= \V::app()->html->escape($item['label']) ?></a>
