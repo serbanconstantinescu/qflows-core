@@ -244,7 +244,7 @@ class SysCommand extends \sys\BaseController {
 	$this->report($exe);
     }
 
-    //CLD: 2026-11-30T20:00:00Z: every execution deleted, with what goes with them: their values (collection execution_values and the GridFS bucket of the versions before
+    //CLD: 2026-12-12T12:00:00Z: every execution deleted, with what goes with them: their variables (collection execution_values; the GridFS bucket of the versions before
     //0.99.991), the execution log, the AI steps' traces, the daemon's jobs that would start or resume one; the open tasks of the workflows cancelled. Without --yes: the counts
     //only. Through the collections (deleteMany, drop: no model hooks, no audit entries). Run it with the daemon stopped (a running execution would save itself again)
     public function deleteExecutions($req = null, $resp = null) {
@@ -254,7 +254,7 @@ class SysCommand extends \sys\BaseController {
 	$jobs = [ 'job_spec' => [ '$in' => [ '\\util\\Scheduler::start', '\\util\\Scheduler::resume' ] ] ];
 	$plan = [
 	    [ \models\wf\WfExecution::_collection(), [], 'executions' ],
-	    [ \models\wf\WfExecutionValue::_collection(), [], 'their values' ],
+	    [ \models\wf\WfExecutionValue::_collection(), [], 'their variables' ],
 	    [ 'execution_values.files', null, 'their values in GridFS (files)' ],
 	    [ 'execution_values.chunks', null, 'their values in GridFS (chunks)' ],
 	    [ \models\ExecutionLog::_collection(), [], 'execution log entries' ],

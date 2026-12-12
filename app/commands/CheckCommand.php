@@ -455,7 +455,7 @@ class CheckCommand extends \sys\BaseController {
 	$exe = $this->runFlow('loop empty list', $one('{{ [] }}'));
 	$this->check('empty list: no pass', [ 'end', 0, null ], [ $exe?->state, $var($exe, 'loop')['count'] ?? null, $var($exe, 'in') ]);
 	foreach([ [ '{{ "abc" }}', [], 'Loop: List does not give a list (it gives string)' ], [ '{{ ({a: 1}) }}', [], 'Loop: List does not give a list (it gives an object)' ],
-	    [ '{{ big }}', [ 'big' => range(1, 1001) ], 'Loop: the list has 1001 items, at most 1000' ] ] as [ $list, $vars, $want ]) {
+	    [ '{{ big }}', [ 'big' => range(0, \data\Constants::LOOP_MAX_ITEMS) ], 'Loop: the list has ' . (\data\Constants::LOOP_MAX_ITEMS + 1) . ' items, at most ' . \data\Constants::LOOP_MAX_ITEMS ] ] as [ $list, $vars, $want ]) {
 	    $exe = $this->runFlow("loop {$list}", $one($list), $vars);
 	    $this->check("list error {$list}", [ 'error', $want ], [ $exe?->state, $exe?->error ]);
 	}
@@ -674,7 +674,8 @@ class CheckCommand extends \sys\BaseController {
 		$n('s', 'app::set', [ 'variable' => 'vars', 'value' => 'x' ]), $e('e1', 'm', 's') ]), fn($m) => str_contains($m, '`vars` is the name of the project variables')));
 	    if ($tools = self::mcpTools()) {
 		try {
-		    $tools::call('run_workflow', [ 'workflow' => 'Check: vars run', 'variables' => [ 'vars' => 1 ] ], $this->project, false);
+		    //CLD: 2026-12-12T12:00:00Z: by its id: older workflows of the same name may be in the project
+		    $tools::call('run_workflow', [ 'workflow' => (string)$exe?->wf, 'variables' => [ 'vars' => 1 ] ], $this->project, false);
 		    $this->fail('reserved: run_workflow with `vars` not refused');
 		} catch (\ErrorException $ex) {
 		    $this->check('reserved: run_workflow refuses a variable `vars`', 'variables: `vars` is the name of the project variables', $ex->getMessage());
@@ -10711,139 +10712,146 @@ class CheckCommand extends \sys\BaseController {
 	}
     }
 
-    //CLD: 2026-11-30T12:00:00Z: an execution's large values stored apart (models\wf\WfExecutionValue): small ones in the document, large ones as parts and a marker, read when
-    //used, a list appended keeps its full parts, an unchanged save writes nothing, a value that shrinks or goes back into the document, a string over 16 MB in parts (cut at a
-    //character), a saved execution whose values were not read keeps them, the panel's partial read, a Loop's large result, delete and sweep
+    //CLD: 2026-12-12T12:00:00Z: an execution's variables as records, whole (models\wf\WfExecutionValue), its steps in its document (only those that changed written): the
+    //variables read when used, an unchanged save writes nothing, one variable set keeps the others, a removed variable's record gone, a variable over VALUE_MAX fails the run,
+    //the panel's preview (sizes, a text's beginning; open ones whole), a Loop's variable current while it runs (nothing large on its step), a save of a killed run refused,
+    //sweep, delete, and the migration of the documents of before (it migrates every such execution of the database and removes every part)
     private function suiteValues() {
 	$om = \V::app()->om;
 	$E = \models\wf\WfExecution::class;
 	$V = \models\wf\WfExecutionValue::class;
 	$n = [ self::class, 'node' ];
+	$e = [ self::class, 'edge' ];
+	$coll = \V::app()->mongo->selectCollection($V::_database(), $V::_collection());
+	$exes = \V::app()->mongo->selectCollection($E::_database(), $E::_collection());
 	$raw = fn($exe) => $om->findOne('WfExecution', [ '_id' => $exe->_id ], [ 'arrays' => true ]);
-	$parts = fn($exe) => $om->count('WfExecutionValue', [ 'execution' => $exe->_id ]);
-	$ids = fn($m) => array_map('strval', $E::isStored($m) ? $V::ids($m['__parts']) : []);
+	$rec = fn($exe, $key) => $coll->findOne([ 'execution' => $exe->_id, 'key' => $key ], [ 'typeMap' => \sys\Mongo::TYPEMAP ]);
+	$val = fn($exe, $key) => $rec($exe, $key)['v'] ?? null;
 	//a list of $count items of about $size bytes each
 	$list = fn($count, $size = 250) => array_map(fn($i) => [ 'i' => $i, 's' => str_repeat(chr(97 + $i % 26), $size) ], range(0, $count - 1));
 
-	$exe = $this->runFlow('values', [ $n('m', 'trigger::manual') ]);
+	$exe = $this->runFlow('values', [ $n('m', 'trigger::manual'), $n('s', 'app::set', [ 'variable' => 'greeting', 'value' => 'hello' ]), $e('e1', 'm', 's') ]);
 	if (!$exe)
 	    return;
 	$this->check('the execution ran', 'end', $exe->state);
 
-	//small: in the document; large: a marker, its parts, their ids in stored_values
+	//the document: the steps (their config), no variables; a record per variable
+	$doc = $raw($exe);
+	$this->check('document: the steps, no variables; the variable\'s record', [ false, 'greeting', 'done', 'hello' ],
+	    [ array_key_exists('variables', $doc), $doc['nodes']['s']['config']['variable'] ?? null, $doc['nodes']['s']['state'] ?? null, $val($exe, 'v:greeting') ]);
+	$this->check('reloaded: the steps with their config, the variables read when used', [ 'greeting', [], 'hello' ],
+	    [ $om->findById('WfExecution', (string)$exe->_id)->__nodes['s']->config['variable'] ?? null, $om->findById('WfExecution', (string)$exe->_id)->data()['variables'] ?? null,
+		$om->findById('WfExecution', (string)$exe->_id)->getVariable('greeting') ]);
+	//one step changed: only it written (its path), the others as they were
+	$one = $om->findById('WfExecution', (string)$exe->_id);
+	$exes->updateOne([ '_id' => $exe->_id ], [ '$set' => [ 'nodes.m.title' => 'changed in the database' ] ]);
+	$one->__nodes['s']->title = 'renamed';
+	$one->save();
+	$doc = $raw($exe);
+	$this->check('one step changed: only it written', [ 'renamed', 'changed in the database' ], [ $doc['nodes']['s']['title'] ?? null, $doc['nodes']['m']['title'] ?? null ]);
+
+	//a large variable: whole in its record; read back
 	$big = $list(3000);
+	$exe = $om->findById('WfExecution', (string)$exe->_id);
 	$exe->setVariable('small', [ 1, 2, 3 ]);
 	$exe->setVariable('big', $big);
 	$exe->save();
-	$doc = $raw($exe);
-	$m = $doc['variables']['big'] ?? null;
-	$this->check('small: in the document', [ 1, 2, 3 ], $doc['variables']['small'] ?? null);
-	$this->check('large: a marker (list, its count, its parts)', [ true, 'list', true, 3000, $parts($exe) ], [ $E::isStored($m), $m['type'] ?? null, $m['list'] ?? null, $m['n'] ?? null, count($ids($m)) ]);
-	$this->check('large: stored_values names its parts', $ids($m), array_map('strval', (array)($doc['stored_values'] ?? [])));
-	$this->check('large: over 1 MB, in more than one part', true, count($ids($m)) > 1);
+	$this->check('variables: whole in their records, read back', [ [ 1, 2, 3 ], 3000, true ],
+	    [ $val($exe, 'v:small'), count((array)$val($exe, 'v:big')), $om->findById('WfExecution', (string)$exe->_id)->getVariable('big') === $big ]);
 
-	//read when used: the marker until then, the value after
+	//an unchanged save writes nothing; one variable set keeps the others
 	$again = $om->findById('WfExecution', (string)$exe->_id);
-	$this->check('reloaded: not read before use', true, $E::isStored($again->data()['variables']['big'] ?? null));
-	$this->check('reloaded: read when used', [ true, true ], [ $again->getVariable('big') === $big, $again->variables['small'] === [ 1, 2, 3 ] ]);
-
-	//an unchanged save writes nothing
+	//marked in the database: an unchanged save that wrote it would take the mark away
+	$again->getVariable('big');
+	$coll->updateOne([ 'execution' => $exe->_id, 'key' => 'v:big' ], [ '$set' => [ 'mark' => 1 ] ]);
 	$again->log(null, 'unchanged values');
 	$again->save();
-	$this->check('unchanged save: the same parts', [ $ids($m), count($ids($m)) ], [ $ids($raw($exe)['variables']['big'] ?? null), $parts($exe) ]);
-
-	//appended: the full parts kept, the last one and the new items written, the replaced part deleted
-	$grown = array_merge($big, $list(50));
-	$again->setVariable('big', $grown);
-	$again->save();
-	$m2 = $raw($exe)['variables']['big'] ?? null;
-	$before = $ids($m);
-	$this->check('appended: the parts but the last kept', array_slice($before, 0, -1), array_slice($ids($m2), 0, count($before) - 1));
-	$this->check('appended: the last part rewritten, the replaced one deleted', [ false, count($ids($m2)), 3050 ],
-	    [ in_array(end($before), $ids($m2), true), $parts($exe), $m2['n'] ?? null ]);
-	$this->check('appended: read back', true, $om->findById('WfExecution', (string)$exe->_id)->getVariable('big') === $grown);
-
-	//saved without its values read (e.g. a task completed: TaskController queues the run): the markers and the parts kept
+	$this->check('unchanged save: the record not written', 1, $rec($exe, 'v:big')['mark'] ?? null);
 	$plain = $om->findById('WfExecution', (string)$exe->_id);
-	$plain->setVariable('note', 'set without reading the others');
+	$plain->setVariable('note', 'set on its own');
 	$plain->save();
-	$doc = $raw($exe);
-	$this->check('not read, saved: the markers, parts and stored_values kept', [ $ids($m2), count($ids($m2)), $ids($m2) ],
-	    [ $ids($doc['variables']['big'] ?? null), $parts($exe), array_map('strval', (array)($doc['stored_values'] ?? [])) ]);
+	$this->check('one set: the others kept', [ 3000, [ 1, 2, 3 ], 'set on its own' ], [ count((array)$val($exe, 'v:big')), $val($exe, 'v:small'), $val($exe, 'v:note') ]);
 
-	//a map and a string: one part each, read back
-	$map = [ 'name' => 'x', 'rows' => $list(1500), 7 => 'seven' ];
-	$text = str_repeat('ăîșț ', 60000);
-	$again = $om->findById('WfExecution', (string)$exe->_id);
-	$again->setVariable('map', $map);
-	$again->setVariable('text', $text);
-	$again->save();
-	$doc = $raw($exe);
-	$this->check('map, string: one part each', [ 'map', 1, 'string', 1 ], [ $doc['variables']['map']['type'] ?? null, count($ids($doc['variables']['map'] ?? null)),
-	    $doc['variables']['text']['type'] ?? null, count($ids($doc['variables']['text'] ?? null)) ]);
+	//the panel: closed ones as sizes (not read), a long text its beginning and length, open ones whole
+	$plain->setVariable('text', str_repeat('ăîșț ', 30000));
+	$plain->setVariable('map', [ 'a' => 1, 'b' => 2 ]);
+	$plain->save();
+	$pv = [];
+	foreach($V::preview($exe->_id, [ 'small' ], 1000) as [ $name, $v ])
+	    $pv[$name] = $v;
+	$this->check('panel preview: a list, a map, a text, an open one, a plain one', [ [ '__preview' => 'list', 'n' => 3000 ], [ '__preview' => 'map', 'n' => 2 ], [ 'text', 1000, 150000 ], [ 1, 2, 3 ], 'hello' ],
+	    [ $pv['big'] ?? null, $pv['map'] ?? null, [ $pv['text']['__preview'] ?? null, mb_strlen((string)($pv['text']['text'] ?? '')), $pv['text']['len'] ?? null ], $pv['small'] ?? null, $pv['greeting'] ?? null ]);
+
+	//a variable removed: its record gone
 	$back = $om->findById('WfExecution', (string)$exe->_id);
-	$this->check('map, string: read back', [ true, true ], [ $back->getVariable('map') == $map, $back->getVariable('text') === $text ]);
-
-	//a map of few entries, one larger than a part: that entry stored as its own parts (nested), read back
-	$nested = [ 'rows' => $list(6000), 'count' => 6000 ];
-	$back->setVariable('nested', $nested);
-	$back->save();
-	$mn = $raw($exe)['variables']['nested'] ?? null;
-	$this->check('nested: one part, the large entry nested in it', [ 'map', 1, true ], [ $mn['type'] ?? null, count($mn['__parts'] ?? []), !empty($mn['__parts'][0]['sub'] ?? []) ]);
-	$this->check('nested: its parts and the nested ones named, read back', [ $parts($exe) - count($ids($raw($exe)['variables']['text'] ?? null)) - count($ids($raw($exe)['variables']['map'] ?? null)) - count($ids($raw($exe)['variables']['big'] ?? null)), true ],
-	    [ count($ids($mn)), $om->findById('WfExecution', (string)$exe->_id)->getVariable('nested') == $nested ]);
-	$back = $om->findById('WfExecution', (string)$exe->_id);
-	$back->getVariable('nested');
-	$back->setVariable('nested', null);
-	$back->save();
-
-	//the panel: an open list reads only the parts holding the entries shown
-	$first = \models\wf\WfExecutionValue::assemble($m2, null, 10);
-	$this->check('panel: the first part only', [ true, (int)$m2['__parts'][0]['n'], $grown[0] ], [ count($first) < 3050, count($first), $first[0] ?? null ]);
-
-	//small again: back in the document, its parts deleted; a variable removed: its parts deleted
-	$back->setVariable('big', [ 'small now' ]);
 	$vars = $back->variables;
 	unset($vars['map']);
 	$back->variables = $vars;
 	$back->save();
-	$doc = $raw($exe);
-	$this->check('shrunk: in the document; removed: gone', [ [ 'small now' ], false ], [ $doc['variables']['big'] ?? null, array_key_exists('map', $doc['variables'] ?? []) ]);
-	$this->check('shrunk, removed: only the string\'s part left', [ 1, $ids($doc['variables']['text'] ?? null) ], [ $parts($exe), array_map('strval', (array)($doc['stored_values'] ?? [])) ]);
+	$this->check('removed: no record', null, $rec($exe, 'v:map'));
 
-	//over 16 MB (one document's limit): a string in parts, cut at a character
-	$huge = str_repeat('é', 8500000);
-	$back->setVariable('huge', $huge);
-	$back->save();
-	$mh = $raw($exe)['variables']['huge'] ?? null;
-	$this->check('over 16 MB: saved in parts of at most 1 MB', [ 'end', true, true ], [ $raw($exe)['state'] ?? null, count($ids($mh)) >= 17,
-	    max(array_column($mh['__parts'] ?? [ [ 'bytes' => 0 ] ], 'bytes')) <= $V::PART_BYTES ]);
-	$this->check('over 16 MB: read back whole', true, $om->findById('WfExecution', (string)$exe->_id)->getVariable('huge') === $huge);
-	unset($huge);
+	//over VALUE_MAX: the run fails naming the variable, its value replaced by a note
+	$back->setVariable('huge', str_repeat('é', 8500000));
+	$saved = $back->save();
+	$this->check('over the limit: the run fails, the value replaced by a note', [ true, 'error', true, true ],
+	    [ $saved, $raw($exe)['state'] ?? null, str_contains((string)($raw($exe)['error'] ?? ''), '`huge` is too large'), str_starts_with((string)$val($exe, 'v:huge'), '(removed: ') ]);
 
-	//sweep: an old part no execution names goes, a young one stays (a save may be going on), the execution's own stay
-	$coll = \V::app()->mongo->selectCollection($V::_database(), $V::_collection());
-	$old = new \MongoDB\BSON\ObjectId(sprintf('%08x', time() - $V::SWEEP_AGE - 60) . '0000000000000001');
-	$young = new \MongoDB\BSON\ObjectId();
-	$coll->insertMany([ [ '_id' => $old, 'execution' => $exe->_id, 'aid' => $exe->aid, 'path' => 'check', 'v' => 'orphan' ],
-	    [ '_id' => $young, 'execution' => $exe->_id, 'aid' => $exe->aid, 'path' => 'check', 'v' => 'young' ] ]);
-	$own = $parts($exe) - 2;
-	$V::sweep();
-	$this->check('sweep: the old orphan gone, the young one and the execution\'s parts kept', [ 0, 1, $own ],
-	    [ $om->count('WfExecutionValue', [ '_id' => $old ]), $om->count('WfExecutionValue', [ '_id' => $young ]), $parts($exe) - 1 ]);
+	//a run killed meanwhile: its save refused (the cancel kept)
+	$k = $om->findById('WfExecution', (string)$exe->_id);
+	$exes->updateOne([ '_id' => $exe->_id ], [ '$set' => [ 'state' => 'cancel' ] ]);
+	$k->log(null, 'after the kill');
+	$this->check('killed meanwhile: the filtered save refused, the cancel kept', [ false, 'cancel' ],
+	    [ $k->save([ 'filter' => [ 'state' => [ '$ne' => 'cancel' ] ] ]), $raw($exe)['state'] ?? null ]);
 
-	//delete: every part of the execution, also the young orphan
-	$om->findById('WfExecution', (string)$exe->_id)->delete();
-	$this->check('delete: its parts gone', 0, $parts($exe));
-
-	//a Loop's large result: stored apart at the end of the run, read back
-	$e = [ self::class, 'edge' ];
+	//a Loop: its variable current while it runs (the passes done, the results so far), nothing large on its step
 	$run = $this->runFlow('values loop', [ $n('m', 'trigger::manual'), $n('L', 'core::loop', [ 'list' => '{{ rows }}', 'collect' => '{{ item.s }}' ]),
-	    $n('s', 'app::set', [ 'variable' => 'last', 'value' => '{{ index }}' ], 'L'), $e('e1', 'm', 'L') ], [ 'rows' => $list(900, 400) ]);
-	$loop = $run ? $raw($run)['variables']['loop'] ?? null : null;
-	$this->check('Loop: its result stored apart', [ 'end', true ], [ $run?->state, $E::isStored($loop) ]);
-	$this->check('Loop: read back', [ 900, str_repeat('b', 400) ], [ count($run ? (array)($om->findById('WfExecution', (string)$run->_id)->getVariable('loop')['results'] ?? []) : []),
-	    $run ? ($om->findById('WfExecution', (string)$run->_id)->getVariable('loop')['results'][1] ?? null) : null ]);
+	    $n('s', 'app::set', [ 'variable' => 'seen', 'value' => '{{ loop.count }}/{{ loop.results.length }}' ], 'L'), $e('e1', 'm', 'L') ], [ 'rows' => $list(900, 400) ]);
+	if ($run) {
+	    $steps = $raw($run)['nodes']['L'] ?? [];
+	    $this->check('Loop: its variable current in the passes, whole at the end, its step without list or results', [ 'end', '899/899', 900, 900, str_repeat('b', 400), [] ],
+		[ $run->state, $val($run, 'v:seen'), $val($run, 'v:loop')['count'] ?? null, count((array)($val($run, 'v:loop')['results'] ?? [])),
+		    $val($run, 'v:loop')['results'][1] ?? null, array_values(array_intersect(array_keys($steps), [ 'items', 'results', 'failures' ])) ]);
+	}
+
+	//sweep: the records of an execution never written go, those of one written stay
+	$ghost = new \MongoDB\BSON\ObjectId();
+	$coll->insertOne([ '_id' => new \MongoDB\BSON\ObjectId(sprintf('%08x', time() - $V::SWEEP_AGE - 60) . '0000000000000002'), 'execution' => $ghost, 'aid' => $exe->aid, 'key' => 'v:x', 'v' => 1 ]);
+	$own = $coll->countDocuments([ 'execution' => $exe->_id ]);
+	$V::sweep();
+	$this->check('sweep: a never written execution\'s record gone, the others kept', [ 0, $own ], [ $coll->countDocuments([ 'execution' => $ghost ]), $coll->countDocuments([ 'execution' => $exe->_id ]) ]);
+
+	//delete: every record of the execution
+	$om->findById('WfExecution', (string)$exe->_id)->delete();
+	$this->check('delete: its records gone', 0, $coll->countDocuments([ 'execution' => $exe->_id ]));
+
+	//the migration: a document of before (variables in it, one in parts; a running Loop with its list, results and skipped items on its step; a step's field in parts)
+	if (!$run)
+	    return;
+	$mig = $E::startFor($om->findById('Workflow', (string)$this->created[count($this->created) - 1]), 'console');
+	$mig->save();
+	$partId = new \MongoDB\BSON\ObjectId();
+	$nestedId = new \MongoDB\BSON\ObjectId();
+	$stepPart = new \MongoDB\BSON\ObjectId();
+	$marker = fn($parts, $type, $n) => [ '__parts' => $parts, 'type' => $type, 'bytes' => 20, 'list' => $type === 'list', 'n' => $n ];
+	$coll->insertMany([
+	    [ '_id' => $nestedId, 'execution' => $mig->_id, 'aid' => $mig->aid, 'path' => '["v","old"]', 'v' => [ 'deep' ] ],
+	    [ '_id' => $partId, 'execution' => $mig->_id, 'aid' => $mig->aid, 'path' => '["v","old"]', 'v' => [ 'a', $marker([ [ 'id' => $nestedId, 'n' => 1, 'bytes' => 5, 'sub' => [] ] ], 'list', 1) ] ],
+	    [ '_id' => $stepPart, 'execution' => $mig->_id, 'aid' => $mig->aid, 'path' => '["n","s","other"]', 'v' => 'long text' ] ]);
+	$coll->deleteMany([ 'execution' => $mig->_id, 'key' => [ '$exists' => true ] ]);
+	$exes->updateOne([ '_id' => $mig->_id ], [ '$set' => [ 'state' => 'sleep',
+	    'variables' => [ 'small' => 'x', 'old' => $marker([ [ 'id' => $partId, 'n' => 2, 'bytes' => 20, 'sub' => [ $nestedId ] ] ], 'list', 2) ], 'stored_values' => [ $partId, $nestedId, $stepPart ],
+	    'nodes.L.active' => true, 'nodes.L.index' => 2, 'nodes.L.items' => [ 1, 2, 3 ], 'nodes.L.results' => [ 'r0' ], 'nodes.L.failures' => [ [ 'index' => 1, 'step' => 's', 'error' => 'x' ] ],
+	    'nodes.s.other' => $marker([ [ 'id' => $stepPart, 'n' => null, 'bytes' => 9, 'sub' => [] ] ], 'string', null) ] ]);
+	$summary = \util\Migrations::run([ 'id' => 'executionValues', 'version' => '0.99.1025', 'label' => '', 'method' => 'executionValues' ]);
+	$doc = $raw($mig);
+	$this->check('migration: the variables as records (the one in parts put together), the Loop\'s results and errors in its variable', [ 'x', [ 'a', [ 'deep' ] ],
+	    [ 'count' => 2, 'results' => [ 'r0' ], 'errors' => [ [ 'index' => 1, 'step' => 's', 'error' => 'x' ] ] ] ], [ $val($mig, 'v:small'), $val($mig, 'v:old'), $val($mig, 'v:loop') ]);
+	$this->check('migration: the document without variables, stored_values, the Loop\'s list / results / failures; the step\'s field in it; no parts left', [ false, false, [], 'long text', 0, true ],
+	    [ array_key_exists('variables', $doc), array_key_exists('stored_values', $doc), array_values(array_intersect(array_keys((array)($doc['nodes']['L'] ?? [])), [ 'items', 'results', 'failures' ])),
+		$doc['nodes']['s']['other'] ?? null, $coll->countDocuments([ 'path' => [ '$exists' => true ] ]), str_starts_with($summary, 'moved') ]);
+	$exes->updateOne([ '_id' => $mig->_id ], [ '$set' => [ 'state' => 'end' ] ]);
+	$om->findById('WfExecution', (string)$mig->_id)->delete();
+	$om->findById('WfExecution', (string)$run->_id)->delete();
     }
 
     //CLD: 2026-11-22T12:00:00+02:00: Log patterns (util\LogPatterns; no server): the formats (syslog, access, JSON, plain with a time), secrets masked, the variable parts

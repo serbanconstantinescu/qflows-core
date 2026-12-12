@@ -22,10 +22,10 @@ class WfExecution extends \sys\BaseModel {
 
 
     //node executions allowed per run() call: \data\Constants::RUN_MAX_STEPS
-    //a running execution is saved after a pass at most this often (s), so its progress shows (run())
-    const SAVE_EVERY = 2;
-    //and before a pass whose steps are not the ones saved (the designer shows the step running, not the one before it during a long step), at most this many
-    //times a second (a loop of quick steps)
+    //CLD: 2026-12-12T12:00:00Z: a running execution is saved after each pass (run()): its progress shows (the step about to run), a restart repeats at most the pass that was
+    //running. A pass that took SAVE_SLOW s or more (a call to a server, a file) is saved at once; quicker ones at most SAVE_RATE times a second (a loop of quick steps: a restart
+    //may repeat those since the last save)
+    const SAVE_SLOW = 0.02;
     const SAVE_RATE = 5;
     //a web request waiting for the result of a queued execution (waitFor): at most WAIT_RESULT s, checked every WAIT_POLL ms
     const WAIT_RESULT = 30;
@@ -33,11 +33,8 @@ class WfExecution extends \sys\BaseModel {
 
     //log entries kept per execution
     const MAX_LOG = 500;
-    //CLD: 2026-11-22T00:00:00Z: an execution too large to save (save()): its variables larger than this (bytes, as JSON) are replaced by a note
-    const SAVE_VALUE_MAX = 1048576;
-    //CLD: 2026-11-30T12:00:00Z: a variable or a step's field larger than this (bytes, as BSON) is stored apart (WfExecutionValue), the document keeps a marker
-    //(storageDocument, loadValues; WfExecutionValue::assemble reads it)
-    const STORE_VALUE_MIN = 262144;
+    //CLD: 2026-12-12T12:00:00Z: a variable larger than this (bytes, as BSON) fails the run (save(): the value replaced by a note); its record holds it (a document is at most 16 MB)
+    const VALUE_MAX = 15728640;
 
     //runtime objects, keyed by wfid
     public $__nodes = [];
@@ -45,15 +42,13 @@ class WfExecution extends \sys\BaseModel {
     //a test case running (util\agent\EvalContext; test_run says it is one): never saved
     public $__test = null;
 
-    //CLD: 2026-11-30T12:00:00Z: the values stored apart (path => [ parts, type, marker, hash, v ]: v, once read or written, is the value stored, so an unchanged one is known with ===
-    //(immediate for an array not written since) and neither encoded nor stored again), the parts written by the save going on, those to delete after it; the arrays kept in the
-    //document (kind => path => value: not encoded again to be measured while unchanged); the kinds whose stored values are not read yet ('v' variables, 'n' steps: loadValues)
-    private $stored = [];
-    private $written = [];
-    private $replaced = [];
-    private $inlineValues = [ 'v' => [], 'n' => [] ];
-    private $inlineSeen = [];
-    private $pending = [];
+    //CLD: 2026-12-12T12:00:00Z: what was saved, to write only what changed (=== : immediate for an array not written since): the variables (`v:<name>` => value, their
+    //records) and the steps (`n:<wfid>` => the step's data); the steps saved by the save going on (taken as saved once the document is written); whether the variables
+    //are read yet (loadValues); a variable larger than VALUE_MAX met by the save going on: [ name, bytes ] (save())
+    private $saved = [];
+    private $savingSteps = null;
+    private $varsPending = false;
+    private $tooLarge = null;
 
     //node executions in the current run()
     private $steps = 0;
@@ -123,207 +118,107 @@ class WfExecution extends \sys\BaseModel {
     public function beforeDelete() {
 	parent::beforeDelete();
 	\V::app()->hooks->applyHook('execution:before-delete', [ $this ]);
-	//CLD: 2026-11-30T12:00:00Z: its values stored apart: every part of the execution (by `execution`, not from the fields read: a find may have projected them out, e.g. Workflow::beforeDelete)
+	//CLD: 2026-12-12T12:00:00Z: its values: every record and part of the execution (by `execution`, not from the fields read: a find may have projected them out, e.g. Workflow::beforeDelete)
 	WfExecutionValue::removeFor($this->_id);
     }
 
-    //CLD: 2026-11-30T12:00:00Z: the values stored apart are read when used (loadValues): here only noted (their markers: a save keeps them, stored_values names their parts)
+    //CLD: 2026-12-12T12:00:00Z: the variables are records of their own (WfExecutionValue), read when used (getVariable, setVariable, expressionVariables, `variables`); the
+    //steps are in the document. What was read is kept as saved
     public function afterFind() {
 	parent::afterFind();
-	foreach($this->markers() as $kind => $list) {
-	    foreach($list as $path => $m)
-		$this->stored[$path] = [ 'parts' => $m['__parts'], 'type' => $m['type'], 'marker' => $m ];
-	    if ($list)
-		$this->pending[$kind] = true;
-	}
-    }
-
-    //the markers of the values stored apart, as in the document: [ 'v' => [ path => marker ], 'n' => [ path => marker ] ]
-    private function markers() {
-	$out = [ 'v' => [], 'n' => [] ];
-	foreach((is_array($this->_data['variables'] ?? null) ? $this->_data['variables'] : []) as $name => $v) {
-	    if (self::isStored($v))
-		$out['v'][json_encode([ 'v', (string)$name ])] = $v;
-	}
-	foreach((is_array($this->_data['nodes'] ?? null) ? $this->_data['nodes'] : []) as $wfid => $n) {
-	    foreach((is_array($n) ? $n : []) as $k => $v) {
-		if (self::isStored($v))
-		    $out['n'][json_encode([ 'n', (string)$wfid, (string)$k ])] = $v;
-	    }
-	}
-	return $out;
-    }
-
-    //CLD: 2026-11-30T12:00:00Z: the values stored apart of $kinds read (one query), in place of their markers: the variables when used (getVariable, expressionVariables, `variables`),
-    //the steps' fields when the run goes on (run, advance: only the steps read them; the Executions panel and the Overview read the steps' states, not their values)
-    public function loadValues(array $kinds = [ 'v', 'n' ]) {
-	$kinds = array_values(array_filter($kinds, fn($k) => !empty($this->pending[$k])));
-	if (!$kinds)
+	if (empty($this->_data['_id']))
 	    return;
-	foreach($kinds as $k)
-	    unset($this->pending[$k]);
-	$markers = array_intersect_key($this->markers(), array_flip($kinds));
-	$ids = [];
-	foreach($markers as $list) {
-	    foreach($list as $m)
-		array_push($ids, ...array_column($m['__parts'], 'id'));
+	$this->varsPending = true;
+	//a step's data can depend on the execution (as in beforeSave; a connection has none)
+	foreach($this->__nodes as $wfid => $node) {
+	    $node->exec = $this;
+	    $this->saved['n:' . $wfid] = $node->data();
 	}
-	$values = WfExecutionValue::read($ids);
-	if ($markers['v'] ?? []) {
-	    $vars = $this->_data['variables'];
-	    foreach($markers['v'] as $path => $m)
-		$vars[json_decode($path, true)[1]] = $this->loaded($path, $m, $values);
-	    $this->loadValue('variables', $vars);
-	}
-	if ($markers['n'] ?? []) {
-	    $nodes = $this->_data['nodes'];
-	    foreach($markers['n'] as $path => $m) {
-		[ , $wfid, $k ] = json_decode($path, true);
-		$nodes[$wfid][$k] = $this->loaded($path, $m, $values);
-		//the step objects were made from the markers (_init)
-		if (isset($this->__nodes[$wfid]))
-		    $this->__nodes[$wfid]->loadValue($k, $nodes[$wfid][$k]);
-	    }
-	    $this->loadValue('nodes', $nodes);
-	}
+	foreach($this->__edges as $wfid => $edge)
+	    $this->saved['n:' . $wfid] = $edge->data();
     }
 
-    //the value of marker $m at $path from the parts read; kept as stored (not written again unless it changes)
-    private function loaded($path, array $m, array $values) {
-	$v = WfExecutionValue::assemble($m, $values);
-	$this->stored[$path] = [ 'parts' => $m['__parts'], 'type' => $m['type'], 'marker' => $m, 'v' => $v ];
-	return $v;
+    //the variables, when not read yet (their records: one query)
+    public function loadValues() {
+	if (!$this->varsPending)
+	    return;
+	$this->varsPending = false;
+	$vars = [];
+	foreach(WfExecutionValue::records($this->_id) as [ $key, $v ]) {
+	    $vars[substr($key, 2)] = $v;
+	    $this->saved[$key] = $v;
+	}
+	//the empty ones _init set are not changes (a save would write them over the records)
+	unset($this->_updated['variables']);
+	$this->loadValue('variables', $vars);
     }
 
-    //the variables are read when used (loadValues)
+    //the variables are read when used (loadValues), also before they are set
     public function &__get($name) {
-	if ($name === 'variables' && !empty($this->pending['v']))
-	    $this->loadValues([ 'v' ]);
+	if ($name === 'variables')
+	    $this->loadValues();
 	return parent::__get($name);
     }
 
-    //the document written: the variables and the steps' fields larger than STORE_VALUE_MIN stored apart (storeValue), their parts' ids in stored_values
+    public function __set($name, $value = null) {
+	if ($name === 'variables')
+	    $this->loadValues();
+	parent::__set($name, $value);
+    }
+
+    //CLD: 2026-12-12T12:00:00Z: the document written: the variables that changed as their records, whole (written first, one bulk write; a removed variable's record deleted),
+    //not in the document; the steps that changed, each as nodes.<wfid> (an execution saved before; else, or a wfid not usable in a path, the whole map), taken as saved
+    //once the document is written (saveStored). The bulk write failed or a variable is larger than VALUE_MAX: \ErrorException, nothing taken as saved
     public function storageDocument(array $doc) {
 	$doc = parent::storageDocument($doc);
-	$paths = [];
-	if (is_array($doc['variables'] ?? null)) {
-	    $this->inlineSeen = [];
-	    foreach($doc['variables'] as $name => $v)
-		$doc['variables'][$name] = $this->storeValue('v', $paths[] = json_encode([ 'v', (string)$name ]), $v);
-	    $this->inlineValues['v'] = $this->inlineSeen;
-	    $this->dropStored('v', $paths);
+	$records = $savedVars = $removed = [];
+	$this->savingSteps = null;
+
+	$vars = array_key_exists('variables', $doc) && !$this->varsPending ? (is_array($doc['variables']) ? $doc['variables'] : []) : null;
+	unset($doc['variables']);
+	foreach($vars ?? [] as $name => $v) {
+	    $key = 'v:' . $name;
+	    if (array_key_exists($key, $this->saved) && $this->saved[$key] === $v)
+		continue;
+	    //measured as BSON (an array; a string by its length), that BSON written
+	    $bson = is_array($v) ? \MongoDB\BSON\Document::fromPHP([ 'v' => $v ]) : null;
+	    $bytes = $bson ? strlen((string)$bson) : (is_string($v) ? strlen($v) : 0);
+	    if ($bytes > self::VALUE_MAX) {
+		$this->tooLarge = [ (string)$name, $bytes ];
+		throw new \ErrorException('a variable larger than ' . self::VALUE_MAX . ' bytes');
+	    }
+	    $records[] = [ 'replaceOne' => [ [ 'execution' => $this->_id, 'key' => $key ], [ 'execution' => $this->_id, 'aid' => $this->aid, 'key' => $key,
+		'v' => $bson ? $bson->get('v') : $v ], [ 'upsert' => true ] ] ];
+	    $savedVars[$key] = $v;
 	}
-	if (is_array($doc['nodes'] ?? null)) {
-	    $this->inlineSeen = [];
+	foreach($vars === null ? [] : array_keys($this->saved) as $key) {
+	    if ($key[0] === 'v' && !array_key_exists(substr($key, 2), $vars)) {
+		$records[] = [ 'deleteOne' => [ [ 'execution' => $this->_id, 'key' => $key ] ] ];
+		$removed[] = $key;
+	    }
+	}
+
+	if (array_key_exists('nodes', $doc) && is_array($doc['nodes'])) {
+	    $changed = $saving = [];
 	    foreach($doc['nodes'] as $wfid => $n) {
-		foreach((is_array($n) ? $n : []) as $k => $v)
-		    $doc['nodes'][$wfid][$k] = $this->storeValue('n', $paths[] = json_encode([ 'n', (string)$wfid, (string)$k ]), $v);
+		if (!array_key_exists('n:' . $wfid, $this->saved) || $this->saved['n:' . $wfid] !== $n)
+		    $changed[$wfid] = $saving['n:' . $wfid] = $n;
 	    }
-	    $this->inlineValues['n'] = $this->inlineSeen;
-	    $this->dropStored('n', $paths);
+	    //by path unless a step saved before is gone (the whole map then)
+	    $gone = array_filter(array_keys($this->saved), fn($k) => $k[0] === 'n' && !array_key_exists(substr($k, 2), $doc['nodes']));
+	    $paths = $this->exists() && !$gone && !array_filter(array_keys($changed), fn($w) => !preg_match('/^[^.$][^.]*$/', (string)$w));
+	    if ($paths) {
+		unset($doc['nodes']);
+		foreach($changed as $wfid => $n)
+		    $doc['nodes.' . $wfid] = $n;
+	    }
+	    $this->savingSteps = $saving;
 	}
-	if (array_key_exists('variables', $doc) || array_key_exists('nodes', $doc)) {
-	    $ids = [];
-	    foreach($this->stored as $s)
-		array_push($ids, ...WfExecutionValue::ids($s['parts']));
-	    $doc['stored_values'] = $ids;
-	}
+
+	if ($records)
+	    WfExecutionValue::bulk($records);
+	$this->saved = array_merge(array_diff_key($this->saved, array_flip($removed)), $savedVars);
 	return $doc;
-    }
-
-    //value $v at $path (of $kind: 'v' variables, 'n' steps): as it is, or (larger than STORE_VALUE_MIN) stored apart (WfExecutionValue::write) and a marker in its place.
-    //CLD: 2026-11-30T12:00:00Z: a value unchanged since stored or measured (=== the one kept) is neither encoded nor written again, a marker not read yet (loadValues) is kept as
-    //it is: a save costs only for the values that changed; a list changed at its end writes its last part and what follows
-    private function storeValue($kind, $path, $v) {
-	$have = $this->stored[$path] ?? null;
-	if (self::isStored($v))
-	    return $v;
-	if ($have && array_key_exists('v', $have) && $have['v'] === $v)
-	    return $have['marker'];
-	$small = $this->inlineValues[$kind];
-	$bytes = null;
-	$hash = null;
-	if (!is_array($v) && !(is_string($v) && strlen($v) > self::STORE_VALUE_MIN))
-	    $bytes = -1;
-	elseif (array_key_exists($path, $small) && $small[$path] === $v)
-	    $bytes = 0;
-	elseif (is_array($v) && array_is_list($v) && ($have['type'] ?? null) === 'list' && array_key_exists('v', $have))
-	    //a stored list: written in parts (only the changed ones), not measured whole first; one that became small is kept in the document after it
-	    $bytes = null;
-	else {
-	    $bson = (string)\MongoDB\BSON\Document::fromPHP([ 'v' => $v ]);
-	    $bytes = strlen($bson);
-	    if ($bytes >= self::STORE_VALUE_MIN) {
-		$hash = md5($bson);
-		//the same content (e.g. set again from a copy): kept
-		if ($have && ($have['hash'] ?? null) === $hash) {
-		    $this->stored[$path]['v'] = $v;
-		    return $have['marker'];
-		}
-	    }
-	    unset($bson);
-	}
-	if ($bytes !== null && $bytes < self::STORE_VALUE_MIN) {
-	    if ($have) {
-		array_push($this->replaced, ...WfExecutionValue::ids($have['parts']));
-		unset($this->stored[$path]);
-	    }
-	    if ($bytes >= 0)
-		$this->inlineSeen[$path] = $v;
-	    return $v;
-	}
-	$w = WfExecutionValue::write($this, $path, $v, $have, $this->written, $this->replaced);
-	if ($bytes === null && $w['bytes'] < self::STORE_VALUE_MIN) {
-	    //a stored list now small: in the document, its parts just written dropped with the save
-	    array_push($this->replaced, ...WfExecutionValue::ids($w['parts']));
-	    unset($this->stored[$path]);
-	    $this->inlineSeen[$path] = $v;
-	    return $v;
-	}
-	$this->stored[$path] = [ 'parts' => $w['parts'], 'type' => $w['type'], 'marker' => $w['marker'], 'hash' => $hash, 'v' => $v ];
-	return $w['marker'];
-    }
-
-    //CLD: 2026-11-30T12:00:00Z: a value stored apart changed since (a save would write it again): run() leaves its progress saves out meanwhile, the next timed save stores it.
-    //Every save stays a whole state (the steps, tokens and values of one moment: a run continued after a restart starts from one), not newer steps with an older value
-    private function storedChanged() {
-	$vars = $this->_data['variables'] ?? [];
-	foreach($this->stored as $path => $s) {
-	    $p = json_decode($path, true);
-	    if ($p[0] === 'v') {
-		if (!is_array($vars) || !array_key_exists($p[1], $vars))
-		    continue;
-		$v = $vars[$p[1]];
-	    } else {
-		$el = $this->__nodes[$p[1]] ?? $this->__edges[$p[1]] ?? null;
-		if ($el === null)
-		    continue;
-		$el->exec = $this;
-		$d = $el->data();
-		if (!is_array($d) || !array_key_exists($p[2], $d))
-		    continue;
-		$v = $d[$p[2]];
-	    }
-	    if (!self::isStored($v) && (!array_key_exists('v', $s) || $s['v'] !== $v))
-		return true;
-	}
-	return false;
-    }
-
-    //the stored values under $kind ('v' variables, 'n' steps) no longer in $paths (a variable removed): deleted after the save
-    private function dropStored($kind, $paths) {
-	$keep = array_flip($paths);
-	foreach($this->stored as $path => $s) {
-	    if (json_decode($path, true)[0] === $kind && !isset($keep[$path])) {
-		array_push($this->replaced, ...WfExecutionValue::ids($s['parts']));
-		unset($this->stored[$path]);
-	    }
-	}
-    }
-
-    //a marker of a value stored apart (storeValue)
-    public static function isStored($v) {
-	return is_array($v) && is_array($v['__parts'] ?? null) && isset($v['type']) && count($v) == 5;
     }
 
     //a new execution (not saved) of workflow $wf's draft with the inputs of this finished one: the same trigger, input and first variables, so a change of the steps (e.g. a prompt)
@@ -350,14 +245,14 @@ class WfExecution extends \sys\BaseModel {
 
     public function beforeSave() {
 	parent::beforeSave();
-	//CLD: 2026-11-30T12:00:00Z: its id before the first save: the values stored apart by it name their execution (WfExecutionValue `execution`)
+	//CLD: 2026-12-12T12:00:00Z: its id before the first save: its variables' records name their execution (WfExecutionValue `execution`)
 	if (empty($this->_data['_id']))
 	    $this->_data['_id'] = new \MongoDB\BSON\ObjectId();
 
 	//nodes and edges back into `nodes`, with their runtime state
 	$nodes = [];
 	foreach($this->__nodes as $wfid => $node) {
-	    //CLD: 2026-11-22T00:00:00Z: a step's data can depend on the execution (models\node\NodeCoreLoop::data: the list kept only while it sleeps), also one saved without running
+	    //CLD: 2026-11-22T00:00:00Z: a step's data can depend on the execution (models\node\NodeCoreLoop::data: without its list), also one saved without running
 	    $node->exec = $this;
 	    $nodes[$wfid] = $node->data();
 	}
@@ -372,56 +267,38 @@ class WfExecution extends \sys\BaseModel {
 	}
     }
 
-    //CLD: 2026-11-30T12:00:00Z: an execution is one document (MongoDB: 16 MB at most), its values over STORE_VALUE_MIN stored apart (saveStored). One still too large to save
-    //(many smaller values) fails with the size and its largest variables, those over SAVE_VALUE_MAX replaced by a note and the loops' lists and results dropped, so that
-    //the failed state can be saved (not a run left `run` with the daemon's error)
+    //CLD: 2026-12-12T12:00:00Z: the execution's document holds its state, tokens, log, input and steps (its variables are records: storageDocument); one still too large
+    //to save (MongoDB: 16 MB at most: a huge input, many steps' settings) fails with the size, so that the failed state is saved (not a run left `run` with the daemon's error).
+    //$options['filter']: what the document must match too (BaseModel::save; run(): not killed meanwhile), false when it does not
+    //CLD: 2026-12-12T12:00:00Z: a variable larger than VALUE_MAX fails the run, the value replaced by a note
     public function save($options = []) {
+	$this->tooLarge = null;
 	try {
 	    return $this->saveStored($options);
 	} catch (\ErrorException $e) {
-	    if (!preg_match('/too large|larger than|BSONObj size/i', $e->getMessage()))
+	    if ($this->tooLarge === null && !preg_match('/too large|larger than|BSONObj size/i', $e->getMessage()))
 		throw $e;
 	}
-	$mb = fn($bytes) => number_format($bytes / 1048576, 1) . ' MB';
-	$sizes = [];
-	foreach((is_array($this->variables) ? $this->variables : []) as $name => $value)
-	    $sizes[$name] = strlen((string)json_encode($value, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
-	arsort($sizes);
-	$total = preg_match('/Document is (\d+) bytes/', $e->getMessage(), $m) ? (int)$m[1] : array_sum($sizes);
-	$largest = implode(', ', array_map(fn($name) => $name . ' (' . $mb($sizes[$name]) . ')', array_slice(array_keys($sizes), 0, 3)));
-	$vars = $this->variables;
-	foreach($sizes as $name => $bytes) {
-	    if ($bytes > self::SAVE_VALUE_MAX)
-		$vars[$name] = '(removed: ' . $mb($bytes) . ', too large to keep)';
+	if ($this->tooLarge !== null) {
+	    [ $name, $bytes ] = $this->tooLarge;
+	    $size = number_format($bytes / 1048576, 1) . ' MB, at most ' . number_format(self::VALUE_MAX / 1048576) . ' MB';
+	    $this->setVariable($name, '(removed: ' . $size . ')');
+	    $this->fail(null, 'the variable `' . $name . '` is too large (' . $size . ')');
+	    return $this->save($options);
 	}
-	$this->variables = $vars;
-	foreach($this->__nodes as $node) {
-	    if ($node instanceof \models\node\NodeCoreLoop) {
-		$node->items = null;
-		$node->results = null;
-		$node->active = false;
-	    }
-	}
-	$this->fail(null, 'the execution\'s data is too large to save (' . $mb($total) . ', at most 16 MB)' . ($largest !== '' ? '; the largest variables: ' . $largest : ''));
+	$size = preg_match('/(?:Document is|size:?) (\d+)/i', $e->getMessage(), $m) ? ' (' . number_format((int)$m[1] / 1048576, 1) . ' MB)' : '';
+	$this->fail(null, 'the execution\'s data is too large to save' . $size . ': its input and steps are at most 16 MB');
 	return $this->saveStored($options);
     }
 
-    //CLD: 2026-11-30T12:00:00Z: a save and its values stored apart (storageDocument): saved, the replaced parts are deleted; not saved, those just written are (as before it)
+    //a save; the project's open pages told
     private function saveStored($options) {
-	$before = $this->stored;
-	try {
-	    $ok = parent::save($options);
-	} catch (\Throwable $e) {
-	    $ok = $e;
-	}
-	$drop = $ok === true ? $this->replaced : $this->written;
-	if ($ok !== true)
-	    $this->stored = $before;
-	$this->written = $this->replaced = [];
-	WfExecutionValue::remove($drop);
-	if ($ok instanceof \Throwable)
-	    throw $ok;
-	//CLD: 2026-11-28T10:00:00Z: the project's open pages told (the designer's Executions panel and canvas: app.wfexecutions; the Overview, not of a test); while it runs at most SAVE_RATE a second (run);
+	$ok = parent::save($options);
+	//CLD: 2026-12-12T12:00:00Z: the steps written: taken as saved (not written: the next save writes them again)
+	if ($ok === true && $this->savingSteps)
+	    $this->saved = array_merge($this->saved, $this->savingSteps);
+	$this->savingSteps = null;
+	//CLD: 2026-11-28T10:00:00Z: the project's open pages told (the designer's Executions panel and canvas: app.wfexecutions, at most once a LIVE_MIN ms; the Overview, not of a test);
 	//with the events its steps held back (util\Daemon::push $every, e.g. a data table written in a loop)
 	\util\Daemon::flush();
 	if ($ok === true)
@@ -566,19 +443,21 @@ class WfExecution extends \sys\BaseModel {
     //serialized: ~20-40 ms per call with a list of 13000 items, three calls per loop pass); a write marks them changed, the save writes them
     //the project variables are credentials of type Variable (models\credential\CredentialVariable)
     public function expressionVariables() {
-	$this->loadValues([ 'v' ]);
+	$this->loadValues();
 	if ($this->projectVars === null)
 	    $this->projectVars = \models\credential\CredentialVariable::expressionValues($this->aid, $this->project);
 	return array_merge(is_array($this->_data['variables'] ?? null) ? $this->_data['variables'] : [], [ \models\credential\CredentialVariable::EXPRESSION_NAME => $this->projectVars ]);
     }
 
     public function getVariable($name, $default = null) {
-	$this->loadValues([ 'v' ]);
+	$this->loadValues();
 	$vars = is_array($this->_data['variables'] ?? null) ? $this->_data['variables'] : [];
 	return array_key_exists($name, $vars) ? $vars[$name] : $default;
     }
 
     public function setVariable($name, $value) {
+	//CLD: 2026-12-12T12:00:00Z: the others read first (a save writes the variables it holds)
+	$this->loadValues();
 	$vars = is_array($this->_data['variables'] ?? null) ? $this->_data['variables'] : [];
 	$vars[$name] = $value;
 	$this->_data['variables'] = $vars;
@@ -605,7 +484,7 @@ class WfExecution extends \sys\BaseModel {
     //their executions (queue). The execution log: changes made while running are recorded there (ExecutionLog::$execution, also when a user clicked Run), with
     //execution.start (a new execution; saved first, so the entry has its id) and how the run stopped (end / error / sleep)
     public function run() {
-	//CLD: 2026-11-30T12:00:00Z: the values stored apart, for the steps
+	//CLD: 2026-12-12T12:00:00Z: the variables (their records), for the steps
 	$this->loadValues();
 	$outer = [ \models\ExecutionLog::$execution, \models\ExecutionLog::$step ];
 	\models\ExecutionLog::$execution = $this;
@@ -632,55 +511,39 @@ class WfExecution extends \sys\BaseModel {
 		\models\ExecutionLog::$step = null;
 	    }
 
-	    //saved as running at once, then after the passes,
-	    //at most every SAVE_EVERY s (the designer's Executions panel shows the steps as they run)
+	    //saved as running at once, then after each pass (SAVE_SLOW, SAVE_RATE)
 	    if ($this->state == 'new') {
 		$this->state = 'run';
 		if (empty($this->start_at))
 		    $this->start_at = new \MongoDB\BSON\UTCDateTime();
 		$this->save();
 	    }
-	    $saved = microtime(true);
-	    //the steps the tokens were at when last saved, the times of the latest saves (SAVE_RATE)
-	    $savedTokens = json_encode($this->tokens);
-	    $recent = [ $saved ];
+	    //the times of the latest saves (SAVE_RATE)
+	    $recent = [ microtime(true) ];
 
 	    $this->steps = 0;
 	    while ($this->canRun()) {
-		//the steps about to run saved first (e.g. the trigger done in a few ms, then a long download: shown at the download while it runs)
-		//CLD: 2026-11-30T12:00:00Z: not while a value stored apart changed (storedChanged): it would be written SAVE_RATE times a second; the timed save below stores it
-		if ($this->state == 'run' && json_encode($this->tokens) !== $savedTokens && !$this->storedChanged()) {
-		    $now = microtime(true);
-		    $recent = array_values(array_filter($recent, fn($t) => $now - $t < 1));
-		    if (count($recent) < self::SAVE_RATE) {
-			//killed meanwhile: as below
-			if ($this->killed())
-			    return $this->state;
-			$this->save();
-			$saved = $recent[] = microtime(true);
-			$savedTokens = json_encode($this->tokens);
-			//CLD: 2026-11-22T00:00:00Z: failed by save() (too large to save): no more steps
-			if (!$this->canRun())
-			    break;
-		    }
-		}
+		$began = microtime(true);
 		$progress = $this->advance();
 		if (!$progress)
 		    break;
-		if ($this->state == 'run' && microtime(true) - $saved >= self::SAVE_EVERY) {
-		    //killed meanwhile (kill(), another process): stops here, not saved (would undo the kill)
-		    if ($this->killed())
-			return $this->state;
-		    $this->save();
-		    //$recent, $savedTokens
-		    $saved = $recent[] = microtime(true);
-		    $savedTokens = json_encode($this->tokens);
-		}
+		if ($this->state != 'run')
+		    continue;
+		$now = microtime(true);
+		$recent = array_values(array_filter($recent, fn($t) => $now - $t < 1));
+		if ($now - $began < self::SAVE_SLOW && count($recent) >= self::SAVE_RATE)
+		    continue;
+		//killed meanwhile (kill(), another process): stops here, not saved over (would undo the kill)
+		if (!$this->saveRunning())
+		    return $this->state;
+		$recent[] = microtime(true);
+		//CLD: 2026-11-22T00:00:00Z: failed by save() (too large to save): no more steps
+		if (!$this->canRun())
+		    break;
 	    }
 	    //as above
-	    if ($this->killed())
+	    if (!$this->saveRunning())
 		return $this->state;
-	    $this->save();
 
 	    \models\ExecutionLog::$step = null;
 	    switch($this->state) {
@@ -714,7 +577,7 @@ class WfExecution extends \sys\BaseModel {
     }
 
     //kill a running (or waiting) execution: `cancel` in the database (a targeted update: the process running it may save meanwhile; it stops at its next
-    //pass, see killed()), its daemon jobs removed (not run / queued again) and the worker running one stopped (util\Daemon::kill). $by: who killed it (the log). False when it no longer runs
+    //pass, see saveRunning()), its daemon jobs removed (not run / queued again) and the worker running one stopped (util\Daemon::kill). $by: who killed it (the log). False when it no longer runs
     public function kill($by = null) {
 	$now = new \MongoDB\BSON\UTCDateTime();
 	$message = 'killed' . ($by ? ' by ' . $by : '');
@@ -804,12 +667,12 @@ class WfExecution extends \sys\BaseModel {
 	return $ended + self::endLost($nested, $reason);
     }
 
-    //whether it was killed meanwhile (state `cancel` in the database; then also here)
-    private function killed() {
-	if (empty($this->_id) || !\V::app()->om->count('WfExecution', [ '_id' => $this->_id, 'aid' => $this->aid, 'state' => 'cancel' ]))
-	    return false;
+    //CLD: 2026-12-12T12:00:00Z: saved unless killed meanwhile (state `cancel` in the database: then also here, false), in the save's own write (BaseModel::save filter)
+    private function saveRunning() {
+	if ($this->save([ 'filter' => [ 'state' => [ '$ne' => 'cancel' ] ] ]) !== false)
+	    return true;
 	$this->state = 'cancel';
-	return true;
+	return false;
     }
 
     //---------------------------------------------------------------------------------------------------------------

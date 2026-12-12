@@ -4,11 +4,11 @@
     the loop runtime (user's choices): List = one expression giving a list (syntax `value`); one pass per item, one at a time: each pass runs the steps
 //inside the loop from its start step (the inner step without an incoming connection), with the item and its position in variables (names editable, default item / index);
 //a pass ends when no token is left inside the loop (WfExecution::stepLoops). On error inside a pass: stop the workflow (default) or skip the item (the error collected).
-//Collect (optional): an expression evaluated at the end of each pass, its values listed. After the last pass the loop continues on its output, with variable `loop` (name
-//editable) = { count, results, errors }; the item / index variables are removed. Wait steps inside work: the list and the position are kept with the execution
-//CLD: 2026-11-22T00:00:00Z: the list is saved with the execution only while it sleeps (data()): running, it stays in memory (the variable it comes from is saved anyway).
-//A run continued from a save without it (the daemon restarted meanwhile) evaluates List again: a list of another length fails the loop. When done, the results are in the
-//variable only (not in the step's data too)
+//Collect (optional): an expression evaluated at the end of each pass, its values listed. After the last pass the loop continues on its output; the item / index variables
+//are removed. Wait steps inside work: the position is kept with the execution
+//CLD: 2026-12-12T12:00:00Z: variable `loop` (name editable) = { count, results, errors } from the start of the loop, kept current after each pass (count: the passes done,
+//results: the Collect values, errors: the skipped items): the step's data stays small. The list is never saved with the execution (data()): it stays in memory, a run
+//continued from a save (a Wait inside, a restart) evaluates List again: a list of another length fails the loop
 */
 
 namespace models\node;
@@ -78,7 +78,7 @@ class NodeCoreLoop extends \models\wf\WfNode {
 		'label' => 'Result variable',
 		'required' => true,
 		'default' => 'loop',
-		'help' => 'After the loop: { count, results, errors }',
+		'help' => '{ count, results, errors }, current after each pass',
 		'validate' => $identifier,
 		'ui' => $nameUi,
 	    ],
@@ -120,7 +120,7 @@ class NodeCoreLoop extends \models\wf\WfNode {
     //after the loop: its result
     public static function outputVariables($config) {
 	$name = is_array($config) ? (string)($config['variable'] ?? 'loop') : 'loop';
-	return \util\Validator::isIdentifier($name) ? [ $name => [ 'type' => 'object', 'info' => 'the loop\'s result: { count, results, errors }', 'fields' => [
+	return \util\Validator::isIdentifier($name) ? [ $name => [ 'type' => 'object', 'info' => 'the loop\'s result: { count, results, errors }, current after each pass', 'fields' => [
 	    'count' => [ 'type' => 'number', 'info' => 'the passes' ],
 	    'results' => [ 'type' => 'array', 'info' => 'the Collect values, one per pass (none when Collect is empty)' ],
 	    'errors' => [ 'type' => 'array', 'info' => 'skipped items', 'items' => [ 'type' => 'object', 'fields' => [ 'index' => [ 'type' => 'number' ], 'step' => [ 'type' => 'string' ],
@@ -143,8 +143,7 @@ class NodeCoreLoop extends \models\wf\WfNode {
 	$this->items = $items;
 	$this->itemCount = count($items);
 	$this->index = -1;
-	$this->results = [];
-	$this->failures = [];
+	$this->exec->setVariable((string)$this->cfg('variable', 'loop'), [ 'count' => 0, 'results' => [], 'errors' => [] ]);
 	$this->active = true;
 	$this->exec->log($this->wfid, 'loop: ' . count($items) . ' item(s)');
 	return null;
@@ -162,10 +161,13 @@ class NodeCoreLoop extends \models\wf\WfNode {
 	}
 	$items = array_values($this->items);
 	$index = (int)$this->index;
-	if ($index >= 0 && empty($this->skipped) && trim((string)$this->cfg('collect', '')) !== '') {
-	    $results = is_array($this->results) ? $this->results : [];
-	    $results[] = \util\Expression::render((string)$this->cfg('collect', ''), $vars);
-	    $this->results = $results;
+	//a pass ended: counted, its Collect value listed
+	if ($index >= 0) {
+	    $result = $this->result();
+	    $result['count'] = $index + 1;
+	    if (empty($this->skipped) && trim((string)$this->cfg('collect', '')) !== '')
+		$result['results'][] = \util\Expression::render((string)$this->cfg('collect', ''), $vars);
+	    $this->exec->setVariable((string)$this->cfg('variable', 'loop'), $result);
 	}
 	$this->skipped = false;
 
@@ -183,12 +185,11 @@ class NodeCoreLoop extends \models\wf\WfNode {
 	$all = $this->exec->variables;
 	unset($all[(string)$this->cfg('itemVariable', 'item')], $all[(string)$this->cfg('indexVariable', 'index')]);
 	$this->exec->variables = $all;
-	$failures = is_array($this->failures) ? $this->failures : [];
-	$this->exec->setVariable((string)$this->cfg('variable', 'loop'), [ 'count' => count($items), 'results' => is_array($this->results) ? $this->results : [], 'errors' => $failures ]);
-	$this->exec->log($this->wfid, 'loop: done, ' . count($items) . ' pass(es)' . ($failures ? ', ' . count($failures) . ' skipped' : ''));
+	$result = $this->result();
+	$result['count'] = count($items);
+	$this->exec->setVariable((string)$this->cfg('variable', 'loop'), $result);
+	$this->exec->log($this->wfid, 'loop: done, ' . count($items) . ' pass(es)' . ($result['errors'] ? ', ' . count($result['errors']) . ' skipped' : ''));
 	$this->items = null;
-	$this->results = null;
-	$this->failures = null;
 	$this->active = false;
 	$this->state = 'done';
 	$this->runs = (int)$this->runs + 1;
@@ -196,19 +197,26 @@ class NodeCoreLoop extends \models\wf\WfNode {
 	return [ 0 ];
     }
 
-    //the step's data saved with the execution: without the list unless the execution sleeps (see above)
+    //the step's data saved with the execution: without the list (see above)
     public function data($data = null) {
 	$d = parent::data($data);
-	if ($data === null && is_array($d) && ($this->exec->state ?? null) !== 'sleep')
+	if ($data === null && is_array($d))
 	    unset($d['items']);
 	return $d;
     }
 
+    //the loop's variable so far: { count, results, errors }
+    private function result() {
+	$r = $this->exec->getVariable((string)$this->cfg('variable', 'loop'));
+	$r = is_array($r) ? $r : [];
+	return [ 'count' => (int)($r['count'] ?? 0), 'results' => is_array($r['results'] ?? null) ? $r['results'] : [], 'errors' => is_array($r['errors'] ?? null) ? $r['errors'] : [] ];
+    }
+
     //a step inside failed and the loop skips the item: the error is listed, the pass ends (its Collect is not evaluated)
     public function skip($stepTitle, $message) {
-	$failures = is_array($this->failures) ? $this->failures : [];
-	$failures[] = [ 'index' => (int)$this->index, 'step' => (string)$stepTitle, 'error' => (string)$message ];
-	$this->failures = $failures;
+	$result = $this->result();
+	$result['errors'][] = [ 'index' => (int)$this->index, 'step' => (string)$stepTitle, 'error' => (string)$message ];
+	$this->exec->setVariable((string)$this->cfg('variable', 'loop'), $result);
 	$this->skipped = true;
 	$this->exec->log($this->wfid, 'loop: item ' . (int)$this->index . ' skipped: ' . $message);
     }

@@ -34,6 +34,8 @@ class Migrations {
 	//CLD: 2026-12-07T12:00:00+02:00: one Assistant (0.99.1013): the designer's conversations (assistant_chats) and the ProjectChat plugin's (project_conversations) moved into
 	//models\assistant\AssistantConversation
 	[ 'id' => 'assistantConversations', 'version' => '0.99.1014', 'label' => 'the workflows\' Assistant conversations (assistant_chats) and the project chats (project_conversations) moved to assistant_conversations; the old collections dropped', 'method' => 'assistantConversations' ],
+	//CLD: 2026-12-12T12:00:00Z: an execution's variables as records of their own (models\wf\WfExecutionValue), saved after each pass
+	[ 'id' => 'executionValues', 'version' => '0.99.1025', 'label' => 'the executions\' variables moved to records in execution_values, the values in parts put together, a running Loop\'s results into its variable; stored_values and the parts dropped', 'method' => 'executionValues' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -351,5 +353,114 @@ class Migrations {
 	}
 	return ($dryRun ? 'would move ' : 'moved ') . "{$moved} workflow conversations and {$projects} project chats" . ($skipped ? ", {$skipped} left out (workflow gone, empty, or already there)" : '')
 	    . (array_intersect([ 'assistant_chats', 'project_conversations' ], $names) ? ($dryRun ? '; would drop ' : '; dropped ') . implode(', ', array_intersect([ 'assistant_chats', 'project_conversations' ], $names)) : '');
+    }
+
+    //every execution's variables moved to execution_values (one record each, `v:<name>`, whole); the values stored in parts by 0.99.991-0.99.1024 (a variable's, a step's
+    //field's) put together again (larger than VALUE_MAX: a note), a running Loop's results and skipped items (its step's results, failures) moved into its variable, its
+    //list (items) dropped (evaluated again); stored_values dropped, then every part and their index. One execution at a time, as lazy BSON (a document of up to 16 MB is not
+    //decoded: each variable is copied as BSON; a value in parts is written as soon as it is put together). Its records are written before its document changes: a failure is
+    //fixed by running it again
+    protected static function executionValues($dryRun) {
+	$db = \V::app()->mongo->selectDatabase(\models\wf\WfExecution::_database());
+	$exes = $db->selectCollection(\models\wf\WfExecution::_collection());
+	$values = $db->selectCollection(\models\wf\WfExecutionValue::_collection());
+	$filter = [ '$or' => [ [ 'variables' => [ '$exists' => true ] ], [ 'stored_values' => [ '$exists' => true ] ] ] ];
+	if ($dryRun)
+	    return 'would move the variables of ' . $exes->countDocuments($filter) . ' executions, then remove ' . $values->countDocuments([ 'path' => [ '$exists' => true ] ]) . ' parts';
+	$max = \models\wf\WfExecution::VALUE_MAX;
+	$note = fn($bytes) => '(removed: ' . number_format($bytes / 1048576, 1) . ' MB, at most ' . number_format($max / 1048576) . ' MB)';
+	//a marker of a value in parts ([ __parts => [ [ id, n, bytes, sub ] ], type, bytes, list, n ]) as PHP, else null
+	$marker = function($x) {
+	    if ($x instanceof \MongoDB\BSON\Document)
+		$x = $x->has('__parts') ? $x->toPHP(\sys\Mongo::TYPEMAP) : null;
+	    return is_array($x) && is_array($x['__parts'] ?? null) && isset($x['type']) && count($x) == 5 ? $x : null;
+	};
+	//its value from its parts (a nested marker's too: an item larger than a part); a missing part: a note
+	$assemble = function(array $m) use (&$assemble, $values, $marker) {
+	    $read = [];
+	    foreach($values->find([ '_id' => [ '$in' => array_column($m['__parts'], 'id') ] ], [ 'typeMap' => \sys\Mongo::TYPEMAP ]) as $d)
+		$read[(string)$d['_id']] = $d['v'] ?? null;
+	    $v = $m['type'] === 'string' ? '' : [];
+	    foreach($m['__parts'] as $p) {
+		$pv = $read[(string)$p['id']] ?? null;
+		if ($pv === null)
+		    return '(the stored value is missing)';
+		if ($m['type'] === 'string') {
+		    $v .= (string)$pv;
+		    continue;
+		}
+		foreach((array)$pv as $k => $x) {
+		    $x = $marker($x) ? $assemble($x) : $x;
+		    if ($m['type'] === 'list')
+			$v[] = $x;
+		    else
+			$v[$k] = $x;
+		}
+	    }
+	    return $v;
+	};
+	$ids = array_column(iterator_to_array($exes->find($filter, [ 'projection' => [ '_id' => 1 ], 'typeMap' => \sys\Mongo::TYPEMAP ]), false), '_id');
+	$moved = $records = 0;
+	foreach($ids as $id) {
+	    $doc = $exes->findOne([ '_id' => $id ], [ 'projection' => [ 'aid' => 1, 'variables' => 1, 'nodes' => 1 ], 'typeMap' => [ 'root' => 'bson' ] ]);
+	    if (!$doc)
+		continue;
+	    $aid = $doc->has('aid') ? $doc->get('aid') : null;
+	    $record = fn($name, $v) => [ 'execution' => $id, 'aid' => $aid, 'key' => 'v:' . $name, 'v' => $v ];
+	    $ops = [];
+	    $vars = $doc->has('variables') ? $doc->get('variables') : null;
+	    foreach($vars instanceof \MongoDB\BSON\Document ? $vars : [] as $name => $x) {
+		//one in parts: put together and written at once (not kept: a few of them would not fit in memory)
+		if ($m = $marker($x)) {
+		    $values->replaceOne([ 'execution' => $id, 'key' => 'v:' . $name ], $record($name, (int)$m['bytes'] > $max ? $note((int)$m['bytes']) : $assemble($m)), [ 'upsert' => true ]);
+		    $records++;
+		    continue;
+		}
+		$ops[] = [ 'replaceOne' => [ [ 'execution' => $id, 'key' => 'v:' . $name ], $record($name, $x), [ 'upsert' => true ] ] ];
+	    }
+	    //the steps: their fields in parts put together, a Loop's results / failures into its variable, its items dropped
+	    $set = $unset = [];
+	    $nodes = $doc->has('nodes') ? $doc->get('nodes') : null;
+	    foreach($nodes instanceof \MongoDB\BSON\Document ? $nodes : [] as $wfid => $node) {
+		if (!$node instanceof \MongoDB\BSON\Document)
+		    continue;
+		$fields = [];
+		foreach($node as $k => $x) {
+		    if (in_array($k, [ 'results', 'failures', 'items' ], true) || $marker($x))
+			$fields[$k] = ($m = $marker($x)) ? ((int)$m['bytes'] > $max ? $note((int)$m['bytes']) : $assemble($m)) : $x;
+		}
+		$loop = $node->has('fqname') && $node->get('fqname') === 'core::loop';
+		foreach($fields as $k => $v) {
+		    if ($loop && in_array($k, [ 'results', 'failures', 'items' ], true))
+			$unset["nodes.{$wfid}.{$k}"] = '';
+		    else
+			$set["nodes.{$wfid}.{$k}"] = $v instanceof \MongoDB\BSON\Document || $v instanceof \MongoDB\BSON\PackedArray ? $v->toPHP(\sys\Mongo::TYPEMAP) : $v;
+		}
+		if ($loop && $node->has('active') && $node->get('active') && ($node->has('results') || $node->has('failures'))) {
+		    $config = $node->has('config') && $node->get('config') instanceof \MongoDB\BSON\Document ? $node->get('config')->toPHP(\sys\Mongo::TYPEMAP) : [];
+		    $plain = fn($v) => $v instanceof \MongoDB\BSON\Document || $v instanceof \MongoDB\BSON\PackedArray ? $v->toPHP(\sys\Mongo::TYPEMAP) : $v;
+		    $name = (string)($config['variable'] ?? 'loop') ?: 'loop';
+		    $ops[] = [ 'replaceOne' => [ [ 'execution' => $id, 'key' => 'v:' . $name ], $record($name, [ 'count' => max(0, (int)($node->has('index') ? $node->get('index') : 0)),
+			'results' => is_array($r = $plain($fields['results'] ?? null)) ? array_values($r) : [], 'errors' => is_array($f = $plain($fields['failures'] ?? null)) ? array_values($f) : [] ]),
+			[ 'upsert' => true ] ] ];
+		}
+	    }
+	    if ($ops)
+		$values->bulkWrite($ops, [ 'ordered' => true ]);
+	    $update = [ '$unset' => $unset + [ 'variables' => '', 'stored_values' => '', 'step_parts' => '' ] ];
+	    if ($set)
+		$update['$set'] = $set;
+	    $exes->updateOne([ '_id' => $id ], $update);
+	    $moved++;
+	    $records += count($ops);
+	    unset($doc, $vars, $nodes, $ops, $set);
+	}
+	//every part is put together now
+	$parts = $values->deleteMany([ 'path' => [ '$exists' => true ] ])->getDeletedCount();
+	foreach($values->listIndexes() as $index) {
+	    if ($index->getName() === 'execution_1_path_1')
+		$values->dropIndex('execution_1_path_1');
+	}
+	return "moved the variables of {$moved} executions ({$records} records), removed {$parts} parts";
     }
 }

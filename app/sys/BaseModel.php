@@ -603,7 +603,8 @@ class BaseModel {
 
 	    //update
 	    try {
-		$result = $coll->updateOne(['_id' => $this->_data['_id'] ], $__update, [ 'upsert' => false ]);
+		//CLD: 2026-12-12T12:00:00Z: $options['filter']: what the document must match too (e.g. WfExecution: not cancelled meanwhile); not matched: false, as a document gone
+		$result = $coll->updateOne([ '_id' => $this->_data['_id'] ] + (array)($options['filter'] ?? []), $__update, [ 'upsert' => false ]);
 
 		if ($result->getMatchedCount() == 1) {
 		    $this->_updated = [];

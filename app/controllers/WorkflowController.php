@@ -538,11 +538,9 @@ class WorkflowController extends \sys\SignedInController {
 	$eid = (string)($req->query['execution'] ?? '');
 	if (!\util\Validator::rule('oid', $eid))
 	    \V::app()->error(400, 'malformed request: not oid');
-	//CLD: 2026-11-30T12:00:00Z: the variables as stored (raw: a value stored apart is its marker, read only when open: variablesView), not with the execution
-	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ], [ 'projection' => [ 'variables' => 0 ] ]);
+	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ]);
 	if (empty($exe))
 	    \V::app()->error(404, 'Not found');
-	$raw = \V::app()->om->findOne('WfExecution', [ '_id' => $exe->_id, 'aid' => $wf->aid ], [ 'arrays' => true, 'projection' => [ 'variables' => 1 ] ]);
 
 	$titles = [];
 	foreach((is_array($exe->nodes) ? $exe->nodes : []) as $wfid => $n) {
@@ -573,8 +571,15 @@ class WorkflowController extends \sys\SignedInController {
 	}
 	$more = $shown;
 	$view = [];
-	foreach((is_array($raw['variables'] ?? null) ? $raw['variables'] : []) as $name => $value)
-	    $view[] = [ (string)$name, $this->variablesView($value, [ (string)$name ], $open, $more) ];
+	//CLD: 2026-12-12T12:00:00Z: the variables from their records: those open in the panel whole, the others' sizes and texts' beginnings computed by MongoDB (not read)
+	$whole = [];
+	foreach(array_keys($open) as $p) {
+	    $path = json_decode($p, true);
+	    if (is_array($path) && count($path) == 1)
+		$whole[] = (string)$path[0];
+	}
+	foreach(\models\wf\WfExecutionValue::preview($exe->_id, $whole, self::VIEW_TEXT_ALL) as [ $name, $value ])
+	    $view[] = [ $name, $this->variablesView($value, [ $name ], $open, $more) ];
 	$resp->sendJSON([ 'execution' => $this->executionSummary($exe) + [ 'variables' => $view, 'log' => $log, 'run' => $this->runStatus($exe),
 	    'traces' => array_map(fn($t) => $this->traceSummary($t, $exe), $traces), 'traces_total' => $tracesTotal ] ]);
     }
@@ -584,14 +589,12 @@ class WorkflowController extends \sys\SignedInController {
     //characters, VIEW_TEXT_ALL when $more has it)
     private function variablesView($v, $path, $open, $more) {
 	$p = json_encode($path);
-	//CLD: 2026-11-30T12:00:00Z: stored apart (models\wf\WfExecution::storeValue): a closed object / list is the marker's size, else read; an open list only the parts holding the
-	//entries shown (its count from the marker)
-	$count = null;
-	if (\models\wf\WfExecution::isStored($v)) {
-	    if ($v['n'] !== null && !isset($open[$p]))
-		return [ 'list' => (bool)$v['list'], 'n' => (int)$v['n'] ];
-	    $count = $v['n'];
-	    $v = \models\wf\WfExecutionValue::assemble($v, null, $v['list'] ? max(self::VIEW_PAGE, (int)($more[$p] ?? 0)) : null);
+	//CLD: 2026-12-12T12:00:00Z: a variable not read whole (models\wf\WfExecutionValue::preview): a closed list / object its count, a long text its beginning and length
+	if (is_array($v) && isset($v['__preview'])) {
+	    if ($v['__preview'] !== 'text')
+		return [ 'list' => $v['__preview'] === 'list', 'n' => (int)$v['n'] ];
+	    $all = !empty($more[$p]);
+	    return [ 'v' => mb_substr((string)$v['text'], 0, $all ? self::VIEW_TEXT_ALL : self::VIEW_TEXT), 'cut' => (int)$v['len'], 'more' => !$all ];
 	}
 	if ($v instanceof \stdClass)
 	    $v = (array)$v;
@@ -601,7 +604,7 @@ class WorkflowController extends \sys\SignedInController {
 	    $all = !empty($more[$p]);
 	    return [ 'v' => mb_substr($v, 0, $all ? self::VIEW_TEXT_ALL : self::VIEW_TEXT), 'cut' => mb_strlen($v), 'more' => !$all ];
 	}
-	$view = [ 'list' => array_is_list($v), 'n' => $count ?? count($v) ];
+	$view = [ 'list' => array_is_list($v), 'n' => count($v) ];
 	if (isset($open[$p])) {
 	    $view['e'] = [];
 	    foreach(array_slice($v, 0, max(self::VIEW_PAGE, (int)($more[$p] ?? 0)), true) as $k => $x)
