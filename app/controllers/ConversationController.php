@@ -14,6 +14,7 @@
 	canvas       POST { conversation, message, status: applied | declined }   a workflow's: what became of the canvas an answer built (the designer put it on its canvas, or not)
 	save_table   POST { conversation, message, part, name }   a result's table saved as a new data table of the project
 	remove       POST { conversation }   a project's deleted; a workflow's emptied (a new conversation)
+	rename       GET | POST ?conversation=   a project's title: the dialog (the page's breadcrumb, the sidebar's menu), saved through app.pjax (title)
 	mentions     GET ?q=&conversation= | &wf=   the @-mention picker (util\assistant\Mentions::search), in the conversation's project (else the current one)
     The Assistant's settings of the account are the conversations': none without a provider and model (Assistant settings).
 */
@@ -181,6 +182,31 @@ class ConversationController extends \sys\SignedInController {
 	if (!empty($conv['wf']))
 	    Agent::changed($conv);
 	$resp->sendJSON([ 'ok' => true ]);
+    }
+
+    //CLD: 2026-12-12T13:00:00+02:00: a project's conversation renamed in a dialog (sys\html\Modal, as a workflow's Edit): the title trimmed, at most TITLE_MAX characters (as
+    //AssistantConversation::start); saved: the sidebar rendered again, the Assistant page's breadcrumb and tab told (object::updated: label escaped, title as written), the dialog closed
+    public function rename($req, $resp) {
+	$conv = $this->find($req->query['conversation'] ?? '');
+	if (!empty($conv['wf']))
+	    $this->fail('A workflow\'s conversation has no title of its own.', 404);
+	$title = (string)($conv['title'] ?? '');
+	$error = '';
+	if ($req->is('post')) {
+	    $title = trim(preg_replace('/\s+/u', ' ', (string)($req->data['title'] ?? '')));
+	    if ($title === '')
+		$error = 'Write a title.';
+	    elseif (mb_strlen($title) > AssistantConversation::TITLE_MAX)
+		$error = 'At most ' . AssistantConversation::TITLE_MAX . ' characters.';
+	    else {
+		AssistantConversation::set($conv, [ 'title' => $title ]);
+		$this->addToast('success', 'OK', 'Conversation renamed');
+		$this->addEvent('sidebar::refresh');
+		$this->addEvent('object::updated', [ 'object' => 'AssistantConversation', 'oid' => (string)$conv['_id'], 'title' => $title, 'label' => \V::app()->html->escape($title) ]);
+		$this->sendEvents();
+	    }
+	}
+	$this->render('rename', [ 'conv' => $conv, 'title' => $title, 'error' => $error ]);
     }
 
     public function mentions($req, $resp) {

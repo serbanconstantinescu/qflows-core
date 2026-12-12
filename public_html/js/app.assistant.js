@@ -14,7 +14,7 @@ if (!window.app)
  *
  * app.assistant.start(o): o = { root (element id), base (/conversation), pageUrl (the page: a new conversation), conversation (as
  *   ConversationController::shown, or null), load (read it at once), readsData, project (its name), uid (the viewer), wf (the designer: the workflow's id), designer (fn: its
- *   app.Workflow), compact }
+ *   app.Workflow), compact, crumb / remove (the page: the ids of the header's title crumb and Delete button) }
  * app.assistant.panel(panel, o): the designer's panel: open / closed as last time (localStorage), the top-bar buttons (.btn-assistant-toggle) toggle it, .wfa-close closes it;
  *   the conversation started in its .wf-assistant-chat (when the panel has one: the draft, who may change it, set up)
  */
@@ -59,13 +59,17 @@ window.app.assistant = (function() {
 	    applying: new Set(),
 	};
 
+	//CLD: 2026-12-12T13:00:00+02:00: the designer's panel: a header (its title, New conversation); the page: none (no box: its title and Delete are in the page's header,
+	//o.crumb / o.remove), the messages full width, the input below them without a border
+	const crumb = o.crumb ? document.getElementById(o.crumb) : null;
+	const removeBtn = o.remove ? document.getElementById(o.remove) : null;
 	root.innerHTML = `
-	    <div class="d-flex align-items-center gap-2 border-bottom px-3 py-2">
+	    ${o.wf ? `<div class="d-flex align-items-center gap-2 border-bottom px-3 py-2">
 		<strong class="flex-fill text-truncate as-title"></strong>
-		<button type="button" class="btn btn-sm btn-link as-remove d-none ${o.wf ? '' : 'text-danger'}" title="${o.wf ? 'New conversation (for everyone who may change this workflow)' : 'Delete this conversation'}"><i class="bi ${o.wf ? 'bi-plus-square' : 'bi-trash'}"></i></button>
-	    </div>
-	    <div class="as-list wf-assistant flex-fill overflow-y-auto ${o.compact ? 'px-3 py-2' : 'p-3'}" style="min-height: 0" aria-live="polite"></div>
-	    <div class="border-top p-2 wf-assistant position-relative">
+		<button type="button" class="btn btn-sm btn-link as-remove d-none" title="New conversation (for everyone who may change this workflow)"><i class="bi bi-plus-square"></i></button>
+	    </div>` : ''}
+	    <div class="as-list wf-assistant flex-fill overflow-y-auto ${o.compact ? 'px-3 py-2' : 'px-4 pt-4 pb-2'}" style="min-height: 0" aria-live="polite"></div>
+	    <div class="${o.wf ? 'border-top p-2' : 'px-4 pb-4 pt-2'} wf-assistant position-relative">
 		<div class="small text-danger as-error px-1"></div>
 		<div class="d-flex flex-wrap gap-1 mb-1 as-chips"></div>
 		<div class="list-group position-absolute shadow-sm as-mentions d-none" style="bottom: 100%; left: .5rem; width: ${o.compact ? 'calc(100% - 1rem)' : '24rem'}; max-height: 18rem; overflow-y: auto; z-index: 1050"></div>
@@ -106,8 +110,12 @@ window.app.assistant = (function() {
 	function render() {
 	    const c = state.conv;
 	    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-	    q('.as-title').textContent = o.wf ? 'Conversation' : (c ? c.title : 'New conversation');
-	    q('.as-remove').classList.toggle('d-none', !c || (o.wf && !c.messages.length));
+	    if (o.wf) {
+		q('.as-title').textContent = 'Conversation';
+		q('.as-remove').classList.toggle('d-none', !c || !c.messages.length);
+	    } else if (removeBtn) {
+		removeBtn.classList.toggle('d-none', !c);
+	    }
 	    for (const ch of state.charts)
 		ch.destroy();
 	    state.charts = [];
@@ -419,11 +427,30 @@ window.app.assistant = (function() {
 	    render();
 	    //CLD: 2026-12-09T14:00:00Z: a project's conversation: its address (a new one), and the sidebar's list (layouts/main_aside.php: the latest first) rendered again
 	    if (state.conv && !o.wf && o.pageUrl) {
-		if (isNew)
+		if (isNew) {
 		    history.replaceState(history.state, '', `${o.pageUrl}?conversation=${encodeURIComponent(state.conv.id)}`);
+		    showTitle();
+		}
 		app.sidebar?.reload(false);
 	    }
 	}
+
+	//CLD: 2026-12-12T13:00:00+02:00: the page: the conversation's title in the header's crumb, a link to the Rename dialog (ConversationController::rename, through app.pjax),
+	//and in the tab; a rename (object::updated, sent when the dialog saves: here or from the sidebar's menu) shows the new one
+	function showTitle() {
+	    if (!crumb || !state.conv)
+		return;
+	    const title = state.conv.title || 'A conversation';
+	    crumb.innerHTML = `<a href="${esc(`${o.base}/rename?conversation=${encodeURIComponent(state.conv.id)}`)}" class="crumb-edit text-reset text-decoration-none" title="Rename"><span class="as-crumb-title">${esc(title)}</span><i class="bi bi-pencil crumb-edit-pencil ms-2"></i></a>`;
+	    document.title = title;
+	}
+	if (crumb)
+	    app.events.on('object::updated', (e) => {
+		if (root.isConnected && state.conv && e && e.object === 'AssistantConversation' && e.oid === state.conv.id) {
+		    state.conv.title = e.title;
+		    showTitle();
+		}
+	    });
 
 	//a decision on a call waiting: sent once every waiting call has one
 	function decide(id, decision) {
@@ -594,18 +621,24 @@ window.app.assistant = (function() {
 		msgs.slice(msgs.findIndex((x) => x.id === t.dataset.msg)).forEach((x) => { delete undo[o.wf + ':' + x.id]; });
 		render();
 	    } else if (t.classList.contains('as-remove')) {
-		if (!confirm(o.wf ? 'Start a new conversation? Everyone who may change this workflow sees it go; the canvas is not changed.' : 'Delete this conversation?'))
-		    return;
-		if (!await act('remove'))
-		    return;
-		if (o.wf) {
-		    state.conv.messages = [];
-		    render();
-		} else {
-		    window.location.href = o.pageUrl;
-		}
+		remove();
 	    }
 	});
+	removeBtn?.addEventListener('click', remove);
+
+	//the designer: a new conversation (this one emptied); the page: this one deleted, the page of a new one
+	async function remove() {
+	    if (!confirm(o.wf ? 'Start a new conversation? Everyone who may change this workflow sees it go; the canvas is not changed.' : 'Delete this conversation?'))
+		return;
+	    if (!await act('remove'))
+		return;
+	    if (o.wf) {
+		state.conv.messages = [];
+		render();
+	    } else {
+		window.location.href = o.pageUrl;
+	    }
+	}
 
 	root.addEventListener('toggle', (e) => {
 	    const d = e.target;

@@ -101,14 +101,15 @@ $sharedWorkflows = array_map(fn($w) => [
     'name' => (string)$w->name,
 ], array_values($sharedWfs));
 
-//CLD: 2026-12-09T14:00:00Z: the person's conversations with the Assistant in this project (private: AssistantConversation::listFor), the latest first: the first
-//$chatsShown, the others (up to its LIST_LIMIT) behind Show all; each with Delete (app.js: .qf-chat-remove)
+//CLD: 2026-12-12T13:00:00+02:00: the person's conversations with the Assistant in this project (private: AssistantConversation::listFor), the latest first: the first
+//$chatsShown, the others (up to its LIST_LIMIT) behind Show all; each with Rename (the dialog) and Delete (app.js: .qf-chat-remove)
 $chatsShown = 10;
 $chats = [];
 foreach (\models\assistant\AssistantConversation::listFor($crtAccount->_id, $crtProject->_id, $user->_id) as $i => $c)
     $chats[] = [
 	'id' => (string)$c['_id'],
 	'url' => \V::app()->createUrl('/conversation/index', [ 'conversation' => $c['_id'] ]),
+	'renameUrl' => \V::app()->createUrl('/conversation/rename', [ 'conversation' => $c['_id'] ]),
 	'title' => (string)($c['title'] ?? '') !== '' ? (string)$c['title'] : 'A conversation',
 	'more' => $i >= $chatsShown,
     ];
@@ -243,6 +244,7 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 			<div class="dropdown flex-shrink-0 sidebar-item-menu">
 			    <a href="#" class="px-2 py-1 d-block text-body-secondary" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Actions"><i class="bi bi-three-dots-vertical small"></i></a>
 			    <ul class="dropdown-menu dropdown-menu-end py-0 bg-white">
+				<a class="dropdown-item px-2" href="<?= \V::app()->html->escape($chat['renameUrl']) ?>"><i class="bi bi-pencil me-2"></i>Rename&hellip;</a>
 				<a class="dropdown-item text-danger px-2 qf-chat-remove" href="#" data-conversation="<?= \V::app()->html->escape($chat['id']) ?>"><i class="bi bi-trash me-2"></i>Delete</a>
 			    </ul>
 			</div>

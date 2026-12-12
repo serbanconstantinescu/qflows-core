@@ -39,6 +39,8 @@ class AssistantConversation extends \sys\BaseModel {
     const MAX_MESSAGE = 8000;
     const MAX_CHECKPOINTS = 30;
     const MAX_CANVAS = 4194304;
+    //CLD: 2026-12-12T13:00:00+02:00: the longest title (characters): the first message's is cut to it, a rename may not pass it (ConversationController::rename)
+    const TITLE_MAX = 80;
 
     const STATES = [ 'idle', 'working', 'waiting' ];
 
@@ -62,7 +64,7 @@ class AssistantConversation extends \sys\BaseModel {
     public static function start($aid, $project, $uid, $title) {
 	$title = trim(preg_replace('/\s+/u', ' ', (string)$title));
 	return \V::app()->om->insertOne('AssistantConversation', \V::app()->om->create('AssistantConversation', [ 'aid' => $aid, 'project' => $project, 'uid' => $uid,
-	    'title' => mb_strlen($title) > 80 ? mb_substr($title, 0, 79) . '…' : $title ] + self::fresh()));
+	    'title' => mb_strlen($title) > self::TITLE_MAX ? mb_substr($title, 0, self::TITLE_MAX - 1) . '…' : $title ] + self::fresh()));
     }
 
     //the conversation of workflow $wf, made when it has none => it, as an array

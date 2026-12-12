@@ -2,10 +2,18 @@
 //the Assistant of the project (ConversationController::index): a conversation (js/app.assistant.js; the person's conversations are in the sidebar); not set up: a note, with the
 //Assistant settings link for who may change the account; the header has Expand sidebar (shown while it is collapsed) and the breadcrumbs, as the other pages
 
-//CLD: 2026-12-12T12:00:00+02:00: the heading as on the other pages: h5 without an icon, the project's name small, the body p-4
-$this->pageTitle = 'Assistant';
+//CLD: 2026-12-12T13:00:00+02:00: no box and no heading (as a workflow's page): the header has the conversation's title in the breadcrumbs (who may rename it: a link with a
+//pencil on hover to the Rename dialog, ConversationController::rename; a new one: New chat, until its first message saves it) and Delete on the right; the conversation fills the
+//rest, its messages full width; app.assistant.js keeps both current (crumb, remove)
+$this->pageTitle = $current && $current['title'] !== '' ? $current['title'] : 'Assistant';
 $newUrl = \V::app()->createUrl('/conversation/index');
 $settingsUrl = \V::app()->createUrl('/assistant/settings');
+$crumb = $current
+    ? \util\VString::insert('<a href="{:href}" class="crumb-edit text-reset text-decoration-none" title="Rename"><span class="as-crumb-title">{:title}</span><i class="bi bi-pencil crumb-edit-pencil ms-2"></i></a>', [
+	'href' => \V::app()->html->escape(\V::app()->createUrl('/conversation/rename', [ 'conversation' => $current['id'] ])),
+	'title' => \V::app()->html->escape($current['title'] !== '' ? $current['title'] : 'A conversation'),
+    ])
+    : 'New chat';
 //the page's script (js/app.assistant.js, on every page: layouts/_scripts.php) started
 if ($ready)
     \V::app()->cs->addPageScript(\util\VString::insert('app.assistant.start({:options});', [
@@ -13,6 +21,8 @@ if ($ready)
 	    'root' => 'assistant-chat',
 	    'base' => \V::app()->createUrl('/conversation'),
 	    'pageUrl' => $newUrl,
+	    'crumb' => 'assistant-crumb',
+	    'remove' => 'assistant-remove',
 	    'conversation' => $current,
 	    'readsData' => $readsData,
 	    'uid' => (string)\V::app()->user->_id,
@@ -24,21 +34,23 @@ if ($ready)
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
     <?= (new \sys\html\Breadcrumbs([ 'items' => [
 	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'Assistant' ],
+	[ 'label' => 'Assistant', 'href' => $newUrl ],
+	[ 'label' => \util\VString::insert('<span id="assistant-crumb">{:crumb}</span>', [ 'crumb' => $crumb ]) ],
     ]]))->render() ?>
+    <div class="spacer"></div>
+    <?php if ($ready): ?>
+    <button type="button" id="assistant-remove" class="btn btn-sm btn-outline-danger py-0<?= $current ? '' : ' d-none' ?>" title="Delete this conversation"><i class="bi bi-trash me-1"></i>Delete</button>
+    <?php endif; ?>
 </div>
-<div class="p-4 d-flex flex-column flex-fill" style="min-height: 0">
-    <div class="d-flex align-items-center mb-2">
-	<h5 class="mb-0 flex-fill">Assistant <small class="text-muted">of <?= \V::app()->html->escape($project->name) ?></small></h5>
-    </div>
-    <?php if (!$ready): ?>
+<?php if (!$ready): ?>
+<div class="main-body p-4">
     <div class="alert alert-info">
 	The Assistant is not set up yet: connect to a server and choose a model in Assistant settings.
 	<?php if ($canSettings): ?>
 	<a href="<?= \V::app()->html->escape($settingsUrl) ?>" class="alert-link">Assistant settings</a>
 	<?php endif; ?>
     </div>
-    <?php else: ?>
-    <div id="assistant-chat" class="card shadow-sm flex-fill d-flex flex-column min-height-0"></div>
-    <?php endif; ?>
 </div>
+<?php else: ?>
+<div id="assistant-chat" class="d-flex flex-column flex-fill min-height-0"></div>
+<?php endif; ?>
