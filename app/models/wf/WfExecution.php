@@ -31,7 +31,7 @@ class WfExecution extends \sys\BaseModel {
     const WAIT_RESULT = 30;
     const WAIT_POLL = 250;
 
-    //log entries kept per execution
+    //CLD: 2026-12-12T12:00:00Z: the log's last lines shown (the Executions panel, get_execution); all are kept (WfExecutionMessage)
     const MAX_LOG = 500;
     //CLD: 2026-12-12T12:00:00Z: a variable larger than this (bytes, as BSON) fails the run (save(): the value replaced by a note); its record holds it (a document is at most 16 MB)
     const VALUE_MAX = 15728640;
@@ -49,6 +49,9 @@ class WfExecution extends \sys\BaseModel {
     private $savingSteps = null;
     private $varsPending = false;
     private $tooLarge = null;
+    //CLD: 2026-12-12T12:00:00Z: the log's lines made by this object (log()), in order (WfExecutionMessage::line); how many of them are written
+    public $logged = [];
+    private $logSaved = 0;
 
     //node executions in the current run()
     private $steps = 0;
@@ -67,8 +70,6 @@ class WfExecution extends \sys\BaseModel {
 	    $this->nodes = [];
 	if (!is_array($this->variables))
 	    $this->variables = [];
-	if (!is_array($this->log))
-	    $this->log = [];
 
 	//build nodes and edges; the designer saves a list or a map, the key is always the element's wfid
 	foreach($this->nodes as $data) {
@@ -118,8 +119,9 @@ class WfExecution extends \sys\BaseModel {
     public function beforeDelete() {
 	parent::beforeDelete();
 	\V::app()->hooks->applyHook('execution:before-delete', [ $this ]);
-	//CLD: 2026-12-12T12:00:00Z: its values: every record and part of the execution (by `execution`, not from the fields read: a find may have projected them out, e.g. Workflow::beforeDelete)
+	//CLD: 2026-12-12T12:00:00Z: its variables' records and its log's lines (by `execution`, not from the fields read: a find may have projected them out, e.g. Workflow::beforeDelete)
 	WfExecutionValue::removeFor($this->_id);
+	WfExecutionMessage::removeFor($this->_id);
     }
 
     //CLD: 2026-12-12T12:00:00Z: the variables are records of their own (WfExecutionValue), read when used (getVariable, setVariable, expressionVariables, `variables`); the
@@ -245,10 +247,6 @@ class WfExecution extends \sys\BaseModel {
 
     public function beforeSave() {
 	parent::beforeSave();
-	//CLD: 2026-12-12T12:00:00Z: its id before the first save: its variables' records name their execution (WfExecutionValue `execution`)
-	if (empty($this->_data['_id']))
-	    $this->_data['_id'] = new \MongoDB\BSON\ObjectId();
-
 	//nodes and edges back into `nodes`, with their runtime state
 	$nodes = [];
 	foreach($this->__nodes as $wfid => $node) {
@@ -291,8 +289,14 @@ class WfExecution extends \sys\BaseModel {
 	return $this->saveStored($options);
     }
 
-    //a save; the project's open pages told
+    //a save (the log's new lines first); the project's open pages told
     private function saveStored($options) {
+	//CLD: 2026-12-12T12:00:00Z: its id before the first save: its variables' records and its log's lines name their execution (`execution`)
+	if (empty($this->_data['_id']))
+	    $this->_data['_id'] = new \MongoDB\BSON\ObjectId();
+	$writing = count($this->logged);
+	WfExecutionMessage::insert(array_map(fn($l) => $l + [ 'execution' => $this->_id, 'aid' => $this->aid ], array_slice($this->logged, $this->logSaved)));
+	$this->logSaved = $writing;
 	$ok = parent::save($options);
 	//CLD: 2026-12-12T12:00:00Z: the steps written: taken as saved (not written: the next save writes them again)
 	if ($ok === true && $this->savingSteps)
@@ -381,13 +385,6 @@ class WfExecution extends \sys\BaseModel {
 		'label' => 'Variables',
 		'help' => false,
 	    ],
-	    //log: [ [ ts, node, message ], ... ]
-	    [
-		'key' => 'log',
-		'type' => 'array',
-		'label' => 'Log',
-		'help' => false,
-	    ],
 	    //state
 	    [
 		'key' => 'state',
@@ -465,12 +462,19 @@ class WfExecution extends \sys\BaseModel {
 	    $this->_updated['variables'] = $vars;
     }
 
+    //CLD: 2026-12-12T12:00:00Z: a line of the log (WfExecutionMessage): kept in memory, written by the next save (saveStored)
     public function log($nodeId, $message) {
-	$log = $this->log;
-	$log[] = [ 'ts' => new \MongoDB\BSON\UTCDateTime(), 'node' => $nodeId, 'message' => (string)$message ];
-	if (count($log) > self::MAX_LOG)
-	    $log = array_slice($log, -self::MAX_LOG);
-	$this->log = $log;
+	$this->logged[] = WfExecutionMessage::line($nodeId, $message);
+    }
+
+    //CLD: 2026-12-12T12:00:00Z: the log: the lines written (WfExecutionMessage) and those not written yet, in order: [ [ ts, node, message ], ... ]; $last: only the last
+    //ones; $total: set to the count of all
+    public function messages($last = null, &$total = null) {
+	$saved = $this->exists() ? WfExecutionMessage::lines($this->_id, $last, $total) : [];
+	$total = ($total ?? count($saved)) + count($this->logged) - $this->logSaved;
+	foreach(array_slice($this->logged, $this->logSaved) as $l)
+	    $saved[] = [ 'ts' => $l['ts'], 'node' => $l['node'], 'message' => $l['message'] ];
+	return $last !== null ? array_slice($saved, -(int)$last) : $saved;
     }
 
     //---------------------------------------------------------------------------------------------------------------
@@ -582,10 +586,11 @@ class WfExecution extends \sys\BaseModel {
 	$now = new \MongoDB\BSON\UTCDateTime();
 	$message = 'killed' . ($by ? ' by ' . $by : '');
 	$n = \V::app()->om->updateOne('WfExecution', [ '_id' => $this->_id, 'aid' => $this->aid, 'state' => [ '$in' => [ 'new', 'run', 'sleep' ] ] ],
-	    [ '$set' => [ 'state' => 'cancel', 'error' => $message, 'end_at' => $now, 'wake_at' => null ],
-		'$push' => [ 'log' => [ 'ts' => $now, 'node' => null, 'message' => $message ] ] ]);
+	    [ '$set' => [ 'state' => 'cancel', 'error' => $message, 'end_at' => $now, 'wake_at' => null ] ]);
 	if (!$n)
 	    return false;
+	//CLD: 2026-12-12T12:00:00Z: its log's line once it is cancelled
+	WfExecutionMessage::insert([ WfExecutionMessage::line(null, $message) + [ 'execution' => $this->_id, 'aid' => $this->aid ] ]);
 	$this->state = 'cancel';
 	//CLD: 2026-11-28T10:00:00Z: the project's open pages told (app.wfexecutions)
 	\util\Daemon::push('execution::changed', [ 'aid' => $this->aid, 'project' => $this->project ], [ 'wf' => (string)$this->wf, 'execution' => (string)$this->_id, 'state' => (string)$this->state, 'test' => !empty($this->test_run) ]);
@@ -643,10 +648,11 @@ class WfExecution extends \sys\BaseModel {
 	foreach(\V::app()->om->find('WfExecution', $query, [ 'projection' => [ '_id' => 1, 'aid' => 1, 'project' => 1, 'wf' => 1, 'trigger' => 1, 'input' => 1, 'version' => 1, 'state' => 1, 'rerun_of' => 1 ] ]) as $exe) {
 	    $now = new \MongoDB\BSON\UTCDateTime();
 	    $n = \V::app()->om->updateOne('WfExecution', [ '_id' => $exe->_id, 'aid' => $exe->aid, 'state' => [ '$in' => [ 'new', 'run' ] ] ],
-		[ '$set' => [ 'state' => 'error', 'error' => (string)$reason, 'end_at' => $now, 'wake_at' => null ],
-		    '$push' => [ 'log' => [ '$each' => [ [ 'ts' => $now, 'node' => null, 'message' => 'error: ' . $reason ] ], '$slice' => -self::MAX_LOG ] ] ]);
+		[ '$set' => [ 'state' => 'error', 'error' => (string)$reason, 'end_at' => $now, 'wake_at' => null ] ]);
 	    if (!$n)
 		continue;
+	    //CLD: 2026-12-12T12:00:00Z: its log's line once it failed
+	    WfExecutionMessage::insert([ WfExecutionMessage::line(null, 'error: ' . $reason) + [ 'execution' => $exe->_id, 'aid' => $exe->aid ] ]);
 	    $exe->state = 'error';
 	    $exe->error = (string)$reason;
 	    $ended++;

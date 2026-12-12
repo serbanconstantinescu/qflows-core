@@ -589,7 +589,8 @@ class ServerTools {
 		if (!$exe || !$wf || !self::allowed($asUser, 'Workflow::read', $wf))
 			throw new \ErrorException("no execution `{$id}` in this project");
 		$log = [];
-		foreach(array_slice((array)$exe->log, -self::MAX_LOG) as $line)
+		//CLD: 2026-12-12T12:00:00Z: the log's last lines (models\wf\WfExecutionMessage)
+		foreach($exe->messages(self::MAX_LOG) as $line)
 		    $log[] = [ 'ts' => \util\Format::date($line['ts'] ?? null, DATE_ATOM) ?: null, 'step' => $line['node'] ?? null, 'message' => (string)($line['message'] ?? '') ];
 		return [ 'execution' => (string)$exe->_id, 'workflow' => (string)$wf->name, 'state' => (string)$exe->state, 'error' => $exe->error ?: null,
 		    'trigger' => (string)$exe->trigger, 'version' => $exe->version, 'start_at' => $exe->value('start_at'),

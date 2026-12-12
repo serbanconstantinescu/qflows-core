@@ -36,6 +36,8 @@ class Migrations {
 	[ 'id' => 'assistantConversations', 'version' => '0.99.1014', 'label' => 'the workflows\' Assistant conversations (assistant_chats) and the project chats (project_conversations) moved to assistant_conversations; the old collections dropped', 'method' => 'assistantConversations' ],
 	//CLD: 2026-12-12T12:00:00Z: an execution's variables as records of their own (models\wf\WfExecutionValue), saved after each pass
 	[ 'id' => 'executionValues', 'version' => '0.99.1025', 'label' => 'the executions\' variables moved to records in execution_values, the values in parts put together, a running Loop\'s results into its variable; stored_values and the parts dropped', 'method' => 'executionValues' ],
+	//CLD: 2026-12-12T12:00:00Z: an execution's log as records of their own (models\wf\WfExecutionMessage), all its lines kept
+	[ 'id' => 'executionMessages', 'version' => '0.99.1026', 'label' => 'the executions\' logs moved to execution_messages (a record per line)', 'method' => 'executionMessages' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -462,5 +464,33 @@ class Migrations {
 		$values->dropIndex('execution_1_path_1');
 	}
 	return "moved the variables of {$moved} executions ({$records} records), removed {$parts} parts";
+    }
+
+    //every execution's log (`log`: [ [ ts, node, message ], ... ]) moved to execution_messages, a record per line in its order (the _id of each made from its time and its
+    //position), each line cut at WfExecutionMessage::MESSAGE_MAX characters; `log` dropped. Its lines are written before its document changes (one there already is
+    //skipped): a failure is fixed by running it again
+    protected static function executionMessages($dryRun) {
+	$exes = \V::app()->mongo->selectCollection(\models\wf\WfExecution::_database(), \models\wf\WfExecution::_collection());
+	$filter = [ 'log' => [ '$exists' => true ] ];
+	if ($dryRun)
+	    return 'would move the logs of ' . $exes->countDocuments($filter) . ' executions';
+	$moved = $lines = 0;
+	foreach(array_column(iterator_to_array($exes->find($filter, [ 'projection' => [ '_id' => 1 ], 'typeMap' => \sys\Mongo::TYPEMAP ]), false), '_id') as $id) {
+	    $doc = $exes->findOne([ '_id' => $id ], [ 'projection' => [ 'aid' => 1, 'log' => 1 ], 'typeMap' => \sys\Mongo::TYPEMAP ]);
+	    if (!$doc)
+		continue;
+	    $out = [];
+	    foreach(array_values(is_array($doc['log'] ?? null) ? $doc['log'] : []) as $i => $l) {
+		$ts = ($l['ts'] ?? null) instanceof \MongoDB\BSON\UTCDateTime ? $l['ts'] : new \MongoDB\BSON\UTCDateTime();
+		//the time, then the execution's id's last bytes and the position: in order, the same for a run again
+		$oid = new \MongoDB\BSON\ObjectId(sprintf('%08x', intdiv((int)(string)$ts, 1000)) . substr((string)$id, 16, 2) . sprintf('%014x', $i));
+		$out[] = [ '_id' => $oid, 'execution' => $id, 'aid' => $doc['aid'] ?? null, 'ts' => $ts ] + \models\wf\WfExecutionMessage::line($l['node'] ?? null, $l['message'] ?? '');
+	    }
+	    \models\wf\WfExecutionMessage::insert($out);
+	    $exes->updateOne([ '_id' => $id ], [ '$unset' => [ 'log' => '' ] ]);
+	    $moved++;
+	    $lines += count($out);
+	}
+	return "moved the logs of {$moved} executions ({$lines} lines)";
     }
 }

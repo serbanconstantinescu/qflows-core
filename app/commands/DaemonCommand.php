@@ -890,10 +890,10 @@ class DaemonCommand extends \sys\BaseController {
 		//the conversations with agents and the runs that hold their text: the same setting
 		\models\agent\AgentConversation::prune($acct);
 	    }
-	    //CLD: 2026-12-12T12:00:00Z: the variables' records of executions never written (WfExecutionValue::sweep)
+	    //CLD: 2026-12-12T12:00:00Z: the variables' records and the log's lines of executions never written (WfExecutionValue::sweep, WfExecutionMessage::sweep)
 	    try {
-		if (($removed = \models\wf\WfExecutionValue::sweep()) > 0)
-		    \V::app()->log->info("execution values: removed {$removed} record(s) of executions never written");
+		if (($removed = \models\wf\WfExecutionValue::sweep() + \models\wf\WfExecutionMessage::sweep()) > 0)
+		    \V::app()->log->info("execution values: removed {$removed} record(s) / line(s) of executions never written");
 	    } catch (\Throwable $e) {
 		\V::app()->log->error('execution values: sweep failed: ' . $e->getMessage());
 	    }

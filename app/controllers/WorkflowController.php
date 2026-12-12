@@ -526,7 +526,7 @@ class WorkflowController extends \sys\SignedInController {
 
 	$list = [];
 	//not those of test runs (the Tests panel links to them)
-	$exes = \V::app()->om->find('WfExecution', [ 'wf' => $wf->_id, 'aid' => $wf->aid, 'test_run' => null ], [ 'sort' => [ '_id' => -1 ], 'limit' => 30, 'projection' => [ 'nodes' => 0, 'log' => 0, 'variables' => 0, 'tokens' => 0, 'input' => 0 ] ]);
+	$exes = \V::app()->om->find('WfExecution', [ 'wf' => $wf->_id, 'aid' => $wf->aid, 'test_run' => null ], [ 'sort' => [ '_id' => -1 ], 'limit' => 30, 'projection' => [ 'nodes' => 0, 'variables' => 0, 'tokens' => 0, 'input' => 0 ] ]);
 	foreach($exes as $exe)
 	    $list[] = $this->executionSummary($exe);
 	$resp->sendJSON([ 'executions' => $list ]);
@@ -547,8 +547,9 @@ class WorkflowController extends \sys\SignedInController {
 	    if (!empty($n['isNode']))
 		$titles[$n['wfid'] ?? $wfid] = (string)($n['title'] ?? '');
 	}
+	//CLD: 2026-12-12T12:00:00Z: the log's last MAX_LOG lines (WfExecutionMessage), log_total: all of them
 	$log = [];
-	foreach((is_array($exe->log) ? $exe->log : []) as $entry) {
+	foreach($exe->messages(\models\wf\WfExecution::MAX_LOG, $logTotal) as $entry) {
 	    $node = $entry['node'] ?? null;
 	    $log[] = [
 		'time' => \util\Format::datetime($entry['ts'] ?? null, 'Y-m-d H:i:s'),
@@ -580,7 +581,7 @@ class WorkflowController extends \sys\SignedInController {
 	}
 	foreach(\models\wf\WfExecutionValue::preview($exe->_id, $whole, self::VIEW_TEXT_ALL) as [ $name, $value ])
 	    $view[] = [ $name, $this->variablesView($value, [ $name ], $open, $more) ];
-	$resp->sendJSON([ 'execution' => $this->executionSummary($exe) + [ 'variables' => $view, 'log' => $log, 'run' => $this->runStatus($exe),
+	$resp->sendJSON([ 'execution' => $this->executionSummary($exe) + [ 'variables' => $view, 'log' => $log, 'log_total' => $logTotal, 'run' => $this->runStatus($exe),
 	    'traces' => array_map(fn($t) => $this->traceSummary($t, $exe), $traces), 'traces_total' => $tracesTotal ] ]);
     }
 

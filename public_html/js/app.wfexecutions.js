@@ -499,7 +499,9 @@ window.app.WfExecutions = (function() {
 	    const e = this.detail;
 	    if (!box || !e)
 		return;
-	    const log = (e.log || []).map((l) => `<div class='debug-log-line'><span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml((l.time || '').slice(11))}</span> ${l.title ? `<span class='tag'>[${app.utils.escapeHtml(l.title)}]</span>` : ''}${app.utils.escapeHtml(l.message)}</div>`).join('');
+	    //CLD: 2026-12-12T12:00:00Z: the last lines only, those before counted (log_total: all of them)
+	    const earlier = (e.log_total || 0) - (e.log || []).length;
+	    const log = (earlier > 0 ? `<div class='small' style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml(earlier)} earlier line(s) not shown</div>` : '') + (e.log || []).map((l) => `<div class='debug-log-line'><span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml((l.time || '').slice(11))}</span> ${l.title ? `<span class='tag'>[${app.utils.escapeHtml(l.title)}]</span>` : ''}${app.utils.escapeHtml(l.message)}</div>`).join('');
 	    //Delete: an execution of the draft that has finished (asked again in place: Yes / No)
 	    const del = this.deletable(e) ? `<span class='exec-delete ms-auto flex-shrink-0'><button type='button' class='debug-icon-btn btn-exec-delete' title='Delete this execution'><i class='bi bi-trash'></i></button></span>` : '';
 	    //Kill: one that is new / running / waiting (Kill? Yes / No; kept over the 2 s refresh while asked: askKill)

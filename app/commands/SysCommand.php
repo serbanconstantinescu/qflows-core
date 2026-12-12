@@ -244,7 +244,7 @@ class SysCommand extends \sys\BaseController {
 	$this->report($exe);
     }
 
-    //CLD: 2026-12-12T12:00:00Z: every execution deleted, with what goes with them: their variables (collection execution_values; the GridFS bucket of the versions before
+    //CLD: 2026-12-12T12:00:00Z: every execution deleted, with what goes with them: their variables (collection execution_values), their logs (execution_messages), (the GridFS bucket of the versions before
     //0.99.991), the execution log, the AI steps' traces, the daemon's jobs that would start or resume one; the open tasks of the workflows cancelled. Without --yes: the counts
     //only. Through the collections (deleteMany, drop: no model hooks, no audit entries). Run it with the daemon stopped (a running execution would save itself again)
     public function deleteExecutions($req = null, $resp = null) {
@@ -255,6 +255,7 @@ class SysCommand extends \sys\BaseController {
 	$plan = [
 	    [ \models\wf\WfExecution::_collection(), [], 'executions' ],
 	    [ \models\wf\WfExecutionValue::_collection(), [], 'their variables' ],
+	    [ \models\wf\WfExecutionMessage::_collection(), [], 'their log lines' ],
 	    [ 'execution_values.files', null, 'their values in GridFS (files)' ],
 	    [ 'execution_values.chunks', null, 'their values in GridFS (chunks)' ],
 	    [ \models\ExecutionLog::_collection(), [], 'execution log entries' ],
@@ -356,7 +357,7 @@ class SysCommand extends \sys\BaseController {
 
 	echo "variables: " . json_encode($exe->variables, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
 	echo "log:\n";
-	foreach($exe->log as $entry) {
+	foreach($exe->messages() as $entry) {
 	    $node = $entry['node'] ?? null;
 	    $title = ($node && isset($exe->__nodes[$node])) ? (string)$exe->__nodes[$node] : '-';
 	    echo "  [{$title}] " . $entry['message'] . "\n";

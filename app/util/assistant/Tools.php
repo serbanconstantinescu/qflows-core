@@ -79,7 +79,8 @@ class Tools {
 	$t = $this->tools[$name] ?? null;
 	if (!$t)
 	    return [ "unknown tool `{$name}`", true, [], [] ];
-	$before = count((array)$this->exec->log);
+	//CLD: 2026-12-12T12:00:00Z: the log's lines made while it runs (WfExecution::logged: this object's)
+	$before = count($this->exec->logged);
 	try {
 	    [ $value, $isError, $images ] = ($t['run'])($args);
 	} catch (\ErrorException $e) {
@@ -88,7 +89,7 @@ class Tools {
 	    \V::app()->log->error("Assistant: tool {$name} failed: " . $e->getMessage());
 	    [ $value, $isError, $images ] = [ 'the tool failed: ' . $e->getMessage(), true, [] ];
 	}
-	$log = array_map(fn($l) => (string)($l['message'] ?? ''), array_slice((array)$this->exec->log, $before));
+	$log = array_map(fn($l) => (string)($l['message'] ?? ''), array_slice($this->exec->logged, $before));
 	return [ $value, (bool)$isError, (array)$images, $log ];
     }
 

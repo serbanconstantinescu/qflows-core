@@ -176,7 +176,7 @@ class CheckCommand extends \sys\BaseController {
     //the last log line of $exe starting with $prefix
     private static function logLine($exe, $prefix) {
 	$line = null;
-	foreach((array)$exe?->log as $l) {
+	foreach((array)$exe?->messages() as $l) {
 	    if (str_starts_with((string)$l['message'], $prefix))
 		$line = (string)$l['message'];
 	}
@@ -524,7 +524,7 @@ class CheckCommand extends \sys\BaseController {
 	$this->check('connections: If output labels kept as branch', [ 'true', 'false' ], [ $wf->nodes['e2-check-each']['branch'] ?? null, $wf->nodes['e3-check-few']['branch'] ?? null ]);
 	$this->check('defaults filled', [ 'item', 'all' ], [ $wf->nodes['each']['config']['itemVariable'] ?? null, $wf->nodes['check']['config']['match'] ?? null ]);
 	$run = $call('run_workflow', [ 'workflow' => $made['id'], 'variables' => [ 'nums' => [ 1, 2, 3 ] ] ]);
-	$this->check('the built workflow runs', [ 'end', 'many [10,20,30]', 3 ], [ $run['state'], $run['variables']['size'] ?? null, $run['variables']['last'] ?? null ]);
+	$this->check('the built workflow runs', [ 'end', null, 'many [10,20,30]', 3 ], [ $run['state'], $run['error'] ?? null, $run['variables']['size'] ?? null, $run['variables']['last'] ?? null ]);
 
 	$spec = $call('get_workflow', [ 'workflow' => 'Check: mcp built' ]);
 	$this->check('get: steps and connections as given', [ array_column($steps, 'id'), [ 'true', 'false' ], 'each' ],
@@ -3318,7 +3318,7 @@ class CheckCommand extends \sys\BaseController {
 	    $wf->save();
 	};
 	//queued for the daemon (its log: a daemon running may have taken the job already)
-	$queuedLog = fn($exe, $text) => (bool)array_filter((array)($om->findOne('WfExecution', [ '_id' => $exe->_id ])?->log ?? []), fn($l) => str_contains((string)($l['message'] ?? ''), $text));
+	$queuedLog = fn($exe, $text) => (bool)array_filter((array)$om->findOne('WfExecution', [ '_id' => $exe->_id ])?->messages(), fn($l) => str_contains((string)($l['message'] ?? ''), $text));
 	$dropJobs = fn($exe) => \V::app()->om->deleteMany('Job', [ 'job_data.exe' => (string)$exe->_id ]);
 
 	$trigger = $n('c', 'trigger::call', [ 'inputs' => [ [ 'name' => 'who', 'type' => 'text', 'required' => true ], [ 'name' => 'n', 'type' => 'number', 'default' => '2' ],
@@ -3568,7 +3568,7 @@ class CheckCommand extends \sys\BaseController {
 		[ [ 3, 250, true, 'ep0002' ], true, true, true ],
 		[ [ $list['count'] ?? null, $list['total'] ?? null, $list['truncated'] ?? null, $list['items'][2]['id'] ?? null ], ($gzSent[0]['request']['params']['isManaged'] ?? null) === true,
 		(bool)self::logLine($exe, 'GravityZone Endpoints list: 3 endpoints of 250 (truncated)'),
-		(bool)array_filter((array)$exe?->log, fn($l) => ($l['node'] ?? null) === 's' && str_starts_with((string)$l['message'], 'GravityZone Endpoints list:')) ]);
+		(bool)array_filter((array)$exe?->messages(), fn($l) => ($l['node'] ?? null) === 's' && str_starts_with((string)$l['message'], 'GravityZone Endpoints list:')) ]);
 	    $objects = json_decode((string)@file_get_contents("{$dir}/fgt/objects.json"), true);
 	    $this->check('agent tools: FortiGate write tool: the address made and put in the group (the IPs as a list)', [ true, true, 'agent' ],
 		[ isset($objects['address']['r22-block-198.51.100.7']), in_array('r22-block-198.51.100.7', (array)($objects['addrgrp']['Blocked'] ?? []), true),
@@ -3734,7 +3734,7 @@ class CheckCommand extends \sys\BaseController {
 		    [ [ 'fgt_addresses_list', [ 'contains' => $ip ] ] ] ]);
 		$task = $taskOf($exe);
 		$waiting = [ $exe?->state, $task?->state, $task?->kind, $task?->title, str_contains((string)$task?->instructions, "Why: incident 42: attacks from {$ip}"),
-		    str_contains((string)$task?->instructions, "ips: {$ip}"), count($task?->form['fields'] ?? []), $blocked($ip), $saved($exe), (bool)array_filter((array)$exe?->log, fn($l) => str_contains((string)$l['message'], ': tool fgt_addresses_list')) ];
+		    str_contains((string)$task?->instructions, "ips: {$ip}"), count($task?->form['fields'] ?? []), $blocked($ip), $saved($exe), (bool)array_filter((array)$exe?->messages(), fn($l) => str_contains((string)$l['message'], ': tool fgt_addresses_list')) ];
 		$this->check("agent approval ({$p}): the write call waits (the read one ran): a task with its title, the reason, the arguments, a decision and a comment; the conversation saved",
 		    [ 'sleep', 'open', 'ai-approval', "Approve: Block IPs {$ip}, Blocked on FortiGate {$fgt->name}", true, true, 2, false, 1, true ], $waiting);
 		if (!$exe || !$task)
@@ -4025,7 +4025,7 @@ class CheckCommand extends \sys\BaseController {
 	    $this->check('agent guard: a Cost limit on a model with no known price: saved, runs, not counted; the designer and the run\'s log say so', [ false, 'success', null, true, true ],
 		[ str_contains($errorsOf('openai', [ 'maxCost' => 1 ]), 'price'), $exe?->getVariable('route'), $exe?->getVariable('ai')['cost']['usd'] ?? null,
 		    str_contains((string)\util\agent\Guard::priceWarning('openai', [ 'model' => 'gpt-check', 'maxCost' => 1 ], $account->_id), 'not counted in the Cost limit'),
-		    (bool)array_filter((array)$exe?->log, fn($l) => str_contains((string)($l['message'] ?? $l['msg'] ?? ''), 'does not know the price')) ]);
+		    (bool)array_filter((array)$exe?->messages(), fn($l) => str_contains((string)($l['message'] ?? $l['msg'] ?? ''), 'does not know the price')) ]);
 	    $exe = $this->runFlow('guard fail', [ $n('m', 'trigger::manual'), $n('s', 'app::lemonade', $settings('lemonade', [ [ $list ], [ $list ] ], [ 'maxToolCalls' => 1, 'onError' => 'fail' ])), $e('e1', 'm', 's') ]);
 	    $this->check('agent guard: On error: fail: the run fails with the reason; the partial tool_calls stay in the variable', [ 'error', true, 2 ], [ $exe?->state, str_contains((string)$exe?->error, 'limit of 1 tool call'), count($exe?->getVariable('ai')['tool_calls'] ?? []) ]);
 	    //System AI: credits
@@ -10292,7 +10292,7 @@ class CheckCommand extends \sys\BaseController {
 	    $child = !empty($r['execution']) ? $om->findOne('WfExecution', [ '_id' => $om->to_oid($r['execution']) ]) : null;
 	    $this->check('sharing workflows: called from here: the published version, with the variables of its own project; its run is in its project', [ 'end', true, 'v1 Ana home-value', (string)$home->_id, (string)$here->_id ],
 		[ $exe?->state, $r['ok'] ?? null, $r['outputs']['answer'] ?? null, (string)($child->project ?? ''), (string)($exe->project ?? '') ]);
-	    $this->check('sharing workflows: the run says the project of its caller', true, (bool)array_filter((array)($child->log ?? []), fn($l) => str_contains((string)($l['message'] ?? ''), (string)$here->name)));
+	    $this->check('sharing workflows: the run says the project of its caller', true, (bool)array_filter((array)$child?->messages(), fn($l) => str_contains((string)($l['message'] ?? ''), (string)$here->name)));
 	    $this->check('sharing workflows: the calling workflows, for the Share dialog', 'Check: share call', $service->consumers($here->_id)[0]['name'] ?? null);
 
 	    //who sees what: the offer, nothing else
@@ -10715,7 +10715,7 @@ class CheckCommand extends \sys\BaseController {
     //CLD: 2026-12-12T12:00:00Z: an execution's variables as records, whole (models\wf\WfExecutionValue), its steps in its document (only those that changed written): the
     //variables read when used, an unchanged save writes nothing, one variable set keeps the others, a removed variable's record gone, a variable over VALUE_MAX fails the run,
     //the panel's preview (sizes, a text's beginning; open ones whole), a Loop's variable current while it runs (nothing large on its step), a save of a killed run refused,
-    //sweep, delete, and the migration of the documents of before (it migrates every such execution of the database and removes every part)
+    //the log as lines of their own, sweep, delete, and the migrations of the documents of before (they migrate every such execution of the database, remove every part)
     private function suiteValues() {
 	$om = \V::app()->om;
 	$E = \models\wf\WfExecution::class;
@@ -10813,16 +10813,33 @@ class CheckCommand extends \sys\BaseController {
 		    $val($run, 'v:loop')['results'][1] ?? null, array_values(array_intersect(array_keys($steps), [ 'items', 'results', 'failures' ])) ]);
 	}
 
-	//sweep: the records of an execution never written go, those of one written stay
+	//CLD: 2026-12-12T12:00:00Z: the log: a record per line (WfExecutionMessage), not in the document; all kept, in order; a line cut at MESSAGE_MAX; written once
+	$M = \models\wf\WfExecutionMessage::class;
+	$msgs = \V::app()->mongo->selectCollection($M::_database(), $M::_collection());
+	$lg = $om->findById('WfExecution', (string)$exe->_id);
+	$have = $msgs->countDocuments([ 'execution' => $exe->_id ]);
+	for ($i = 0; $i < 600; $i++)
+	    $lg->log('s', "line {$i}");
+	$lg->log(null, str_repeat('ș', 3000));
+	$this->check('log: lines not written yet are read', [ $have + 601, 'line 599' ], [ count($lg->messages()), $lg->messages()[$have + 599]['message'] ?? null ]);
+	$lg->save();
+	$lg->save();
+	$lines = $M::lines($exe->_id);
+	$this->check('log: written once, all kept in order, a long line cut, not in the document', [ $have + 601, 'line 0', 'line 599', $M::MESSAGE_MAX, false ],
+	    [ count($lines), $lines[$have]['message'] ?? null, $lines[$have + 599]['message'] ?? null, mb_strlen((string)($lines[$have + 600]['message'] ?? '')), array_key_exists('log', $raw($exe)) ]);
+	$last = $om->findById('WfExecution', (string)$exe->_id)->messages(10, $total);
+	$this->check('log: the last lines and the count of all', [ 10, $have + 601, 'line 599' ], [ count($last), $total, $last[8]['message'] ?? null ]);
+
+
 	$ghost = new \MongoDB\BSON\ObjectId();
 	$coll->insertOne([ '_id' => new \MongoDB\BSON\ObjectId(sprintf('%08x', time() - $V::SWEEP_AGE - 60) . '0000000000000002'), 'execution' => $ghost, 'aid' => $exe->aid, 'key' => 'v:x', 'v' => 1 ]);
 	$own = $coll->countDocuments([ 'execution' => $exe->_id ]);
 	$V::sweep();
 	$this->check('sweep: a never written execution\'s record gone, the others kept', [ 0, $own ], [ $coll->countDocuments([ 'execution' => $ghost ]), $coll->countDocuments([ 'execution' => $exe->_id ]) ]);
 
-	//delete: every record of the execution
+	//delete: every record and line of the execution
 	$om->findById('WfExecution', (string)$exe->_id)->delete();
-	$this->check('delete: its records gone', 0, $coll->countDocuments([ 'execution' => $exe->_id ]));
+	$this->check('delete: its records and lines gone', [ 0, 0 ], [ $coll->countDocuments([ 'execution' => $exe->_id ]), $msgs->countDocuments([ 'execution' => $exe->_id ]) ]);
 
 	//the migration: a document of before (variables in it, one in parts; a running Loop with its list, results and skipped items on its step; a step's field in parts)
 	if (!$run)
@@ -10849,6 +10866,16 @@ class CheckCommand extends \sys\BaseController {
 	$this->check('migration: the document without variables, stored_values, the Loop\'s list / results / failures; the step\'s field in it; no parts left', [ false, false, [], 'long text', 0, true ],
 	    [ array_key_exists('variables', $doc), array_key_exists('stored_values', $doc), array_values(array_intersect(array_keys((array)($doc['nodes']['L'] ?? [])), [ 'items', 'results', 'failures' ])),
 		$doc['nodes']['s']['other'] ?? null, $coll->countDocuments([ 'path' => [ '$exists' => true ] ]), str_starts_with($summary, 'moved') ]);
+	//the log of before: a list in the document
+	$msgs->deleteMany([ 'execution' => $mig->_id ]);
+	$t = fn($s) => new \MongoDB\BSON\UTCDateTime((time() + $s) * 1000);
+	$exes->updateOne([ '_id' => $mig->_id ], [ '$set' => [ 'log' => [ [ 'ts' => $t(0), 'node' => 'm', 'message' => 'first' ], [ 'ts' => $t(0), 'node' => null, 'message' => 'second' ],
+	    [ 'ts' => $t(1), 'node' => 's', 'message' => str_repeat('x', 2500) ] ] ] ]);
+	$summary = \util\Migrations::run([ 'id' => 'executionMessages', 'version' => '0.99.1026', 'label' => '', 'method' => 'executionMessages' ]);
+	$lines = $M::lines($mig->_id);
+	$this->check('migration: the log as lines in order (a long one cut), not in the document', [ [ 'first', 'second' ], [ 'm', null, 's' ], $M::MESSAGE_MAX, false, true ],
+	    [ array_column(array_slice($lines, 0, 2), 'message'), array_column($lines, 'node'), mb_strlen((string)($lines[2]['message'] ?? '')), array_key_exists('log', $raw($mig)),
+		str_starts_with($summary, 'moved') ]);
 	$exes->updateOne([ '_id' => $mig->_id ], [ '$set' => [ 'state' => 'end' ] ]);
 	$om->findById('WfExecution', (string)$mig->_id)->delete();
 	$om->findById('WfExecution', (string)$run->_id)->delete();
