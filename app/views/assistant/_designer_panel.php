@@ -22,6 +22,7 @@ $assistantJs = \util\JSON::encode([
     'conversation' => $conversation ? [ 'id' => (string)$conversation['_id'], 'state' => 'idle', 'messages' => [] ] : null,
     'load' => (bool)$conversation,
     'readsData' => \models\assistant\AssistantSettings::readsData($wf->aid),
+    'remove' => 'wf-assistant-new',
 ]);
 $settingsUrl = \V::app()->createUrl('/assistant/settings');
 $canSettings = \V::app()->user->can('Account::update');
@@ -39,8 +40,12 @@ $canSettings = \V::app()->user->can('Account::update');
     <div class="inspector-body p-0 d-flex flex-column">
 	<div class="d-flex align-items-center gap-2 p-2 border-bottom">
 	    <i class="bi bi-stars text-primary"></i>
-	    <span class="fw-semibold">Assistant</span>
-	    <button type="button" class="btn btn-sm btn-icon ms-auto wfa-close" title="Close the Assistant"><i class="bi bi-x-lg"></i></button>
+	    <span class="fw-semibold me-auto">Assistant</span>
+	    <?php //CLD: 2026-12-12T14:00:00+02:00: New conversation next to the close button (app.assistant.js: o.remove, shown while the conversation has messages) ?>
+	    <?php if ($assistantChat): ?>
+	    <button type="button" id="wf-assistant-new" class="btn btn-sm btn-icon d-none" title="New conversation (for everyone who may change this workflow)"><i class="bi bi-plus-lg"></i></button>
+	    <?php endif; ?>
+	    <button type="button" class="btn btn-sm btn-icon wfa-close" title="Close the Assistant"><i class="bi bi-x-lg"></i></button>
 	</div>
 	<?php if (!$assistantOn): ?>
 	<div class="p-3 small text-muted">
