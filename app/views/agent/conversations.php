@@ -1,4 +1,5 @@
 <?php
+//CLD: 2026-12-12T12:00:00+02:00: the page heading as on the other pages (Overview, Data Tables): h5 without an icon, the body p-4
 
 //every conversation of the account, for its owners (AgentController::conversations); the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
@@ -13,8 +14,8 @@ $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:c
 ]);
 echo $header;
 echo \util\VString::insert('
-<div class="main-body p-3">
-    <h4 class="mb-1"><i class="bi bi-chat-left-text me-2"></i>Conversations with agents</h4>
+<div class="main-body p-4">
+    <h5 class="mb-1">Conversations with agents</h5>
     <div class="small text-muted mb-3">{:retention}</div>
 ', [ 'retention' => \V::app()->html->escape($retention > 0 ? "Kept {$retention} days after their last message (Account settings: log retention)." : 'Kept until they are deleted (Account settings: log retention).') ]);
 if (!$list) {

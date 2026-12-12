@@ -2,6 +2,7 @@
 //the Assistant of the project (ConversationController::index): a conversation (js/app.assistant.js; the person's conversations are in the sidebar); not set up: a note, with the
 //Assistant settings link for who may change the account; the header has Expand sidebar (shown while it is collapsed) and the breadcrumbs, as the other pages
 
+//CLD: 2026-12-12T12:00:00+02:00: the heading as on the other pages: h5 without an icon, the project's name small, the body p-4
 $this->pageTitle = 'Assistant';
 $newUrl = \V::app()->createUrl('/conversation/index');
 $settingsUrl = \V::app()->createUrl('/assistant/settings');
@@ -26,9 +27,9 @@ if ($ready)
 	[ 'label' => 'Assistant' ],
     ]]))->render() ?>
 </div>
-<div class="p-3 d-flex flex-column flex-fill" style="min-height: 0">
+<div class="p-4 d-flex flex-column flex-fill" style="min-height: 0">
     <div class="d-flex align-items-center mb-2">
-	<h4 class="mb-0 flex-fill"><i class="bi bi-stars me-2"></i>Assistant <span class="text-muted fs-6">of <?= \V::app()->html->escape($project->name) ?></span></h4>
+	<h5 class="mb-0 flex-fill">Assistant <small class="text-muted">of <?= \V::app()->html->escape($project->name) ?></small></h5>
     </div>
     <?php if (!$ready): ?>
     <div class="alert alert-info">

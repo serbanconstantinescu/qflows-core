@@ -1,4 +1,5 @@
 <?php
+//CLD: 2026-12-12T12:00:00+02:00: the page heading as on the other pages (Overview, Data Tables): h5 without an icon, the body p-4
 
 //one conversation, read only, for the account's owners (AgentController::conversations): the messages, what the tools did on each turn, a link to each run; the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
@@ -32,9 +33,9 @@ $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:c
 $tpl = '
 {:header}
 <div class="main-body">
-<div class="p-3" style="max-width: 1000px">
+<div class="p-4" style="max-width: 1000px">
     <div class="d-flex align-items-center mb-1">
-	<h4 class="mb-0 flex-fill">{:title}</h4>
+	<h5 class="mb-0 flex-fill">{:title}</h5>
 	<a href="/agent/conversations?id={:id}" data-method="post" data-confirm="Delete this conversation?" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Delete</a>
     </div>
     <div class="small text-muted mb-3">{:agent} · {:who} · {:channel}</div>

@@ -1,4 +1,5 @@
 <?php
+//CLD: 2026-12-12T12:00:00+02:00: the page heading as on the other pages (Overview, Data Tables): h5 without an icon, the body p-4
 
 //the agents the user may talk to (AgentController::list); the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
@@ -11,7 +12,7 @@ $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:c
     ]]))->render(),
 ]);
 echo $header;
-echo \util\VString::insert('<div class="main-body p-3"><div class="d-flex align-items-center mb-3"><h4 class="mb-0 flex-fill"><i class="bi bi-chat-dots me-2"></i>Agents</h4>{:all}</div>', [
+echo \util\VString::insert('<div class="main-body p-4"><div class="d-flex align-items-center mb-3"><h5 class="mb-0 flex-fill">Agents</h5>{:all}</div>', [
     'all' => \V::app()->user->can('Account::update') ? '<a class="btn btn-sm btn-outline-secondary" href="/agent/conversations"><i class="bi bi-chat-left-text me-1"></i>All conversations</a>' : '',
 ]);
 if (!$agents) {

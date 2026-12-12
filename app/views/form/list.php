@@ -1,4 +1,5 @@
 <?php
+//CLD: 2026-12-12T12:00:00+02:00: the page heading as on the other pages (Overview, Data Tables): h5 without an icon, the body p-4
 
 //the published forms of the current project (FormController::list); the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
@@ -11,7 +12,7 @@ $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:c
     ]]))->render(),
 ]);
 echo $header;
-echo "<div class='main-body p-3'><h4 class='mb-3'><i class='bi bi-ui-checks me-2'></i>Forms</h4>";
+echo "<div class='main-body p-4'><h5 class='mb-3'>Forms</h5>";
 if (!$forms) {
     echo "<div class='text-muted'>No published forms: add a Form trigger to a workflow and publish it.</div></div>";
     return;

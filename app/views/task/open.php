@@ -1,6 +1,6 @@
 <?php
 $this->pageTitle = (string)$task->title;
-//CLD: 2026-12-03T13:37:21+02:00: the message scrolls in its own box (at most half the window), the form and buttons below it; the rest scrolls in .main-body (a long form)
+//CLD: 2026-12-12T12:00:00+02:00: the message scrolls in its own box (at most half the window), the form and buttons below it; the rest scrolls in .main-body (a long form); the title h5, the body p-4, as on the other pages
 //the header: Expand sidebar (while it is collapsed), the breadcrumbs
 $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
     'expand' => (new \sys\html\BtnExpandSidebar())->render(),
@@ -13,9 +13,9 @@ $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:c
 $tpl = '
 {:header}
 <div class="main-body">
-<div class="p-3" style="max-width: 900px">
+<div class="p-4" style="max-width: 900px">
     <div class="card shadow-sm"><div class="card-body">
-	<h4 class="mb-2">{:title}</h4>
+	<h5 class="mb-2">{:title}</h5>
 	{:instructions}
 	{:content}
     </div></div>

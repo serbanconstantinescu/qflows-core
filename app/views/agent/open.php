@@ -1,4 +1,5 @@
 <?php
+//CLD: 2026-12-12T12:00:00+02:00: the page heading as on the other pages (Overview, Data Tables): h5 without an icon, the body p-4
 
 //the chat page of an agent (AgentController::open): the user's conversations on the left, the conversation (public_html/js/app.agentchat.js); the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
@@ -26,8 +27,8 @@ $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:c
 ]);
 $tpl = '
 {:header}
-<div class="p-3 d-flex flex-column flex-fill min-height-0">
-    <div class="d-flex align-items-center mb-2"><h4 class="mb-0 flex-fill"><i class="bi bi-chat-dots me-2"></i>{:title}</h4></div>
+<div class="p-4 d-flex flex-column flex-fill min-height-0">
+    <div class="d-flex align-items-center mb-2"><h5 class="mb-0 flex-fill">{:title}</h5></div>
     <div class="row g-3 flex-fill min-height-0">
 	<div class="col-md-3 d-none d-md-flex flex-column h-100 min-height-0">
 	    <a class="btn btn-sm btn-outline-primary mb-2" href="/agent/{:token}"><i class="bi bi-plus-lg me-1"></i>New conversation</a>
