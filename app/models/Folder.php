@@ -66,7 +66,7 @@ class Folder extends FileEntry {
 	    'project' => $project,
 	];
 	try {
-	    $id = \V::app()->mongo->selectCollection(self::_database(), self::_collection())->insertOne($doc)->getInsertedId();
+	    $id = \V::app()->om->insertOne('Folder', $doc);
 	//the unique index: the same name made at the same time
 	} catch (\MongoDB\Driver\Exception\BulkWriteException $e) {
 	    throw new \RuntimeException("There is already a folder `{$name}` here");

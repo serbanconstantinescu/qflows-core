@@ -940,7 +940,8 @@ class CheckCommand extends \sys\BaseController {
 		$steps = new \ReflectionMethod(\models\node\NodeTriggerFile::class, 'stepsFor');
 		$steps->setAccessible(true);
 		$started = [];
-		foreach($steps->invoke(null, $this->account->_id, $this->project->_id, $file->type) as [ $wf, $node ]) {
+		//CLD: 2026-12-13T12:00:00Z: stepsFor takes the file's folder path too (since 0.99.948), as uploaded() gives it
+		foreach($steps->invoke(null, $this->account->_id, $this->project->_id, $file->type, $file->folderPath()) as [ $wf, $node ]) {
 		    if (!in_array((string)$wf->_id, $ids, true))
 			continue;
 		    \models\node\NodeTriggerFile::deliver((object)[ 'wf' => (string)$wf->_id, 'node' => (string)$node['wfid'], 'file' => (string)$fid, 'user' => '', 'aid' => $this->account->_id ]);

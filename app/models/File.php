@@ -207,10 +207,7 @@ class File extends FileEntry {
 	    if (!empty($options['metadata'][$key]))
 		$set[$key] = $options['metadata'][$key];
 	}
-	\V::app()->mongo->selectCollection(self::_database(), self::_collection())->updateOne(
-	    [ '_id' => $file_id ],
-	    [ '$set' => $set ]
-	);
+	\V::app()->om->updateOne('File', [ '_id' => $file_id ], [ '$set' => $set ]);
 	//CLD: 2026-12-06T12:00:00+02:00: the project's Files pages told (views/file/list.php: files::changed), at most once a second
 	//(a step saving files in a loop); none without a project (a file kept for something else)
 	if (!empty($aid) && !empty($options['metadata']['project']))

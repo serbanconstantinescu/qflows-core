@@ -327,6 +327,7 @@ class ObjectManager {
 
     // $posts = $om->find('Posts', [ 'published' => true ], [ 'limit' => 10, 'skip' => 10, 'sort' => ... ]);
     //option 'arrays' => true: the documents as a list of arrays, not models (no afterFind)
+    //CLD: 2026-12-13T12:00:00Z: option 'cursor' => true: the driver's cursor of arrays, read one at a time (many documents, not all in memory: e.g. an execution's whole log)
     public function find($objectName, $query = [], $options = []) {
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
@@ -358,9 +359,11 @@ class ObjectManager {
 	    $database = $objectClass::_database();
 
 
-	if (!empty($options['arrays'])) {
-	    unset($options['arrays'], $options['modelOptions']);
-	    return iterator_to_array(\V::app()->mongo->selectCollection($database, $collection)->find($query, $options), false);
+	if (!empty($options['arrays']) || !empty($options['cursor'])) {
+	    $cursor = !empty($options['cursor']);
+	    unset($options['arrays'], $options['cursor'], $options['modelOptions']);
+	    $found = \V::app()->mongo->selectCollection($database, $collection)->find($query, $options);
+	    return $cursor ? $found : iterator_to_array($found, false);
 	}
 
 	$modelOptions = $options['modelOptions'] ?? [];
@@ -633,6 +636,7 @@ class ObjectManager {
     //stores new object $model (a model of $objectName) as insertMany does: its data as save() stores it (storageDocument), with
     //created_at; no model hooks run (no beforeSave, no audit entry). For writes too frequent for save() (e.g. a conversation's messages). Returns its _id (the model's own,
     //when it has one)
+    //CLD: 2026-12-13T12:00:00Z: $model may also be a document built already (an array: stored as given, no created_at added; e.g. a Folder's GridFS-shaped document)
     public function insertOne($objectName, $model) {
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
@@ -646,8 +650,12 @@ class ObjectManager {
 	    throw new \ErrorException("Unknown collection for: $objectName");
 	$database = $objDef['database'] ?? $objectClass::_database();
 
-	$doc = $model->storageDocument($model->data());
-	$doc['created_at'] = $doc['created_at'] ?? new \MongoDB\BSON\UTCDateTime();
+	if (is_array($model)) {
+	    $doc = $model;
+	} else {
+	    $doc = $model->storageDocument($model->data());
+	    $doc['created_at'] = $doc['created_at'] ?? new \MongoDB\BSON\UTCDateTime();
+	}
 	if ($this->isVariant($objectName))
 	    $doc['__variant'] = $objectName;
 	return \V::app()->mongo->selectCollection($database, $collection)->insertOne($doc)->getInsertedId();
@@ -656,7 +664,10 @@ class ObjectManager {
     //stores new objects $models (models of $objectName, e.g. checked with validates()) in one write: their data as save() stores it
     //(storageDocument), with created_at; for many objects at once (e.g. a data table import). No model hooks run (no beforeSave, no audit entry per
     //object). Returns the number stored
-    public function insertMany($objectName, array $models) {
+    //CLD: 2026-12-13T12:00:00Z: an item of $models may also be a document built already (an array: stored as given, no created_at added; e.g. an execution's log lines).
+    //Option 'ignoreDuplicates' => true: written unordered, a document whose _id (or unique key) is taken already is not stored and not an error (a write retried); any other
+    //failure throws as the driver does
+    public function insertMany($objectName, array $models, array $options = []) {
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
@@ -673,13 +684,70 @@ class ObjectManager {
 
 	$docs = [];
 	foreach($models as $m) {
-	    $doc = $m->storageDocument($m->data());
-	    $doc['created_at'] = $doc['created_at'] ?? new \MongoDB\BSON\UTCDateTime();
+	    if (is_array($m)) {
+		$doc = $m;
+	    } else {
+		$doc = $m->storageDocument($m->data());
+		$doc['created_at'] = $doc['created_at'] ?? new \MongoDB\BSON\UTCDateTime();
+	    }
 	    if ($this->isVariant($objectName))
 		$doc['__variant'] = $objectName;
 	    $docs[] = $doc;
 	}
-	return \V::app()->mongo->selectCollection($database, $collection)->insertMany($docs)->getInsertedCount();
+	$coll = \V::app()->mongo->selectCollection($database, $collection);
+	if (empty($options['ignoreDuplicates']))
+	    return $coll->insertMany($docs)->getInsertedCount();
+	try {
+	    return $coll->insertMany($docs, [ 'ordered' => false ])->getInsertedCount();
+	} catch (\MongoDB\Driver\Exception\BulkWriteException $e) {
+	    foreach($e->getWriteResult()->getWriteErrors() as $err) {
+		if ($err->getCode() !== 11000)
+		    throw $e;
+	    }
+	    return $e->getWriteResult()->getInsertedCount();
+	}
+    }
+
+    //CLD: 2026-12-13T12:00:00Z: runs the driver's bulk write $ops on the objects of $objectName in one call: [ [ 'replaceOne' => [ query, document, options ] ],
+    //[ 'deleteOne' => [ query ] ], ... ] (insertOne, updateOne, updateMany, replaceOne, deleteOne, deleteMany), in order unless $options['ordered'] is false. Each query is
+    //treated as in the single methods (_id, variant, account guard); inserted and replacement documents are stored as given (+ __variant). No model hooks run. Returns the
+    //number of objects inserted, changed, upserted or deleted
+    public function bulkWrite($objectName, array $ops, array $options = []) {
+	$objDef = $this->getObjectDef($objectName);
+	if (empty($objDef))
+	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
+	if (empty($ops))
+	    return 0;
+
+	$objectClass = $objDef['class'] ?? null;
+	if (empty($objectClass))
+	    throw new \ErrorException(__METHOD__ . ": empty class for object: $objectName");
+	$collection = $objDef['collection'] ?? $objectClass::_collection();
+	if (empty($collection))
+	    throw new \ErrorException("Unknown collection for: $objectName");
+	$database = $objDef['database'] ?? $objectClass::_database();
+
+	$variant = $this->isVariant($objectName);
+	$write = [];
+	foreach($ops as $op) {
+	    $type = key($op);
+	    $args = array_values((array)current($op));
+	    if (!in_array($type, [ 'insertOne', 'updateOne', 'updateMany', 'replaceOne', 'deleteOne', 'deleteMany' ], true))
+		throw new \ErrorException(__METHOD__ . ": unknown operation: $type");
+	    if ($type !== 'insertOne') {
+		$query = self::keyIdQuery((array)($args[0] ?? []), __METHOD__);
+		$query = $this->variantQuery($objectName, $query);
+		//the account guard (accountQuery)
+		$args[0] = $this->accountQuery($objectName, $objectClass, $query, __METHOD__);
+	    }
+	    if ($variant && $type === 'insertOne')
+		$args[0]['__variant'] = $objectName;
+	    if ($variant && $type === 'replaceOne')
+		$args[1]['__variant'] = $objectName;
+	    $write[] = [ $type => $args ];
+	}
+	$result = \V::app()->mongo->selectCollection($database, $collection)->bulkWrite($write, $options);
+	return $result->getInsertedCount() + $result->getModifiedCount() + (int)$result->getUpsertedCount() + $result->getDeletedCount();
     }
 
     //runs aggregation $pipeline on the objects of $objectName => the result documents, as arrays. The account guard and the variant apply to

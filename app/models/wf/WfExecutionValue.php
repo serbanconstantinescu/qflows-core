@@ -6,8 +6,8 @@ namespace models\wf;
     CLD: 2026-12-12T12:00:00Z: an execution's variables, stored apart from its document (which keeps its state, tokens, log, input and steps): a record for each variable,
     { execution, aid, key: `v:<name>`, v: its value, whole (at most WfExecution::VALUE_MAX: larger, it fails the run) }, overwritten in place when it changes
     (WfExecution::storageDocument, after each pass of a run). A save writes the changed records in one bulk write, then the execution's document (a crash in between: its
-    variables are a pass ahead of its tokens, the pass runs again after a restart). Written through the collection, not save(): never in the audit or execution logs. Read as
-    arrays (records; preview for the Executions panel). They go with their execution (WfExecution::beforeDelete: by `execution`); sweep() removes those of an execution never
+    variables are a pass ahead of its tokens, the pass runs again after a restart). Written with om->bulkWrite, not save(): never in the audit or execution logs. Read as
+    arrays (records; preview for the Executions panel; the account guard applies on the web). They go with their execution (WfExecution::beforeDelete: by `execution`); sweep() removes those of an execution never
     written.
 */
 
@@ -32,15 +32,11 @@ class WfExecutionValue extends \sys\BaseModel {
 	], $this->getSystemSchema());
     }
 
-    private static function coll() {
-	return \V::app()->mongo->selectCollection(static::_database(), static::_collection());
-    }
-
     //the records of execution $eid (its variables), in the order they were first written: [ [ key, v ], ... ]
     public static function records($eid) {
 	$key = [ '$exists' => true, '$regex' => '^v:' ];
 	$out = [];
-	foreach(self::coll()->find([ 'execution' => $eid, 'key' => $key ], [ 'projection' => [ 'key' => 1, 'v' => 1 ], 'sort' => [ '_id' => 1 ], 'typeMap' => \sys\Mongo::TYPEMAP ]) as $d)
+	foreach(\V::app()->om->find('WfExecutionValue', [ 'execution' => $eid, 'key' => $key ], [ 'arrays' => true, 'projection' => [ 'key' => 1, 'v' => 1 ], 'sort' => [ '_id' => 1 ] ]) as $d)
 	    $out[] = [ (string)$d['key'], $d['v'] ?? null ];
 	return $out;
     }
@@ -57,11 +53,11 @@ class WfExecutionValue extends \sys\BaseModel {
 	], 'default' => '$v' ] ];
 	$keys = array_map(fn($name) => 'v:' . $name, array_values($whole));
 	$out = [];
-	foreach(self::coll()->aggregate([
+	foreach(\V::app()->om->aggregate('WfExecutionValue', [
 	    [ '$match' => [ 'execution' => $eid, 'key' => [ '$exists' => true, '$regex' => '^v:' ] ] ],
 	    [ '$sort' => [ '_id' => 1 ] ],
 	    [ '$project' => [ '_id' => 0, 'key' => 1, 'v' => [ '$cond' => [ [ '$in' => [ '$key', $keys ] ], '$v', $summary ] ] ] ],
-	], [ 'typeMap' => \sys\Mongo::TYPEMAP ]) as $d)
+	]) as $d)
 	    $out[] = [ substr((string)$d['key'], 2), $d['v'] ?? null ];
 	return $out;
     }
@@ -69,7 +65,7 @@ class WfExecutionValue extends \sys\BaseModel {
     //the writes of a save (records, deletes: WfExecution::storageDocument) in order. \ErrorException when they fail
     public static function bulk(array $ops) {
 	try {
-	    self::coll()->bulkWrite($ops, [ 'ordered' => true ]);
+	    \V::app()->om->bulkWrite('WfExecutionValue', $ops, [ 'ordered' => true ]);
 	} catch (\Throwable $e) {
 	    throw new \ErrorException($e->getMessage());
 	}
@@ -78,7 +74,7 @@ class WfExecutionValue extends \sys\BaseModel {
     //every record of execution $eid
     public static function removeFor($eid) {
 	if (!empty($eid))
-	    self::coll()->deleteMany([ 'execution' => $eid ]);
+	    \V::app()->om->deleteMany('WfExecutionValue', [ 'execution' => $eid ]);
     }
 
     //the records of executions that do not exist (the daemon, every 2 hours): those written in the SWEEP_WINDOW before SWEEP_AGE whose execution was never written (a save
@@ -86,9 +82,14 @@ class WfExecutionValue extends \sys\BaseModel {
     public static function sweep() {
 	$id = fn($seconds) => new \MongoDB\BSON\ObjectId(sprintf('%08x', time() - $seconds) . '0000000000000000');
 	$total = 0;
-	foreach(self::coll()->distinct('execution', [ '_id' => [ '$gte' => $id(self::SWEEP_AGE + self::SWEEP_WINDOW), '$lt' => $id(self::SWEEP_AGE) ] ]) as $eid) {
+	$found = \V::app()->om->aggregate('WfExecutionValue', [
+	    [ '$match' => [ '_id' => [ '$gte' => $id(self::SWEEP_AGE + self::SWEEP_WINDOW), '$lt' => $id(self::SWEEP_AGE) ] ] ],
+	    [ '$group' => [ '_id' => '$execution' ] ],
+	]);
+	foreach($found as $d) {
+	    $eid = $d['_id'] ?? null;
 	    if (!$eid instanceof \MongoDB\BSON\ObjectId || !\V::app()->om->count('WfExecution', [ '_id' => $eid ]))
-		$total += self::coll()->deleteMany([ 'execution' => $eid ])->getDeletedCount();
+		$total += \V::app()->om->deleteMany('WfExecutionValue', [ 'execution' => $eid ]);
 	}
 	return $total;
     }
