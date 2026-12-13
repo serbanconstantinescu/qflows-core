@@ -467,7 +467,7 @@ class Migrations {
     }
 
     //every execution's log (`log`: [ [ ts, node, message ], ... ]) moved to execution_messages, a record per line in its order (the _id of each made from its time and its
-    //position), each line cut at WfExecutionMessage::MESSAGE_MAX characters; `log` dropped. Its lines are written before its document changes (one there already is
+    //position), each line cut at WfExecutionMessage::MESSAGE_MAX characters, log_n their count; `log` dropped. Its lines are written before its document changes (one there already is
     //skipped): a failure is fixed by running it again
     protected static function executionMessages($dryRun) {
 	$exes = \V::app()->mongo->selectCollection(\models\wf\WfExecution::_database(), \models\wf\WfExecution::_collection());
@@ -487,7 +487,7 @@ class Migrations {
 		$out[] = [ '_id' => $oid, 'execution' => $id, 'aid' => $doc['aid'] ?? null, 'ts' => $ts ] + \models\wf\WfExecutionMessage::line($l['node'] ?? null, $l['message'] ?? '');
 	    }
 	    \models\wf\WfExecutionMessage::insert($out);
-	    $exes->updateOne([ '_id' => $id ], [ '$unset' => [ 'log' => '' ] ]);
+	    $exes->updateOne([ '_id' => $id ], [ '$set' => [ 'log_n' => count($out) ], '$unset' => [ 'log' => '' ] ]);
 	    $moved++;
 	    $lines += count($out);
 	}

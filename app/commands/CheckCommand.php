@@ -10829,6 +10829,15 @@ class CheckCommand extends \sys\BaseController {
 	    [ count($lines), $lines[$have]['message'] ?? null, $lines[$have + 599]['message'] ?? null, mb_strlen((string)($lines[$have + 600]['message'] ?? '')), array_key_exists('log', $raw($exe)) ]);
 	$last = $om->findById('WfExecution', (string)$exe->_id)->messages(10, $total);
 	$this->check('log: the last lines and the count of all', [ 10, $have + 601, 'line 599' ], [ count($last), $total, $last[8]['message'] ?? null ]);
+	//CLD: 2026-12-13T10:00:00Z: at most LINES_MAX lines: the next one says so, the later ones dropped (log_n: as if near the end); each() reads them all
+	$full = $om->findById('WfExecution', (string)$exe->_id);
+	$full->log_n = $M::LINES_MAX - 1;
+	foreach([ 'last kept', 'dropped 1', 'dropped 2' ] as $m)
+	    $full->log('s', $m);
+	$full->save();
+	$tail = array_column($M::lines($exe->_id, 2), 'message');
+	$this->check('log: full at LINES_MAX, said once, the later lines dropped', [ 'last kept', true, $M::LINES_MAX + 1, $have + 603 ],
+	    [ $tail[0] ?? null, str_starts_with((string)($tail[1] ?? ''), 'the log is full'), $om->findById('WfExecution', (string)$exe->_id)->log_n, iterator_count($M::each($exe->_id)) ]);
 
 
 	$ghost = new \MongoDB\BSON\ObjectId();

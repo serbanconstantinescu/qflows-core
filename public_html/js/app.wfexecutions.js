@@ -501,6 +501,8 @@ window.app.WfExecutions = (function() {
 		return;
 	    //CLD: 2026-12-12T12:00:00Z: the last lines only, those before counted (log_total: all of them)
 	    const earlier = (e.log_total || 0) - (e.log || []).length;
+	    //CLD: 2026-12-13T10:00:00Z: Download: the whole log as a text file (urls.log: WorkflowController::execution_log)
+	    const download = this.o.urls.log && e.log_total ? `<a class='debug-icon-btn ms-auto' href='${app.utils.escapeHtml(this.o.urls.log + (this.o.urls.log.includes('?') ? '&' : '?') + 'execution=' + encodeURIComponent(e.id))}' download title='Download the whole log (${app.utils.escapeHtml(e.log_total)} lines)'><i class='bi bi-download'></i></a>` : '';
 	    const log = (earlier > 0 ? `<div class='small' style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml(earlier)} earlier line(s) not shown</div>` : '') + (e.log || []).map((l) => `<div class='debug-log-line'><span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml((l.time || '').slice(11))}</span> ${l.title ? `<span class='tag'>[${app.utils.escapeHtml(l.title)}]</span>` : ''}${app.utils.escapeHtml(l.message)}</div>`).join('');
 	    //Delete: an execution of the draft that has finished (asked again in place: Yes / No)
 	    const del = this.deletable(e) ? `<span class='exec-delete ms-auto flex-shrink-0'><button type='button' class='debug-icon-btn btn-exec-delete' title='Delete this execution'><i class='bi bi-trash'></i></button></span>` : '';
@@ -520,7 +522,7 @@ window.app.WfExecutions = (function() {
 		<div class='mb-1 d-flex flex-wrap align-items-center gap-1'><span>${badge(e.state)} <span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml(e.trigger)} ${app.utils.escapeHtml(versionLabel(e))}, started ${app.utils.escapeHtml(e.started || e.created || '-')}${e.duration !== null ? ', ' + app.formatter.duration(e.duration) : ''}${e.wake_at ? ', wakes at ' + app.utils.escapeHtml(e.wake_at) : ''}${from}</span></span><span class='ms-auto d-inline-flex align-items-center gap-1'>${saveCase}${again}${del}${kill}</span></div>
 		${e.error ? `<div class='text-danger mb-1'>${app.utils.escapeHtml(e.error)}</div>` : ''}
 		${this.tracesHtml(e)}
-		<div class='debug-panel-title mt-2 mb-1'>Log</div>
+		<div class='debug-panel-title mt-2 mb-1 d-flex align-items-center'>Log${download}</div>
 		${log || `<div style='color: var(--qflows-debug-muted)'>(empty)</div>`}
 		<div class='debug-panel-title mt-2 mb-1'>Variables</div>
 		${this.varsHtml(e)}`;

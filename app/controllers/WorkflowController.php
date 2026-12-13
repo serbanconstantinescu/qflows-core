@@ -615,6 +615,35 @@ class WorkflowController extends \sys\SignedInController {
     }
 
     //one trace of an execution, its rounds and calls, for the timeline of the Executions panel (?execution=<id>&trace=<id>). Workflow::read, as the execution
+    //CLD: 2026-12-13T10:00:00Z: the whole log of an execution of the workflow (?execution=) as a text file: a line each, its time, its step's title, its message (the panel
+    //shows the last MAX_LOG)
+    public function execution_log($req, $resp) {
+	$wf = $this->findWorkflow('Workflow::read');
+	$eid = (string)($req->query['execution'] ?? '');
+	if (!\util\Validator::rule('oid', $eid))
+	    \V::app()->error(400, 'malformed request: not oid');
+	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ], [ 'projection' => [ 'variables' => 0 ] ]);
+	if (empty($exe))
+	    \V::app()->error(404, 'Not found');
+	$titles = [];
+	foreach((is_array($exe->nodes) ? $exe->nodes : []) as $wfid => $n) {
+	    if (!empty($n['isNode']))
+		$titles[$n['wfid'] ?? $wfid] = (string)($n['title'] ?? '');
+	}
+	$text = '';
+	foreach(\models\wf\WfExecutionMessage::each($exe->_id) as $l) {
+	    $node = $l['node'];
+	    $text .= \util\Format::datetime($l['ts'], 'Y-m-d H:i:s') . ($node !== null ? ' [' . ($titles[$node] ?? $node) . ']' : '') . ' ' . str_replace([ "\r\n", "\n", "\r" ], ' ', $l['message']) . "\n";
+	}
+	$slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower((string)$wf->name)), '-') ?: 'workflow';
+	$resp->addHeader('Content-Type', 'text/plain; charset=utf-8');
+	$resp->addHeader('Content-Disposition', "attachment; filename=\"{$slug}-execution-{$exe->_id}.log\"");
+	$resp->addHeader('Cache-Control', 'no-store');
+	$resp->addHeader('X-Content-Type-Options', 'nosniff');
+	$resp->write($text, true);
+	\V::app()->end();
+    }
+
     public function execution_trace($req, $resp) {
 	$wf = $this->findWorkflow('Workflow::read');
 	$eid = (string)($req->query['execution'] ?? '');

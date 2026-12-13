@@ -35,6 +35,7 @@ $executionsDeleteUrl = \V::app()->createUrl('/workflow/executions_delete', [ 'id
 $executionKillUrl = \V::app()->createUrl('/workflow/execution_kill', [ 'id' => $wf->_id ]);
 //an AI step's trace (app.WfExecutions), Run again; ?execution=&trace= (WorkflowController::trace): the panel opened on them
 $executionTraceUrl = \V::app()->createUrl('/workflow/execution_trace', [ 'id' => $wf->_id ]);
+$executionLogUrl = \V::app()->createUrl('/workflow/execution_log', [ 'id' => $wf->_id ]);
 $executionAgainUrl = \V::app()->createUrl('/workflow/execution_again', [ 'id' => $wf->_id ]);
 $openExecution = \util\Validator::rule('oid', (string)(\V::app()->request->query['execution'] ?? '')) ? (string)\V::app()->request->query['execution'] : '';
 $openTrace = $openExecution !== '' && \util\Validator::rule('oid', (string)(\V::app()->request->query['trace'] ?? '')) ? (string)\V::app()->request->query['trace'] : '';
@@ -104,7 +105,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
     //Run and the Executions panel: app.WfExecutions (app.wfexecutions.js), the Debug panel: app.WfDebug (app.wfdebug.js;
     //was `debug`); one bottom panel at a time, the one last open remembered (bottomPanel)
     const exec = new app.WfExecutions(document.querySelector('.exec-panel'), {
-	urls: { run: '{$runUrl}', list: '{$executionsUrl}', detail: '{$executionUrl}', del: '{$executionDeleteUrl}', delAll: '{$executionsDeleteUrl}', kill: '{$executionKillUrl}', trace: '{$executionTraceUrl}', again: '{$executionAgainUrl}', saveCase: '{$testsUrls['case_from_execution']}' },
+	urls: { run: '{$runUrl}', list: '{$executionsUrl}', detail: '{$executionUrl}', del: '{$executionDeleteUrl}', delAll: '{$executionsDeleteUrl}', kill: '{$executionKillUrl}', trace: '{$executionTraceUrl}', log: '{$executionLogUrl}', again: '{$executionAgainUrl}', saveCase: '{$testsUrls['case_from_execution']}' },
 	canRun: {$canRun},
 	//CLD: 2026-11-28T10:00:00Z: its executions' live events (app.live: execution::changed)
 	wf: '{$wfIdJs}',

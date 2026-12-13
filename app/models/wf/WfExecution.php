@@ -350,6 +350,13 @@ class WfExecution extends \sys\BaseModel {
 		'help' => false,
 		'default' => 'manual',
 	    ],
+	    //CLD: 2026-12-13T10:00:00Z: the log's lines made so far (log(): at most WfExecutionMessage::LINES_MAX kept)
+	    [
+		'key' => 'log_n',
+		'type' => 'number',
+		'label' => 'Log lines',
+		'help' => false,
+	    ],
 	    //number of the published version it ran; empty: the draft
 	    [
 		'key' => 'version',
@@ -462,9 +469,15 @@ class WfExecution extends \sys\BaseModel {
 	    $this->_updated['variables'] = $vars;
     }
 
-    //CLD: 2026-12-12T12:00:00Z: a line of the log (WfExecutionMessage): kept in memory, written by the next save (saveStored)
+    //CLD: 2026-12-13T10:00:00Z: a line of the log (WfExecutionMessage): kept in memory, written by the next save (saveStored); past LINES_MAX lines, one saying so,
+    //then none
     public function log($nodeId, $message) {
-	$this->logged[] = WfExecutionMessage::line($nodeId, $message);
+	$n = (int)$this->log_n;
+	if ($n > WfExecutionMessage::LINES_MAX)
+	    return;
+	$this->log_n = $n + 1;
+	$this->logged[] = $n < WfExecutionMessage::LINES_MAX ? WfExecutionMessage::line($nodeId, $message)
+	    : WfExecutionMessage::line(null, 'the log is full (' . number_format(WfExecutionMessage::LINES_MAX) . ' lines): the later lines are not kept');
     }
 
     //CLD: 2026-12-12T12:00:00Z: the log: the lines written (WfExecutionMessage) and those not written yet, in order: [ [ ts, node, message ], ... ]; $last: only the last

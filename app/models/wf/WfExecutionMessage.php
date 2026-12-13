@@ -4,7 +4,7 @@ namespace models\wf;
 
 /*
     CLD: 2026-12-12T12:00:00Z: an execution's log, apart from its document: a record for each line, { _id, execution, aid, ts, node, message (at most MESSAGE_MAX
-    characters) }, all kept. WfExecution::log keeps a line in memory with its _id (the order of the lines); the save going on inserts the new ones before the document
+    characters) }, at most LINES_MAX of them. WfExecution::log keeps a line in memory with its _id (the order of the lines); the save going on inserts the new ones before the document
     (WfExecution::storageDocument: a line inserted again by a save retried is ignored, its _id taken); kill / failJobs insert theirs directly. Written through the
     collection, not save(): never in the audit or execution logs. Read as arrays (lines). They go with their execution (WfExecution::beforeDelete: by `execution`);
     sweep() removes those of an execution never written.
@@ -19,6 +19,8 @@ class WfExecutionMessage extends \sys\BaseModel {
 
     //a line longer than this (characters) is cut
     const MESSAGE_MAX = 2000;
+    //CLD: 2026-12-13T10:00:00Z: an execution's lines at most: past them, one line saying so, the later ones dropped (WfExecution::log; its count: log_n)
+    const LINES_MAX = 50000;
     //the lines of executions never written are looked for among those written in this time (s) before SWEEP_AGE (younger: a save may be going on)
     const SWEEP_AGE = 3600;
     const SWEEP_WINDOW = 86400;
@@ -72,6 +74,12 @@ class WfExecutionMessage extends \sys\BaseModel {
 	foreach(self::coll()->find([ 'execution' => $eid ], $opts) as $d)
 	    $out[] = [ 'ts' => $d['ts'] ?? null, 'node' => $d['node'] ?? null, 'message' => (string)($d['message'] ?? '') ];
 	return $out;
+    }
+
+    //CLD: 2026-12-13T10:00:00Z: every line of execution $eid in order, one at a time (a download of the whole log: not all in memory)
+    public static function each($eid) {
+	foreach(self::coll()->find([ 'execution' => $eid ], [ 'projection' => [ 'ts' => 1, 'node' => 1, 'message' => 1 ], 'sort' => [ '_id' => 1 ], 'typeMap' => \sys\Mongo::TYPEMAP ]) as $d)
+	    yield [ 'ts' => $d['ts'] ?? null, 'node' => $d['node'] ?? null, 'message' => (string)($d['message'] ?? '') ];
     }
 
     //every line of execution $eid
