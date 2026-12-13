@@ -370,19 +370,21 @@ class CheckCommand extends \sys\BaseController {
     }
 
     //the Merge step's modes: all (the default: waits for every branch) and first (goes on at the first branch, the later ones end there);
-    //a fast branch (a) and a slow one (b, then a 1 s Wait, then c): the run sleeps in between, then is resumed
+    //a fast branch (a) and a slow one (b, then a Wait of $wait s, then c): the run sleeps in between, then is resumed
+    //CLD: 2026-12-13T20:00:00Z: $wait = 5 s: a slow first run must still find the Wait not due (sleeping, not ended)
     private function suiteMerge() {
 	$n = [ self::class, 'node' ];
 	$e = [ self::class, 'edge' ];
+	$wait = 5;
 	$flow = fn($mode) => [ $n('m', 'trigger::manual'),
 	    $n('a', 'app::set', [ 'variable' => 'x', 'value' => 'fast' ]),
-	    $n('b', 'app::wait', [ 'amount' => 1, 'unit' => 'seconds' ]), $n('c', 'app::set', [ 'variable' => 'y', 'value' => 'slow' ]),
+	    $n('b', 'app::wait', [ 'amount' => $wait, 'unit' => 'seconds' ]), $n('c', 'app::set', [ 'variable' => 'y', 'value' => 'slow' ]),
 	    $n('mg', 'core::merge', $mode === null ? [] : [ 'mode' => $mode ]),
 	    $n('z', 'app::code', [ 'code' => 'runs = runs + 1; seen = x + "-" + y;' ]),
 	    $e('e1', 'm', 'a'), $e('e2', 'm', 'b'), $e('e3', 'b', 'c'), $e('e4', 'a', 'mg'), $e('e5', 'c', 'mg'), $e('e6', 'mg', 'z') ];
 	$vars = [ 'runs' => 0, 'y' => 'none' ];
-	$resume = function($exe) {
-	    sleep(2);
+	$resume = function($exe) use ($wait) {
+	    sleep($wait + 1);
 	    $exe->run();
 	    return $exe;
 	};
