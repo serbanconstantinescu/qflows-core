@@ -17,8 +17,6 @@ class NodeTriggerGitLab extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'gitlab';
     public static $label = 'GitLab event';
-    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/gitlab/<token> (controllers\TriggerController)
-    public static $endpoint = 'gitlab';
     public static $icon = 'bi-gitlab';
     public static $inputs = 0;
     public static $outputs = 1;

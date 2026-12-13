@@ -2169,6 +2169,13 @@ class CheckCommand extends \sys\BaseController {
 	//the step picker's presentation (WfNode audience / category): every step in a known group; HTTP Request advanced, its basic variants not
 	$defs = \models\wf\WfNode::getAll();
 	$this->check('steps: every step in a group of the picker', [], array_keys(array_filter($defs, fn($d) => !isset(\models\wf\WfNode::CATEGORIES[$d['category']]))));
+	//CLD: 2026-12-13T12:00:00+02:00: the registry, checked here instead of at each registration (no class is loaded then): a step's `wfNode` is its class's
+	//$type::$name (WfNode::nodeClasses reads it), a variant's base is registered with 'has-variants' and its class extends the base's
+	$reg = \V::app()->om->registry;
+	$this->check('steps: each `wfNode` is its class\'s type::name', [], array_keys(array_filter($reg, fn($d) => !empty($d['wfNode'])
+	    && $d['wfNode'] !== $d['class']::$type . '::' . $d['class']::$name)));
+	$this->check('registry: each variant\'s base has variants, its class extends the base\'s', [], array_keys(array_filter($reg, fn($d) => !empty($d['variant-of'])
+	    && (empty($reg[$d['variant-of']]['has-variants']) || !is_subclass_of(ltrim($d['class'], '\\'), ltrim($reg[$d['variant-of']]['class'], '\\'))))));
 	//the definitions hold no forms (they cost ~1.8 s on each opening of the designer); what the canvas needs from the forms comes with the designer's copy
 	$hints = \models\wf\WfNode::withCanvasHints($defs);
 	$this->check('steps: no forms in the definitions; the canvas hints (the variable a step sets, the default of the setting its outputs follow)', [ [], 'variable', 'response', true ],

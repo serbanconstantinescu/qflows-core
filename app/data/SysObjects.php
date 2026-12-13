@@ -449,637 +449,647 @@ class SysObjects {
 
 
 
-	    //the workflow steps (models\node); the order is the step picker's
+	    //CLD: 2026-12-13T12:00:00+02:00: the workflow steps (models\node); the order is the step picker's. 'wfNode': the step's fqname, its class's $type::$name;
+	    //'endpoint': a vendor trigger's address /trigger/<endpoint>/<token>. WfNode::nodeClasses and endpoints read them without loading the classes
 	    'NodeCoreIf' => [
 		'class' => 'models\node\NodeCoreIf',
-		'wfNode' => true,
+		'wfNode' => 'core::if',
 	    ],
 	    'NodeCoreSwitch' => [
 		'class' => 'models\node\NodeCoreSwitch',
-		'wfNode' => true,
+		'wfNode' => 'core::switch',
 	    ],
 	    'NodeCoreMerge' => [
 		'class' => 'models\node\NodeCoreMerge',
-		'wfNode' => true,
+		'wfNode' => 'core::merge',
 	    ],
 	    'NodeCoreNote' => [
 		'class' => 'models\node\NodeCoreNote',
-		'wfNode' => true,
+		'wfNode' => 'core::note',
 	    ],
 	    'NodeCoreLoop' => [
 		'class' => 'models\node\NodeCoreLoop',
-		'wfNode' => true,
+		'wfNode' => 'core::loop',
 	    ],
 	    'NodeTriggerManual' => [
 		'class' => 'models\node\NodeTriggerManual',
-		'wfNode' => true,
+		'wfNode' => 'trigger::manual',
 	    ],
 	    'NodeTriggerWebhook' => [
 		'class' => 'models\node\NodeTriggerWebhook',
-		'wfNode' => true,
+		'wfNode' => 'trigger::webhook',
 	    ],
 	    //Email (inbound): available() when Haraka is found
 	    'NodeTriggerEmail' => [
 		'class' => 'models\node\NodeTriggerEmail',
-		'wfNode' => true,
+		'wfNode' => 'trigger::email',
 	    ],
 	    //File upload trigger
 	    'NodeTriggerFile' => [
 		'class' => 'models\node\NodeTriggerFile',
-		'wfNode' => true,
+		'wfNode' => 'trigger::file',
 	    ],
 	    'NodeTriggerSchedule' => [
 		'class' => 'models\node\NodeTriggerSchedule',
-		'wfNode' => true,
+		'wfNode' => 'trigger::schedule',
 	    ],
 	    //Called by a workflow (the workflow is started by the Run a workflow step of another one: its inputs and outputs)
 	    'NodeTriggerCall' => [
 		'class' => 'models\node\NodeTriggerCall',
-		'wfNode' => true,
+		'wfNode' => 'trigger::call',
 	    ],
 	    'NodeAppSet' => [
 		'class' => 'models\node\NodeAppSet',
-		'wfNode' => true,
+		'wfNode' => 'app::set',
 	    ],
 	    'NodeAppCode' => [
 		'class' => 'models\node\NodeAppCode',
-		'wfNode' => true,
+		'wfNode' => 'app::code',
 	    ],
 	    'NodeAppHttp' => [
 		'class' => 'models\node\NodeAppHttp',
-		'wfNode' => true,
+		'wfNode' => 'app::http',
 	    ],
 	    'NodeAppDownload' => [
 		'class' => 'models\node\NodeAppDownload',
-		'wfNode' => true,
+		'wfNode' => 'app::download',
 	    ],
 	    //CLD: 2026-12-04T12:00:00Z: Spreadsheet file (rows written to / read from an .xlsx or .csv file of the project's Files; no credential)
 	    'NodeAppSpreadsheet' => [
 		'class' => 'models\node\NodeAppSpreadsheet',
-		'wfNode' => true,
+		'wfNode' => 'app::spreadsheet',
 	    ],
 	    //CLD: 2026-11-28T16:00:00+02:00: XML to JSON (an XML file or text as data, util\Xml; optionally a .json file in the project's Files)
 	    'NodeAppXmlJson' => [
 		'class' => 'models\node\NodeAppXmlJson',
-		'wfNode' => true,
+		'wfNode' => 'app::xml-json',
 	    ],
 	    //CLD: 2026-11-22T12:00:00+02:00: PDF document (designed in the step, filled with the variables, made by tc-lib-pdf, saved in the project's Files; no credential)
 	    'NodeAppPdf' => [
 		'class' => 'models\node\NodeAppPdf',
-		'wfNode' => true,
+		'wfNode' => 'app::pdf',
 	    ],
 	    //Read a web page (the basic HTTP Request: a GET, the page's text or HTML)
 	    'NodeAppWebPage' => [
 		'class' => 'models\node\NodeAppWebPage',
-		'wfNode' => true,
+		'wfNode' => 'app::webpage',
 	    ],
 	    //Read a certificate (an SSL / TLS certificate decoded: the one a server sends, or a certificate file at a URL)
 	    'NodeAppCertificate' => [
 		'class' => 'models\node\NodeAppCertificate',
-		'wfNode' => true,
+		'wfNode' => 'app::certificate',
 	    ],
 	    //FTP / SFTP (list or download files: filters, decryption, decompression, afterwards delete / move)
 	    'NodeAppFtp' => [
 		'class' => 'models\node\NodeAppFtp',
-		'wfNode' => true,
+		'wfNode' => 'app::ftp',
 	    ],
 	    //FTP / SFTP Upload (project files or a text; compression, encryption, safe .part upload, if the file exists)
 	    'NodeAppFtpUpload' => [
 		'class' => 'models\node\NodeAppFtpUpload',
-		'wfNode' => true,
+		'wfNode' => 'app::ftp-upload',
 	    ],
 	    //Database (query and change SQL databases), core for every account: one step per database type; each not in the palette when PHP has no PDO driver of its type
 	    //(WfNode::available())
 	    'NodeAppMysql' => [
 		'class' => 'models\node\NodeAppMysql',
-		'wfNode' => true,
+		'wfNode' => 'app::mysql',
 	    ],
 	    'NodeAppPostgres' => [
 		'class' => 'models\node\NodeAppPostgres',
-		'wfNode' => true,
+		'wfNode' => 'app::postgres',
 	    ],
 	    'NodeAppMssql' => [
 		'class' => 'models\node\NodeAppMssql',
-		'wfNode' => true,
+		'wfNode' => 'app::mssql',
 	    ],
 	    'NodeAppOracle' => [
 		'class' => 'models\node\NodeAppOracle',
-		'wfNode' => true,
+		'wfNode' => 'app::oracle',
 	    ],
 	    'NodeAppFirebird' => [
 		'class' => 'models\node\NodeAppFirebird',
-		'wfNode' => true,
+		'wfNode' => 'app::firebird',
 	    ],
 	    'NodeAppOdbc' => [
 		'class' => 'models\node\NodeAppOdbc',
-		'wfNode' => true,
+		'wfNode' => 'app::odbc',
 	    ],
 	    //CLD: 2026-11-12T10:00:00+02:00: Shopify (one step per area, NodeAppShopify their base; the event trigger: the store's webhooks), core for every account
 	    'NodeAppShopOrders' => [
 		'class' => 'models\node\NodeAppShopOrders',
-		'wfNode' => true,
+		'wfNode' => 'app::shopify-orders',
 	    ],
 	    'NodeAppShopProducts' => [
 		'class' => 'models\node\NodeAppShopProducts',
-		'wfNode' => true,
+		'wfNode' => 'app::shopify-products',
 	    ],
 	    'NodeAppShopInventory' => [
 		'class' => 'models\node\NodeAppShopInventory',
-		'wfNode' => true,
+		'wfNode' => 'app::shopify-inventory',
 	    ],
 	    'NodeAppShopCustomers' => [
 		'class' => 'models\node\NodeAppShopCustomers',
-		'wfNode' => true,
+		'wfNode' => 'app::shopify-customers',
 	    ],
 	    'NodeAppShopStore' => [
 		'class' => 'models\node\NodeAppShopStore',
-		'wfNode' => true,
+		'wfNode' => 'app::shopify-store',
 	    ],
 	    'NodeAppShopGraphql' => [
 		'class' => 'models\node\NodeAppShopGraphql',
-		'wfNode' => true,
+		'wfNode' => 'app::shopify-graphql',
 	    ],
 	    'NodeTriggerShopify' => [
 		'class' => 'models\node\NodeTriggerShopify',
-		'wfNode' => true,
+		'wfNode' => 'trigger::shopify',
+		'endpoint' => 'shopify',
 	    ],
 	    //CLD: 2026-11-12T18:00:00+02:00: Salesforce (one step per area, NodeAppSalesforce their base; the record trigger: a SOQL query on a schedule), core for every account
 	    'NodeAppSfRecords' => [
 		'class' => 'models\node\NodeAppSfRecords',
-		'wfNode' => true,
+		'wfNode' => 'app::salesforce-records',
 	    ],
 	    'NodeAppSfOrg' => [
 		'class' => 'models\node\NodeAppSfOrg',
-		'wfNode' => true,
+		'wfNode' => 'app::salesforce-org',
 	    ],
 	    'NodeAppSfApi' => [
 		'class' => 'models\node\NodeAppSfApi',
-		'wfNode' => true,
+		'wfNode' => 'app::salesforce-api',
 	    ],
 	    'NodeTriggerSalesforce' => [
 		'class' => 'models\node\NodeTriggerSalesforce',
-		'wfNode' => true,
+		'wfNode' => 'trigger::salesforce',
 	    ],
 	    //CLD: 2026-11-12T16:00:00+02:00: HubSpot (one step per area, NodeAppHubSpot their base; the record trigger: a CRM search on a schedule), core for every account
 	    'NodeAppHsRecords' => [
 		'class' => 'models\node\NodeAppHsRecords',
-		'wfNode' => true,
+		'wfNode' => 'app::hubspot-records',
 	    ],
 	    'NodeAppHsCrm' => [
 		'class' => 'models\node\NodeAppHsCrm',
-		'wfNode' => true,
+		'wfNode' => 'app::hubspot-crm',
 	    ],
 	    'NodeAppHsApi' => [
 		'class' => 'models\node\NodeAppHsApi',
-		'wfNode' => true,
+		'wfNode' => 'app::hubspot-api',
 	    ],
 	    'NodeTriggerHubSpot' => [
 		'class' => 'models\node\NodeTriggerHubSpot',
-		'wfNode' => true,
+		'wfNode' => 'trigger::hubspot',
 	    ],
 	    //CLD: 2026-11-12T23:30:00+02:00: Yousign (Signature Requests, Account, API, NodeAppYousign their base; the event trigger: Yousign's webhooks to /yousign/<token>), core for every account
 	    'NodeAppYousignRequests' => [
 		'class' => 'models\node\NodeAppYousignRequests',
-		'wfNode' => true,
+		'wfNode' => 'app::yousign-requests',
 	    ],
 	    'NodeAppYousignAccount' => [
 		'class' => 'models\node\NodeAppYousignAccount',
-		'wfNode' => true,
+		'wfNode' => 'app::yousign-account',
 	    ],
 	    'NodeAppYousignApi' => [
 		'class' => 'models\node\NodeAppYousignApi',
-		'wfNode' => true,
+		'wfNode' => 'app::yousign-api',
 	    ],
 	    'NodeTriggerYousign' => [
 		'class' => 'models\node\NodeTriggerYousign',
-		'wfNode' => true,
+		'wfNode' => 'trigger::yousign',
+		'endpoint' => 'yousign',
 	    ],
 	    //CLD: 2026-11-13T00:30:00+02:00: Infobip (one step per channel, NodeAppInfobip their base; the message trigger: Infobip's posts to /infobip/<token>), core for every account
 	    'NodeAppInfobipSms' => [
 		'class' => 'models\node\NodeAppInfobipSms',
-		'wfNode' => true,
+		'wfNode' => 'app::infobip-sms',
 	    ],
 	    'NodeAppInfobipWhatsapp' => [
 		'class' => 'models\node\NodeAppInfobipWhatsapp',
-		'wfNode' => true,
+		'wfNode' => 'app::infobip-whatsapp',
 	    ],
 	    'NodeAppInfobipEmail' => [
 		'class' => 'models\node\NodeAppInfobipEmail',
-		'wfNode' => true,
+		'wfNode' => 'app::infobip-email',
 	    ],
 	    'NodeAppInfobip2fa' => [
 		'class' => 'models\node\NodeAppInfobip2fa',
-		'wfNode' => true,
+		'wfNode' => 'app::infobip-2fa',
 	    ],
 	    'NodeAppInfobipAccount' => [
 		'class' => 'models\node\NodeAppInfobipAccount',
-		'wfNode' => true,
+		'wfNode' => 'app::infobip-account',
 	    ],
 	    'NodeAppInfobipApi' => [
 		'class' => 'models\node\NodeAppInfobipApi',
-		'wfNode' => true,
+		'wfNode' => 'app::infobip-api',
 	    ],
 	    'NodeTriggerInfobip' => [
 		'class' => 'models\node\NodeTriggerInfobip',
-		'wfNode' => true,
+		'wfNode' => 'trigger::infobip',
+		'endpoint' => 'infobip',
 	    ],
 	    //CLD: 2026-11-15T16:00:00+02:00: the email services: Brevo, Mailjet, Amazon SES (Email, Contacts or Account, API each; NodeAppEmailService their base; no trigger: their
 	    //events reach the Webhook trigger), core for every account
 	    'NodeAppBrevoEmail' => [
 		'class' => 'models\node\NodeAppBrevoEmail',
-		'wfNode' => true,
+		'wfNode' => 'app::brevo-email',
 	    ],
 	    'NodeAppBrevoContacts' => [
 		'class' => 'models\node\NodeAppBrevoContacts',
-		'wfNode' => true,
+		'wfNode' => 'app::brevo-contacts',
 	    ],
 	    'NodeAppBrevoApi' => [
 		'class' => 'models\node\NodeAppBrevoApi',
-		'wfNode' => true,
+		'wfNode' => 'app::brevo-api',
 	    ],
 	    'NodeAppMailjetEmail' => [
 		'class' => 'models\node\NodeAppMailjetEmail',
-		'wfNode' => true,
+		'wfNode' => 'app::mailjet-email',
 	    ],
 	    'NodeAppMailjetContacts' => [
 		'class' => 'models\node\NodeAppMailjetContacts',
-		'wfNode' => true,
+		'wfNode' => 'app::mailjet-contacts',
 	    ],
 	    'NodeAppMailjetApi' => [
 		'class' => 'models\node\NodeAppMailjetApi',
-		'wfNode' => true,
+		'wfNode' => 'app::mailjet-api',
 	    ],
 	    'NodeAppSesEmail' => [
 		'class' => 'models\node\NodeAppSesEmail',
-		'wfNode' => true,
+		'wfNode' => 'app::ses-email',
 	    ],
 	    'NodeAppSesAccount' => [
 		'class' => 'models\node\NodeAppSesAccount',
-		'wfNode' => true,
+		'wfNode' => 'app::ses-account',
 	    ],
 	    'NodeAppSesApi' => [
 		'class' => 'models\node\NodeAppSesApi',
-		'wfNode' => true,
+		'wfNode' => 'app::ses-api',
 	    ],
 	    //CLD: 2026-11-12T23:45:00+02:00: Zendesk (one step per area, NodeAppZendesk their base; the ticket trigger: a search on a schedule), core for every account
 	    'NodeAppZendeskTickets' => [
 		'class' => 'models\node\NodeAppZendeskTickets',
-		'wfNode' => true,
+		'wfNode' => 'app::zendesk-tickets',
 	    ],
 	    'NodeAppZendeskUsers' => [
 		'class' => 'models\node\NodeAppZendeskUsers',
-		'wfNode' => true,
+		'wfNode' => 'app::zendesk-users',
 	    ],
 	    'NodeAppZendeskSetup' => [
 		'class' => 'models\node\NodeAppZendeskSetup',
-		'wfNode' => true,
+		'wfNode' => 'app::zendesk-setup',
 	    ],
 	    'NodeAppZendeskApi' => [
 		'class' => 'models\node\NodeAppZendeskApi',
-		'wfNode' => true,
+		'wfNode' => 'app::zendesk-api',
 	    ],
 	    'NodeTriggerZendesk' => [
 		'class' => 'models\node\NodeTriggerZendesk',
-		'wfNode' => true,
+		'wfNode' => 'trigger::zendesk',
 	    ],
 	    //CLD: 2026-11-12T14:00:00+02:00: Jira (one step per area, NodeAppJira their base; the issue trigger: a JQL search on a schedule), core for every account
 	    'NodeAppJiraIssues' => [
 		'class' => 'models\node\NodeAppJiraIssues',
-		'wfNode' => true,
+		'wfNode' => 'app::jira-issues',
 	    ],
 	    'NodeAppJiraProjects' => [
 		'class' => 'models\node\NodeAppJiraProjects',
-		'wfNode' => true,
+		'wfNode' => 'app::jira-projects',
 	    ],
 	    'NodeAppJiraApi' => [
 		'class' => 'models\node\NodeAppJiraApi',
-		'wfNode' => true,
+		'wfNode' => 'app::jira-api',
 	    ],
 	    'NodeTriggerJira' => [
 		'class' => 'models\node\NodeTriggerJira',
-		'wfNode' => true,
+		'wfNode' => 'trigger::jira',
 	    ],
 	    //CLD: 2026-11-12T12:00:00+02:00: Nextcloud (one step per area, NodeAppNextcloud their base; the file trigger: a folder read on a schedule), core for every account
 	    'NodeAppNxFiles' => [
 		'class' => 'models\node\NodeAppNxFiles',
-		'wfNode' => true,
+		'wfNode' => 'app::nextcloud-files',
 	    ],
 	    'NodeAppNxShares' => [
 		'class' => 'models\node\NodeAppNxShares',
-		'wfNode' => true,
+		'wfNode' => 'app::nextcloud-shares',
 	    ],
 	    'NodeAppNxUsers' => [
 		'class' => 'models\node\NodeAppNxUsers',
-		'wfNode' => true,
+		'wfNode' => 'app::nextcloud-users',
 	    ],
 	    'NodeAppNxTalk' => [
 		'class' => 'models\node\NodeAppNxTalk',
-		'wfNode' => true,
+		'wfNode' => 'app::nextcloud-talk',
 	    ],
 	    'NodeAppNxApi' => [
 		'class' => 'models\node\NodeAppNxApi',
-		'wfNode' => true,
+		'wfNode' => 'app::nextcloud-api',
 	    ],
 	    'NodeTriggerNextcloud' => [
 		'class' => 'models\node\NodeTriggerNextcloud',
-		'wfNode' => true,
+		'wfNode' => 'trigger::nextcloud',
 	    ],
 	    //CLD: 2026-11-21T21:00:00+02:00: commands on a server: SSH (Linux / Unix), Windows (PowerShell over WinRM), core for every account
 	    'NodeAppSsh' => [
 		'class' => 'models\node\NodeAppSsh',
-		'wfNode' => true,
+		'wfNode' => 'app::ssh',
 	    ],
 	    'NodeAppWindows' => [
 		'class' => 'models\node\NodeAppWindows',
-		'wfNode' => true,
+		'wfNode' => 'app::windows',
 	    ],
 	    //CLD: 2026-11-22T12:00:00+02:00: log files: the Log watch trigger (new lines through SSH) and Log patterns (lines grouped, known ones matched), core for every account
 	    'NodeTriggerLog' => [
 		'class' => 'models\node\NodeTriggerLog',
-		'wfNode' => true,
+		'wfNode' => 'trigger::log',
 	    ],
 	    'NodeAppLogPatterns' => [
 		'class' => 'models\node\NodeAppLogPatterns',
-		'wfNode' => true,
+		'wfNode' => 'app::logpatterns',
 	    ],
 	    //LDAP (search and change a directory), core for every account
 	    'NodeAppLdap' => [
 		'class' => 'models\node\NodeAppLdap',
-		'wfNode' => true,
+		'wfNode' => 'app::ldap',
 	    ],
 	    'NodeAppClaude' => [
 		'class' => 'models\node\NodeAppClaude',
-		'wfNode' => true,
+		'wfNode' => 'app::claude',
 	    ],
 	    'NodeAppOpenAI' => [
 		'class' => 'models\node\NodeAppOpenAI',
-		'wfNode' => true,
+		'wfNode' => 'app::openai',
 	    ],
 	    //Lemonade AI (the OpenAI step's requests, on a Lemonade server) and Ollama (Ollama's own API)
 	    'NodeAppLemonade' => [
 		'class' => 'models\node\NodeAppLemonade',
-		'wfNode' => true,
+		'wfNode' => 'app::lemonade',
 	    ],
 	    //CLD: 2026-11-12T23:55:00+02:00: Mistral (Mistral AI's API, OpenAI-compatible)
 	    'NodeAppMistral' => [
 		'class' => 'models\node\NodeAppMistral',
-		'wfNode' => true,
+		'wfNode' => 'app::mistral',
 	    ],
 	    'NodeAppLmStudio' => [
 		'class' => 'models\node\NodeAppLmStudio',
-		'wfNode' => true,
+		'wfNode' => 'app::lmstudio',
 	    ],
 	    //CLD: 2026-11-15T21:47:55+02:00: vLLM (the OpenAI step's requests, on a vLLM server)
 	    'NodeAppVllm' => [
 		'class' => 'models\node\NodeAppVllm',
-		'wfNode' => true,
+		'wfNode' => 'app::vllm',
 	    ],
 	    //CLD: 2026-11-15T21:50:13+02:00: LiteLLM (the OpenAI step's requests, on a LiteLLM proxy)
 	    'NodeAppLiteLlm' => [
 		'class' => 'models\node\NodeAppLiteLlm',
-		'wfNode' => true,
+		'wfNode' => 'app::litellm',
 	    ],
 	    'NodeAppOllama' => [
 		'class' => 'models\node\NodeAppOllama',
-		'wfNode' => true,
+		'wfNode' => 'app::ollama',
 	    ],
 	    //Gemini (Google; the Gemini API)
 	    'NodeAppGemini' => [
 		'class' => 'models\node\NodeAppGemini',
-		'wfNode' => true,
+		'wfNode' => 'app::gemini',
 	    ],
 	    //Knowledge base (add documents, search them by meaning and by words)
 	    'NodeAppKnowledge' => [
 		'class' => 'models\node\NodeAppKnowledge',
-		'wfNode' => true,
+		'wfNode' => 'app::knowledge',
 	    ],
 	    'NodeAppTable' => [
 		'class' => 'models\node\NodeAppTable',
-		'wfNode' => true,
+		'wfNode' => 'app::table',
 	    ],
 	    'NodeAppSendEmail' => [
 		'class' => 'models\node\NodeAppSendEmail',
-		'wfNode' => true,
+		'wfNode' => 'app::send-email',
 	    ],
 	    //CLD: 2026-11-28T18:00:00+02:00: Send email (SMTP): the designed email sent through an SMTP server credential (Send email is its child: the installation's server)
 	    'NodeAppSmtpEmail' => [
 		'class' => 'models\node\NodeAppSmtpEmail',
-		'wfNode' => true,
+		'wfNode' => 'app::smtp-email',
 	    ],
 	    'NodeAppWait' => [
 		'class' => 'models\node\NodeAppWait',
-		'wfNode' => true,
+		'wfNode' => 'app::wait',
 	    ],
 	    //the IMAP trigger is a regular step, Read emails
 	    'NodeAppReadEmail' => [
 		'class' => 'models\node\NodeAppReadEmail',
-		'wfNode' => true,
+		'wfNode' => 'app::read-email',
 	    ],
 	    //the Google steps (Drive, Sheets, Gmail, Calendar, Docs), core for every account
 	    'NodeAppGoogleDrive' => [
 		'class' => 'models\node\NodeAppGoogleDrive',
-		'wfNode' => true,
+		'wfNode' => 'app::google-drive',
 	    ],
 	    'NodeAppGoogleSheets' => [
 		'class' => 'models\node\NodeAppGoogleSheets',
-		'wfNode' => true,
+		'wfNode' => 'app::google-sheets',
 	    ],
 	    'NodeAppGmail' => [
 		'class' => 'models\node\NodeAppGmail',
-		'wfNode' => true,
+		'wfNode' => 'app::gmail',
 	    ],
 	    'NodeAppGoogleCalendar' => [
 		'class' => 'models\node\NodeAppGoogleCalendar',
-		'wfNode' => true,
+		'wfNode' => 'app::google-calendar',
 	    ],
 	    'NodeAppGoogleDocs' => [
 		'class' => 'models\node\NodeAppGoogleDocs',
-		'wfNode' => true,
+		'wfNode' => 'app::google-docs',
 	    ],
 	    //the Microsoft steps (Outlook Mail, Outlook Calendar, OneDrive / SharePoint, Excel, Teams), core for every account
 	    'NodeAppOutlookMail' => [
 		'class' => 'models\node\NodeAppOutlookMail',
-		'wfNode' => true,
+		'wfNode' => 'app::outlook-mail',
 	    ],
 	    'NodeAppOutlookCalendar' => [
 		'class' => 'models\node\NodeAppOutlookCalendar',
-		'wfNode' => true,
+		'wfNode' => 'app::outlook-calendar',
 	    ],
 	    'NodeAppOneDrive' => [
 		'class' => 'models\node\NodeAppOneDrive',
-		'wfNode' => true,
+		'wfNode' => 'app::onedrive',
 	    ],
 	    'NodeAppExcel' => [
 		'class' => 'models\node\NodeAppExcel',
-		'wfNode' => true,
+		'wfNode' => 'app::excel',
 	    ],
 	    'NodeAppTeams' => [
 		'class' => 'models\node\NodeAppTeams',
-		'wfNode' => true,
+		'wfNode' => 'app::teams',
 	    ],
     'NodeTriggerForm' => [
 		'class' => 'models\node\NodeTriggerForm',
-		'wfNode' => true,
+		'wfNode' => 'trigger::form',
 	    ],
 	    'NodeAppTask' => [
 		'class' => 'models\node\NodeAppTask',
-		'wfNode' => true,
+		'wfNode' => 'app::task',
 	    ],
 	    //talking to an agent: the Chat and Teams message triggers, Reply to chat
 	    'NodeTriggerChat' => [
 		'class' => 'models\node\NodeTriggerChat',
-		'wfNode' => true,
+		'wfNode' => 'trigger::chat',
 	    ],
 	    'NodeTriggerTeams' => [
 		'class' => 'models\node\NodeTriggerTeams',
-		'wfNode' => true,
+		'wfNode' => 'trigger::teams',
 	    ],
 	    'NodeAppChatReply' => [
 		'class' => 'models\node\NodeAppChatReply',
-		'wfNode' => true,
+		'wfNode' => 'app::chatreply',
 	    ],
 	    //CLD: 2026-11-26T02:00:00+02:00: Okta (Users, Groups, Access, API; NodeAppOkta their base; the event trigger: the System Log on a schedule, or an event hook at /okta/<token>), core for every account
 	    'NodeAppOktaUsers' => [
 		'class' => 'models\node\NodeAppOktaUsers',
-		'wfNode' => true,
+		'wfNode' => 'app::okta-users',
 	    ],
 	    'NodeAppOktaGroups' => [
 		'class' => 'models\node\NodeAppOktaGroups',
-		'wfNode' => true,
+		'wfNode' => 'app::okta-groups',
 	    ],
 	    'NodeAppOktaAccess' => [
 		'class' => 'models\node\NodeAppOktaAccess',
-		'wfNode' => true,
+		'wfNode' => 'app::okta-access',
 	    ],
 	    'NodeAppOktaApi' => [
 		'class' => 'models\node\NodeAppOktaApi',
-		'wfNode' => true,
+		'wfNode' => 'app::okta-api',
 	    ],
 	    'NodeTriggerOkta' => [
 		'class' => 'models\node\NodeTriggerOkta',
-		'wfNode' => true,
+		'wfNode' => 'trigger::okta',
+		'endpoint' => 'okta',
 	    ],
 	    //CLD: 2026-11-26T01:00:00+02:00: Entra ID (Users, Groups, Access, API; NodeAppEntra their base; the change trigger: delta queries on a schedule, or Graph's notifications at /entra/<token>), core for every account
 	    'NodeAppEntraUsers' => [
 		'class' => 'models\node\NodeAppEntraUsers',
-		'wfNode' => true,
+		'wfNode' => 'app::entra-users',
 	    ],
 	    'NodeAppEntraGroups' => [
 		'class' => 'models\node\NodeAppEntraGroups',
-		'wfNode' => true,
+		'wfNode' => 'app::entra-groups',
 	    ],
 	    'NodeAppEntraAccess' => [
 		'class' => 'models\node\NodeAppEntraAccess',
-		'wfNode' => true,
+		'wfNode' => 'app::entra-access',
 	    ],
 	    'NodeAppEntraApi' => [
 		'class' => 'models\node\NodeAppEntraApi',
-		'wfNode' => true,
+		'wfNode' => 'app::entra-api',
 	    ],
 	    'NodeTriggerEntra' => [
 		'class' => 'models\node\NodeTriggerEntra',
-		'wfNode' => true,
+		'wfNode' => 'trigger::entra',
+		'endpoint' => 'entra',
 	    ],
 	    //CLD: 2026-11-26T00:00:00+02:00: GitLab (Issues, Merge Requests, Repository, Pipelines, API; NodeAppGitLab their base; the event trigger: a webhook at /gitlab/<token>, or polling), core for every account
 	    'NodeAppGitLabIssues' => [
 		'class' => 'models\node\NodeAppGitLabIssues',
-		'wfNode' => true,
+		'wfNode' => 'app::gitlab-issues',
 	    ],
 	    'NodeAppGitLabMergeRequests' => [
 		'class' => 'models\node\NodeAppGitLabMergeRequests',
-		'wfNode' => true,
+		'wfNode' => 'app::gitlab-merge-requests',
 	    ],
 	    'NodeAppGitLabRepository' => [
 		'class' => 'models\node\NodeAppGitLabRepository',
-		'wfNode' => true,
+		'wfNode' => 'app::gitlab-repository',
 	    ],
 	    'NodeAppGitLabPipelines' => [
 		'class' => 'models\node\NodeAppGitLabPipelines',
-		'wfNode' => true,
+		'wfNode' => 'app::gitlab-pipelines',
 	    ],
 	    'NodeAppGitLabApi' => [
 		'class' => 'models\node\NodeAppGitLabApi',
-		'wfNode' => true,
+		'wfNode' => 'app::gitlab-api',
 	    ],
 	    'NodeTriggerGitLab' => [
 		'class' => 'models\node\NodeTriggerGitLab',
-		'wfNode' => true,
+		'wfNode' => 'trigger::gitlab',
+		'endpoint' => 'gitlab',
 	    ],
 	    //CLD: 2026-11-25T21:00:00+02:00: GitHub (Issues, Pull Requests, Repository, Actions, API; NodeAppGitHub their base; the event trigger: a webhook at /github/<token>, or polling), core for every account
 	    'NodeAppGitHubIssues' => [
 		'class' => 'models\node\NodeAppGitHubIssues',
-		'wfNode' => true,
+		'wfNode' => 'app::github-issues',
 	    ],
 	    'NodeAppGitHubPulls' => [
 		'class' => 'models\node\NodeAppGitHubPulls',
-		'wfNode' => true,
+		'wfNode' => 'app::github-pulls',
 	    ],
 	    'NodeAppGitHubRepository' => [
 		'class' => 'models\node\NodeAppGitHubRepository',
-		'wfNode' => true,
+		'wfNode' => 'app::github-repository',
 	    ],
 	    'NodeAppGitHubActions' => [
 		'class' => 'models\node\NodeAppGitHubActions',
-		'wfNode' => true,
+		'wfNode' => 'app::github-actions',
 	    ],
 	    'NodeAppGitHubApi' => [
 		'class' => 'models\node\NodeAppGitHubApi',
-		'wfNode' => true,
+		'wfNode' => 'app::github-api',
 	    ],
 	    'NodeTriggerGitHub' => [
 		'class' => 'models\node\NodeTriggerGitHub',
-		'wfNode' => true,
+		'wfNode' => 'trigger::github',
+		'endpoint' => 'github',
 	    ],
 	    //CLD: 2026-11-25T18:00:00+02:00: S3 storage (Objects, Links, Buckets, API; NodeAppS3 their base; the object trigger: polling, or S3's event notifications through SNS at /s3/<token>), core for every account
 	    'NodeAppS3Objects' => [
 		'class' => 'models\node\NodeAppS3Objects',
-		'wfNode' => true,
+		'wfNode' => 'app::s3-objects',
 	    ],
 	    'NodeAppS3Links' => [
 		'class' => 'models\node\NodeAppS3Links',
-		'wfNode' => true,
+		'wfNode' => 'app::s3-links',
 	    ],
 	    'NodeAppS3Buckets' => [
 		'class' => 'models\node\NodeAppS3Buckets',
-		'wfNode' => true,
+		'wfNode' => 'app::s3-buckets',
 	    ],
 	    'NodeAppS3Api' => [
 		'class' => 'models\node\NodeAppS3Api',
-		'wfNode' => true,
+		'wfNode' => 'app::s3-api',
 	    ],
 	    'NodeTriggerS3' => [
 		'class' => 'models\node\NodeTriggerS3',
-		'wfNode' => true,
+		'wfNode' => 'trigger::s3',
+		'endpoint' => 's3',
 	    ],
 	    //CLD: 2026-11-25T14:00:00+02:00: Slack (one step per area, NodeAppSlack their base; the message trigger: an agent conversation, events at /slack/<token> or polling), core for every account
 	    'NodeAppSlackMessages' => [
 		'class' => 'models\node\NodeAppSlackMessages',
-		'wfNode' => true,
+		'wfNode' => 'app::slack-messages',
 	    ],
 	    'NodeAppSlackChannels' => [
 		'class' => 'models\node\NodeAppSlackChannels',
-		'wfNode' => true,
+		'wfNode' => 'app::slack-channels',
 	    ],
 	    'NodeAppSlackUsers' => [
 		'class' => 'models\node\NodeAppSlackUsers',
-		'wfNode' => true,
+		'wfNode' => 'app::slack-users',
 	    ],
 	    'NodeAppSlackFiles' => [
 		'class' => 'models\node\NodeAppSlackFiles',
-		'wfNode' => true,
+		'wfNode' => 'app::slack-files',
 	    ],
 	    'NodeAppSlackApi' => [
 		'class' => 'models\node\NodeAppSlackApi',
-		'wfNode' => true,
+		'wfNode' => 'app::slack-api',
 	    ],
 	    'NodeTriggerSlack' => [
 		'class' => 'models\node\NodeTriggerSlack',
-		'wfNode' => true,
+		'wfNode' => 'trigger::slack',
+		'endpoint' => 'slack',
 	    ],
 	    //Run a workflow (starts a workflow that starts with Called by a workflow; waits for its outputs, or continues)
 	    'NodeAppWorkflow' => [
 		'class' => 'models\node\NodeAppWorkflow',
-		'wfNode' => true,
+		'wfNode' => 'app::workflow',
 	    ],
 	    //the designer's Assistant: the account's settings, its spending per month, the conversation of each workflow
 	    'AssistantSettings' => [

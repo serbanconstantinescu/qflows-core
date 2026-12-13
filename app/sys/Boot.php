@@ -119,7 +119,7 @@ class Boot {
 	//the Webhook trigger's endpoint: `/hook/<32 hex token>` -> HookController::receive; callers are not users: no session
 	\V::app()->session->noSessionFor('/hook/');
 	\V::app()->router->add_rule('hook/<id:[a-f0-9]{32}>', 'hook/receive', true);
-	//CLD: 2026-11-29T15:00:00+02:00: the vendor triggers' endpoints: `/trigger/<endpoint>/<32 hex token>` -> TriggerController::receive (the steps' $endpoint); no session
+	//CLD: 2026-12-13T12:00:00+02:00: the vendor triggers' endpoints: `/trigger/<endpoint>/<32 hex token>` -> TriggerController::receive (the steps' registry `endpoint`, WfNode::endpoints); no session
 	\V::app()->session->noSessionFor('/trigger/');
 	\V::app()->router->add_rule('trigger/<vendor:[a-z0-9]+>/<id:[a-f0-9]{32}>', 'trigger/receive', true);
 

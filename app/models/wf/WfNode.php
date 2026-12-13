@@ -70,9 +70,6 @@ class WfNode extends \sys\NestedModel {
     //CLD: 2026-12-01T12:00:00Z: a scheduled step that starts exactly one execution each time (Schedule): util\Scheduler::tick names it beforehand (job data `exe`) and
     //runScheduled gets that id, so the execution runs in the scheduler's job (a crash of its worker ends it: DaemonCommand::reap_job) and no second job is needed
     public static $scheduledOne = false;
-    //CLD: 2026-11-29T15:00:00+02:00: a trigger called by a vendor: its address /trigger/<endpoint>/<token> (controllers\TriggerController: the core's trait method
-    //<endpoint>Receive, a plugin's triggers/<endpoint>.php), its refusals <endpoint>.refused in the execution log ("<label> refused")
-    public static $endpoint = null;
     //outputs that follow the step's config (e.g. Switch: one per case): [ 'rows' => <config key of the rows>, 'label' => <row key of the
     //output's label>, 'after' => [ labels of the outputs after the rows ] ]; null = the class's $outputs / $outLabels. The designer applies the same rule (outPortsOf)
     public static $outPorts = null;
@@ -419,27 +416,28 @@ class WfNode extends \sys\NestedModel {
     }
 
     //utilities
-    //the step classes: [ fqname => object name ] (registry entries with `wfNode`), built once per process; for code that only needs the class of a
-    //step (WfExecution builds its steps from it)
+    //CLD: 2026-12-13T12:00:00+02:00: the step classes: [ fqname => object name ], from the registry entries' `wfNode` (the step's fqname, $type::$name of its class),
+    //built once per process without loading the classes; for code that only needs the class of a step (WfExecution builds its steps from it)
     private static $nodeClasses = null;
     public static function nodeClasses() {
 	if (self::$nodeClasses === null) {
 	    self::$nodeClasses = [];
 	    foreach(\V::app()->om->registry as $objectName => $objDef) {
 		if (!empty($objDef['wfNode']))
-		    self::$nodeClasses[$objDef['class']::$type . '::' . $objDef['class']::$name] = $objectName;
+		    self::$nodeClasses[$objDef['wfNode']] = $objectName;
 	    }
 	}
 	return self::$nodeClasses;
     }
 
-    //the registered steps with an endpoint ($endpoint): [ endpoint => class ]
+    //CLD: 2026-12-13T12:00:00+02:00: the triggers called by a vendor: [ endpoint => class ], from the registry entries' `endpoint` (no class loaded). Their address
+    //is /trigger/<endpoint>/<token> (controllers\TriggerController: the core's trait method <endpoint>Receive, a plugin's triggers/<endpoint>.php), their refusals
+    //<endpoint>.refused in the execution log ("<label> refused")
     public static function endpoints() {
 	$out = [];
-	foreach(self::nodeClasses() as $objectName) {
-	    $class = \V::app()->om->registry[$objectName]['class'];
-	    if ($class::$endpoint)
-		$out[$class::$endpoint] = $class;
+	foreach(\V::app()->om->registry as $objDef) {
+	    if (!empty($objDef['wfNode']) && !empty($objDef['endpoint']))
+		$out[$objDef['endpoint']] = $objDef['class'];
 	}
 	return $out;
     }

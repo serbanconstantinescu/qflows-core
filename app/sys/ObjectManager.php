@@ -9,9 +9,6 @@ class ObjectManager {
 
     public function __construct() {
 	$this->registry = \data\SysObjects::get();
-	//the core variants are checked too
-	foreach(array_keys($this->registry) as $objectName)
-	    $this->checkVariant($objectName);
     }
 
     public function registerDataTables() {
@@ -113,44 +110,16 @@ class ObjectManager {
 	return $objDef['class'];
     }
 
-    //a variant is checked (checkVariant)
+    //CLD: 2026-12-13T12:00:00+02:00: registered as given, no class loaded (a variant's base and class are not checked here: a wrong entry fails at first use)
     public function registerObject($objectName, $data = []) {
 	if (empty($data['class']))
 	    throw new \ErrorException("empty class for `$objectName`");
 	$this->registry[$objectName] = $data;
-	$this->checkVariant($objectName);
     }
 
-    //the variants are checked after the whole list is registered (a base and its variants may come in any order)
     public function registerObjects($data = []) {
-	foreach($data as $objectName => $__data) {
-	    if (empty($__data['class']))
-		throw new \ErrorException("empty class for `$objectName`");
-	    $this->registry[$objectName] = $__data;
-	}
-	foreach(array_keys($data) as $objectName)
-	    $this->checkVariant($objectName);
-    }
-
-    //a variant ('variant-of' => base) must name a registered base with 'has-variants', and its class must extend the base's class
-    //(it shares the base's collection, methods and permissions); a wrong entry fails at registration instead of at first use
-    protected function checkVariant($objectName) {
-	$base = $this->registry[$objectName]['variant-of'] ?? null;
-	if (empty($base))
-	    return;
-
-	$baseDef = $this->registry[$base] ?? null;
-	if (empty($baseDef))
-	    throw new \ErrorException("OM: variant `$objectName`: base object `$base` is not registered");
-	if (empty($baseDef['has-variants']))
-	    throw new \ErrorException("OM: variant `$objectName`: base object `$base` has no 'has-variants'");
-
-	$class = ltrim($this->registry[$objectName]['class'], '\\');
-	$baseClass = ltrim($baseDef['class'], '\\');
-	if (!class_exists($class))
-	    throw new \ErrorException("OM: variant `$objectName`: class `$class` not found");
-	if (!is_subclass_of($class, $baseClass))
-	    throw new \ErrorException("OM: variant `$objectName`: class `$class` does not extend `$baseClass` (the class of `$base`)");
+	foreach($data as $objectName => $__data)
+	    $this->registerObject($objectName, $__data);
     }
 
     // =========================================================================================

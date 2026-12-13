@@ -21,8 +21,6 @@ class NodeTriggerSlack extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'slack';
     public static $label = 'Slack message';
-    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/slack/<token> (controllers\TriggerController)
-    public static $endpoint = 'slack';
     public static $icon = 'bi-slack';
     public static $inputs = 0;
     public static $outputs = 1;

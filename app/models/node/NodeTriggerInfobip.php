@@ -16,8 +16,6 @@ class NodeTriggerInfobip extends \models\wf\WfNode {
     public static $type = 'trigger';
     public static $name = 'infobip';
     public static $label = 'Infobip message';
-    //CLD: 2026-11-29T15:00:00+02:00: its address /trigger/infobip/<token> (controllers\TriggerController)
-    public static $endpoint = 'infobip';
     public static $icon = 'bi-chat-dots';
     public static $inputs = 0;
     public static $outputs = 1;

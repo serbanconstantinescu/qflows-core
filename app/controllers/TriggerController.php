@@ -1,9 +1,9 @@
 <?php
 
 /*
-    CLD: 2026-11-29T15:00:00+02:00: the public endpoints of the vendor triggers: `/trigger/<endpoint>/<32 hex token>` -> TriggerController::receive (route in sys\Boot).
+    CLD: 2026-12-13T12:00:00+02:00: the public endpoints of the vendor triggers: `/trigger/<endpoint>/<32 hex token>` -> TriggerController::receive (route in sys\Boot).
     Vendors call them, not users: no session, no CSRF token; the URL's token (and each vendor's signature or secret) is the credential.
-    The endpoint is a registered step's $endpoint (models\wf\WfNode::endpoints: the core's, the enabled plugins'; none: 404), its type the trigger's; handled by
+    The endpoint is a registered step's `endpoint` (its registry entry; models\wf\WfNode::endpoints: the core's, the enabled plugins'; none: 404), its type the trigger's; handled by
 	the core's steps     their trait here (controllers\triggers\<Vendor>: <endpoint>Receive)
 	a plugin's steps     the plugin's triggers/<endpoint>.php, a PHP file returning function($req, $resp, $type), run as a method of this controller (bound to it)
     The handlers share: open (the trigger, POST, the body within its limit), json, startRun; refusals as HookController's, logged for the workflow (<endpoint>.refused)
