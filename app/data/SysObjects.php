@@ -546,7 +546,7 @@ class SysObjects {
 		'class' => 'models\node\NodeAppReadEmail',
 		'wfNode' => 'app::read-email',
 	    ],
-    'NodeTriggerForm' => [
+	    'NodeTriggerForm' => [
 		'class' => 'models\node\NodeTriggerForm',
 		'wfNode' => 'trigger::form',
 	    ],
