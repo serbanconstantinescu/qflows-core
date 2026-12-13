@@ -10159,6 +10159,8 @@ class CheckCommand extends \sys\BaseController {
 	    $dt = $om->create('DataTableDef', [ 'aid' => $aid, 'name' => $name, 'iname' => 'data-table-chk-sharing-' . uniqid(), 'project' => $home->_id ]);
 	    $dt->save();
 	    \sys\fields\Field::create([ 'type' => 'text', 'aid' => $aid, 'key' => 'title', 'label' => 'Title', 'objectName' => $dt->iname ])->save();
+	    //CLD: 2026-12-13T14:00:00Z: a second column, for the upsert check (a row changed by its note)
+	    \sys\fields\Field::create([ 'type' => 'text', 'aid' => $aid, 'key' => 'note', 'label' => 'Note', 'objectName' => $dt->iname ])->save();
 	    $om->resetCache();
 	    $om->registerDataTables();
 	    $row = $om->create($dt->iname, [ 'aid' => $aid ]);
@@ -10208,6 +10210,16 @@ class CheckCommand extends \sys\BaseController {
 		[ (string)($log->project ?? ''), str_contains((string)($log->details ?? ''), (string)$here->name) ]);
 	    $this->check('sharing: write: the tools insert; the columns stay with the home project', [ 1, true ],
 		[ $tools::call('insert_rows', [ 'table' => $table, 'rows' => [ [ 'title' => 'y' ] ] ], $here, false)['inserted'], $refused(fn() => $tools::call('add_column', [ 'table' => $table, 'column' => [ 'key' => 'x' ] ], $here, false)) ]);
+
+	    //CLD: 2026-12-13T14:00:00Z: Upsert a list (upsertMany) by title: `first` changed (its note), `y` as it is, `new one` inserted; updated = the rows matched by
+	    //om->bulkWrite (option matched); the match column indexed with aid (om->createIndex)
+	    $exe = $this->runFlow('share upsert', [ self::node('t', 'trigger::manual'), self::node('s', 'app::table', [ 'table' => $table, 'operation' => 'upsertMany', 'upsertKey' => 'title',
+		'rows' => '{{ items }}', 'variable' => 'out' ]), self::edge('e', 't', 's') ], [ 'items' => [ [ 'title' => 'first', 'note' => 'changed' ], [ 'title' => 'y' ], [ 'title' => 'new one', 'note' => 'n' ] ] ]);
+	    $out = $exe?->getVariable('out') ?? [];
+	    $indexes = array_map(fn($i) => $i->getName(), iterator_to_array(\V::app()->mongo->selectCollection(\sys\BaseModel::_database(), $dt->iname)->listIndexes(), false));
+	    $this->check('sharing: write: Upsert a list: 1 inserted, 1 updated, 1 unchanged; the rows; the match column indexed', [ 'end', [ 1, 1, 1 ], 'changed', 4, true ],
+		[ $exe?->state, [ $out['inserted'] ?? null, $out['updated'] ?? null, $out['unchanged'] ?? null ], $om->findOne($dt->iname, [ 'aid' => $aid, 'title' => 'first' ])?->note,
+		$om->count($dt->iname, [ 'aid' => $aid ]), in_array('aid_1_title_1', $indexes, true) ]);
 
 	    //what uses it
 	    $user = $om->create('Workflow', [ 'aid' => $aid, 'project' => $here->_id, 'name' => 'Check: share user', 'nodes' => array_column($flow('query'), null, 'wfid') ]);

@@ -530,9 +530,8 @@ class NodeAppTable extends \models\wf\WfNode {
 		foreach(array_chunk(array_values($new), 500) as $batch)
 		    $inserted += \V::app()->om->insertMany($iname, $batch);
 		$updated = 0;
-		$coll = \V::app()->mongo->selectCollection(\sys\BaseModel::_database(), $iname);
 		foreach(array_chunk($ops, 500) as $batch)
-		    $updated += $coll->bulkWrite($batch, [ 'ordered' => false ])->getMatchedCount();
+		    $updated += \V::app()->om->bulkWrite($iname, $batch, [ 'ordered' => false, 'matched' => true ]);
 		$this->exec->log($this->wfid, "table {$label}: upsert by {$key} -> {$inserted} inserted, {$updated} updated, {$unchanged} unchanged");
 		return [ 'inserted' => $inserted, 'updated' => $updated, 'unchanged' => $unchanged ];
 
@@ -587,7 +586,7 @@ class NodeAppTable extends \models\wf\WfNode {
 	    return;
 	self::$indexed["{$iname}.{$column}"] = true;
 	try {
-	    \V::app()->mongo->selectCollection(\sys\BaseModel::_database(), $iname)->createIndex([ 'aid' => 1, $column => 1 ]);
+	    \V::app()->om->createIndex($iname, [ 'aid' => 1, $column => 1 ]);
 	} catch (\Throwable $e) {
 	    \V::app()->log->debug("Data Table: index {$iname}.{$column}: " . $e->getMessage());
 	}

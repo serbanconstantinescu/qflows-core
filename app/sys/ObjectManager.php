@@ -711,7 +711,8 @@ class ObjectManager {
     //CLD: 2026-12-13T12:00:00Z: runs the driver's bulk write $ops on the objects of $objectName in one call: [ [ 'replaceOne' => [ query, document, options ] ],
     //[ 'deleteOne' => [ query ] ], ... ] (insertOne, updateOne, updateMany, replaceOne, deleteOne, deleteMany), in order unless $options['ordered'] is false. Each query is
     //treated as in the single methods (_id, variant, account guard); inserted and replacement documents are stored as given (+ __variant). No model hooks run. Returns the
-    //number of objects inserted, changed, upserted or deleted
+    //number of objects inserted, changed, upserted or deleted; option 'matched' => true: those matched by the updates and replaces instead (changed or not; e.g. a Data
+    //Table upsert's updated rows)
     public function bulkWrite($objectName, array $ops, array $options = []) {
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
@@ -727,6 +728,8 @@ class ObjectManager {
 	    throw new \ErrorException("Unknown collection for: $objectName");
 	$database = $objDef['database'] ?? $objectClass::_database();
 
+	$matched = !empty($options['matched']);
+	unset($options['matched']);
 	$variant = $this->isVariant($objectName);
 	$write = [];
 	foreach($ops as $op) {
@@ -747,7 +750,27 @@ class ObjectManager {
 	    $write[] = [ $type => $args ];
 	}
 	$result = \V::app()->mongo->selectCollection($database, $collection)->bulkWrite($write, $options);
+	if ($matched)
+	    return $result->getMatchedCount();
 	return $result->getInsertedCount() + $result->getModifiedCount() + (int)$result->getUpsertedCount() + $result->getDeletedCount();
+    }
+
+    //CLD: 2026-12-13T14:00:00Z: creates index $keys (options: the driver's, e.g. unique, name) on the collection of $objectName outside its class's static $indexes (e.g. a
+    //Data Table's key column, made when first used); one that exists does nothing. Returns the index's name
+    public function createIndex($objectName, array $keys, array $options = []) {
+	$objDef = $this->getObjectDef($objectName);
+	if (empty($objDef))
+	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
+
+	$objectClass = $objDef['class'] ?? null;
+	if (empty($objectClass))
+	    throw new \ErrorException(__METHOD__ . ": empty class for object: $objectName");
+	$collection = $objDef['collection'] ?? $objectClass::_collection();
+	if (empty($collection))
+	    throw new \ErrorException("Unknown collection for: $objectName");
+	$database = $objDef['database'] ?? $objectClass::_database();
+
+	return \V::app()->mongo->selectCollection($database, $collection)->createIndex($keys, $options);
     }
 
     //runs aggregation $pipeline on the objects of $objectName => the result documents, as arrays. The account guard and the variant apply to

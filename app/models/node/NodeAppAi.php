@@ -1413,7 +1413,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 
     //the conversations saved by the AI steps of execution $exec (killed: WfExecution::kill)
     public static function dropSaved($exec) {
-	foreach(\models\File::_bucket()->find([ 'metadata.kind' => self::APPROVAL_KIND, 'metadata.execution' => (string)$exec->_id ], [ 'projection' => [ '_id' => 1 ] ]) as $f)
+	foreach(\V::app()->om->find('File', [ 'metadata.kind' => self::APPROVAL_KIND, 'metadata.execution' => (string)$exec->_id ], [ 'arrays' => true, 'projection' => [ '_id' => 1 ] ]) as $f)
 	    self::dropBlob((string)$f['_id']);
     }
 
