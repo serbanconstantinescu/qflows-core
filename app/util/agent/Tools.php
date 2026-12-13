@@ -34,40 +34,12 @@ class Tools {
 	//CLD: 2026-11-21T21:00:00+02:00: commands on servers as tools (run a script, restart a service: writes, asked for approval by default)
 	'ssh' => [ 'label' => 'SSH', 'prefix' => 'ssh', 'capability' => 'ssh', 'steps' => [ \models\node\NodeAppSsh::class ] ],
 	'windows' => [ 'label' => 'Windows', 'prefix' => 'win', 'capability' => 'windows', 'steps' => [ \models\node\NodeAppWindows::class ] ],
-	//CLD: 2026-11-12T18:00:00+02:00: Salesforce's steps as tools
-	'salesforce' => [ 'label' => 'Salesforce', 'prefix' => 'salesforce', 'capability' => 'salesforce', 'base' => \models\node\NodeAppSalesforce::class ],
-	//CLD: 2026-11-12T16:00:00+02:00: HubSpot's steps as tools
-	'hubspot' => [ 'label' => 'HubSpot', 'prefix' => 'hubspot', 'capability' => 'hubspot', 'base' => \models\node\NodeAppHubSpot::class ],
-	//CLD: 2026-11-12T23:30:00+02:00: Yousign's steps as tools
-	'yousign' => [ 'label' => 'Yousign', 'prefix' => 'yousign', 'capability' => 'yousign', 'base' => \models\node\NodeAppYousign::class ],
-	//CLD: 2026-11-13T00:30:00+02:00: Infobip's steps as tools
-	'infobip' => [ 'label' => 'Infobip', 'prefix' => 'infobip', 'capability' => 'infobip', 'base' => \models\node\NodeAppInfobip::class ],
-	//CLD: 2026-11-15T16:00:00+02:00: the email services' steps as tools (their own families: the steps share NodeAppEmailService)
-	'brevo' => [ 'label' => 'Brevo', 'prefix' => 'brevo', 'capability' => 'brevo', 'steps' => [ \models\node\NodeAppBrevoEmail::class, \models\node\NodeAppBrevoContacts::class, \models\node\NodeAppBrevoApi::class ] ],
-	'mailjet' => [ 'label' => 'Mailjet', 'prefix' => 'mailjet', 'capability' => 'mailjet', 'steps' => [ \models\node\NodeAppMailjetEmail::class, \models\node\NodeAppMailjetContacts::class, \models\node\NodeAppMailjetApi::class ] ],
-	'amazonses' => [ 'label' => 'Amazon SES', 'prefix' => 'ses', 'capability' => 'amazonses', 'steps' => [ \models\node\NodeAppSesEmail::class, \models\node\NodeAppSesAccount::class, \models\node\NodeAppSesApi::class ] ],
-	//CLD: 2026-11-26T02:00:00+02:00: Okta's steps as tools
-	'okta' => [ 'label' => 'Okta', 'prefix' => 'okta', 'capability' => 'okta', 'base' => \models\node\NodeAppOkta::class ],
 	//CLD: 2026-11-26T01:00:00+02:00: Entra ID's steps as tools
 	'entra' => [ 'label' => 'Entra ID', 'prefix' => 'entra', 'capability' => 'entra', 'base' => \models\node\NodeAppEntra::class ],
-	//CLD: 2026-11-26T00:00:00+02:00: GitLab's steps as tools
-	'gitlab' => [ 'label' => 'GitLab', 'prefix' => 'gitlab', 'capability' => 'gitlab', 'base' => \models\node\NodeAppGitLab::class ],
-	//CLD: 2026-11-25T21:00:00+02:00: GitHub's steps as tools
-	'github' => [ 'label' => 'GitHub', 'prefix' => 'github', 'capability' => 'github', 'base' => \models\node\NodeAppGitHub::class ],
 	//CLD: 2026-11-25T18:00:00+02:00: the S3 steps as tools
 	's3' => [ 'label' => 'S3 storage', 'prefix' => 's3', 'capability' => 's3', 'base' => \models\node\NodeAppS3::class ],
 	//CLD: 2026-11-25T14:00:00+02:00: Slack's steps as tools
 	'slack' => [ 'label' => 'Slack', 'prefix' => 'slack', 'capability' => 'slack', 'base' => \models\node\NodeAppSlack::class ],
-	//CLD: 2026-11-12T23:45:00+02:00: Zendesk's steps as tools
-	'zendesk' => [ 'label' => 'Zendesk', 'prefix' => 'zendesk', 'capability' => 'zendesk', 'base' => \models\node\NodeAppZendesk::class ],
-	//CLD: 2026-11-12T22:00:00+02:00: Intune's steps as tools
-	//CLD: 2026-11-12T21:00:00+02:00: GLPI's steps as tools
-	//CLD: 2026-11-12T14:00:00+02:00: Jira's steps as tools
-	'jira' => [ 'label' => 'Jira', 'prefix' => 'jira', 'capability' => 'jira', 'base' => \models\node\NodeAppJira::class ],
-	//CLD: 2026-11-12T12:00:00+02:00: Nextcloud's steps as tools
-	'nextcloud' => [ 'label' => 'Nextcloud', 'prefix' => 'nextcloud', 'capability' => 'nextcloud', 'base' => \models\node\NodeAppNextcloud::class ],
-	//CLD: 2026-11-12T10:00:00+02:00: Shopify's steps as tools
-	'shopify' => [ 'label' => 'Shopify', 'prefix' => 'shopify', 'capability' => 'shopify', 'base' => \models\node\NodeAppShopify::class ],
 	'database' => [ 'label' => 'Database', 'prefix' => 'db', 'capability' => null, 'base' => \models\node\NodeAppDatabase::class, 'alt' => true ],
 	'outlookMail' => [ 'label' => 'Outlook Mail', 'prefix' => 'outlook_mail', 'capability' => null, 'steps' => [ \models\node\NodeAppOutlookMail::class ] ],
 	'outlookCalendar' => [ 'label' => 'Outlook Calendar', 'prefix' => 'outlook_calendar', 'capability' => null, 'steps' => [ \models\node\NodeAppOutlookCalendar::class ] ],

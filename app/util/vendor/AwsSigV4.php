@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-15T16:00:00+02:00: AWS Signature Version 4 (the Authorization header of a request to an AWS service): for the Amazon SES credential and steps (util\vendor\AmazonSes),
+    CLD: 2026-11-15T16:00:00+02:00: AWS Signature Version 4 (the Authorization header of a request to an AWS service): for the Amazon SES credential and steps (plugins\Amazon\util\AmazonSes),
     usable by any AWS service's client. Not S3: its paths are encoded once, the other services' twice in the canonical request (as AWS's documentation says).
 
     AwsSigV4::headers($method, $url, $headers, $body, $key) => the headers to send: $headers + host, x-amz-date, x-amz-content-sha256 ($key['payloadHeader']),

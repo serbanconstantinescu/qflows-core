@@ -13,7 +13,7 @@ namespace controllers;
 
 class TriggerController extends \sys\APIController {
 
-    use triggers\Shopify, triggers\Infobip, triggers\Yousign, triggers\Slack, triggers\S3, triggers\Github, triggers\Gitlab, triggers\Entra, triggers\Okta;
+    use triggers\Slack, triggers\S3, triggers\Entra;
 
     //when the request came: the runs' received_at (as a date, and as text in their variables)
     protected $received = null;

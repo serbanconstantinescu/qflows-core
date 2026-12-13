@@ -374,7 +374,7 @@ class NodeAppOutlookCalendar extends NodeAppMicrosoft {
 	$showAs = (string)$this->cfg('showAs', '');
 	if ($showAs !== '' && isset(self::SHOW_AS[$showAs]))
 	    $body['showAs'] = $showAs;
-	$new = self::addresses($value('attendees'));
+	$new = self::emailAddresses($value('attendees'));
 	if ($new) {
 	    $attendees = (array)($current['attendees'] ?? []);
 	    $have = array_map('strtolower', self::addressesOf($attendees));
@@ -405,7 +405,7 @@ class NodeAppOutlookCalendar extends NodeAppMicrosoft {
 
     protected function opFreeBusy(\Closure $text, \Closure $value) {
 	[ $from, $until ] = self::period($text('timeMin'), $text('timeMax'), $this->tz);
-	$people = self::addresses($value('people'));
+	$people = self::emailAddresses($value('people'));
 	if (!$people) {
 	    $me = $this->api('GET', '/me', [ '$select' => 'mail,userPrincipalName' ]);
 	    $people = [ (string)($me['mail'] ?? $me['userPrincipalName'] ?? '') ];

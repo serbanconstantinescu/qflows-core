@@ -9,6 +9,7 @@
     $state->dataArray()                              the trigger's data ([] the first time)
     $state->finish($data)                            the data kept, the lock released
     $state->release()                                the lock released, the data unchanged (a failed check)
+    TriggerState::seenDelivery($wf, $nodeId, $id)    CLD: 2026-12-13T12:00:00+02:00: whether a webhook's delivery was taken already (noted when not)
 */
 
 namespace models;
@@ -22,6 +23,25 @@ class TriggerState extends \sys\BaseModel {
 
     //a crashed check frees the step after this many seconds
     const LOCK_SECONDS = 900;
+
+    //CLD: 2026-12-13T12:00:00+02:00: the deliveries remembered per step (seenDelivery)
+    const MAX_DELIVERIES = 300;
+
+    //CLD: 2026-12-13T12:00:00+02:00: whether delivery $id (a webhook's delivery or event id) was taken by step $nodeId of $wf already (a vendor's redelivery or retry);
+    //noted when not, the last MAX_DELIVERIES kept. The vendor triggers share it
+    public static function seenDelivery($wf, $nodeId, $id) {
+	if ((string)$id === '')
+	    return false;
+	try {
+	    return \V::app()->om->updateOne('TriggerState', [ 'wf' => $wf->_id, 'node' => (string)$nodeId, 'aid' => $wf->aid, 'data.deliveries' => [ '$ne' => (string)$id ] ],
+		[ '$push' => [ 'data.deliveries' => [ '$each' => [ (string)$id ], '$slice' => -self::MAX_DELIVERIES ] ], '$setOnInsert' => [ 'project' => $wf->project, 'locked_until' => null,
+		'created_at' => new \MongoDB\BSON\UTCDateTime() ] ], [ 'upsert' => true ]) === 0;
+	} catch (\MongoDB\Driver\Exception\ServerException $e) {
+	    if ($e->getCode() == 11000)
+		return true;
+	    throw $e;
+	}
+    }
 
     public function getSchema() {
 	return [

@@ -217,6 +217,73 @@ class WfNode extends \sys\NestedModel {
 	return $n > 0 ? range(0, $n - 1) : [];
     }
 
+    //CLD: 2026-12-13T12:00:00+02:00: texts: a list (of texts, or of objects with one of $keys), or separated by commas / new lines; the list settings of steps of
+    //different vendors (core and plugins) share it
+    public static function textList($value, array $keys = [ 'id', 'name' ]) {
+	$parts = is_array($value) && !array_is_list($value) ? [ $value ] : (is_array($value) ? $value : preg_split('/[\r\n,]+/', \util\Expression::toText($value)));
+	$names = [];
+	foreach($parts as $p) {
+	    if (is_array($p)) {
+		foreach($keys as $k) {
+		    if (isset($p[$k]) && !is_array($p[$k])) {
+			$p = $p[$k];
+			break;
+		    }
+		}
+	    }
+	    $t = is_array($p) ? '' : trim(\util\Expression::toText($p));
+	    if ($t !== '')
+		$names[] = $t;
+	}
+	return array_values(array_unique($names));
+    }
+
+    //CLD: 2026-12-13T12:00:00+02:00: a name matches one of the patterns (globs separated by commas, any case); none: all (the file steps' and triggers' name patterns)
+    public static function globMatches($name, $patterns) {
+	$list = array_filter(array_map('trim', explode(',', (string)$patterns)), fn($p) => $p !== '');
+	foreach($list as $p)
+	    if (fnmatch(mb_strtolower($p), mb_strtolower((string)$name)))
+		return true;
+	return !$list;
+    }
+
+    //CLD: 2026-12-13T12:00:00+02:00: the choices made of setting $key (known ones: the keys of $choices), for the triggers' multi-choice settings
+    public static function choicesIn(array $cfg, $key, array $choices) {
+	return array_values(array_intersect(array_map('strval', (array)($cfg[$key] ?? [])), array_keys($choices)));
+    }
+
+    //CLD: 2026-12-13T12:00:00+02:00: a vendor's data as a variable value: keys a database field cannot have left out (the polling triggers'; a webhook's: sys\APIController::clean)
+    public static function cleanData($data, $depth = 0) {
+	if (!is_array($data))
+	    return $data;
+	$out = [];
+	foreach($data as $k => $v) {
+	    if (is_string($k) && ($k === '' || str_contains($k, '.') || $k[0] === '$'))
+		continue;
+	    $out[$k] = is_array($v) ? ($depth >= 12 ? null : self::cleanData($v, $depth + 1)) : $v;
+	}
+	return $out;
+    }
+
+    //CLD: 2026-12-13T12:00:00+02:00: the email addresses of a setting's value: a list, or text separated by commas / semicolons (Name <a@x> too); invalid addresses refused
+    //(\RuntimeException); the steps of several vendors share it
+    public static function emailAddresses($value) {
+	$parts = is_array($value) ? array_map(fn($v) => is_array($v) ? (string)($v['email'] ?? $v['address'] ?? '') : \util\Expression::toText($v), array_values($value)) : [ \util\Expression::toText($value) ];
+	$emails = [];
+	foreach($parts as $part) {
+	    $found = \util\MailParser::parseAddresses(str_replace(';', ',', $part));
+	    if (trim($part) !== '' && !$found)
+		throw new \RuntimeException('not an email address: `' . mb_substr($part, 0, 100) . '`');
+	    foreach($found as $a)
+		$emails[] = trim($a['email']);
+	}
+	foreach($emails as $email) {
+	    if (!\util\Validator::rule('email', $email))
+		throw new \RuntimeException('not an email address: `' . mb_substr($email, 0, 100) . '`');
+	}
+	return array_values(array_unique($emails));
+    }
+
     //the number of outputs of a step of this class with config $config: its output labels ($outPorts: the rows' labels, then `after`; rows missing = the field's
     //default), else $outputs
     public static function outputCountFor($config) {

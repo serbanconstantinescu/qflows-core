@@ -223,7 +223,7 @@ abstract class NodeAppEntra extends \models\wf\WfNode {
     //users of a setting: a list, or separated by commas / new lines
     protected static function userRefs($value, $label = 'Users') {
 	$out = [];
-	foreach(NodeAppZendesk::names($value, [ 'id', 'userPrincipalName' ]) as $u)
+	foreach(self::textList($value, [ 'id', 'userPrincipalName' ]) as $u)
 	    $out[] = self::userRef($u, $label);
 	if (!$out)
 	    throw new \RuntimeException("{$label}: none given");

@@ -456,7 +456,7 @@ class NodeAppOneDrive extends NodeAppMicrosoft {
 	$ref = $this->itemRef($text('itemId'));
 	$type = isset(self::LINK_TYPES[$this->cfg('linkType')]) ? (string)$this->cfg('linkType') : 'view';
 	if ($this->cfg('shareWith', 'link') === 'people') {
-	    $people = self::addresses($value('people'));
+	    $people = self::emailAddresses($value('people'));
 	    if (!$people)
 		throw new \RuntimeException('no people to share with');
 	    $body = [ 'recipients' => array_map(fn($a) => [ 'email' => $a ], $people), 'roles' => [ $type === 'edit' ? 'write' : 'read' ], 'requireSignIn' => true,

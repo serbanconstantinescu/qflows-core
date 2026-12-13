@@ -233,7 +233,7 @@ class NodeTriggerS3 extends \models\wf\WfNode {
 	if (str_ends_with((string)$key, '/'))
 	    return false;
 	$slash = strrpos((string)$key, '/');
-	return NodeAppNxFiles::matches($slash === false ? $key : substr($key, $slash + 1), (string)($cfg['pattern'] ?? ''));
+	return self::globMatches($slash === false ? $key : substr($key, $slash + 1), (string)($cfg['pattern'] ?? ''));
     }
 
     //runs of the objects $objects (each, or one with them all), queued unless $start says otherwise

@@ -11,7 +11,7 @@
 	    (expressions, settings) fail the step
 	- the API calls: api() on Microsoft Graph v1.0 (JSON in and out), pages() (a list followed through @odata.nextLink up to a number of items), call() for any request
 	    (the answer kept up to a size), errorText() (Graph's code and message), authHeaders() (the credential's bearer token)
-	- helpers: addresses(), recipients() (Graph's [ { emailAddress: { address } } ]), names(), the content types by extension (models\File::CONTENT_TYPES)
+	- helpers: recipients() (Graph's [ { emailAddress: { address } } ]), names(), the content types by extension (models\File::CONTENT_TYPES)
 */
 
 namespace models\node;
@@ -254,27 +254,9 @@ abstract class NodeAppMicrosoft extends \models\wf\WfNode {
     // ------------------------------------------------------------------------------------
     //helpers
 
-    //the addresses of a setting's value: a list, or text separated by commas / semicolons (Name <a@x> too); invalid addresses refused (\RuntimeException)
-    public static function addresses($value) {
-	$parts = is_array($value) ? array_map(fn($v) => is_array($v) ? (string)($v['email'] ?? $v['address'] ?? '') : \util\Expression::toText($v), array_values($value)) : [ \util\Expression::toText($value) ];
-	$emails = [];
-	foreach($parts as $part) {
-	    $found = \util\MailParser::parseAddresses(str_replace(';', ',', $part));
-	    if (trim($part) !== '' && !$found)
-		throw new \RuntimeException('not an email address: `' . mb_substr($part, 0, 100) . '`');
-	    foreach($found as $a)
-		$emails[] = trim($a['email']);
-	}
-	foreach($emails as $email) {
-	    if (!\util\Validator::rule('email', $email))
-		throw new \RuntimeException('not an email address: `' . mb_substr($email, 0, 100) . '`');
-	}
-	return array_values(array_unique($emails));
-    }
-
     //Graph's recipients of a setting's value: [ { emailAddress: { address } } ]
     public static function recipients($value) {
-	return array_map(fn($a) => [ 'emailAddress' => [ 'address' => $a ] ], self::addresses($value));
+	return array_map(fn($a) => [ 'emailAddress' => [ 'address' => $a ] ], self::emailAddresses($value));
     }
 
     //the addresses of Graph's recipients

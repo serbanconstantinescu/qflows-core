@@ -250,7 +250,7 @@ abstract class NodeAppSlack extends \models\wf\WfNode {
     //people of a setting: a list, or separated by commas / new lines; each an id or an email
     protected function userIds($value, $label = 'Users') {
 	$ids = [];
-	foreach(NodeAppZendesk::names($value, [ 'id', 'email' ]) as $u)
+	foreach(self::textList($value, [ 'id', 'email' ]) as $u)
 	    $ids[] = $this->userId($u, $label);
 	if (!$ids)
 	    throw new \RuntimeException("{$label}: none given");
