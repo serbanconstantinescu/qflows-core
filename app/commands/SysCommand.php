@@ -79,9 +79,12 @@ class SysCommand extends \sys\BaseController {
 
     //CLD: 2026-12-13T12:00:00+02:00: also before the setup (install.sh lists the plugins first)
     public function plugins($req = null, $resp = null) {
-	$added = \util\Setup::listPlugins(\util\Setup::PLUGINS, $error);
+	$added = \util\Setup::listPlugins(\util\Setup::PLUGINS, $error, $replaced);
 	if ($added === null)
 	    $this->fail((string)$error);
+	//CLD: 2026-12-13T12:00:00+02:00: a plugin split into others (util\Setup::SPLIT) said with its successors
+	foreach($replaced as $old => $successors)
+	    echo "plugins.json: {$old} replaced by " . ($successors ? implode(', ', $successors) : 'the plugins already named') . "\n";
 	echo ($added ? 'plugins.json: ' . implode(', ', $added) . ' added' : 'plugins.json: every plugin of the app is named') . "\n";
     }
 

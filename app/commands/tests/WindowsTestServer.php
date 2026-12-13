@@ -2,7 +2,7 @@
 
 /*
     CLD: 2026-11-21T21:30:00+02:00: a fake Windows server APP01 behind WinRM (WS-Management, the cmd shell) for the check suite (CheckCommand::suiteWindows: the Windows credential
-    and step), run by PHP's built-in server; the protocol is the Hyper-V fake's (plugins/ITOps/tests/HyperVTestServer.php):
+    and step), run by PHP's built-in server; the protocol is the Hyper-V fake's (plugins/Microsoft/tests/HyperVTestServer.php):
     WIN_STATE=<a folder> php -S 127.0.0.1:<port> WindowsTestServer.php
 	POST /wsman only, Basic app01\ops : s3cret; Create, Command (the script decoded, kept), Receive (first: the TimedOut fault, then the output in two parts), Signal, Delete.
 	The script is not run: its first line (# r22:<name>) and its parameters ($P) choose the answer, from <state>/state.json (services, disks, events), as ps()'s JSON

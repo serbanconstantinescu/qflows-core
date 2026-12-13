@@ -5,8 +5,8 @@
 #MongoDB user (haraka_role), then PHP-FPM and the daemon restarted.
 #CLD: 2026-11-24T12:00:00+02:00: run asks about the plugins RegionalRO and RegionalEU (their own public repositories, PLUGIN_REPOS): cloned ones updated with the app
 #(asked, on by default), missing ones cloned into app/plugins/ and turned on in plugins.json (asked, off by default); without a terminal the defaults, nothing asked
-#CLD: 2026-11-30T22:00:00Z: ITOps too (its own repository since 2026-11-30, it was in the app's): a missing plugin that plugins.json has on is added by default (an
-#installation updated from the app's copy: the update removes it, the plugin's repository is cloned in its place)
+#CLD: 2026-12-13T12:00:00+02:00: ITOps and SAP are in the app's repository since 0.99.1038 (ITOps split into its vendors' plugins): an old clone of either is moved aside
+#before the app's update (retire_clones), sys::plugins lists them
 #The repositories are fetched first and only fast-forwarded, so a remote that cannot be reached or a local commit stops it before anything changes.
 #CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository added to plugins.json when it does not name them (sys::plugins)
 #Every step can be run again: after a failure, fix it and run it again.
@@ -26,8 +26,24 @@ DAEMON=qflows-daemon
 PLUGIN_REPOS=(
     "RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git Romania: ANAF, BNR, e-Factura, couriers"
     "RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git the EU: VIES, ECB rates, TED tenders"
-    "ITOps https://github.com/serbanconstantinescu/qflows-itops.git the IT operations steps: GravityZone, FortiGate, Sophos, Wazuh, Veeam, Synology, Checkmk, Zabbix, PatchMon, VMware, Proxmox, Hyper-V, GLPI, Intune, Namecheap"
 )
+#CLD: 2026-12-13T12:00:00+02:00: the plugins that had their own repository and are in the app's since 0.99.1038 (ITOps, split into its vendors' plugins; SAP): <name>
+#<a plugin of the app's that tells the update brings it>. An old clone of one is moved aside (app/plugins/<name>.old-<time>, kept) before the app's update ($1: the commit it
+#goes to) when that commit has it, so git writes the app's files in its place; sys::plugins then replaces its plugins.json entry (ITOps: by its vendors')
+RETIRED_REPOS=(
+    "ITOps Bitdefender"
+    "SAP SAP"
+)
+retire_clones() {
+    local entry name marker
+    for entry in "${RETIRED_REPOS[@]}"; do
+        read -r name marker <<< "$entry"
+        [ -d "$BASE/app/plugins/$name/.git" ] || continue
+        as_user git -C "$BASE" cat-file -e "$1:app/plugins/$marker/Plugin.php" 2>/dev/null || continue
+        as_user mv "$BASE/app/plugins/$name" "$BASE/app/plugins/$name.old-$(date +%Y%m%d%H%M%S)"
+        echo "   the plugin $name is in the app's repository now: its old clone moved to app/plugins/$name.old-<time>"
+    done
+}
 #the plugins of PLUGIN_REPOS updated with the app (cloned ones) and the ones cloned (missing ones): ask_plugins, or every cloned one for status
 PLUGINS_UPDATE=()
 PLUGINS_ADD=()
@@ -255,6 +271,7 @@ run() {
         fi
     done < <(repos)
 
+    retire_clones '@{u}'
     while read -r repo; do
         echo "== $repo: $(show_commit "$repo" HEAD)"
         as_user git -C "$repo" merge --ff-only -q '@{u}'

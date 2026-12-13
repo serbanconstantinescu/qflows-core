@@ -2956,12 +2956,12 @@ class CheckCommand extends \sys\BaseController {
 	    $om->findOne('WfExecution', [ '_id' => $b->_id ])?->state, $om->findOne('WfExecution', [ '_id' => $done->_id ])?->state ]);
     }
 
-    //CLD: 2026-11-15T13:00:00+02:00: the agent suites use the ITOps plugin's FortiGate (and GravityZone) steps as their tools: skipped, said, while the installation has
-    //not chosen them (plugins.json ITOps `products`, or the plugin off)
-    private function itopsMissing($suite, array $families) {
+    //CLD: 2026-12-13T12:00:00+02:00: the agent suites use the Fortinet plugin's FortiGate (and the Bitdefender plugin's GravityZone) steps as their tools: skipped, said,
+    //while those plugins are off (their AI families missing)
+    private function pluginsMissing($suite, array $families) {
 	$missing = array_diff($families, array_keys(\util\agent\Tools::families()));
 	if ($missing)
-	    echo "  skipped: {$suite} needs the ITOps products " . implode(', ', $missing) . "\n";
+	    echo "  skipped: {$suite} needs the AI tool families " . implode(', ', $missing) . " (their plugins are off)\n";
 	return (bool)$missing;
     }
 
@@ -2969,7 +2969,7 @@ class CheckCommand extends \sys\BaseController {
     //checked; the AI step's settings; a Lemonade AI step against the fake AI server (a scripted chat) using a GravityZone tool that reads, a FortiGate tool that changes (their fake
     //servers) and a workflow tool with typed inputs and outputs; wrong arguments, a tool not chosen, a workflow's bad input: tool errors, the step goes on
     private function suiteAgenttools() {
-	if ($this->itopsMissing('agenttools', [ 'gravityzone', 'fortigate' ]))
+	if ($this->pluginsMissing('agenttools', [ 'gravityzone', 'fortigate' ]))
 	    return;
 	$A = \util\agent\Tools::class;
 	$om = \V::app()->om;
@@ -2994,7 +2994,7 @@ class CheckCommand extends \sys\BaseController {
 	$gz = $A::operations('gravityzone');
 	$fgt = $A::operations('fortigate');
 	$this->check('agent tools: names <prefix>_<step>_<operation> (one step or alternatives: <prefix>_<operation>); read / write; the API and PowerShell steps write', [
-	    [ false, true, true, true, true, false ], [ 'plugins\ITOps\models\node\NodeAppGzEndpoints', 'taskStatus' ], [ 'db_query', 'db_execute', 'db_insert' ], true, true ], [
+	    [ false, true, true, true, true, false ], [ 'plugins\Bitdefender\models\node\NodeAppGzEndpoints', 'taskStatus' ], [ 'db_query', 'db_execute', 'db_insert' ], true, true ], [
 	    [ $gz['gz_endpoints_list']['writes'] ?? null, $gz['gz_incidents_isolate']['writes'] ?? null, $gz['gz_api_call']['writes'] ?? null, $fgt['fgt_addresses_block']['writes'] ?? null,
 		$A::operations('hyperv')['hyperv_powershell_run']['writes'] ?? null,
 		isset($A::families()['gmail']) ? ($A::operations('gmail')['gmail_search']['writes'] ?? null) : false ],
@@ -3002,8 +3002,8 @@ class CheckCommand extends \sys\BaseController {
 	    !array_filter(array_keys($A::readTools('gravityzone')), fn($t) => !empty($gz[$t]['writes'])),
 	    !isset($A::families()['teams']) || isset($A::operations('teams')['teams_send_channel']) ]);
 
-	[ $schema, $fields ] = $A::inputSchema(\plugins\ITOps\models\node\NodeAppGzEndpoints::class, 'list');
-	[ $block, $blockFields ] = $A::inputSchema(\plugins\ITOps\models\node\NodeAppFgtAddresses::class, 'block');
+	[ $schema, $fields ] = $A::inputSchema(\plugins\Bitdefender\models\node\NodeAppGzEndpoints::class, 'list');
+	[ $block, $blockFields ] = $A::inputSchema(\plugins\Fortinet\models\node\NodeAppFgtAddresses::class, 'block');
 	$this->check('agent tools: the input schema of an operation: its own settings (not the credential, operation, timeout, variable, On error), types, enums, a smaller default limit, required',
 	    [ [ 'groupId', 'managed', 'recursive', 'maxItems' ], [ 'all', 'managed', 'unmanaged' ], 'boolean', 100, null, [ 'ips', 'group' ], 'r22-block-' ],
 	    [ array_keys((array)$schema['properties']), $schema['properties']->managed['enum'] ?? null, $schema['properties']->recursive['type'] ?? null,
@@ -3030,15 +3030,15 @@ class CheckCommand extends \sys\BaseController {
 	$dir = sys_get_temp_dir() . '/qflows-check-agent-' . uniqid();
 	@mkdir("{$dir}/gz", 0700, true);
 	@mkdir("{$dir}/fgt", 0700, true);
-	$gzServer = $this->startServer('agent tools: GravityZone', '../../plugins/ITOps/tests/GravityZoneTestServer.php', "{$dir}/gz", [ 'GZ_STATE' => "{$dir}/gz" ]);
-	$fgtServer = $this->startServer('agent tools: FortiGate', '../../plugins/ITOps/tests/FortiGateTestServer.php', "{$dir}/fgt", [ 'FGT_STATE' => "{$dir}/fgt" ]);
+	$gzServer = $this->startServer('agent tools: GravityZone', '../../plugins/Bitdefender/tests/GravityZoneTestServer.php', "{$dir}/gz", [ 'GZ_STATE' => "{$dir}/gz" ]);
+	$fgtServer = $this->startServer('agent tools: FortiGate', '../../plugins/Fortinet/tests/FortiGateTestServer.php', "{$dir}/fgt", [ 'FGT_STATE' => "{$dir}/fgt" ]);
 	$creds = [];
-	[ $gzTesting, $fgtTesting ] = [ \plugins\ITOps\util\GravityZone::$testing, \plugins\ITOps\util\FortiGate::$testing ];
+	[ $gzTesting, $fgtTesting ] = [ \plugins\Bitdefender\util\GravityZone::$testing, \plugins\Fortinet\util\FortiGate::$testing ];
 	try {
 	    if (!$gzServer || !$fgtServer)
 		return;
-	    \plugins\ITOps\util\GravityZone::$testing = true;
-	    \plugins\ITOps\util\FortiGate::$testing = true;
+	    \plugins\Bitdefender\util\GravityZone::$testing = true;
+	    \plugins\Fortinet\util\FortiGate::$testing = true;
 	    $make = function($variant, array $fields, array $http = []) use ($om, &$creds) {
 		$c = $om->create($variant, [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'name' => "Check: agent {$variant} " . uniqid() ] + $fields);
 		if (!$c->validates() || !$c->save())
@@ -3165,8 +3165,8 @@ class CheckCommand extends \sys\BaseController {
 	    $self->validates();
 	    $this->check('agent tools: a workflow cannot be its own AI step\'s tool', true, str_contains(json_encode($self->errors()), 'a workflow cannot run itself'));
 	} finally {
-	    \plugins\ITOps\util\GravityZone::$testing = $gzTesting;
-	    \plugins\ITOps\util\FortiGate::$testing = $fgtTesting;
+	    \plugins\Bitdefender\util\GravityZone::$testing = $gzTesting;
+	    \plugins\Fortinet\util\FortiGate::$testing = $fgtTesting;
 	    foreach($creds as $c)
 		$c->delete();
 	    foreach([ $gzServer ?? null, $fgtServer ?? null ] as $srv) {
@@ -3190,7 +3190,7 @@ class CheckCommand extends \sys\BaseController {
     //database, the caches reset), rejected, not decided in time, several calls in one task, killed while waiting; the System AI's credits charged before the wait and reserved
     //again after; the decisions in the execution log
     private function suiteAgentapproval() {
-	if ($this->itopsMissing('agentapproval', [ 'fortigate' ]))
+	if ($this->pluginsMissing('agentapproval', [ 'fortigate' ]))
 	    return;
 	$om = \V::app()->om;
 	$n = [ self::class, 'node' ];
@@ -3206,14 +3206,14 @@ class CheckCommand extends \sys\BaseController {
 	    return;
 	$dir = sys_get_temp_dir() . '/qflows-check-approval-' . uniqid();
 	@mkdir($dir, 0700, true);
-	$fgtServer = $this->startServer('agent approval: FortiGate', '../../plugins/ITOps/tests/FortiGateTestServer.php', $dir, [ 'FGT_STATE' => $dir ]);
+	$fgtServer = $this->startServer('agent approval: FortiGate', '../../plugins/Fortinet/tests/FortiGateTestServer.php', $dir, [ 'FGT_STATE' => $dir ]);
 	$creds = [];
 	$user = null;
-	$fgtTesting = \plugins\ITOps\util\FortiGate::$testing;
+	$fgtTesting = \plugins\Fortinet\util\FortiGate::$testing;
 	try {
 	    if (!$fgtServer)
 		return;
-	    \plugins\ITOps\util\FortiGate::$testing = true;
+	    \plugins\Fortinet\util\FortiGate::$testing = true;
 	    $make = function($variant, array $fields, array $http = []) use ($om, &$creds) {
 		$c = $om->create($variant, [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'name' => "Check: approval {$variant} " . uniqid() ] + $fields);
 		if (!$c->validates() || !$c->save())
@@ -3393,7 +3393,7 @@ class CheckCommand extends \sys\BaseController {
 		[ $first, $exe->state, count($sessions), $sessions[1]->finished ?? null, ($sessions[1]->tokens ?? 0) > 0 ]);
 	} finally {
 	    $fakeSystem = false;
-	    \plugins\ITOps\util\FortiGate::$testing = $fgtTesting;
+	    \plugins\Fortinet\util\FortiGate::$testing = $fgtTesting;
 	    foreach($creds as $c)
 		$c->delete();
 	    $user?->delete();
@@ -3411,7 +3411,7 @@ class CheckCommand extends \sys\BaseController {
     //the guardrails of the AI steps' agents (util\agent\Guard, models\agent\AgentPolicy, util\PersonalData, AuditLog::agentCall), with the fake AI server. On an account of its
     //own (its policy would apply to the real account's runs, its audit entries are sealed): removed at the end, with what it wrote
     private function suiteAgentguard() {
-	if ($this->itopsMissing('agentguard', [ 'fortigate' ]))
+	if ($this->pluginsMissing('agentguard', [ 'fortigate' ]))
 	    return;
 	$om = \V::app()->om;
 	$n = [ self::class, 'node' ];
@@ -3440,8 +3440,8 @@ class CheckCommand extends \sys\BaseController {
 	    return;
 	$dir = sys_get_temp_dir() . '/qflows-check-guard-' . uniqid();
 	@mkdir($dir, 0700, true);
-	$fgtServer = $this->startServer('agent guard: FortiGate', '../../plugins/ITOps/tests/FortiGateTestServer.php', $dir, [ 'FGT_STATE' => $dir ]);
-	$fgtTesting = \plugins\ITOps\util\FortiGate::$testing;
+	$fgtServer = $this->startServer('agent guard: FortiGate', '../../plugins/Fortinet/tests/FortiGateTestServer.php', $dir, [ 'FGT_STATE' => $dir ]);
+	$fgtTesting = \plugins\Fortinet\util\FortiGate::$testing;
 	[ $realAccount, $realProject ] = [ $this->account, $this->project ];
 	$account = \models\Account::create([ 'state' => 'active', 'name' => 'Check agent guard ' . uniqid(), 'allow_private_addresses' => true ]);
 	$account->save();
@@ -3454,7 +3454,7 @@ class CheckCommand extends \sys\BaseController {
 	try {
 	    if (!$fgtServer)
 		return;
-	    \plugins\ITOps\util\FortiGate::$testing = true;
+	    \plugins\Fortinet\util\FortiGate::$testing = true;
 	    \models\AuditLog::$recordAgentCalls = true;
 	    \V::app()->var('rt.account', $account);
 	    $this->account = $account;
@@ -3833,7 +3833,7 @@ class CheckCommand extends \sys\BaseController {
 	    $fakeSystem = false;
 	    $fakeServer = false;
 	    \models\AuditLog::$recordAgentCalls = false;
-	    \plugins\ITOps\util\FortiGate::$testing = $fgtTesting;
+	    \plugins\Fortinet\util\FortiGate::$testing = $fgtTesting;
 	    foreach($creds as $c)
 		$c->delete();
 	    $user?->delete();
@@ -3865,7 +3865,7 @@ class CheckCommand extends \sys\BaseController {
     //the trace of an AI step's visit (util\agent\Tracer, models\agent\AgentTrace): a run of several rounds with read and write tools and an approval against the fake AI server, a
     //rejection, the cuts, secrets, the cost and the price table, Run again, retention. On its own account, as agentguard: a run with prices counts in the account's monthly usage
     private function suiteAgenttrace() {
-	if ($this->itopsMissing('agenttrace', [ 'fortigate' ]))
+	if ($this->pluginsMissing('agenttrace', [ 'fortigate' ]))
 	    return;
 	$om = \V::app()->om;
 	$n = [ self::class, 'node' ];
@@ -3877,9 +3877,9 @@ class CheckCommand extends \sys\BaseController {
 	    return;
 	$dir = sys_get_temp_dir() . '/qflows-check-trace-' . uniqid();
 	@mkdir($dir, 0700, true);
-	$fgtServer = $this->startServer('agent trace: FortiGate', '../../plugins/ITOps/tests/FortiGateTestServer.php', $dir, [ 'FGT_STATE' => $dir ]);
+	$fgtServer = $this->startServer('agent trace: FortiGate', '../../plugins/Fortinet/tests/FortiGateTestServer.php', $dir, [ 'FGT_STATE' => $dir ]);
 	[ $realAccount, $realProject ] = [ $this->account, $this->project ];
-	$fgtTesting = \plugins\ITOps\util\FortiGate::$testing;
+	$fgtTesting = \plugins\Fortinet\util\FortiGate::$testing;
 	$account = \models\Account::create([ 'state' => 'active', 'name' => 'Check trace ' . uniqid(), 'execution_log_retention' => '30' ]);
 	$account->save();
 	$project = $om->create('Project', [ 'aid' => $account->_id, 'name' => 'Check trace' ]);
@@ -3891,7 +3891,7 @@ class CheckCommand extends \sys\BaseController {
 	try {
 	    if (!$fgtServer)
 		return;
-	    \plugins\ITOps\util\FortiGate::$testing = true;
+	    \plugins\Fortinet\util\FortiGate::$testing = true;
 	    $make = function($variant, array $fields, array $http = []) use ($om, &$creds, $account, $project) {
 		$c = $om->create($variant, [ 'aid' => $account->_id, 'project' => $project->_id, 'name' => "Check: trace {$variant} " . uniqid() ] + $fields);
 		if (!$c->validates() || !$c->save())
@@ -4088,7 +4088,7 @@ class CheckCommand extends \sys\BaseController {
 	    $te = $empty ? $traceOf($empty) : null;
 	    $this->check('agent trace: failed before the first call: a trace with why, no rounds', [ 'error', 'the prompt is empty', [] ], [ $te['state'] ?? null, $te['error'] ?? null, $te['rounds'] ?? null ]);
 	} finally {
-	    \plugins\ITOps\util\FortiGate::$testing = $fgtTesting;
+	    \plugins\Fortinet\util\FortiGate::$testing = $fgtTesting;
 	    $this->cleanCreated();
 	    foreach($creds as $c)
 		$c->delete();
@@ -8680,6 +8680,22 @@ class CheckCommand extends \sys\BaseController {
 	}
 	$this->check("steps: the core's plugins added to plugins.json, once; an entry there kept ($plugin)", [ [ $plugin ], [], [ 'enabled' => false ], true ],
 	    [ $added, $again, $json['Kept'] ?? null, isset($json[$plugin]) ]);
+	//CLD: 2026-12-13T12:00:00+02:00: a plugin split into others (util\Setup::SPLIT: ITOps): its entry replaced by its successors', on as its `products` named them; one
+	//plugins.json names already kept
+	mkdir($dir);
+	file_put_contents("$dir/plugins.json", json_encode([ 'ITOps' => [ 'enabled' => true, 'products' => [ 'veeam', 'fortigate' ] ], 'Fortinet' => [ 'enabled' => false ] ]));
+	putenv("NFN_CONFIG_DIR=$dir");
+	try {
+	    $added = \util\Setup::listPlugins([], $error, $replaced);
+	    $json = json_decode((string)file_get_contents("$dir/plugins.json"), true);
+	} finally {
+	    putenv($was === false ? 'NFN_CONFIG_DIR' : "NFN_CONFIG_DIR=$was");
+	    @unlink("$dir/plugins.json");
+	    @rmdir($dir);
+	}
+	$this->check('steps: a split plugin\'s entry replaced by its successors\' (ITOps: Veeam on as its products named it, Bitdefender off, Fortinet as plugins.json had it)',
+	    [ [], false, [ 'enabled' => true ], [ 'enabled' => false ], [ 'enabled' => false ], true ],
+	    [ $added, isset($json['ITOps']), $json['Veeam'] ?? null, $json['Bitdefender'] ?? null, $json['Fortinet'] ?? null, in_array('Veeam', $replaced['ITOps'] ?? [], true) ]);
 
 	$inner = [];
 	for($k = 0; $k < 12; $k++) {

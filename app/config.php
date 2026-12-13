@@ -16,7 +16,7 @@ function get_config($mode = 'web') {
     //plugins
     // { "<plugin>": { "enabled", its own settings (e.g. MultiTenant: config, tiers, credit_rates) }, ... },
     // loaded in this order; "enabled": false keeps a plugin's settings but leaves it out.
-    //CLD: 2026-11-29T15:00:00+02:00: only the plugins named there, also the ones shipped in the core's repository (ITOps: install.sh and deploy.sh ask). No file: none
+    //CLD: 2026-12-13T12:00:00+02:00: only the plugins named there, also the ones shipped in the core's repository (listed by default: util\Setup::listPlugins). No file: none
     $plugins = (function() {
 	//in V::configDir() (NFN_CONFIG_DIR, else the app's folder)
 	$f = \V::configDir() . '/plugins.json';

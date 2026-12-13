@@ -15,8 +15,8 @@
 #    scripts/setup_playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
 #  CLD: 2026-11-17T02:00:00+02:00: the plugins kept in their own repositories (PLUGIN_REPOS: RegionalRO, RegionalEU; asked, on by default) cloned into app/plugins/ with the
 #  app's files and turned on in plugins.json (an entry set to "enabled": false stays off); run again, those behind their origin are updated when asked (as the app's code)
-#  CLD: 2026-12-07T10:00:00+02:00: the plugin ITOps (its own repository since 2026-11-30, it was in the app's) asked, no by default (run again: as plugins.json has it), cloned
-#  and updated as the plugins above, and turned on or off in plugins.json
+#  CLD: 2026-12-13T12:00:00+02:00: ITOps and SAP are in the app's repository since 0.99.1038 (ITOps split into its vendors' plugins, on by default: sys::plugins lists
+#  them); an old clone of either is moved aside when the app's code is updated (retire_clones)
 #
 # Run again: an app already set up keeps its settings and account (only the options are asked);
 #   what is already done is left as it is. Its code is updated from git first, when asked (only a clean working tree on its branch, fast-forward),
@@ -41,8 +41,24 @@ REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
 PLUGIN_REPOS=(
     "RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git"
     "RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git"
-    "ITOps https://github.com/serbanconstantinescu/qflows-itops.git"
 )
+#CLD: 2026-12-13T12:00:00+02:00: the plugins that had their own repository and are in the app's since 0.99.1038 (ITOps, split into its vendors' plugins; SAP): <name>
+#<a plugin of the app's that tells the update brings it>. An old clone of one is moved aside (app/plugins/<name>.old-<time>, kept) before the app's update ($1: the commit it
+#goes to) when that commit has it, so git writes the app's files in its place; sys::plugins then replaces its plugins.json entry (ITOps: by its vendors')
+RETIRED_REPOS=(
+    "ITOps Bitdefender"
+    "SAP SAP"
+)
+retire_clones() {
+    local entry name marker
+    for entry in "${RETIRED_REPOS[@]}"; do
+        read -r name marker <<< "$entry"
+        [ -d "$BASE/app/plugins/$name/.git" ] || continue
+        as_user git -C "$BASE" cat-file -e "$1:app/plugins/$marker/Plugin.php" 2>/dev/null || continue
+        as_user mv "$BASE/app/plugins/$name" "$BASE/app/plugins/$name.old-$(date +%Y%m%d%H%M%S)"
+        echo "   the plugin $name is in the app's repository now: its old clone moved to app/plugins/$name.old-<time>"
+    done
+}
 BRANCH_DEFAULT="main"
 PHPV="85"
 PHP_ETC="/etc/opt/remi/php$PHPV"
@@ -238,6 +254,7 @@ update_app() {
     fi
     ask_yes OPT_UPDATE "Update the app's code: $behind new commit(s) on $branch" y
     [ "$OPT_UPDATE" -eq 1 ] || return 0
+    retire_clones "origin/$branch"
     as_user git merge -q --ff-only "origin/$branch"
     as_user git submodule update -q --init --recursive
     echo "+ $branch at $(as_user git log -1 --format='%h %s' | cut -c1-100)"
@@ -314,29 +331,6 @@ install_plugins() {
         }
         if ($added) { file_put_contents("$f.tmp", json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n"); rename("$f.tmp", $f); echo "+ plugins.json: " . implode(", ", $added) . " turned on\n"; }' \
         "$BASE" "${names[@]}" || echo "! the plugins were not turned on in plugins.json (above)"
-}
-
-#CLD: 2026-12-07T10:00:00+02:00: the plugins off by default (ITOps): plugin $1 on when plugins.json names it, unless "enabled": false
-plugin_on() {
-    [ -f "$BASE/plugins.json" ] && command -v php >/dev/null 2>&1 && php -r '$j = json_decode((string)file_get_contents($argv[1]), true);
-        $p = is_array($j) && array_key_exists($argv[2], $j) ? $j[$argv[2]] : false;
-        exit($p !== false && (!is_array($p) || ($p["enabled"] ?? true) !== false) ? 0 : 1);' "$BASE/plugins.json" "$1"
-}
-
-#plugin $1 turned on ($2=1) or off in plugins.json when it is not so yet (its other settings, e.g. ITOps' products, kept), as the app's user; PLUGINS_CHANGED=1 when it was
-set_plugin() {
-    local out
-    out=$(as_user /usr/bin/php -r '$f = $argv[1] . "/plugins.json"; $name = $argv[2]; $on = $argv[3] === "1";
-        $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : [];
-        if (!is_array($j)) { fwrite(STDERR, "! $f is not JSON: $name was not turned " . ($on ? "on" : "off") . "\n"); exit(0); }
-        $p = array_key_exists($name, $j) ? (is_array($j[$name]) ? $j[$name] : []) : null;
-        if (($p !== null && ($p["enabled"] ?? true) !== false) === $on) exit(0);
-        $p = $p ?? [];
-        $p["enabled"] = $on;
-        $j[$name] = $p;
-        file_put_contents("$f.tmp", json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n"); rename("$f.tmp", $f);
-        echo "+ plugins.json: $name turned " . ($on ? "on" : "off") . "\n";' "$BASE" "$1" "$2") || { echo "! $1 was not turned on or off in plugins.json (above)"; return 0; }
-    [ -z "$out" ] || { echo "$out"; PLUGINS_CHANGED=1; }
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -467,14 +461,9 @@ fi
 # the plugins of their own repositories: on by default; those there already are kept either way (and updated when asked)
 ask_yes OPT_PLUGINS "The Romanian and EU public-registry steps (the plugins RegionalRO and RegionalEU: ANAF, BNR, e-Factura, VIES, ECB, TED)" y
 
-# the plugin ITOps: off by default; run again, as plugins.json has it
-ITOPS_WAS=0
-! plugin_on ITOps || ITOPS_WAS=1
-ask_yes OPT_ITOPS "The IT operations steps (the plugin ITOps: GravityZone, FortiGate, Sophos, Wazuh, Veeam, Synology, Checkmk, Zabbix, PatchMon, VMware, Proxmox, Hyper-V, GLPI, Intune, Namecheap)" "$([ "$ITOPS_WAS" -eq 1 ] && echo y || echo n)"
 #CLD: 2026-11-30T22:00:00Z: the plugins chosen (their repositories cloned or updated)
 PLUGINS_CHOSEN=()
 [ "$OPT_PLUGINS" -eq 0 ] || PLUGINS_CHOSEN+=(RegionalRO RegionalEU)
-[ "$OPT_ITOPS" -eq 0 ] || PLUGINS_CHOSEN+=(ITOps)
 [ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || [ ! -d "$BASE/app" ] || check_plugins "${PLUGINS_CHOSEN[@]}"
 
 # one question; scripts/setup_playwright.sh install updates it when it is there
@@ -585,7 +574,6 @@ if [ "${#PLUGINS_CHOSEN[@]}" -gt 0 ]; then
     [ "${#missing_plugins[@]}" -eq 0 ] || echo "  - clone the plugins $(IFS=,; echo "${missing_plugins[*]}" | sed 's/,/, /g') into $BASE/app/plugins"
     [ "${#PLUGINS_UPDATE[@]}" -eq 0 ] || echo "  - update the plugins $(IFS=,; echo "${PLUGINS_UPDATE[*]}" | sed 's/,/, /g')"
 fi
-[ "$OPT_ITOPS" -eq "$ITOPS_WAS" ] || echo "  - turn the plugin ITOps $([ "$OPT_ITOPS" -eq 1 ] && echo on || echo off) in plugins.json"
 echo "  - set up PHP-FPM, nginx and the certificate for $DOMAIN$([ "$OPT_LE" -eq 1 ] && echo " (Let's Encrypt)")"
 [ "$SET_UP" -eq 0 ] && echo "  - set up the app (it asks the database, the outgoing email and the first account)$([ "$RESETUP" -eq 1 ] && echo "; app.env kept as app.env.bak-<time>")"
 [ "$MONGO_REAUTH" -eq 1 ] && echo "  - turn MongoDB's sign-in off until its users are made again"
@@ -744,7 +732,6 @@ for d in logs tmp run var var/php/session var/php/wsdlcache var/php/opcache etc 
     [ -d "$BASE/$d" ] || install -d -o "$APP_USER" -g "$APP_USER" -m 750 "$BASE/$d"
 done
 [ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || install_plugins "${PLUGINS_CHOSEN[@]}"
-set_plugin ITOps "$OPT_ITOPS"
 #CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository added to plugins.json when it does not name them (sys::plugins; also before the setup)
 as_app sys::plugins || echo "! the app's plugins were not added to plugins.json (above): run $BASE/app/v sys::plugins as $APP_USER once fixed"
 

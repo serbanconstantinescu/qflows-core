@@ -1,0 +1,5 @@
+{
+    "Zabbix": {
+        "enabled": true
+    }
+}

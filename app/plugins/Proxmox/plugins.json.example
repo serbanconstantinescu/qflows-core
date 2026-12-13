@@ -1,0 +1,5 @@
+{
+    "Proxmox": {
+        "enabled": true
+    }
+}

@@ -1,0 +1,5 @@
+{
+    "Checkmk": {
+        "enabled": true
+    }
+}
