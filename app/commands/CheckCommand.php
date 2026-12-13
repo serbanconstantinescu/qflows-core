@@ -451,6 +451,18 @@ class CheckCommand extends \sys\BaseController {
 	    $e('a', 'i', 'big', 0), $e('b', 'i', 'small', 1), $e('c', 'big', 'mg'), $e('d', 'small', 'mg'), $e('f', 'mg', 'z'), $e('e1', 'm', 'L') ], [ 'nums' => [ 1, 2, 3 ] ]);
 	$this->check('If + Merge inside', [ [ 'small', 'big', 'big' ], 'big!' ], [ $var($exe, 'loop')['results'] ?? null, $var($exe, 'z') ]);
 
+	//CLD: 2026-12-13T16:00:00Z: two loops at once on parallel branches (their passes in the same passes over the tokens), one skipping a failed item, then a Merge
+	$exe = $this->runFlow('loop parallel', [ $n('m', 'trigger::manual'),
+	    $n('A', 'core::loop', [ 'list' => '{{ nums }}', 'itemVariable' => 'x', 'indexVariable' => 'i', 'collect' => '{{ x * 2 }}', 'variable' => 'la' ]),
+	    $n('sa', 'app::set', [ 'variable' => 'va', 'value' => '{{ x }}' ], 'A'),
+	    $n('B', 'core::loop', [ 'list' => '{{ objs }}', 'itemVariable' => 'y', 'indexVariable' => 'j', 'collect' => '{{ vb }}', 'variable' => 'lb', 'onError' => 'skip' ]),
+	    $n('sb', 'app::set', [ 'variable' => 'vb', 'value' => '{{ y.a.b }}' ], 'B'), $n('tb', 'app::set', [ 'variable' => 'wb', 'value' => '{{ vb }}' ], 'B'),
+	    $n('mg', 'core::merge', []), $n('z', 'app::set', [ 'variable' => 'z', 'value' => 'done' ]),
+	    $e('e1', 'm', 'A'), $e('e2', 'm', 'B'), $e('eb', 'sb', 'tb'), $e('e3', 'A', 'mg'), $e('e4', 'B', 'mg'), $e('e5', 'mg', 'z') ],
+	    [ 'nums' => [ 1, 2, 3 ], 'objs' => [ [ 'a' => [ 'b' => 1 ] ], [ 'a' => null ], [ 'a' => [ 'b' => 3 ] ], [ 'a' => [ 'b' => 4 ] ] ] ]);
+	$this->check('two loops at once: each its results, the skipped item, then the Merge', [ 'end', [ 2, 4, 6 ], [ 1, 3, 4 ], 1, 'done' ],
+	    [ $exe?->state, $var($exe, 'la')['results'] ?? null, $var($exe, 'lb')['results'] ?? null, $var($exe, 'lb')['errors'][0]['index'] ?? null, $var($exe, 'z') ]);
+
 	$one = fn($list) => [ $n('m', 'trigger::manual'), $n('L', 'core::loop', [ 'list' => $list ]), $n('s', 'app::set', [ 'variable' => 'in', 'value' => 'x' ], 'L'), $e('e1', 'm', 'L') ];
 	$exe = $this->runFlow('loop empty list', $one('{{ [] }}'));
 	$this->check('empty list: no pass', [ 'end', 0, null ], [ $exe?->state, $var($exe, 'loop')['count'] ?? null, $var($exe, 'in') ]);

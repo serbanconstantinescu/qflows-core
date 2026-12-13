@@ -748,12 +748,12 @@ class WfExecution extends \sys\BaseModel {
 	    $node = $this->__nodes[$nodeId] ?? null;
 	    if (empty($node))
 		return $this->fail($nodeId, 'node not found or of an unknown type');
-	    if ($aborted && $this->insideAny($nodeId, $aborted))
+	    if ($aborted && in_array((string)$this->loopOf($nodeId)?->wfid, $aborted, true))
 		continue;
 
 	    //inside a loop: counted for its pass (not for the run)
-	    $loop = $this->activeLoop($nodeId);
-	    if ($loop !== null) {
+	    $loop = $this->loopOf($nodeId);
+	    if (!empty($loop->active)) {
 		$this->passSteps[$loop->wfid] = ($this->passSteps[$loop->wfid] ?? 0) + 1;
 		if ($this->passSteps[$loop->wfid] > \data\Constants::RUN_MAX_STEPS)
 		    return $this->fail($nodeId, 'too many steps in one pass of the loop `' . ($loop->title ?? $loop->wfid) . '` (endless cycle?)');
@@ -769,10 +769,10 @@ class WfExecution extends \sys\BaseModel {
 	    } catch (\Throwable $e) {
 		$node->state = 'fail';
 		//inside a loop that skips failed items: the pass ends, the workflow goes on
-		if (($loop = $this->skippingLoop($nodeId)) !== null) {
+		if (!empty($loop->active) && $loop->cfg('onError', 'stop') === 'skip') {
 		    $this->abortPass($loop, (string)($node->title ?? $nodeId), $e->getMessage());
-		    $aborted[] = $loop->wfid;
-		    $tokens = array_values(array_filter($tokens, fn($t) => !$this->inside((string)$t['node'], $loop->wfid)));
+		    $aborted[] = (string)$loop->wfid;
+		    $tokens = array_values(array_filter($tokens, fn($t) => (string)$this->loopOf($t['node'])?->wfid !== (string)$loop->wfid));
 		    $progress = true;
 		    continue;
 		}
@@ -795,19 +795,9 @@ class WfExecution extends \sys\BaseModel {
 	if ($this->state === 'error')
 	    return false;
 
-	//nothing else can arrive: release Merge nodes still waiting for inputs (e.g. If -> two branches -> Merge)
-	if (empty($tokens)) {
-	    foreach($this->__nodes as $wfid => $node) {
-		if ($node->state == 'wait' && method_exists($node, 'release')) {
-		    $node->exec = $this;
-		    $result = $node->release();
-		    if (is_array($result)) {
-			$progress = true;
-			$tokens = array_merge($tokens, $this->tokensFrom($wfid, $result));
-		    }
-		}
-	    }
-	}
+	//nothing else can arrive: release Merge nodes still waiting for inputs (e.g. If -> two branches -> Merge); those inside a loop were released when its pass ended
+	if (empty($tokens) && ($tokens = $this->releaseMerges(null)))
+	    $progress = true;
 
 	$this->tokens = $tokens;
 
@@ -827,30 +817,20 @@ class WfExecution extends \sys\BaseModel {
     }
 
     //the active loops whose pass is over (no token inside, after releasing the Merge steps waiting inside): next() starts the next pass (a token for the loop's start step)
-    //or ends the loop (tokens on its output); a failing next() fails the execution (no loop inside a loop: Workflow::validateFlow)
+    //or ends the loop (tokens on its output); a failing next() fails the execution
+    //CLD: 2026-12-13T16:00:00Z: the loops with a token inside found once: the tokens added here are inside the loop stepped or on its output, at the top level (loopOf)
     private function stepLoops(array $tokens, &$progress) {
 	$loops = array_filter($this->__nodes, fn($n) => !empty($n->active) && method_exists($n, 'next'));
+	$busy = [];
+	foreach($tokens as $t)
+	    $busy[(string)$this->loopOf($t['node'])?->wfid] = true;
 	foreach($loops as $id => $loop) {
 	    $id = (string)$id;
-	    if (empty($loop->active))
-		continue;
-	    $busy = false;
-	    foreach($tokens as $t)
-		$busy = $busy || $this->inside((string)$t['node'], $id);
-	    if ($busy)
+	    if (isset($busy[$id]))
 		continue;
 
 	    //Merge steps waiting inside: nothing else arrives in this pass
-	    $released = [];
-	    foreach($this->__nodes as $wfid => $n) {
-		if ($n->state == 'wait' && method_exists($n, 'release') && $this->inside((string)$wfid, $id)) {
-		    $n->exec = $this;
-		    $result = $n->release();
-		    if (is_array($result))
-			$released = array_merge($released, $this->tokensFrom($wfid, $result));
-		}
-	    }
-	    if ($released) {
+	    if ($released = $this->releaseMerges($id)) {
 		$tokens = array_merge($tokens, $released);
 		$progress = true;
 		continue;
@@ -889,41 +869,33 @@ class WfExecution extends \sys\BaseModel {
 	return null;
     }
 
-    //whether step $nodeId is inside loop $loopId
-    //its parent (a loop cannot be inside another loop)
-    private function inside($nodeId, $loopId) {
-	return (string)($this->__nodes[$nodeId]->parentId ?? '') === (string)$loopId;
+    //CLD: 2026-12-13T16:00:00Z: the Loop step $nodeId is in (its parent, when that is a Loop; active or not), null at the top level. Loops are never nested and connections
+    //stay on their level (Workflow::validateFlow): a step's parent is its only loop, and the engine relies on both
+    private function loopOf($nodeId) {
+	$parent = $this->__nodes[(string)($this->__nodes[(string)$nodeId]->parentId ?? '')] ?? null;
+	return $parent !== null && method_exists($parent, 'next') ? $parent : null;
     }
 
-    private function insideAny($nodeId, array $loopIds) {
-	foreach($loopIds as $id) {
-	    if ($this->inside($nodeId, $id))
-		return true;
+    //CLD: 2026-12-13T16:00:00Z: the Merge steps waiting at a level (inside loop $loopId; null: the top level) released, nothing else arriving there: the tokens they give
+    private function releaseMerges($loopId) {
+	$tokens = [];
+	foreach($this->__nodes as $wfid => $n) {
+	    if ($n->state == 'wait' && method_exists($n, 'release') && (string)$this->loopOf($wfid)?->wfid === (string)$loopId) {
+		$n->exec = $this;
+		$result = $n->release();
+		if (is_array($result))
+		    $tokens = array_merge($tokens, $this->tokensFrom($wfid, $result));
+	    }
 	}
-	return false;
+	return $tokens;
     }
 
-    //the innermost active loop around step $nodeId (null: none)
-    //its parent, when that is an active loop (a loop cannot be inside another loop)
-    private function activeLoop($nodeId) {
-	$loop = $this->__nodes[(string)($this->__nodes[$nodeId]->parentId ?? '')] ?? null;
-	return $loop !== null && !empty($loop->active) && method_exists($loop, 'next') ? $loop : null;
-    }
-
-    //the innermost active loop around step $nodeId, when it skips failed items (else null: the failure stops the workflow)
-    //through activeLoop
-    private function skippingLoop($nodeId) {
-	$loop = $this->activeLoop($nodeId);
-	return $loop !== null && $loop->cfg('onError', 'stop') === 'skip' ? $loop : null;
-    }
-
-    //gives up the current pass of $loop: the failure listed by the loop, the steps inside reset (waiting Merge, sleeping Wait, active loops)
-    //no active loop inside to reset (a loop cannot be inside another loop)
+    //gives up the current pass of $loop: the failure listed by the loop, the steps inside reset (waiting Merge, sleeping Wait)
     private function abortPass($loop, $stepTitle, $message) {
 	$loop->exec = $this;
 	$loop->skip($stepTitle, $message);
 	foreach($this->__nodes as $wfid => $n) {
-	    if (!$this->inside((string)$wfid, $loop->wfid))
+	    if ((string)$this->loopOf($wfid)?->wfid !== (string)$loop->wfid)
 		continue;
 	    if (in_array($n->state, [ 'wait', 'sleep' ], true))
 		$n->state = 'ready';
@@ -974,8 +946,8 @@ class WfExecution extends \sys\BaseModel {
 	foreach($this->__nodes as $wfid => $node) {
 	    if ($node->state != 'sleep')
 		continue;
-	    $loop = $this->activeLoop((string)$wfid);
-	    $at[] = (string)($node->title ?? $wfid) . ($loop !== null ? ' (loop `' . ($loop->title ?? $loop->wfid) . '`, item ' . ((int)$loop->index + 1) . ' of '
+	    $loop = $this->loopOf($wfid);
+	    $at[] = (string)($node->title ?? $wfid) . (!empty($loop->active) ? ' (loop `' . ($loop->title ?? $loop->wfid) . '`, item ' . ((int)$loop->index + 1) . ' of '
 		. (is_array($loop->items) ? count($loop->items) : 0) . ')' : '');
 	}
 	return $at ? 'at ' . implode(', ', $at) : 'sleeping';
