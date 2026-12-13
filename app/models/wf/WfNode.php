@@ -4,7 +4,7 @@ namespace models\wf;
 
 /*
     a sys\NestedModel: held inside a workflow's `nodes` (with the edges, keyed by wfid), never saved by itself;
-    its own schema, no system fields
+    its own schema, no system fields. Run by WfExecution through receive() / execute() (the runtime contract: at SLEEP)
 */
 
 class WfNode extends \sys\NestedModel {
@@ -76,6 +76,8 @@ class WfNode extends \sys\NestedModel {
     //outputs that follow the step's config (e.g. Switch: one per case): [ 'rows' => <config key of the rows>, 'label' => <row key of the
     //output's label>, 'after' => [ labels of the outputs after the rows ] ]; null = the class's $outputs / $outLabels. The designer applies the same rule (outPortsOf)
     public static $outPorts = null;
+    //CLD: 2026-12-13T20:00:00Z: the outputs' labels (e.g. If: true, false); null: none
+    public static $outLabels = null;
 
 
     public $exec = null;
@@ -209,8 +211,7 @@ class WfNode extends \sys\NestedModel {
 	return $this->outputPorts();
     }
 
-    //all output port numbers: 0 .. outputs-1
-    //the step's own outputs (outLabelsFor its config) when they follow the config
+    //all output port numbers of the step: 0 .. outputCountFor(its config) - 1
     public function outputPorts() {
 	$n = static::outputCountFor($this->config);
 	return $n > 0 ? range(0, $n - 1) : [];
@@ -228,24 +229,16 @@ class WfNode extends \sys\NestedModel {
     public static function outLabelsFor($config) {
 	$ports = static::$outPorts;
 	if (empty($ports))
-	    return static::$outLabels ?? null;
+	    return static::$outLabels;
+	//a setting missing: its field's default
 	if (isset($ports['field'])) {
 	    $value = is_array($config) ? ($config[$ports['field']] ?? null) : null;
-	    if ($value === null) {
-		foreach(static::configSchema() as $f) {
-		    if ($f['key'] == $ports['field'])
-			$value = $f['default'] ?? null;
-		}
-	    }
-	    return $ports['values'][(string)$value] ?? (static::$outLabels ?? null);
+	    $value ??= array_column(static::configSchema(), 'default', 'key')[$ports['field']] ?? null;
+	    return $ports['values'][(string)$value] ?? static::$outLabels;
 	}
 	$rows = is_array($config) ? ($config[$ports['rows']] ?? null) : null;
-	if (!is_array($rows)) {
-	    foreach(static::configSchema() as $f) {
-		if ($f['key'] == $ports['rows'])
-		    $rows = $f['default'] ?? [];
-	    }
-	}
+	if (!is_array($rows))
+	    $rows = array_column(static::configSchema(), 'default', 'key')[$ports['rows']] ?? [];
 	$labels = [];
 	foreach(array_values(is_array($rows) ? $rows : []) as $i => $row)
 	    $labels[] = (string)(is_array($row) && ($row[$ports['label']] ?? '') !== '' ? $row[$ports['label']] : $i + 1);
@@ -427,7 +420,7 @@ class WfNode extends \sys\NestedModel {
 
     //utilities
     //the step classes: [ fqname => object name ] (registry entries with `wfNode`), built once per process; for code that only needs the class of a
-    //step (WfExecution builds its steps from it; was getAll(), which also builds every step's config form and its choices: ~30-100 ms, per execution loaded)
+    //step (WfExecution builds its steps from it)
     private static $nodeClasses = null;
     public static function nodeClasses() {
 	if (self::$nodeClasses === null) {
@@ -490,13 +483,8 @@ class WfNode extends \sys\NestedModel {
 	    return self::$nodeDefs;
 
 	$nodeDefs = [];
-	foreach(\V::app()->om->registry as $objectName => $objDef) {
-	    if (empty($objDef['wfNode']))
-		continue;
-
-	    $__class = $objDef['class'];
-
-	    $fqNodeName = $__class::$type . '::' . $__class::$name;
+	foreach(self::nodeClasses() as $fqNodeName => $objectName) {
+	    $__class = \V::app()->om->registry[$objectName]['class'];
 	    //the picker's group (WfNode::$category, else from the type)
 	    $category = $__class::$category ?? ([ 'trigger' => 'trigger', 'core' => 'flow' ][$__class::$type] ?? 'data');
 	    if (!isset(self::CATEGORIES[$category]))
@@ -514,11 +502,11 @@ class WfNode extends \sys\NestedModel {
 		'defaultHeight' => $__class::$defaultHeight,
 		'minWidth' => $__class::$minWidth,
 		'minHeight' => $__class::$minHeight,
-		'outLabels' => $__class::$outLabels ?? null,
+		'outLabels' => $__class::$outLabels,
 		//outputs that follow the config (WfNode::$outPorts)
 		'outPorts' => $__class::$outPorts,
-		'isContainer' => $__class::$isContainer ?? false,
-		'isNote' => $__class::$isNote ?? false,
+		'isContainer' => $__class::$isContainer,
+		'isNote' => $__class::$isNote,
 		//the picker's presentation: audience (basic / advanced), group (key, label, position)
 		'audience' => $__class::$audience === 'advanced' ? 'advanced' : 'basic',
 		'category' => $category,
@@ -541,10 +529,7 @@ class WfNode extends \sys\NestedModel {
     public static function designerDefs($account) {
 	$defs = self::getAll();
 	foreach($defs as $fq => $def) {
-	    if (!\util\Tiers::allows($account, $def['objectName']))
-		$defs[$fq]['unavailable'] = true;
-	    $class = \V::app()->om->getObjectClass($def['objectName']);
-	    if (!$class::available())
+	    if (!\util\Tiers::allows($account, $def['objectName']) || !\V::app()->om->getObjectClass($def['objectName'])::available())
 		$defs[$fq]['unavailable'] = true;
 	}
 	//the app's version (the forms are not in $defs: a deploy can change them). Depends on the code and the tier only: a new credential or workflow
