@@ -8,6 +8,7 @@
 #CLD: 2026-11-30T22:00:00Z: ITOps too (its own repository since 2026-11-30, it was in the app's): a missing plugin that plugins.json has on is added by default (an
 #installation updated from the app's copy: the update removes it, the plugin's repository is cloned in its place)
 #The repositories are fetched first and only fast-forwarded, so a remote that cannot be reached or a local commit stops it before anything changes.
+#CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository added to plugins.json when it does not name them (sys::plugins)
 #Every step can be run again: after a failure, fix it and run it again.
 # new
 #As root (PHP-FPM can only be restarted by root; the git and the indexes steps run as the app's user):
@@ -261,6 +262,10 @@ run() {
     done < <(repos)
     as_user git -C "$BASE" submodule update -q --init --recursive
     add_plugins
+    #CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository that plugins.json does not name yet (one an update brought) listed, with
+    #their default entry (sys::plugins): the update keeps the steps they had in the app; one set to "enabled": false stays off
+    echo "== plugins"
+    (cd "$BASE/app/commands" && as_user ../v sys::plugins)
 
     #CLD: 2026-11-22T15:00:00+02:00: tc-lib-pdf (the PDF document step; not in git) when it is missing; there already: kept (scripts/tc-lib-pdf.sh install updates it)
     if [ ! -f "$BASE/app/pkgs/tc-lib-pdf/autoload.php" ]; then

@@ -745,6 +745,8 @@ for d in logs tmp run var var/php/session var/php/wsdlcache var/php/opcache etc 
 done
 [ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || install_plugins "${PLUGINS_CHOSEN[@]}"
 set_plugin ITOps "$OPT_ITOPS"
+#CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository added to plugins.json when it does not name them (sys::plugins; also before the setup)
+as_app sys::plugins || echo "! the app's plugins were not added to plugins.json (above): run $BASE/app/v sys::plugins as $APP_USER once fixed"
 
 step "PHP-FPM"
 #php.ini: qflows's (the package's kept as php.ini.installer_save), with the server's time zone

@@ -13,10 +13,18 @@
 //the install itself, shared by the browser setup and the command-line one (commands\SysCommand):
 //  Setup::database($server)        connects to the database of $server and makes it the app's: null, or [ field, message ] (it has accounts, cannot connect)
 //  Setup::install($server, $owner, &$error)   the indexes, the first account and its owner, app.env: the owner (a User), or null
+//CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the core's repository (PLUGINS), listed in plugins.json by default:
+//  Setup::listPlugins($plugins, &$error)   adds those of $plugins (PLUGINS) plugins.json does not name, each with the entry of its plugins.json.example: the names added, or null with the reason
+//                                  in $error (commands\SysCommand::plugins; install.sh, deploy.sh and the Docker image's start run it). A plugin loads only when
+//                                  plugins.json lists it: turned off with "enabled": false (a removed entry is added again)
 */
 namespace util;
 
 class Setup {
+
+    //CLD: 2026-12-13T12:00:00+02:00: the plugins kept in the core's repository (app/plugins/<Name>), listed in plugins.json by default (listPlugins); the plugins of
+    //their own repositories (MultiTenant, RegionalRO, RegionalEU, ITOps, SAP) are listed by install.sh, deploy.sh and docker.sh when cloned
+    const PLUGINS = [];
 
     const PHP_MIN = '8.1.0';
     //the mongo-php-library in app/pkgs needs this driver
@@ -361,6 +369,37 @@ class Setup {
 	    flock($lock, LOCK_UN);
 	    fclose($lock);
 	}
+    }
+
+    //CLD: 2026-12-13T12:00:00+02:00: the plugins of $plugins (PLUGINS) that <V::configDir()>/plugins.json does not name, added with the entry of their plugins.json.example (else
+    //{ "enabled": true }); the file written whole (a temporary file renamed into place). The names added, or null with the reason in $error (the file is not a
+    //JSON object, or cannot be written)
+    public static function listPlugins(array $plugins, &$error = null) {
+	$file = \V::configDir() . '/plugins.json';
+	$list = is_file($file) ? json_decode((string)file_get_contents($file), true) : [];
+	if (!is_array($list) || array_is_list($list) && $list !== []) {
+	    $error = "$file is not a JSON object of the plugins";
+	    return null;
+	}
+	$added = [];
+	foreach($plugins as $name) {
+	    $dir = BASE . "/app/plugins/$name";
+	    if (array_key_exists($name, $list) || !is_file("$dir/Plugin.php"))
+		continue;
+	    $example = is_file("$dir/plugins.json.example") ? json_decode((string)file_get_contents("$dir/plugins.json.example"), true) : null;
+	    $list[$name] = is_array($example[$name] ?? null) ? $example[$name] : [ 'enabled' => true ];
+	    $added[] = $name;
+	}
+	if (!$added)
+	    return [];
+	$content = json_encode($list, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+	$tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+	if (@file_put_contents($tmp, $content, LOCK_EX) !== strlen($content) || !@rename($tmp, $file)) {
+	    @unlink($tmp);
+	    $error = "$file could not be written";
+	    return null;
+	}
+	return $added;
     }
 
     public static function writeEnv($content) {

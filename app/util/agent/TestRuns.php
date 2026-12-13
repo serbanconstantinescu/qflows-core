@@ -269,7 +269,9 @@ class TestRuns {
 	}
 	$started = microtime(true);
 	$context = new EvalContext($case);
-	$context->chat = $context->chat || in_array((string)$trigger['fqname'], [ 'trigger::chat', 'trigger::teams' ], true);
+	//CLD: 2026-12-13T12:00:00+02:00: a chat trigger's workflow (WfNode::$chat) runs its test cases as a conversation's
+	$triggerObject = \models\wf\WfNode::nodeClasses()[(string)$trigger['fqname']] ?? null;
+	$context->chat = $context->chat || ($triggerObject !== null && \V::app()->om->getObjectClass($triggerObject)::$chat);
 	try {
 	    $input = is_array($case->input) ? array_intersect_key($case->input, [ 'vars' => 1 ]) : [];
 	    $exe = \models\wf\WfExecution::startFor($wf, 'test', $input + [ 'test_case' => (string)$case->_id ], (string)$trigger['wfid']);

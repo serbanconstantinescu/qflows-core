@@ -18,6 +18,10 @@ namespace commands;
         checks them as the browser's forms (models\setup\ServerForm, AccountForm), then the prerequisites and the database (it must have no account),
         and installs (util\Setup::install: the indexes, the account and its owner, app.env); exits with 1 when something fails
 
+    CLD: 2026-12-13T12:00:00+02:00: before and after the setup
+	../v sys::plugins     the plugins shipped in the core's repository (util\Setup::PLUGINS) that plugins.json does not name, added to it with their default entry
+			      (util\Setup::listPlugins); install.sh, deploy.sh and the Docker image's start run it; exits with 1 when plugins.json cannot be read or written
+
     once set up (app.env exists)
 	../v sys::indexes     creates the indexes every model declares (static $indexes of its class, plugins' models included); creating an index that exists does nothing,
 			      so it can be run again (e.g. after an update); the indexes are made by ObjectManager::createIndexes (shared with util\Setup::install); exits
@@ -71,6 +75,14 @@ class SysCommand extends \sys\BaseController {
 	    $this->fail((string)$error);
 	echo "set up: account {$owner['account_name']}, owner {$user->username} ({$user->email}); app.env written\n";
 	exit(0);
+    }
+
+    //CLD: 2026-12-13T12:00:00+02:00: also before the setup (install.sh lists the plugins first)
+    public function plugins($req = null, $resp = null) {
+	$added = \util\Setup::listPlugins(\util\Setup::PLUGINS, $error);
+	if ($added === null)
+	    $this->fail((string)$error);
+	echo ($added ? 'plugins.json: ' . implode(', ', $added) . ' added' : 'plugins.json: every plugin of the app is named') . "\n";
     }
 
     //only once the app is set up (sys::install creates them itself)

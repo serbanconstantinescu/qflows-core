@@ -70,6 +70,9 @@ class WfNode extends \sys\NestedModel {
     //CLD: 2026-12-01T12:00:00Z: a scheduled step that starts exactly one execution each time (Schedule): util\Scheduler::tick names it beforehand (job data `exe`) and
     //runScheduled gets that id, so the execution runs in the scheduler's job (a crash of its worker ends it: DaemonCommand::reap_job) and no second job is needed
     public static $scheduledOne = false;
+    //CLD: 2026-12-13T12:00:00+02:00: a trigger whose runs answer a message of a conversation (Chat, Teams message, Slack message): a test case of its workflow runs as one
+    //(util\agent\TestRuns; the AI step's prompt, util\agent\Guard::inConversation)
+    public static $chat = false;
     //outputs that follow the step's config (e.g. Switch: one per case): [ 'rows' => <config key of the rows>, 'label' => <row key of the
     //output's label>, 'after' => [ labels of the outputs after the rows ] ]; null = the class's $outputs / $outLabels. The designer applies the same rule (outPortsOf)
     public static $outPorts = null;

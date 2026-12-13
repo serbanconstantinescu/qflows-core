@@ -1,17 +1,16 @@
 <?php
 
 /*
-    where an agent's answers go when the conversation is not on a chat page: an email (threaded: In-Reply-To, References, its address to reply to), a Teams chat or Slack
-    (CLD: 2026-11-25T14:00:00+02:00: a direct message or a thread, as the trigger's app).
+    where an agent's answers go when the conversation is not on a chat page: an email (threaded: In-Reply-To, References, its address to reply to), or
+    (CLD: 2026-12-13T12:00:00+02:00) the channel of the trigger that started it, by its reply(): Teams (NodeTriggerTeams), Slack (NodeTriggerSlack).
     The chat pages read the messages themselves (models\agent\AgentConversation).
-    Channels::$sink: the check suite takes what would be sent (fn(kind, data) => what the call answers), so nothing leaves and no job reaches a running daemon
+    Channels::$sink: the check suite takes what would be sent (fn(kind, data) => what the call answers), so nothing leaves and no job reaches a running daemon;
+    the triggers' reply() and NodeTriggerTeams::graph use it too
 */
 
 namespace util\agent;
 
-use util\Http;
 use util\Markdown;
-use util\vendor\Slack;
 
 class Channels {
     public static $sink = null;
@@ -22,19 +21,23 @@ class Channels {
 	return self::$fake[$data['path'] ?? ''] ?? [];
     }
 
-    //answer $text (as $format, with $buttons) of $conv sent on its channel; \RuntimeException when it cannot be sent
+    //CLD: 2026-12-13T12:00:00+02:00: answer $text (as $format, with $buttons) of $conv sent on its channel: email here; the chat pages' (app, embed) read it themselves;
+    //another (teams, slack) by the trigger whose registry entry names it (`channel`; its class's reply(), as deliver). \RuntimeException when it cannot be sent
     public static function deliver(array $conv, $exec, $text, $format, array $buttons) {
-	switch((string)$conv['channel']) {
-	    case 'email':
-		self::email($conv, $exec, $text, $format, $buttons);
-		break;
-	    case 'teams':
-		self::teams($conv, $exec, $text, $format, $buttons);
-		break;
-	    case 'slack':
-		self::slack($conv, $exec, $text, $format, $buttons);
-		break;
+	$channel = (string)$conv['channel'];
+	if ($channel === 'email') {
+	    self::email($conv, $exec, $text, $format, $buttons);
+	    return;
 	}
+	if (in_array($channel, [ 'app', 'embed' ], true))
+	    return;
+	foreach(\V::app()->om->registry as $objDef) {
+	    if (($objDef['channel'] ?? null) === $channel) {
+		$objDef['class']::reply($conv, $exec, $text, $format, $buttons);
+		return;
+	    }
+	}
+	throw new \RuntimeException("the conversation's channel ({$channel}) is not on this server: its plugin is off or not installed");
     }
 
     //the buttons as lines of text, for a channel without buttons: the person answers with one of them
@@ -67,45 +70,5 @@ class Channels {
 	else
 	    \models\Job::submit('\util\EmailSend::deliver', $data, [ 'aid' => $exec->aid, 'project' => $exec->project, 'delete_on_done' => true ]);
 	\V::app()->om->updateOne('AgentConversation', [ '_id' => $conv['_id'], 'aid' => $conv['aid'] ], [ '$push' => [ 'refs' => [ '$each' => [ $id ], '$slice' => -\models\agent\AgentConversation::MAX_REFS ] ] ]);
-    }
-
-    //the reply in the Teams chat of the conversation, through the trigger's Teams credential
-    private static function teams(array $conv, $exec, $text, $format, array $buttons) {
-	$chat = (string)($conv['thread'] ?? '');
-	$cred = \models\Credential::findFor($exec, (string)($conv['credential'] ?? ''), 'msteams');
-	if ($chat === '' || !$cred)
-	    throw new \RuntimeException('Teams: the chat or the trigger\'s credential is no longer available');
-	$extra = self::buttonsText($buttons);
-	$html = ($format === 'markdown' ? Markdown::toHtml($text) : nl2br(\V::app()->html->escape((string)$text), false)) . ($extra !== '' ? '<p>' . \V::app()->html->escape(trim($extra)) . '</p>' : '');
-	self::graph($cred, 'POST', '/chats/' . rawurlencode($chat) . '/messages', [], [ 'body' => [ 'contentType' => 'html', 'content' => $html ] ]);
-    }
-
-    //the reply in the Slack conversation (thread `<channel>` or `<channel>:<thread ts>`, NodeTriggerSlack), through the trigger's Slack credential; buttons: a line of text
-    private static function slack(array $conv, $exec, $text, $format, array $buttons) {
-	[ $channel, $thread ] = array_pad(explode(':', (string)($conv['thread'] ?? ''), 2), 2, '');
-	$cred = \models\Credential::findFor($exec, (string)($conv['credential'] ?? ''), 'slack');
-	if ($channel === '' || !$cred)
-	    throw new \RuntimeException('Slack: the channel or the trigger\'s credential is no longer available');
-	$body = ($format === 'markdown' ? Slack::mrkdwn($text) : Slack::escape((string)$text)) . Slack::escape(self::buttonsText($buttons));
-	$args = [ 'channel' => $channel, 'text' => mb_substr($body, 0, \models\node\NodeAppSlack::MAX_TEXT) ] + ($thread !== '' ? [ 'thread_ts' => $thread ] : []);
-	if (self::$sink)
-	    (self::$sink)('slack', [ 'method' => 'chat.postMessage', 'args' => $args ]);
-	else
-	    $cred->client(30)->call('chat.postMessage', $args);
-    }
-
-    //a call of Microsoft Graph with Teams credential $cred: the decoded answer; \RuntimeException with Graph's message
-    public static function graph($cred, $method, $path, array $query = [], $json = null) {
-	if (self::$sink)
-	    return (self::$sink)('graph', [ 'method' => $method, 'path' => $path, 'query' => $query, 'json' => $json ]);
-	$url = \models\node\NodeAppMicrosoft::API . $path . ($query ? '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) : '');
-	$headers = [ 'Authorization: Bearer ' . $cred->accessToken(), 'Accept: application/json' ];
-	if ($json !== null)
-	    $headers[] = 'Content-Type: application/json; charset=UTF-8';
-	$r = Http::request($method, $url, [ 'headers' => $headers, 'body' => $json !== null ? json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) : null, 'timeout' => 60, 'maxBytes' => \models\node\NodeAppMicrosoft::MAX_ANSWER, 'https' => true, 'compressed' => true ]);
-	$answer = json_decode((string)$r['body'], true);
-	if ((string)$r['error'] !== '' || $r['status'] >= 400)
-	    throw new \RuntimeException('Teams: ' . (is_array($answer) ? (string)($answer['error']['message'] ?? '') : '') . ((string)$r['error'] !== '' ? ' ' . $r['error'] : " (HTTP status {$r['status']})"));
-	return is_array($answer) ? $answer : [];
     }
 }

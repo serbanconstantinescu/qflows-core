@@ -19,6 +19,7 @@ class NodeTriggerChat extends \models\wf\WfNode {
     public static $icon = 'bi-chat-dots';
     public static $inputs = 0;
     public static $outputs = 1;
+    public static $chat = true;
 
     //what its published trigger keeps (Workflow.live_trigger data): who may open it, what the Agents list shows, the embed token
     public static function tokenData(array $node) {

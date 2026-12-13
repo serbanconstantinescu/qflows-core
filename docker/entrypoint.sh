@@ -32,6 +32,8 @@ mkdir -p "$BASE/logs" "$BASE/tmp" "$BASE/run" "$BASE/var/php/session" "$BASE/var
 case "${1:-php-fpm}" in
     php-fpm)
         enable_plugins
+        #CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository that plugins.json does not name yet (sys::plugins), with each start (an updated image)
+        "${CONSOLE[@]}" sys::plugins || echo "nfn: the app's plugins were not added to plugins.json (above)"
         if [ ! -f "$ENV_FILE" ] && [ -n "${NFN_SETUP_JSON:-}" ]; then
             echo "nfn: no app.env: the setup from NFN_SETUP_JSON"
             if [ -f "$NFN_SETUP_JSON" ]; then

@@ -492,8 +492,9 @@ window.app.Workflow = (function() {
 	    current = this;
 
 	    this.options = options || {};
-	    //node definitions, indexed by fqname
-	    this.nodeDefs = this.options.nodeDefs || {};
+	    //node definitions, indexed by fqname; CLD: 2026-12-13T12:00:00+02:00: this designer's copy (the tab shares the page's, app.wfNodeDefs): loadNodes adds a
+	    //stand-in for a step type the server does not have
+	    this.nodeDefs = Object.assign({}, this.options.nodeDefs || {});
 	    this.options.canvas = this.options.canvas || {};
 
 	    //the listeners this designer adds outside its own elements (the document) or that must not stay on a reused element; destroy() removes them
@@ -1684,6 +1685,11 @@ window.app.Workflow = (function() {
 	    const node = this.workflow.find(n => n.wfid === id);
 	    if (!node || !node.isNode)
 		return;
+	    //CLD: 2026-12-13T12:00:00+02:00: a step type the server does not have (addMissingDefs): no settings to show
+	    if (this.nodeDefs[node.fqname].missing) {
+		app.utils.toast({ type: 'warning', title: 'Step', body: 'Step type ' + node.fqname + ' is not on this server: its plugin is off or not installed', delay: 5000 });
+		return;
+	    }
 	    if (this.editor)
 		this.closeEditor();
 
@@ -2346,6 +2352,7 @@ window.app.Workflow = (function() {
 
 	//load nodes
 	loadNodes(nodes) {
+	    this.addMissingDefs(nodes);
 	    nodes.forEach((n) => {
 		var node;
 		if (n.title) {
@@ -2355,6 +2362,21 @@ window.app.Workflow = (function() {
 		    node = new WfEdge(this, n.wfid, n.fromNode, n.fromPort, n.toNode, n.toPort, n.branch);
 		}
 		this.workflow.push(node);
+	    });
+	}
+
+	//CLD: 2026-12-13T12:00:00+02:00: a stand-in definition for each step type of `nodes` the server does not have (its plugin is off or not installed), so the
+	//step is drawn, with its connections: its type as its label, an input unless it is a trigger, as many outputs as its connections use; never offered
+	//(unavailable), its dialog not opened (openEditor). The server's checks name it (Workflow::validateFlow)
+	addMissingDefs(nodes) {
+	    nodes.forEach((n) => {
+		if (!n.title || !n.fqname || this.nodeDefs[n.fqname])
+		    return;
+		const used = nodes.filter((e) => !e.title && e.fromNode === n.wfid).map((e) => (e.fromPort || 0) + 1);
+		const [ type, name ] = String(n.fqname).split('::');
+		this.nodeDefs[n.fqname] = { objectName: null, type: type, name: name || '', label: n.fqname, icon: 'bi-question-octagon', inputs: type === 'trigger' ? 0 : 1,
+		    outputs: Math.max(1, ...used), defaultWidth: 120, defaultHeight: 120, minWidth: 120, minHeight: 120, outLabels: null, outPorts: null, isContainer: false,
+		    isNote: false, audience: 'advanced', category: 'data', unavailable: true, missing: true };
 	    });
 	}
     }

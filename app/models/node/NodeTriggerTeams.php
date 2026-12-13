@@ -18,6 +18,7 @@ class NodeTriggerTeams extends \models\wf\WfNode {
     public static $inputs = 0;
     public static $outputs = 1;
     public static $scheduled = true;
+    public static $chat = true;
 
     const MAX_CHATS = 50;
     const MAX_MESSAGES = 50;
@@ -95,7 +96,7 @@ class NodeTriggerTeams extends \models\wf\WfNode {
 	    throw new \Exception('Teams message: the credential is no longer available');
 	$me = (string)($data['me'] ?? '');
 	if ($me === '')
-	    $me = (string)(\util\agent\Channels::graph($cred, 'GET', '/me', [ '$select' => 'id' ])['id'] ?? '');
+	    $me = (string)(self::graph($cred, 'GET', '/me', [ '$select' => 'id' ])['id'] ?? '');
 	$now = gmdate('Y-m-d\TH:i:s\Z');
 	if ($first)
 	    return [ [ 'me' => $me, 'since' => $now, 'seen' => [] ], [] ];
@@ -105,7 +106,7 @@ class NodeTriggerTeams extends \models\wf\WfNode {
 	$chats = [ $chat ];
 	if ($chat === '') {
 	    $chats = [];
-	    foreach((array)(\util\agent\Channels::graph($cred, 'GET', '/me/chats', [ '$expand' => 'lastMessagePreview', '$orderby' => 'lastMessagePreview/createdDateTime desc', '$top' => self::MAX_CHATS ])['value'] ?? []) as $c)
+	    foreach((array)(self::graph($cred, 'GET', '/me/chats', [ '$expand' => 'lastMessagePreview', '$orderby' => 'lastMessagePreview/createdDateTime desc', '$top' => self::MAX_CHATS ])['value'] ?? []) as $c)
 		if (substr((string)($c['lastMessagePreview']['createdDateTime'] ?? ''), 0, 19) >= $since)
 		    $chats[] = (string)($c['id'] ?? '');
 	}
@@ -113,7 +114,7 @@ class NodeTriggerTeams extends \models\wf\WfNode {
 	$later = false;
 	foreach($chats as $id) {
 	    $known = array_map('strval', (array)($seen[$id] ?? []));
-	    $list = (array)(\util\agent\Channels::graph($cred, 'GET', '/chats/' . rawurlencode($id) . '/messages', [ '$top' => self::MAX_MESSAGES, '$orderby' => 'createdDateTime desc' ])['value'] ?? []);
+	    $list = (array)(self::graph($cred, 'GET', '/chats/' . rawurlencode($id) . '/messages', [ '$top' => self::MAX_MESSAGES, '$orderby' => 'createdDateTime desc' ])['value'] ?? []);
 	    usort($list, fn($a, $b) => strcmp((string)($a['createdDateTime'] ?? ''), (string)($b['createdDateTime'] ?? '')));
 	    foreach($list as $m) {
 		$mid = (string)($m['id'] ?? '');
@@ -162,5 +163,31 @@ class NodeTriggerTeams extends \models\wf\WfNode {
 	}
 	return \models\agent\AgentConversation::startTurn($wf, $node, $conv, $text, [ 'wait' => false, 'trigger' => 'teams', 'user' => $person, 'input' => [ 'who' => 't:' . $person['id'] ],
 	    'vars' => [ 'teams' => [ 'chat' => (string)$chat, 'message_id' => (string)($m['id'] ?? '') ] ] ]);
+    }
+
+    //the reply in the Teams chat of the conversation (channel teams), through the trigger's Teams credential (util\agent\Channels::deliver)
+    public static function reply(array $conv, $exec, $text, $format, array $buttons) {
+	$chat = (string)($conv['thread'] ?? '');
+	$cred = \models\Credential::findFor($exec, (string)($conv['credential'] ?? ''), 'msteams');
+	if ($chat === '' || !$cred)
+	    throw new \RuntimeException('Teams: the chat or the trigger\'s credential is no longer available');
+	$extra = \util\agent\Channels::buttonsText($buttons);
+	$html = ($format === 'markdown' ? \util\Markdown::toHtml($text) : nl2br(\V::app()->html->escape((string)$text), false)) . ($extra !== '' ? '<p>' . \V::app()->html->escape(trim($extra)) . '</p>' : '');
+	self::graph($cred, 'POST', '/chats/' . rawurlencode($chat) . '/messages', [], [ 'body' => [ 'contentType' => 'html', 'content' => $html ] ]);
+    }
+
+    //a call of Microsoft Graph with Teams credential $cred (the trigger's checks, its reply; util\agent\Channels::$sink in the check suite): the decoded answer; \RuntimeException with Graph's message
+    public static function graph($cred, $method, $path, array $query = [], $json = null) {
+	if (\util\agent\Channels::$sink)
+	    return (\util\agent\Channels::$sink)('graph', [ 'method' => $method, 'path' => $path, 'query' => $query, 'json' => $json ]);
+	$url = \models\node\NodeAppMicrosoft::API . $path . ($query ? '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) : '');
+	$headers = [ 'Authorization: Bearer ' . $cred->accessToken(), 'Accept: application/json' ];
+	if ($json !== null)
+	    $headers[] = 'Content-Type: application/json; charset=UTF-8';
+	$r = \util\Http::request($method, $url, [ 'headers' => $headers, 'body' => $json !== null ? json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) : null, 'timeout' => 60, 'maxBytes' => \models\node\NodeAppMicrosoft::MAX_ANSWER, 'https' => true, 'compressed' => true ]);
+	$answer = json_decode((string)$r['body'], true);
+	if ((string)$r['error'] !== '' || $r['status'] >= 400)
+	    throw new \RuntimeException('Teams: ' . (is_array($answer) ? (string)($answer['error']['message'] ?? '') : '') . ((string)$r['error'] !== '' ? ' ' . $r['error'] : " (HTTP status {$r['status']})"));
+	return is_array($answer) ? $answer : [];
     }
 }

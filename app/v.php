@@ -11,8 +11,8 @@ $__env = V::configDir() . '/app.env';
 //no app.env yet: the setup's console (get_setup_console_config), as public_html/index.php does for the browser; ../v sys::install sets the app up
 if (!is_file($__env)) {
     //only the setup's commands: the others need the app's settings
-    //sys::checks / validate / install / indexes
-    if (!in_array((string)($argv[1] ?? ''), [ 'sys::checks', 'sys::validate', 'sys::install', 'sys::indexes' ], true)) {
+    //CLD: 2026-12-13T12:00:00+02:00: sys::checks / validate / install / indexes / plugins
+    if (!in_array((string)($argv[1] ?? ''), [ 'sys::checks', 'sys::validate', 'sys::install', 'sys::indexes', 'sys::plugins' ], true)) {
 	fwrite(STDERR, "the app is not set up yet (no app.env): sudo $__base/install.sh, or open the site in a browser\n");
 	exit(1);
     }

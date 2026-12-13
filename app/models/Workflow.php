@@ -638,8 +638,9 @@ class Workflow extends \sys\BaseModel {
 	$def = [];
 	foreach($nodes as $id => $n) {
 	    $d = $defs[$n['fqname'] ?? ''] ?? null;
+	    //CLD: 2026-12-13T12:00:00+02:00: a step type not registered here (its plugin is off, not listed in plugins.json, or not installed) is named
 	    if (empty($d)) {
-		self::addIssue($issues, 'error', $id, 'Unknown step type');
+		self::addIssue($issues, 'error', $id, 'Step type ' . (string)($n['fqname'] ?? '') . ' is not on this server: its plugin is off or not installed');
 		continue;
 	    }
 	    //a step this server cannot run (WfNode::available: e.g. Email (inbound) without Haraka, a database without its PDO driver): the workflow cannot be published or run
@@ -683,7 +684,9 @@ class Workflow extends \sys\BaseModel {
 	    $from = $e['fromNode'] ?? null;
 	    $to = $e['toNode'] ?? null;
 	    if (!isset($def[$from]) || !isset($def[$to])) {
-		self::addIssue($issues, 'error', isset($def[$from]) ? $from : (isset($def[$to]) ? $to : null), 'A connection points to a missing step');
+		//CLD: 2026-12-13T12:00:00+02:00: both steps there, one of a type not on this server: its own error says so
+		if (!isset($nodes[$from], $nodes[$to]))
+		    self::addIssue($issues, 'error', isset($def[$from]) ? $from : (isset($def[$to]) ? $to : null), 'A connection points to a missing step');
 		continue;
 	    }
 	    $fd = $def[$from];

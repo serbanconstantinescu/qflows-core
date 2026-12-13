@@ -4535,6 +4535,8 @@ class CheckCommand extends \sys\BaseController {
 	    $otherNodes = $other->nodes;
 	    $otherNodes['m']['fqname'] = 'trigger::schedule';
 	    $other->nodes = $otherNodes;
+	    //CLD: 2026-12-13T12:00:00+02:00: its trigger as saving sets it (Workflow::beforeSave): again() reads Workflow.trigger
+	    $other->trigger = \models\Workflow::triggerOf($otherNodes);
 	    $this->check('agent trace: Run again: not when the trigger is another one now', true, str_contains((string)$refused($source, $other), 'trigger'));
 	    $called = $om->create('WfExecution', [ 'aid' => $account->_id, 'project' => $project->_id, 'wf' => $source->wf, 'state' => 'end', 'trigger' => 'email', 'nodes' => $source->nodes,
 		'input' => [ 'raw_file' => 'abc', 'vars' => [ 'q' => 1 ], 'caller' => [ 'execution' => 'x', 'wait' => true, 'chain' => [ 'y' ] ] ] ]);
@@ -12487,6 +12489,49 @@ class CheckCommand extends \sys\BaseController {
     private function suiteSteps() {
 	$n = [ self::class, 'node' ];
 	$e = [ self::class, 'edge' ];
+	//CLD: 2026-12-13T12:00:00+02:00: what lets a vendor's steps live in a plugin: a step type not on this server named (its plugin off); the chat triggers by WfNode::$chat;
+	//the channels answered by the trigger the registry names (`channel`; Channels::deliver: the chat pages' nothing, another refused); the plugins of the core's
+	//repository added to plugins.json (util\Setup::listPlugins, in a folder of its own: NFN_CONFIG_DIR)
+	$wf = $this->workflow('steps missing type', [ $n('m', 'trigger::manual'), $n('g', 'app::gone-step'), $e('e1', 'm', 'g') ]);
+	$this->check('steps: a step type not on this server is named', [ 'Step type app::gone-step is not on this server: its plugin is off or not installed' ],
+	    array_values(array_column(array_filter($wf->validateFlow(), fn($i) => $i['level'] === 'error' && $i['node'] === 'g'), 'message')));
+	$chats = array_keys(array_filter(\models\wf\WfNode::nodeClasses(), fn($o) => \V::app()->om->getObjectClass($o)::$chat));
+	sort($chats);
+	$channels = array_column(array_filter(\V::app()->om->registry, fn($d) => !empty($d['channel'])), 'class', 'channel');
+	ksort($channels);
+	$this->check('steps: the chat triggers; the channels of their conversations', [ [ 'trigger::chat', 'trigger::slack', 'trigger::teams' ], [ 'slack' => 'models\node\NodeTriggerSlack', 'teams' => 'models\node\NodeTriggerTeams' ] ],
+	    [ $chats, $channels ]);
+	$sent = [];
+	\util\agent\Channels::$sink = function($kind, $data) use (&$sent) { $sent[] = $kind; return []; };
+	$refused = null;
+	try {
+	    \util\agent\Channels::deliver([ 'channel' => 'app' ], null, 'hi', 'text', []);
+	    \util\agent\Channels::deliver([ 'channel' => 'fax' ], null, 'hi', 'text', []);
+	} catch (\RuntimeException $x) {
+	    $refused = $x->getMessage();
+	} finally {
+	    \util\agent\Channels::$sink = null;
+	}
+	$this->check('steps: a chat page\'s conversation sends nothing; a channel not on this server is refused', [ [], 'the conversation\'s channel (fax) is not on this server: its plugin is off or not installed' ],
+	    [ $sent, $refused ]);
+	$plugin = basename(dirname(glob(BASE . '/app/plugins/*/Plugin.php')[0] ?? '/none/x'));
+	$dir = sys_get_temp_dir() . '/qflows-check-plugins-' . uniqid();
+	mkdir($dir);
+	file_put_contents("$dir/plugins.json", json_encode([ 'Kept' => [ 'enabled' => false ] ]));
+	$was = getenv('NFN_CONFIG_DIR');
+	putenv("NFN_CONFIG_DIR=$dir");
+	try {
+	    $added = \util\Setup::listPlugins([ $plugin, 'Kept', 'NoSuchPlugin' ], $error);
+	    $again = \util\Setup::listPlugins([ $plugin, 'Kept', 'NoSuchPlugin' ]);
+	    $json = json_decode((string)file_get_contents("$dir/plugins.json"), true);
+	} finally {
+	    putenv($was === false ? 'NFN_CONFIG_DIR' : "NFN_CONFIG_DIR=$was");
+	    @unlink("$dir/plugins.json");
+	    @rmdir($dir);
+	}
+	$this->check("steps: the core's plugins added to plugins.json, once; an entry there kept ($plugin)", [ [ $plugin ], [], [ 'enabled' => false ], true ],
+	    [ $added, $again, $json['Kept'] ?? null, isset($json[$plugin]) ]);
+
 	$inner = [];
 	for($k = 0; $k < 12; $k++) {
 	    $inner[] = $n("s{$k}", 'app::set', [ 'variable' => 'v', 'value' => '{{ item }}' ], 'L');

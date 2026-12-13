@@ -450,7 +450,8 @@ class SysObjects {
 
 
 	    //CLD: 2026-12-13T12:00:00+02:00: the workflow steps (models\node); the order is the step picker's. 'wfNode': the step's fqname, its class's $type::$name;
-	    //'endpoint': a vendor trigger's address /trigger/<endpoint>/<token>. WfNode::nodeClasses and endpoints read them without loading the classes
+	    //'endpoint': a vendor trigger's address /trigger/<endpoint>/<token>. WfNode::nodeClasses and endpoints read them without loading the classes;
+	    //'channel': the conversations a chat trigger starts (AgentConversation.channel), answered by its class's reply() (util\agent\Channels::deliver)
 	    'NodeCoreIf' => [
 		'class' => 'models\node\NodeCoreIf',
 		'wfNode' => 'core::if',
@@ -937,6 +938,7 @@ class SysObjects {
 	    'NodeTriggerTeams' => [
 		'class' => 'models\node\NodeTriggerTeams',
 		'wfNode' => 'trigger::teams',
+		'channel' => 'teams',
 	    ],
 	    'NodeAppChatReply' => [
 		'class' => 'models\node\NodeAppChatReply',
@@ -1085,6 +1087,7 @@ class SysObjects {
 		'class' => 'models\node\NodeTriggerSlack',
 		'wfNode' => 'trigger::slack',
 		'endpoint' => 'slack',
+		'channel' => 'slack',
 	    ],
 	    //Run a workflow (starts a workflow that starts with Called by a workflow; waits for its outputs, or continues)
 	    'NodeAppWorkflow' => [

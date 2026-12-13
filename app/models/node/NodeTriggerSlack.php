@@ -25,6 +25,8 @@ class NodeTriggerSlack extends \models\wf\WfNode {
     public static $inputs = 0;
     public static $outputs = 1;
     public static $scheduled = true;
+    //CLD: 2026-12-13T12:00:00+02:00: its runs answer a conversation's messages: its test cases run as one (WfNode::$chat)
+    public static $chat = true;
 
     const RECEIVE = [ 'events' => 'Slack sends each message (Events API)', 'poll' => 'Check on a schedule (polling)' ];
     const MAX_CHANNELS = 20;
@@ -310,5 +312,20 @@ class NodeTriggerSlack extends \models\wf\WfNode {
 	//a minute back: Slack's clock is not this server's; `seen` keeps a message from starting two runs
 	$next = (string)(time() - self::OVERLAP);
 	return [ [ 'me' => $me, 'since' => $later || (float)$next < (float)$since ? $since : $next, 'seen' => $seen ], $started ];
+    }
+
+    //the reply in the Slack conversation (channel slack; thread `<channel>` or `<channel>:<thread ts>`), through the trigger's Slack
+    //credential; buttons: a line of text (util\agent\Channels::deliver)
+    public static function reply(array $conv, $exec, $text, $format, array $buttons) {
+	[ $channel, $thread ] = array_pad(explode(':', (string)($conv['thread'] ?? ''), 2), 2, '');
+	$cred = \models\Credential::findFor($exec, (string)($conv['credential'] ?? ''), 'slack');
+	if ($channel === '' || !$cred)
+	    throw new \RuntimeException('Slack: the channel or the trigger\'s credential is no longer available');
+	$body = ($format === 'markdown' ? \util\vendor\Slack::mrkdwn($text) : \util\vendor\Slack::escape((string)$text)) . \util\vendor\Slack::escape(\util\agent\Channels::buttonsText($buttons));
+	$args = [ 'channel' => $channel, 'text' => mb_substr($body, 0, NodeAppSlack::MAX_TEXT) ] + ($thread !== '' ? [ 'thread_ts' => $thread ] : []);
+	if (\util\agent\Channels::$sink)
+	    (\util\agent\Channels::$sink)('slack', [ 'method' => 'chat.postMessage', 'args' => $args ]);
+	else
+	    $cred->client(30)->call('chat.postMessage', $args);
     }
 }
