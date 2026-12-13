@@ -3,8 +3,6 @@
 #the installation updated to what is pushed (run it in the installation that is deployed to, e.g. /home/app): the repository with its submodules, the MultiTenant
 #plugin's own repository when it has it, tc-lib-pdf when it is missing (scripts/tc-lib-pdf.sh), the new indexes, the data migrations (sys::migrate), the role of Haraka's
 #MongoDB user (haraka_role), then PHP-FPM and the daemon restarted.
-#CLD: 2026-12-13T12:00:00+02:00: run asks about the plugins of their own public repositories (PLUGIN_REPOS; none now): cloned ones updated with the app (asked, on
-#by default), missing ones cloned into app/plugins/ and turned on in plugins.json (asked, off by default); without a terminal the defaults, nothing asked
 #The repositories are fetched first and only fast-forwarded, so a remote that cannot be reached or a local commit stops it before anything changes.
 #CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository added to plugins.json when it does not name them (sys::plugins)
 #Every step can be run again: after a failure, fix it and run it again.
@@ -20,11 +18,6 @@ BASE=$SELF_DIR
 APP_USER=$(stat -c %U "$BASE/app")
 PLUGIN="$BASE/app/plugins/MultiTenant"
 DAEMON=qflows-daemon
-#the plugins in their own (public) repositories: <name> <repository> <what it has>, in app/plugins/<name>
-PLUGIN_REPOS=()
-#the plugins of PLUGIN_REPOS updated with the app (cloned ones) and the ones cloned (missing ones): ask_plugins, or every cloned one for status
-PLUGINS_UPDATE=()
-PLUGINS_ADD=()
 
 usage() {
     echo "usage: sudo $0 {run | status}"
@@ -43,82 +36,12 @@ as_user() {
     fi
 }
 
-#ask_yes <var> <question> <y|n>: 1 or 0 in <var>; without a terminal the default
-ask_yes() {
-    local answer
-    if [ ! -t 0 ]; then
-        answer=$3
-    else
-        while true; do
-            read -r -p "$2 [$([ "$3" = y ] && echo Y/n || echo y/N)]: " answer
-            answer=${answer:-$3}
-            case ${answer,,} in y|yes|n|no) break ;; esac
-        done
-    fi
-    case ${answer,,} in
-        y|yes) printf -v "$1" '%s' 1 ;;
-        *) printf -v "$1" '%s' 0 ;;
-    esac
-}
-
-#the plugins of PLUGIN_REPOS asked: a cloned one updated (PLUGINS_UPDATE), a missing one cloned (PLUGINS_ADD)
-ask_plugins() {
-    local entry name url what yes
-    [ -t 0 ] || echo "no terminal: the cloned plugins are updated, the missing ones not cloned"
-    for entry in "${PLUGIN_REPOS[@]}"; do
-        read -r name url what <<< "$entry"
-        if [ -e "$BASE/app/plugins/$name/.git" ]; then
-            ask_yes yes "Update the plugin $name ($what)" y
-            [ "$yes" -eq 0 ] || PLUGINS_UPDATE+=("$name")
-        #missing: added, by default when plugins.json has it on
-        elif [ ! -e "$BASE/app/plugins/$name" ]; then
-            ask_yes yes "Add the plugin $name ($what)" "$(plugin_on "$name" && echo y || echo n)"
-            [ "$yes" -eq 0 ] || PLUGINS_ADD+=("$name")
-        else
-            echo "$BASE/app/plugins/$name is not a git repository: left as it is"
-        fi
-    done
-}
-
-#plugin $1 on: plugins.json names it, unless "enabled": false (as install.sh)
-plugin_on() {
-    [ -f "$BASE/plugins.json" ] && as_user /usr/bin/php -r '$j = json_decode((string)file_get_contents($argv[1]), true);
-        $p = is_array($j) && array_key_exists($argv[2], $j) ? $j[$argv[2]] : false;
-        exit($p !== false && (!is_array($p) || ($p["enabled"] ?? true) !== false) ? 0 : 1);' "$BASE/plugins.json" "$1"
-}
-
-#the missing plugins asked (PLUGINS_ADD) cloned as the app's user, then turned on in plugins.json when it does not name them (an entry set to "enabled": false stays off)
-add_plugins() {
-    local entry name url what
-    [ "${#PLUGINS_ADD[@]}" -gt 0 ] || return 0
-    for entry in "${PLUGIN_REPOS[@]}"; do
-        read -r name url what <<< "$entry"
-        [[ " ${PLUGINS_ADD[*]} " == *" $name "* ]] || continue
-        echo "== the plugin $name: $url"
-        as_user git clone -q "$url" "$BASE/app/plugins/$name"
-        echo "   now: $(show_commit "$BASE/app/plugins/$name" HEAD)"
-    done
-    as_user /usr/bin/php -r '$f = $argv[1] . "/plugins.json";
-        $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : [];
-        if (!is_array($j)) { fwrite(STDERR, "$f is not JSON: the plugins were not turned on, add them there\n"); exit(1); }
-        $added = [];
-        foreach (array_slice($argv, 2) as $p) {
-            if (!isset($j[$p]) && is_file($argv[1] . "/app/plugins/$p/Plugin.php")) { $j[$p] = [ "enabled" => true ]; $added[] = $p; }
-        }
-        if ($added) { file_put_contents("$f.tmp", json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n"); rename("$f.tmp", $f); echo "   plugins.json: " . implode(", ", $added) . " turned on\n"; }' \
-        "$BASE" "${PLUGINS_ADD[@]}"
-}
-
-#the repositories of this installation: the app, MultiTenant when it has its own, the plugins of PLUGIN_REPOS to update
+#the repositories of this installation: the app, MultiTenant when it has its own
 repos() {
-    local name
     echo "$BASE"
     if [ -e "$PLUGIN/.git" ]; then
         echo "$PLUGIN"
     fi
-    for name in "${PLUGINS_UPDATE[@]}"; do
-        echo "$BASE/app/plugins/$name"
-    done
 }
 
 #CLD: 2026-11-29T12:00:00Z: the daemon's unit is this installation's (one per server, written by its scripts/setup_daemon.sh); another installation runs its daemon by hand
@@ -195,10 +118,7 @@ local_commits() {
 }
 
 status() {
-    local repo entry
-    for entry in "${PLUGIN_REPOS[@]}"; do
-        [ ! -e "$BASE/app/plugins/${entry%% *}/.git" ] || PLUGINS_UPDATE+=("${entry%% *}")
-    done
+    local repo
     while read -r repo; do
         as_user git -C "$repo" fetch -q
         echo "$repo"
@@ -206,10 +126,6 @@ status() {
         echo "  remote: $(show_commit "$repo" '@{u}')"
         local_commits "$repo"
     done < <(repos)
-    #the plugins of PLUGIN_REPOS not cloned, as the cloned ones above
-    for entry in "${PLUGIN_REPOS[@]}"; do
-        [ -e "$BASE/app/plugins/${entry%% *}/.git" ] || echo "$BASE/app/plugins/${entry%% *}: not added (run adds it when asked)"
-    done
     echo "version: $(version)"
     if own_daemon; then
         echo "$DAEMON: $(systemctl is-active "$DAEMON" || true)"
@@ -221,7 +137,6 @@ status() {
 run() {
     local repo fpm
     [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo $0 run"; exit 1; }
-    ask_plugins
 
     #fetched first: both or nothing when a remote cannot be reached
     while read -r repo; do
@@ -249,7 +164,6 @@ run() {
         echo "   now: $(show_commit "$repo" HEAD)"
     done < <(repos)
     as_user git -C "$BASE" submodule update -q --init --recursive
-    add_plugins
     #CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository that plugins.json does not name yet (one an update brought) listed, with
     #their default entry (sys::plugins): the update keeps the steps they had in the app; one set to "enabled": false stays off
     echo "== plugins"

@@ -13,8 +13,6 @@
 #    when it is not there yet (run again: kept; scripts/tc-lib-pdf.sh install updates it)
 #  - the web browser of the AI steps after the background services:
 #    scripts/setup_playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
-#  CLD: 2026-12-13T12:00:00+02:00: the plugins kept in their own repositories (PLUGIN_REPOS: none now) cloned into app/plugins/ with the app's files and turned on in
-#  plugins.json (an entry set to "enabled": false stays off); run again, those behind their origin are updated when asked (as the app's code)
 #
 # Run again: an app already set up keeps its settings and account (only the options are asked);
 #   what is already done is left as it is. Its code is updated from git first, when asked (only a clean working tree on its branch, fast-forward),
@@ -35,8 +33,6 @@
 set -euo pipefail
 
 REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
-#the plugins in their own (public) repositories: <name> <repository>, cloned into app/plugins/<name>
-PLUGIN_REPOS=()
 BRANCH_DEFAULT="main"
 PHPV="85"
 PHP_ETC="/etc/opt/remi/php$PHPV"
@@ -239,73 +235,6 @@ update_app() {
     exec env NFN_INSTALL_UPDATED=1 NFN_INSTALL_DOMAIN="$DOMAIN" NFN_INSTALL_USER="$APP_USER" bash "$BASE/install.sh"
 }
 
-# the plugins already cloned that are behind their origin (clean, fast-forward): their update asked; the names to update in PLUGINS_UPDATE
-#CLD: 2026-11-30T22:00:00Z: those named ($@: the plugins chosen)
-PLUGINS_UPDATE=()
-check_plugins() {
-    local entry name dir branch behind
-    for entry in "${PLUGIN_REPOS[@]}"; do
-        name=${entry%% *}
-        [[ " $* " == *" $name "* ]] || continue
-        dir="$BASE/app/plugins/$name"
-        [ -d "$dir/.git" ] || continue
-        branch=$(cd "$dir" && runuser -u "$APP_USER" -- git symbolic-ref -q --short HEAD || true)
-        if [ -z "$branch" ] || [ -n "$(cd "$dir" && runuser -u "$APP_USER" -- git status --porcelain --untracked-files=no)" ]; then
-            echo "  The plugin $name has local changes or is not on a branch: not updated"
-            continue
-        fi
-        if ! (cd "$dir" && runuser -u "$APP_USER" -- git fetch -q origin "$branch"); then
-            echo "  The plugin $name: origin/$branch could not be fetched (above): not updated"
-            continue
-        fi
-        behind=$(cd "$dir" && runuser -u "$APP_USER" -- git rev-list --count "HEAD..origin/$branch")
-        [ "$behind" -gt 0 ] || continue
-        if ! (cd "$dir" && runuser -u "$APP_USER" -- git merge-base --is-ancestor HEAD "origin/$branch"); then
-            echo "  The plugin $name has commits that are not on origin/$branch: not updated (git pull in $dir)"
-            continue
-        fi
-        #not `answer`: ask_yes's own local
-        local update_it
-        ask_yes update_it "Update the plugin $name: $behind new commit(s) on $branch" y
-        [ "$update_it" -eq 0 ] || PLUGINS_UPDATE+=("$name")
-    done
-}
-
-# the plugins cloned (missing ones) or updated (PLUGINS_UPDATE), then turned on in plugins.json when it does not name them; PLUGINS_CHANGED=1 when one was
-#those named ($@: the plugins chosen)
-PLUGINS_CHANGED=0
-install_plugins() {
-    local entry name url dir branch names=()
-    for entry in "${PLUGIN_REPOS[@]}"; do
-        read -r name url <<< "$entry"
-        [[ " $* " == *" $name "* ]] || continue
-        dir="$BASE/app/plugins/$name"
-        names+=("$name")
-        if [ ! -e "$dir" ]; then
-            if as_user git clone -q "$url" "app/plugins/$name"; then
-                echo "+ the plugin $name ($url) in $dir"
-                PLUGINS_CHANGED=1
-            else
-                echo "! the plugin $name was not cloned (above): run this again once $url can be reached"
-            fi
-        elif [[ " ${PLUGINS_UPDATE[*]:-} " == *" $name "* ]]; then
-            branch=$(cd "$dir" && runuser -u "$APP_USER" -- git symbolic-ref -q --short HEAD)
-            (cd "$dir" && runuser -u "$APP_USER" -- git merge -q --ff-only "origin/$branch") && PLUGINS_CHANGED=1 \
-                && echo "+ the plugin $name at $(cd "$dir" && runuser -u "$APP_USER" -- git log -1 --format='%h %s' | cut -c1-100)"
-        fi
-    done
-    #plugins.json (the app's folder): the plugins there added, the file written whole (a rename), as the app's user
-    as_user /usr/bin/php -r '$f = $argv[1] . "/plugins.json";
-        $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : [];
-        if (!is_array($j)) { fwrite(STDERR, "! $f is not JSON: the plugins were not turned on\n"); exit(0); }
-        $added = [];
-        foreach (array_slice($argv, 2) as $p) {
-            if (!isset($j[$p]) && is_file($argv[1] . "/app/plugins/$p/Plugin.php")) { $j[$p] = [ "enabled" => true ]; $added[] = $p; }
-        }
-        if ($added) { file_put_contents("$f.tmp", json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n"); rename("$f.tmp", $f); echo "+ plugins.json: " . implode(", ", $added) . " turned on\n"; }' \
-        "$BASE" "${names[@]}" || echo "! the plugins were not turned on in plugins.json (above)"
-}
-
 # ---------------------------------------------------------------------------------------------------------------
 . /etc/os-release
 if ! command -v dnf >/dev/null 2>&1 || [ "${VERSION_ID%%.*}" != "9" ] || ! [[ " ${ID:-} ${ID_LIKE:-} " == *" rhel "* || " ${ID:-} ${ID_LIKE:-} " == *" centos "* ]]; then
@@ -431,10 +360,6 @@ if [ ! -e "$BASE/ssl/ssl.crt" ] || [ "$(readlink "$BASE/ssl/ssl.crt" 2>/dev/null
     [ "$OPT_LE" -eq 0 ] || ask LE_EMAIL "Email for Let's Encrypt's notices" ""
 fi
 
-#the plugins of PLUGIN_REPOS chosen (their repositories cloned or updated): none now
-PLUGINS_CHOSEN=()
-[ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || [ ! -d "$BASE/app" ] || check_plugins "${PLUGINS_CHOSEN[@]}"
-
 # one question; scripts/setup_playwright.sh install updates it when it is there
 ask_yes OPT_BROWSER "The web browser for the AI steps (Playwright MCP and its Chromium, about 500 MB)" y
 
@@ -535,14 +460,6 @@ done
 [ "$OPT_SELINUX" -eq 1 ] && echo "  - set SELinux to permissive"
 id "$APP_USER" >/dev/null 2>&1 || echo "  - create the user $APP_USER (home $BASE)"
 [ "$CLONE" -eq 1 ] && echo "  - clone $REPO ($BRANCH) into $BASE"
-if [ "${#PLUGINS_CHOSEN[@]}" -gt 0 ]; then
-    missing_plugins=()
-    for name in "${PLUGINS_CHOSEN[@]}"; do
-        [ -d "$BASE/app/plugins/$name/.git" ] || missing_plugins+=("$name")
-    done
-    [ "${#missing_plugins[@]}" -eq 0 ] || echo "  - clone the plugins $(IFS=,; echo "${missing_plugins[*]}" | sed 's/,/, /g') into $BASE/app/plugins"
-    [ "${#PLUGINS_UPDATE[@]}" -eq 0 ] || echo "  - update the plugins $(IFS=,; echo "${PLUGINS_UPDATE[*]}" | sed 's/,/, /g')"
-fi
 echo "  - set up PHP-FPM, nginx and the certificate for $DOMAIN$([ "$OPT_LE" -eq 1 ] && echo " (Let's Encrypt)")"
 [ "$SET_UP" -eq 0 ] && echo "  - set up the app (it asks the database, the outgoing email and the first account)$([ "$RESETUP" -eq 1 ] && echo "; app.env kept as app.env.bak-<time>")"
 [ "$MONGO_REAUTH" -eq 1 ] && echo "  - turn MongoDB's sign-in off until its users are made again"
@@ -700,7 +617,6 @@ fi
 for d in logs tmp run var var/php/session var/php/wsdlcache var/php/opcache etc ssl; do
     [ -d "$BASE/$d" ] || install -d -o "$APP_USER" -g "$APP_USER" -m 750 "$BASE/$d"
 done
-[ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || install_plugins "${PLUGINS_CHOSEN[@]}"
 #CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository added to plugins.json when it does not name them (sys::plugins; also before the setup)
 as_app sys::plugins || echo "! the app's plugins were not added to plugins.json (above): run $BASE/app/v sys::plugins as $APP_USER once fixed"
 
@@ -878,8 +794,6 @@ step "The background services"
 #setup_haraka.sh's (above), the web browser's setup_playwright.sh's (below). CLD: 2026-11-29T12:00:00Z: one installation per server has them: another
 #installation's unit is left as it is (this one's daemon then runs by hand)
 "$SCRIPTS/setup_daemon.sh" install || echo "! the daemon's unit was not installed (above): run the daemon by hand, or sudo $SCRIPTS/setup_daemon.sh install once fixed"
-#a plugin added or updated: the daemon running before loads it
-[ "$PLUGINS_CHANGED" -eq 0 ] || [ "$MONGO_CHANGED" -eq 1 ] || systemctl try-restart qflows-daemon.service || true
 #the services running before reconnect with the new MongoDB users
 [ "$MONGO_CHANGED" -eq 0 ] || systemctl try-restart qflows-daemon.service $([ "$OPT_MAIL" -eq 1 ] && echo qflows-haraka.service) || true
 

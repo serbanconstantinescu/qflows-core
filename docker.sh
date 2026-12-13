@@ -7,9 +7,7 @@
 #the app image clones the code (QFLOWS_REPO at QFLOWS_COMMIT: QFLOWS_BRANCH's head when installed or updated); the outgoing mail to mailpit by default;
 #the options as name=value, saying what they choose (--mail=mailpit|host-haraka, --browser=yes|no, --code=image|working-tree); docker.sh help lists the commands and options.
 #docker compose itself works as well (from docker/: COMPOSE_FILE is in .env). Run as a user of the docker group (or root).
-#CLD: 2026-11-30T22:00:00Z: --plugins=<list> clones plugins kept in their own (public) repositories into the image (PLUGINS: their names, repositories) and turns them on
-#(none offered now: the app's own plugins are in its repository, on by default); demo / demo-delete
-#run demo::create / demo::delete in the app container, their options passed on (with Mailpit: its emails kept, --keep-emails)
+#demo / demo-delete run demo::create / demo::delete in the app container, their options passed on (with Mailpit: its emails kept, --keep-emails)
 
 set -euo pipefail
 
@@ -20,11 +18,6 @@ trap 'rm -rf "${FETCH_TMP:-}"' EXIT
 DOCKER_DIR="$SELF_DIR/docker"
 ENV_FILE="$DOCKER_DIR/.env"
 REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
-# the plugins --plugins can add: option name => the plugin's name, its repository (none now)
-declare -A PLUGINS=()
-#the ones on by default (a new .env, or one from before the plugins' setting); their order (the associative array has none)
-PLUGINS_DEFAULT=none
-PLUGINS_ORDER=()
 BRANCH_DEFAULT="main"
 # the repository's working tree (docker/ is its own, never downloaded)
 CHECKOUT=0
@@ -58,9 +51,6 @@ Options (install, setup): what is not given is asked; the defaults are the curre
   --browser=yes|no          the web browser for the AI steps (playwright)
   --code=image              the app's code as cloned in the image
   --code=working-tree       development, in a clone of the repository only: its working tree mounted over the image's code
-  --plugins=none            plugins of their own repositories cloned into the image: none offered now (the app's own plugins,
-                            Romania's and the EU's included, are in its repository, on by default: "enabled": false in plugins.json
-                            turns one off)
 
 HTTPS is yours: the site is on 127.0.0.1:8080 for your reverse proxy (README.md: Reverse proxy).
 EOF
@@ -77,18 +67,6 @@ option_value() {
     esac
 }
 
-#--plugins' value checked: its names (PLUGINS) without repeats, or none
-plugin_list() {
-    local out=() p
-    [ "$1" != "none" ] || { echo none; return; }
-    for p in ${1//,/ }; do
-        [ -n "${PLUGINS[$p]:-}" ] || { echo "--plugins: $p is not one of: ${!PLUGINS[*]} (or none)" >&2; exit 1; }
-        [[ " ${out[*]:-} " == *" $p "* ]] || out+=("$p")
-    done
-    [ "${#out[@]}" -gt 0 ] || { echo "--plugins: no plugin named (or none)" >&2; exit 1; }
-    (IFS=,; echo "${out[*]}")
-}
-
 command="${1:-}"
 [ -n "$command" ] && shift || true
 # demo, demo-delete: their options are demo::create's / demo::delete's (passed on as they are)
@@ -101,20 +79,17 @@ fi
 DEV=
 BROWSER=
 MAIL=
-# the --plugins option's names (PLUGINS), "none", or empty: not given
-PLUGIN_LIST=
 SERVICES=()
 while [ "$#" -gt 0 ]; do
     case $1 in
         # --name value as --name=value
-        --mail|--browser|--code|--plugins)
+        --mail|--browser|--code)
             [ "$#" -ge 2 ] || { echo "$1 needs a value (docker.sh help)"; exit 1; }
             set -- "$1=$2" "${@:3}"
             continue ;;
         --mail=*) MAIL=$(option_value mail "${1#*=}" "mailpit|host-haraka") ;;
         --browser=*) BROWSER=$(option_value browser "${1#*=}" "no|yes") ;;
         --code=*) DEV=$(option_value code "${1#*=}" "image|working-tree") ;;
-        --plugins=*) PLUGIN_LIST=$(plugin_list "${1#*=}") ;;
         -h|--help) usage 0 ;;
         -*) echo "unknown option: $1 (docker.sh help)"; exit 1 ;;
         *) SERVICES+=("$1") ;;
@@ -262,18 +237,6 @@ in_list() {
     [[ ",${2//:/,}," == *",$1,"* ]]
 }
 
-#CLD: 2026-11-30T22:00:00Z: the image's plugins (QFLOWS_PLUGINS) again from the ones turned on (NFN_PLUGINS) and PLUGINS' repositories, for update (one no longer in
-#PLUGINS left out of the build); an .env without NFN_PLUGINS (made before the plugins' setting) is left as it is
-plugins_from_env() {
-    local opt name url build=""
-    grep -q '^NFN_PLUGINS=' "$ENV_FILE" || return 0
-    for opt in "${PLUGINS_ORDER[@]}"; do
-        read -r name url <<< "${PLUGINS[$opt]}"
-        ! in_list "$name" "$(get_env NFN_PLUGINS)" || build="${build:+$build }$name=$url"
-    done
-    set_env QFLOWS_PLUGINS "\"$build\""
-}
-
 EXISTING=0
 
 # the folders of compose.yaml's mounts in $1: the app's (config, logs, var, tmp) the containers' user's, the database's mongo's own
@@ -367,29 +330,6 @@ setup() {
     port_warn "$(get_env HTTP_PORT)" "the site"
     pick_env BASE_URL "" "The public address, the reverse proxy's (e.g. https://flows.example.com; empty: asked by /setup)"
 
-    #the plugins: the option's, else asked (the current ones the default), else the current ones; their names and repositories for the image.
-    #.env without the setting (made before it): the default ones
-    local current="" opt name url build="" names=""
-    for opt in "${PLUGINS_ORDER[@]}"; do
-        ! in_list "${PLUGINS[$opt]%% *}" "$(get_env NFN_PLUGINS)" || current="${current:+$current,}$opt"
-    done
-    grep -q '^NFN_PLUGINS=' "$ENV_FILE" || current=$PLUGINS_DEFAULT
-    if [ -z "$PLUGIN_LIST" ] && [ "$INTERACTIVE" -eq 1 ] && [ "${#PLUGINS[@]}" -gt 0 ]; then
-        local answer
-        read -r -p "Plugins to add, separated by commas: ${PLUGINS_ORDER[*]}; none [${current:-none}] " answer
-        PLUGIN_LIST=$(plugin_list "${answer:-${current:-none}}")
-    fi
-    PLUGIN_LIST=${PLUGIN_LIST:-${current:-none}}
-    if [ "$PLUGIN_LIST" != "none" ]; then
-        for opt in ${PLUGIN_LIST//,/ }; do
-            read -r name url <<< "${PLUGINS[$opt]}"
-            [ -z "$url" ] || build="${build:+$build }$name=$url"
-            names="${names:+$names,}$name"
-        done
-    fi
-    set_env QFLOWS_PLUGINS "\"$build\""
-    set_env NFN_PLUGINS "$names"
-
     if in_list browser "$profiles"; then
         set_env NFN_BROWSER_URL "http://playwright:8931/mcp"
     else
@@ -421,7 +361,6 @@ setup() {
     echo "  project: $(get_env COMPOSE_PROJECT_NAME)"
     echo "  files: $files"
     echo "  profiles: ${profiles:-(none)}"
-    echo "  plugins: ${PLUGIN_LIST/none/(none)}"
     echo "  site: $(get_env HTTP_BIND):$(get_env HTTP_PORT) (HTTPS: your reverse proxy in front, README.md); containers' user $(get_env NFN_UID):$(get_env NFN_GID)"
     if [ "$MAIL" -eq 1 ]; then
         echo "  mail: your Haraka on this host (README.md, Inbound mail): database 127.0.0.1:$(get_env MONGO_HOST_PORT), daemon 127.0.0.1:$(get_env DAEMON_HOST_PORT), bounces $(get_env DATA_DIR)/bounces"
@@ -473,7 +412,6 @@ case "$command" in
         fetch_docker "$sha"
         cd "$DOCKER_DIR"
         pin_commit "$sha"
-        plugins_from_env
         docker compose build
         docker compose up -d
         docker compose ps
