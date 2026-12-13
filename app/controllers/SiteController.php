@@ -8,6 +8,10 @@ class SiteController extends \sys\BaseController {
     //and how long the choice waits (seconds)
     const CHOICES = 'login_choices';
     const CHOICES_TTL = 300;
+    //CLD: 2026-12-13T12:00:00+02:00: session key of a user signing in with a temporary password (User::must_change_password: signIn, new_password), and how long the
+    //new password is waited for (seconds)
+    const PW_CHANGE = 'login_pw_change';
+    const PW_CHANGE_TTL = 600;
 
     public function login($req, $resp) {
 	$this->layout = 'bare';
@@ -112,6 +116,7 @@ class SiteController extends \sys\BaseController {
 
     //signs user $user in and goes to the app:
     //first the 2FA step when the user has one (unless $tfaDone),
+    //CLD: 2026-12-13T12:00:00+02:00: then, for a temporary password (must_change_password), the new password (new_password: it signs in after it),
     //else the login (persistent: $remember) and its audit entry ($details)
     //public static: also used by the Registration plugin's sign-up (uses no controller state; $this->signIn() calls still work)
     public static function signIn($user, $remember = false, $details = null, $tfaDone = false) {
@@ -120,6 +125,10 @@ class SiteController extends \sys\BaseController {
 	    //carry the "remember me" choice over the 2FA step
 	    $_SESSION['tfa_remember'] = $remember;
 	    \V::app()->response->redirect('/site/tfa');
+	}
+	if (!empty($user->must_change_password)) {
+	    $_SESSION[self::PW_CHANGE] = [ 'user' => (string)$user->_id, 'remember' => $remember, 'expires' => time() + self::PW_CHANGE_TTL ];
+	    \V::app()->response->redirect('/site/new_password');
 	}
 	$identity = new \sys\Identity();
 	if (!$identity->authenticateById((string)$user->_id))
@@ -130,6 +139,45 @@ class SiteController extends \sys\BaseController {
 	\V::app()->response->redirect(\V::app()->user->getReturnUrl('/site/index'));
     }
 
+    //CLD: 2026-12-13T12:00:00+02:00: the new password of a user who signed in with a temporary one (signIn: PW_CHANGE, its password and 2FA already checked): twice,
+    //NewPasswordForm's rules, not the temporary one; then saved, must_change_password cleared, the user's other sessions ended, and the user signed in
+    public function new_password($req, $resp) {
+	if (!\V::app()->user->isGuest)
+	    $resp->redirect('/site/index');
+	$this->layout = 'bare';
+
+	$pending = $_SESSION[self::PW_CHANGE] ?? null;
+	$user = ($pending['expires'] ?? 0) >= time() ? \V::app()->om->findOne('User', [ '_id' => (string)($pending['user'] ?? ''), 'state' => 'active' ]) : null;
+	if (!$user || empty($user->must_change_password)) {
+	    unset($_SESSION[self::PW_CHANGE]);
+	    $resp->redirect('/site/login');
+	}
+
+	$form = \models\user\NewPasswordForm::create();
+	if ($req->is('post')) {
+	    $form->assign($req->data);
+	    $valid = $form->validates();
+	    if ($valid && \V::app()->security->validatePasswordHash((string)$form->new_password, $user->password)) {
+		$form->errors('new_password', \V::t('Choose a password other than the temporary one'));
+		$valid = false;
+	    }
+	    if ($valid) {
+		unset($_SESSION[self::PW_CHANGE]);
+		\V::app()->var('rt.account', \V::app()->om->findById('Account', (string)$user->aid));
+		$user->password = \V::app()->security->generatePasswordHash((string)$form->new_password);
+		$user->must_change_password = false;
+		if (!$user->save())
+		    throw new \ErrorException('new_password: the password was not saved: ' . json_encode($user->errors()));
+		\V::app()->session->endFor($user->_id);
+		\models\AuditLog::record('password.changed', $user, 'the temporary password replaced at sign-in; the other sessions ended', [], null, $user);
+		$this->signIn($user, !empty($pending['remember']), 'after choosing a password', true);
+	    }
+	}
+	$form->new_password = '';
+	$form->cfm_password = '';
+	$this->render('new_password', [ 'form' => $form, 'user' => $user ]);
+    }
+
     //forgot username or password (user's choices: the email asked; for each active user of that address - an address may sign in to several accounts -
     //an email with the username and a link to set a new password, valid once for 24 hours; the same answer whether or not the address has an account)
     public function forgot($req, $resp) {
@@ -138,7 +186,9 @@ class SiteController extends \sys\BaseController {
 	$this->layout = 'bare';
 	$form = \models\user\EmailForm::create();
 	$sent = false;
-	if ($req->is('post')) {
+	//CLD: 2026-12-13T12:00:00+02:00: the installation sends no email: the page says to ask an administrator (a temporary password), no link is made
+	$noMail = \util\EmailSend::installationServer() === null;
+	if ($req->is('post') && !$noMail) {
 	    $form->assign($req->data);
 	    //rate limits (models\user\LoginThrottle; SOC2.md gap 12): per address, refused with 429 once over; per email, nothing is sent once over, with the same answer
 	    //(the page tells nothing about the accounts)
@@ -168,7 +218,7 @@ class SiteController extends \sys\BaseController {
 		$sent = true;
 	    }
 	}
-	$this->render('forgot', compact('form', 'sent'));
+	$this->render('forgot', compact('form', 'sent', 'noMail'));
     }
 
     //the link of a "forgot" email: a new password (twice; NewPasswordForm's rules); then the user's other sessions are ended, the user's links are used up, a
@@ -190,6 +240,8 @@ class SiteController extends \sys\BaseController {
 	    if ($form->validates()) {
 		\V::app()->var('rt.account', \V::app()->om->findById('Account', (string)$user->aid));
 		$user->password = \V::app()->security->generatePasswordHash((string)$form->new_password);
+		//CLD: 2026-12-13T12:00:00+02:00: a password the user chose: a temporary one given before no longer asks for a new one
+		$user->must_change_password = false;
 		if (!$user->save())
 		    throw new \ErrorException('reset: the password was not saved: ' . json_encode($user->errors()));
 		//User::clearPasswordReset

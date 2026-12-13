@@ -2,6 +2,8 @@
 //the page of a project invitation link (SiteController::invite): the user's name and password; an expired / used link says so; an address
 //that is already a user of the account was added to the project and signs in as usual
 $this->pageTitle = \V::t('Join a project');
+//CLD: 2026-12-13T12:00:00+02:00: no "forgot" link when the installation sends no email
+$canMail = \util\EmailSend::installationServer() !== null;
 ?>
 
 <main class="position-relative d-flex flex-column align-items-center h-100">
@@ -22,7 +24,9 @@ $this->pageTitle = \V::t('Join a project');
 	    <p class="mb-3"><?= \V::app()->html->escape($invite->email) ?> <?= \V::t('already has a user in') ?> <b><?= \V::app()->html->escape($account->name ?: $account->hostname) ?></b>: <?= \V::t('sign in with it and choose the project in the sidebar.') ?></p>
 	    <div class="d-flex gap-2 justify-content-center">
 		<a class="btn btn-primary" href="<?= \V::app()->user->getLoginUrl() ?>"><?= \V::t('Sign in') ?></a>
+		<?php if ($canMail): ?>
 		<a class="btn btn-outline-secondary" href="/site/forgot"><?= \V::t('Forgot the password?') ?></a>
+		<?php endif; ?>
 	    </div>
 	<?php else: ?>
 	    <?=\V::app()->form->create($form, [ 'action' => '/site/invite?t=' . rawurlencode($token) ])?>

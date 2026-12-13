@@ -295,8 +295,12 @@ class ProjectController extends \sys\SignedInController {
 	if (!\V::app()->user->can('User::create'))
 	    $this->backTo($project, 'members', 'Not invited', $email . ' is not a user of the account: only who may add users can invite new people');
 	[ , $token ] = \models\user\ProjectInvite::start($project, $email, $role->_id, $inviter);
-	\util\EmailSend::system('project_invite', $email, $vars + [ 'link' => \V::app()->createAbsoluteUrl('/site/invite', [ 't' => $token ]), 'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ]);
+	$link = \V::app()->createAbsoluteUrl('/site/invite', [ 't' => $token ]);
 	\models\AuditLog::record('project.member.invite', $project, $email . ' invited as ' . (string)$role);
+	//CLD: 2026-12-13T12:00:00+02:00: the installation sends no email: the link shown once, for the inviter to give
+	if (\util\EmailSend::installationServer() === null)
+	    return $this->render('invite_link', [ 'project' => $project, 'email' => $email, 'link' => $link ]);
+	\util\EmailSend::system('project_invite', $email, $vars + [ 'link' => $link, 'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ]);
 	$this->addToast('success', 'OK', 'Invitation sent to ' . $email);
 	$this->backTo($project, 'members');
     }
@@ -338,7 +342,7 @@ class ProjectController extends \sys\SignedInController {
 	$this->redirect('/project/settings', [ 'id' => (string)$project->_id, '__tab' => $tab ]);
     }
 
-    //a pending invitation (?invite): sent again (a new link, the old one stops working) or cancelled
+    //a pending invitation (?invite): sent again (a new link, the old one stops working; shown when the installation sends no email) or cancelled
     public function member_invite_resend($req, $resp) {
 	$project = $this->memberProject();
 	$invite = $this->memberInvite($project);
@@ -346,9 +350,12 @@ class ProjectController extends \sys\SignedInController {
 	    $inviter = \V::app()->om->findById('User', \V::app()->user->_id);
 	    [ , $token ] = \models\user\ProjectInvite::start($project, (string)$invite->email, $invite->role, $inviter);
 	    //absolute url from V::createAbsoluteUrl (app.env BASE_URL, always https://)
+	    $link = \V::app()->createAbsoluteUrl('/site/invite', [ 't' => $token ]);
+	    //CLD: 2026-12-13T12:00:00+02:00: the installation sends no email: the new link shown once, for the inviter to give
+	    if (\util\EmailSend::installationServer() === null)
+		return $this->render('invite_link', [ 'project' => $project, 'email' => (string)$invite->email, 'link' => $link ]);
 	    \util\EmailSend::system('project_invite', (string)$invite->email, [ 'inviter' => (string)$inviter, 'project' => (string)$project->name,
-		'account' => (string)$this->account->name ?: (string)$this->account->hostname, 'link' => \V::app()->createAbsoluteUrl('/site/invite', [ 't' => $token ]),
-		'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ]);
+		'account' => (string)$this->account->name ?: (string)$this->account->hostname, 'link' => $link, 'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ]);
 	    $this->addToast('success', 'OK', 'Invitation sent again to ' . $invite->email);
 	}
 	$this->redirect('/project/settings', [ 'id' => (string)$project->_id, '__tab' => 'members' ]);

@@ -1,5 +1,7 @@
 <?php
     $this->pageTitle = \V::t('Login');
+    //CLD: 2026-12-13T12:00:00+02:00: no "forgot" link when the installation sends no email (an administrator sets a temporary password)
+    $canMail = \util\EmailSend::installationServer() !== null;
 ?>
 
 <main class="position-relative d-flex flex-column align-items-center h-100">
@@ -43,7 +45,9 @@
 	</div>
     </div>
 
+    <?php if ($canMail): ?>
     <?=\V::app()->html->link(\V::t('Forgot username or password?'), '/site/forgot', [ 'class' => 'pt-2' ])?>
+    <?php endif; ?>
     <?php if (\util\saml\Auth::anyEnabled()): ?>
     <?=\V::app()->html->link(\V::t('Sign in with SSO'), '/sso/login', [ 'class' => 'pt-1' ])?>
     <?php endif; ?>

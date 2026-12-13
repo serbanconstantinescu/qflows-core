@@ -78,7 +78,37 @@ class UserController extends \sys\SignedInController {
 	    }
 	}
 
-	$this->render('update', [ 'user' => $user, 'canSendLink' => $user->state === 'active' && \sys\Identity::passwordSource($user) === null ]);
+	//CLD: 2026-12-13T12:00:00+02:00: a user who signs in with a password here gets a sign-in link by email, or, when the installation sends no email, a temporary
+	//password (set_password) from who may change other users' passwords
+	$local = $user->state === 'active' && \sys\Identity::passwordSource($user) === null;
+	$mail = \util\EmailSend::installationServer() !== null;
+	$this->render('update', [ 'user' => $user, 'canSendLink' => $local && $mail,
+	    'canSetPassword' => $local && !$mail && \V::app()->user->can('User::change-password', [ 'object' => $user ]) ]);
+    }
+
+    //CLD: 2026-12-13T12:00:00+02:00: a temporary password for a user of the account (User::setTemporaryPassword), when the installation sends no email; POST,
+    //User::update and User::change-password (scope global: not one's own) on it, a user who signs in with a password here. Shown once (the password dialog); the user's
+    //other sessions end, a new password is chosen at the next sign-in
+    public function set_password($req, $resp) {
+	if (!$req->is('post'))
+	    \V::app()->error(405, 'Method not allowed');
+	$user = $this->accountUser();
+	if ((string)$user->_id === (string)\V::app()->user->_id || !\V::app()->user->can('User::change-password', [ 'object' => $user ]))
+	    \V::app()->error(403, 'Unauthorized');
+	if (\util\EmailSend::installationServer() !== null) {
+	    $this->addToast('error', 'Not set', 'This installation sends email: send the user a sign-in link instead');
+	    return $this->redirect('/user/list');
+	}
+	if ($user->state !== 'active' || \sys\Identity::passwordSource($user) !== null) {
+	    $this->addToast('error', 'Not set', 'This user does not sign in with a password here, or is not active');
+	    return $this->redirect('/user/list');
+	}
+	$password = $user->setTemporaryPassword();
+	if ($password === false)
+	    throw new \ErrorException('set_password: the password was not saved: ' . json_encode($user->errors()));
+	\V::app()->session->endFor($user->_id);
+	\models\AuditLog::record('user.password.set', $user, 'a temporary password, to be changed at the next sign-in; the user\'s sessions ended');
+	$this->render('password', [ 'user' => $user, 'password' => $password, 'created' => false ]);
     }
 
     //email a user of the account a link to choose a password (the welcome email again: e.g. its link expired); POST, User::update on it
@@ -86,7 +116,10 @@ class UserController extends \sys\SignedInController {
 	if (!$req->is('post'))
 	    \V::app()->error(405, 'Method not allowed');
 	$user = $this->accountUser();
-	if (self::sendPasswordLink($user, \V::app()->user))
+	//CLD: 2026-12-13T12:00:00+02:00: not when the installation sends no email (set_password then)
+	if (\util\EmailSend::installationServer() === null)
+	    $this->addToast('error', 'Not sent', 'This installation sends no email: set a temporary password instead');
+	elseif (self::sendPasswordLink($user, \V::app()->user))
 	    $this->addToast('success', 'Sent', 'An email with a link to choose a password was sent to ' . $user->email);
 	else
 	    $this->addToast('error', 'Not sent', 'This user does not sign in with a password here, or is not active');
@@ -152,11 +185,22 @@ class UserController extends \sys\SignedInController {
 
 	    if ($user->validates()) {
 		$user->save();
-		//the new user gets a link to choose a password
-		if (self::sendPasswordLink($user, \V::app()->user))
-		    $this->addToast('success', 'OK', 'User created. An email with a link to choose a password was sent to ' . $user->email);
-		else
+		//CLD: 2026-12-13T12:00:00+02:00: the new user gets a link to choose a password; when the installation sends no email, a temporary password shown
+		//once to its creator, if they may change other users' passwords (User::change-password, scope global), else none yet (one is set later from Edit)
+		$local = $user->state === 'active' && \sys\Identity::passwordSource($user) === null;
+		if (!$local)
 		    $this->addToast('success', 'OK', 'User saved!');
+		elseif (\util\EmailSend::installationServer() !== null) {
+		    self::sendPasswordLink($user, \V::app()->user);
+		    $this->addToast('success', 'OK', 'User created. An email with a link to choose a password was sent to ' . $user->email);
+		} elseif (\V::app()->user->can('User::change-password', [ 'object' => $user ])) {
+		    $password = $user->setTemporaryPassword();
+		    if ($password === false)
+			throw new \ErrorException('create: the password was not saved: ' . json_encode($user->errors()));
+		    \models\AuditLog::record('user.password.set', $user, 'a temporary password, to be changed at the first sign-in');
+		    return $this->render('password', [ 'user' => $user, 'password' => $password, 'created' => true ]);
+		} else
+		    $this->addToast('warning', 'No password yet', 'User created. This installation sends no email: someone who may change users\' passwords sets a temporary one (Edit user)');
 		$this->redirect('/user/list');
 	    }
 	}

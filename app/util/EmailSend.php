@@ -5,9 +5,10 @@ namespace util;
 class EmailSend {
 
     //CLD: 2026-11-28T18:00:00+02:00: the installation's SMTP server (app.env), as transmit() takes it: SMTP_HOST, SMTP_PORT (25), SMTP_SECURE ssl (SSL/TLS) or else
-    //STARTTLS when the server offers it and SMTP_AUTOTLS is on (none when off), AUTH with SMTP_USERNAME / SMTP_PASSWORD when SMTP_AUTH; null when SMTP_HOST is not set
+    //STARTTLS when the server offers it and SMTP_AUTOTLS is on (none when off), AUTH with SMTP_USERNAME / SMTP_PASSWORD when SMTP_AUTH.
+    //CLD: 2026-12-13T12:00:00+02:00: null when SMTP_HOST is not set or empty: the installation sends no email (then users get a temporary password, invitations a link to copy)
     public static function installationServer() {
-	if (!defined('SMTP_HOST'))
+	if (!defined('SMTP_HOST') || trim((string)SMTP_HOST) === '')
 	    return null;
 	$auth = defined('SMTP_AUTH') && !empty(SMTP_AUTH) && defined('SMTP_USERNAME') && defined('SMTP_PASSWORD');
 	return [
@@ -35,7 +36,7 @@ class EmailSend {
 	}
 	$server = self::installationServer();
 	if ($server === null) {
-	    \V::app()->log->error("SMTP_HOST is not defined. Cannot send emails. Stop");
+	    \V::app()->log->error("SMTP_HOST is not set. Cannot send emails. Stop");
 	    return -1;
 	}
 	foreach([ 'to', 'cc', 'bcc' ] as $grp) {
@@ -307,11 +308,14 @@ class EmailSend {
 
     //an email of the app (data\SysEmails: sign-up, later invitations) to $to,
     //filled with $vars (+ app: the app's name),
-    //queued as the Send Email step's are (deliver(), run by the daemon); the job's id
+    //queued as the Send Email step's are (deliver(), run by the daemon); the job's id.
+    //CLD: 2026-12-13T12:00:00+02:00: null, nothing queued, when the installation sends no email (installationServer())
     public static function system($name, $to, array $vars = []) {
 	$template = \data\SysEmails::$data[$name] ?? null;
 	if (!$template)
 	    throw new \ErrorException("EmailSend::system: no email `{$name}` (data\\SysEmails)");
+	if (self::installationServer() === null)
+	    return null;
 	$vars += [ 'app' => (string)\V::app()->config('app.name') ];
 	$subject = \util\EmailHtml::fillText($template['subject'], $vars);
 	$r = \util\EmailHtml::render($template['email'], $vars, $subject);

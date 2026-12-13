@@ -138,7 +138,7 @@ class Job extends \sys\BaseModel {
 	    : (string)$error;
 	\V::app()->log->error($subject . ': ' . strtok($text, "\n"));
 
-	if (!defined('ERRORS_EMAIL') || !defined('SMTP_HOST') || empty(ERRORS_EMAIL))
+	if (!defined('ERRORS_EMAIL') || empty(ERRORS_EMAIL) || \util\EmailSend::installationServer() === null)
 	    return;
 
 	$host = gethostname() ?: 'localhost';

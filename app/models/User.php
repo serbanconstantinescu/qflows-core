@@ -115,6 +115,17 @@ class User extends \sys\BaseModel {
 		'perm:update' => 'nobody',
 		'showInForms' => false,
 	    ],
+	    //CLD: 2026-12-13T12:00:00+02:00: the password is a temporary one an administrator was shown (UserController::set_password, create; the installation sends
+	    //no email): the user chooses a new one at the next sign-in (SiteController::signIn, new_password) before getting in
+	    [
+		'key' => 'must_change_password',
+		'type' => 'checkbox',
+		'label' => 'Must change the password at the next sign-in',
+		'default' => false,
+		'perm:read' => 'nobody',
+		'perm:update' => 'nobody',
+		'showInForms' => false,
+	    ],
 	    //role
 	    [
 		'key' => 'role',
@@ -231,6 +242,31 @@ class User extends \sys\BaseModel {
 	if (!is_string($token) || $token === '')
 	    return null;
 	return \V::app()->om->findOne('User', [ 'reset_token_hash' => hash('sha256', $token), 'reset_expires_at' => [ '$gt' => new \MongoDB\BSON\UTCDateTime() ], 'state' => 'active' ]);
+    }
+
+    //CLD: 2026-12-13T12:00:00+02:00: a temporary password for the user (the installation sends no email: an administrator gives it): 16 characters, letters of both
+    //cases, digits and symbols (NewPasswordForm's isComplex), none that look alike (0 O 1 l I); saved with must_change_password (a new one chosen at the next sign-in),
+    //the user's "forgot password" link used up. Returns it, to be shown once; false when not saved
+    public function setTemporaryPassword() {
+	$sets = [ 'abcdefghijkmnopqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789', '!@#%+=?-' ];
+	$all = implode('', $sets);
+	$chars = [];
+	foreach($sets as $set)
+	    $chars[] = $set[random_int(0, strlen($set) - 1)];
+	while (count($chars) < 16)
+	    $chars[] = $all[random_int(0, strlen($all) - 1)];
+	for ($i = count($chars) - 1; $i > 0; $i--) {
+	    $j = random_int(0, $i);
+	    [ $chars[$i], $chars[$j] ] = [ $chars[$j], $chars[$i] ];
+	}
+	$password = implode('', $chars);
+
+	$this->password = \V::app()->security->generatePasswordHash($password);
+	$this->must_change_password = true;
+	if (!$this->save())
+	    return false;
+	$this->clearPasswordReset();
+	return $password;
     }
 
     //the user's "forgot password" link used up (after the new password is set)

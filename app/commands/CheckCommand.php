@@ -5309,6 +5309,26 @@ class CheckCommand extends \sys\BaseController {
 		$locked[] = $T::fail($ipKey);
 	    $this->check('signin: "forgot password" per address: the tenth request locks it for an hour', [ array_merge(array_fill(0, 9, false), [ true ]), true ],
 		[ $locked, $T::lockedFor($ipKey) > 3500 ]);
+
+	    //CLD: 2026-12-13T12:00:00+02:00: a temporary password (User::setTemporaryPassword; the installation sends no email): 16 characters NewPasswordForm's isComplex
+	    //accepts, none that look alike, stored hashed with must_change_password, the "forgot" link used up, a new one each time; set by who may change other users'
+	    //passwords (User::change-password scope global: the Owner role), not by a Member (scope own: only itself)
+	    $member = $om->create('User', [ 'aid' => $account->_id, 'username' => 'chk_tmp_' . uniqid(), 'email' => 'chk_tmp_' . uniqid() . '@example.invalid', 'firstname' => 'C',
+		'lastname' => 'M', 'password' => \V::app()->security->generatePasswordHash('x'), 'state' => 'active', 'role' => $roles['member']->_id ]);
+	    $member->save();
+	    $member->startPasswordReset();
+	    $member = $om->findById('User', (string)$member->_id);
+	    $pw = $member->setTemporaryPassword();
+	    $pw2 = $om->findById('User', (string)$member->_id)->setTemporaryPassword();
+	    $stored = $om->findById('User', (string)$member->_id);
+	    $complex = is_string($pw) && preg_match('/[a-z]/', $pw) && preg_match('/[A-Z]/', $pw) && preg_match('/[0-9]/', $pw) && preg_match('/[^\w]/', $pw);
+	    $this->check('signin: a temporary password: 16 characters, complex, none alike; stored hashed (the second one), must change, the reset link gone, a new one each time',
+		[ 16, true, 0, true, false, true, null, true ],
+		[ strlen((string)$pw), (bool)$complex, preg_match('/[0O1lI]/', (string)$pw), \V::app()->security->validatePasswordHash((string)$pw2, $stored->password),
+		    \V::app()->security->validatePasswordHash((string)$pw, $stored->password), (bool)$stored->must_change_password, $stored->reset_token_hash, $pw !== $pw2 ]);
+	    $this->check('signin: a temporary password is set by an Owner (change-password, all users), not by a Member on another user; a Member on itself (own) only',
+		[ true, false, true ], [ $member->checkAccess($user->_id, 'User::change-password'), $user->checkAccess($member->_id, 'User::change-password'),
+		    $member->checkAccess($member->_id, 'User::change-password') ]);
 	} finally {
 	    foreach($keys as $k)
 		$T::clear($k);

@@ -44,6 +44,8 @@ if ($canManage) {
 	    $memberEmails[] = strtolower((string)$u->email);
     }
     $canInvite = \V::app()->user->can('User::create');
+    //CLD: 2026-12-13T12:00:00+02:00: the installation sends no email: an invitation is a link to copy (ProjectController::member_add, invite_link)
+    $canMail = \util\EmailSend::installationServer() !== null;
     $memberRole = (string)(\V::app()->om->findOne('Role', [ 'aid' => $project->aid, 'iname' => 'member' ])->_id ?? '');
     //the role of who is added or invited: Member at first
     $roleOptions = '';
@@ -72,12 +74,14 @@ if ($canManage) {
 	'disabled' => $closed ? ' disabled' : '',
 	'options' => $options,
 	'role' => \util\VString::insert($roleSelectTpl, [ 'attrs' => '', 'options' => $roleOptions ]),
-	'help' => $canInvite ? 'Users of the account are added now; anyone else gets an email with a link to join, valid 7 days.'
-	    : 'Users of the account are added now; only who may add users can invite new people.',
+	'help' => !$canInvite ? 'Users of the account are added now; only who may add users can invite new people.'
+	    : ($canMail ? 'Users of the account are added now; anyone else gets an email with a link to join, valid 7 days.'
+	    : 'Users of the account are added now; for anyone else you get a link to join, valid 7 days, to give them (this installation sends no email).'),
     ]);
 
     $membersJs = json_encode($memberEmails);
     $canInviteJs = $canInvite ? 'true' : 'false';
+    $inviteHowJs = $canMail ? "' by email'" : "' (a link to give)'";
     \V::app()->cs->addPageScript(<<<JS
 (function() {
     const select = document.getElementById('member-add-user');
@@ -89,7 +93,7 @@ if ($canManage) {
     new app.SelectPlus(select, {
 	searchPlaceholder: 'A name or an email address',
 	create: true,
-	createLabel: (t) => 'Invite ' + t + ' by email',
+	createLabel: (t) => 'Invite ' + t + {$inviteHowJs},
 	//an email address: not when it is a listed user's (pick them); a member's or (without User::create) a new one: greyed out, why
 	canCreate: (t, sp) => {
 	    t = t.toLowerCase();
@@ -169,7 +173,7 @@ if ($invites) {
     <td style="width: 16rem">{:role}</td>
     <td class="small text-body-secondary">{:by}until {:until}</td>
     <td class="text-end text-nowrap" style="width: 14rem">
-	<a class="btn btn-sm btn-outline-secondary me-1" href="{:resend}" data-method="post"><i class="bi bi-arrow-repeat me-1"></i>Resend</a>
+	<a class="btn btn-sm btn-outline-secondary me-1" href="{:resend}" data-method="post"{:resendConfirm}><i class="bi bi-arrow-repeat me-1"></i>{:resendLabel}</a>
 	<a class="btn btn-sm btn-outline-danger" href="{:cancel}" data-method="post" data-confirm="{:confirm}"><i class="bi bi-x-lg me-1"></i>Cancel</a>
     </td>
 </tr>
@@ -184,6 +188,8 @@ if ($invites) {
 	    'by' => $by ? 'by ' . \V::app()->html->escape($by) . ', ' : '',
 	    'until' => \V::app()->html->escape(\util\Format::datetime($inv->expires_at)),
 	    'resend' => \V::app()->createUrl('/project/member_invite_resend', $q),
+	    'resendLabel' => $canMail ? 'Resend' : 'New link',
+	    'resendConfirm' => $canMail ? '' : ' data-confirm="' . \V::app()->html->escape('A new link for ' . $inv->email . '? The one given before stops working.') . '"',
 	    'cancel' => \V::app()->createUrl('/project/member_invite_cancel', $q),
 	    'confirm' => \V::app()->html->escape('Cancel the invitation of ' . $inv->email . '?'),
 	]);
