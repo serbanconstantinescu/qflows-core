@@ -14,9 +14,7 @@
 #  - the web browser of the AI steps after the background services:
 #    scripts/setup_playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
 #  CLD: 2026-12-13T12:00:00+02:00: the plugins kept in their own repositories (PLUGIN_REPOS: none now) cloned into app/plugins/ with the app's files and turned on in
-#  plugins.json (an entry set to "enabled": false stays off); run again, those behind their origin are updated when asked (as the app's code). ITOps and SAP are in the
-#  app's repository since 0.99.1038, RegionalRO and RegionalEU since 0.99.1039 (each split into its vendors' plugins, on by default: sys::plugins lists them); an old clone
-#  of one is moved aside when the app's code is updated (retire_clones)
+#  plugins.json (an entry set to "enabled": false stays off); run again, those behind their origin are updated when asked (as the app's code)
 #
 # Run again: an app already set up keeps its settings and account (only the options are asked);
 #   what is already done is left as it is. Its code is updated from git first, when asked (only a clean working tree on its branch, fast-forward),
@@ -39,26 +37,6 @@ set -euo pipefail
 REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
 #the plugins in their own (public) repositories: <name> <repository>, cloned into app/plugins/<name>
 PLUGIN_REPOS=()
-#CLD: 2026-12-13T12:00:00+02:00: the plugins that had their own repository and are in the app's (0.99.1038: ITOps, split into its vendors' plugins, SAP; 0.99.1039:
-#RegionalRO, RegionalEU, split into theirs): <name>
-#<a plugin of the app's that tells the update brings it>. An old clone of one is moved aside (app/plugins/<name>.old-<time>, kept) before the app's update ($1: the commit it
-#goes to) when that commit has it, so git writes the app's files in its place; sys::plugins then replaces its plugins.json entry (a split one: by its vendors')
-RETIRED_REPOS=(
-    "ITOps Bitdefender"
-    "SAP SAP"
-    "RegionalRO ANAF"
-    "RegionalEU VIES"
-)
-retire_clones() {
-    local entry name marker
-    for entry in "${RETIRED_REPOS[@]}"; do
-        read -r name marker <<< "$entry"
-        [ -d "$BASE/app/plugins/$name/.git" ] || continue
-        as_user git -C "$BASE" cat-file -e "$1:app/plugins/$marker/Plugin.php" 2>/dev/null || continue
-        as_user mv "$BASE/app/plugins/$name" "$BASE/app/plugins/$name.old-$(date +%Y%m%d%H%M%S)"
-        echo "   the plugin $name is in the app's repository now: its old clone moved to app/plugins/$name.old-<time>"
-    done
-}
 BRANCH_DEFAULT="main"
 PHPV="85"
 PHP_ETC="/etc/opt/remi/php$PHPV"
@@ -254,7 +232,6 @@ update_app() {
     fi
     ask_yes OPT_UPDATE "Update the app's code: $behind new commit(s) on $branch" y
     [ "$OPT_UPDATE" -eq 1 ] || return 0
-    retire_clones "origin/$branch"
     as_user git merge -q --ff-only "origin/$branch"
     as_user git submodule update -q --init --recursive
     echo "+ $branch at $(as_user git log -1 --format='%h %s' | cut -c1-100)"
@@ -295,8 +272,7 @@ check_plugins() {
 }
 
 # the plugins cloned (missing ones) or updated (PLUGINS_UPDATE), then turned on in plugins.json when it does not name them; PLUGINS_CHANGED=1 when one was
-#CLD: 2026-11-30T22:00:00Z: those named ($@: the plugins chosen). A folder that is not a git repository nor the app's copy (ITOps before its own repository, while the app is
-#not updated) is what that copy left after the update: moved aside, the plugin cloned in its place
+#those named ($@: the plugins chosen)
 PLUGINS_CHANGED=0
 install_plugins() {
     local entry name url dir branch names=()
@@ -305,9 +281,6 @@ install_plugins() {
         [[ " $* " == *" $name "* ]] || continue
         dir="$BASE/app/plugins/$name"
         names+=("$name")
-        if [ -e "$dir" ] && [ ! -d "$dir/.git" ] && ! (cd "$BASE" && runuser -u "$APP_USER" -- git ls-files --error-unmatch "app/plugins/$name/Plugin.php" >/dev/null 2>&1); then
-            as_user mv "app/plugins/$name" "app/plugins/$name.old-$(date +%Y%m%d%H%M%S)" && echo "+ what was left in $dir moved to $dir.old-<time>"
-        fi
         if [ ! -e "$dir" ]; then
             if as_user git clone -q "$url" "app/plugins/$name"; then
                 echo "+ the plugin $name ($url) in $dir"
@@ -458,8 +431,7 @@ if [ ! -e "$BASE/ssl/ssl.crt" ] || [ "$(readlink "$BASE/ssl/ssl.crt" 2>/dev/null
     [ "$OPT_LE" -eq 0 ] || ask LE_EMAIL "Email for Let's Encrypt's notices" ""
 fi
 
-#CLD: 2026-12-13T12:00:00+02:00: the plugins of PLUGIN_REPOS chosen (their repositories cloned or updated): none now, RegionalRO and RegionalEU were asked here until
-#0.99.1039 (their vendors' plugins are in the app's repository, on by default)
+#the plugins of PLUGIN_REPOS chosen (their repositories cloned or updated): none now
 PLUGINS_CHOSEN=()
 [ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || [ ! -d "$BASE/app" ] || check_plugins "${PLUGINS_CHOSEN[@]}"
 
@@ -566,7 +538,7 @@ id "$APP_USER" >/dev/null 2>&1 || echo "  - create the user $APP_USER (home $BAS
 if [ "${#PLUGINS_CHOSEN[@]}" -gt 0 ]; then
     missing_plugins=()
     for name in "${PLUGINS_CHOSEN[@]}"; do
-        [ -d "$BASE/app/plugins/$name/.git" ] || (cd "$BASE" 2>/dev/null && runuser -u "$APP_USER" -- git ls-files --error-unmatch "app/plugins/$name/Plugin.php" >/dev/null 2>&1) || missing_plugins+=("$name")
+        [ -d "$BASE/app/plugins/$name/.git" ] || missing_plugins+=("$name")
     done
     [ "${#missing_plugins[@]}" -eq 0 ] || echo "  - clone the plugins $(IFS=,; echo "${missing_plugins[*]}" | sed 's/,/, /g') into $BASE/app/plugins"
     [ "${#PLUGINS_UPDATE[@]}" -eq 0 ] || echo "  - update the plugins $(IFS=,; echo "${PLUGINS_UPDATE[*]}" | sed 's/,/, /g')"

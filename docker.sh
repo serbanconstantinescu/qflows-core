@@ -8,8 +8,7 @@
 #the options as name=value, saying what they choose (--mail=mailpit|host-haraka, --browser=yes|no, --code=image|working-tree); docker.sh help lists the commands and options.
 #docker compose itself works as well (from docker/: COMPOSE_FILE is in .env). Run as a user of the docker group (or root).
 #CLD: 2026-11-30T22:00:00Z: --plugins=<list> clones plugins kept in their own (public) repositories into the image (PLUGINS: their names, repositories) and turns them on
-#(CLD: 2026-12-13T12:00:00+02:00: itops gone: the IT products' steps are plugins in the app's repository since 0.99.1038, regional-ro and regional-eu since 0.99.1039: one
-#per vendor, on by default; PLUGINS empty, an update builds the image without them); demo / demo-delete
+#(none offered now: the app's own plugins are in its repository, on by default); demo / demo-delete
 #run demo::create / demo::delete in the app container, their options passed on (with Mailpit: its emails kept, --keep-emails)
 
 set -euo pipefail
@@ -21,8 +20,7 @@ trap 'rm -rf "${FETCH_TMP:-}"' EXIT
 DOCKER_DIR="$SELF_DIR/docker"
 ENV_FILE="$DOCKER_DIR/.env"
 REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
-# the plugins --plugins can add: option name => the plugin's name, its repository
-#CLD: 2026-12-13T12:00:00+02:00: none now (RegionalRO and RegionalEU are in the app's repository since 0.99.1039, as their vendors' plugins)
+# the plugins --plugins can add: option name => the plugin's name, its repository (none now)
 declare -A PLUGINS=()
 #the ones on by default (a new .env, or one from before the plugins' setting); their order (the associative array has none)
 PLUGINS_DEFAULT=none
@@ -265,7 +263,7 @@ in_list() {
 }
 
 #CLD: 2026-11-30T22:00:00Z: the image's plugins (QFLOWS_PLUGINS) again from the ones turned on (NFN_PLUGINS) and PLUGINS' repositories, for update (one no longer in
-#PLUGINS, e.g. ITOps since 0.99.1038, RegionalRO and RegionalEU since 0.99.1039, left out of the build); an .env without NFN_PLUGINS (made before the plugins' setting) is left as it is
+#PLUGINS left out of the build); an .env without NFN_PLUGINS (made before the plugins' setting) is left as it is
 plugins_from_env() {
     local opt name url build=""
     grep -q '^NFN_PLUGINS=' "$ENV_FILE" || return 0

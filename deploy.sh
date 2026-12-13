@@ -4,9 +4,7 @@
 #plugin's own repository when it has it, tc-lib-pdf when it is missing (scripts/tc-lib-pdf.sh), the new indexes, the data migrations (sys::migrate), the role of Haraka's
 #MongoDB user (haraka_role), then PHP-FPM and the daemon restarted.
 #CLD: 2026-12-13T12:00:00+02:00: run asks about the plugins of their own public repositories (PLUGIN_REPOS; none now): cloned ones updated with the app (asked, on
-#by default), missing ones cloned into app/plugins/ and turned on in plugins.json (asked, off by default); without a terminal the defaults, nothing asked.
-#ITOps and SAP are in the app's repository since 0.99.1038, RegionalRO and RegionalEU since 0.99.1039 (each split into its vendors' plugins): an old clone of one is
-#moved aside before the app's update (retire_clones), sys::plugins lists them
+#by default), missing ones cloned into app/plugins/ and turned on in plugins.json (asked, off by default); without a terminal the defaults, nothing asked
 #The repositories are fetched first and only fast-forwarded, so a remote that cannot be reached or a local commit stops it before anything changes.
 #CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository added to plugins.json when it does not name them (sys::plugins)
 #Every step can be run again: after a failure, fix it and run it again.
@@ -24,26 +22,6 @@ PLUGIN="$BASE/app/plugins/MultiTenant"
 DAEMON=qflows-daemon
 #the plugins in their own (public) repositories: <name> <repository> <what it has>, in app/plugins/<name>
 PLUGIN_REPOS=()
-#CLD: 2026-12-13T12:00:00+02:00: the plugins that had their own repository and are in the app's (0.99.1038: ITOps, split into its vendors' plugins, SAP; 0.99.1039:
-#RegionalRO, RegionalEU, split into theirs): <name>
-#<a plugin of the app's that tells the update brings it>. An old clone of one is moved aside (app/plugins/<name>.old-<time>, kept) before the app's update ($1: the commit it
-#goes to) when that commit has it, so git writes the app's files in its place; sys::plugins then replaces its plugins.json entry (a split one: by its vendors')
-RETIRED_REPOS=(
-    "ITOps Bitdefender"
-    "SAP SAP"
-    "RegionalRO ANAF"
-    "RegionalEU VIES"
-)
-retire_clones() {
-    local entry name marker
-    for entry in "${RETIRED_REPOS[@]}"; do
-        read -r name marker <<< "$entry"
-        [ -d "$BASE/app/plugins/$name/.git" ] || continue
-        as_user git -C "$BASE" cat-file -e "$1:app/plugins/$marker/Plugin.php" 2>/dev/null || continue
-        as_user mv "$BASE/app/plugins/$name" "$BASE/app/plugins/$name.old-$(date +%Y%m%d%H%M%S)"
-        echo "   the plugin $name is in the app's repository now: its old clone moved to app/plugins/$name.old-<time>"
-    done
-}
 #the plugins of PLUGIN_REPOS updated with the app (cloned ones) and the ones cloned (missing ones): ask_plugins, or every cloned one for status
 PLUGINS_UPDATE=()
 PLUGINS_ADD=()
@@ -92,9 +70,8 @@ ask_plugins() {
         if [ -e "$BASE/app/plugins/$name/.git" ]; then
             ask_yes yes "Update the plugin $name ($what)" y
             [ "$yes" -eq 0 ] || PLUGINS_UPDATE+=("$name")
-        #CLD: 2026-11-30T22:00:00Z: missing, or the copy the app's repository had (ITOps before its own repository: the update removes it): added, by default when plugins.json
-        #has it on
-        elif [ ! -e "$BASE/app/plugins/$name" ] || as_user git -C "$BASE" ls-files --error-unmatch "app/plugins/$name/Plugin.php" >/dev/null 2>&1; then
+        #missing: added, by default when plugins.json has it on
+        elif [ ! -e "$BASE/app/plugins/$name" ]; then
             ask_yes yes "Add the plugin $name ($what)" "$(plugin_on "$name" && echo y || echo n)"
             [ "$yes" -eq 0 ] || PLUGINS_ADD+=("$name")
         else
@@ -118,11 +95,6 @@ add_plugins() {
         read -r name url what <<< "$entry"
         [[ " ${PLUGINS_ADD[*]} " == *" $name "* ]] || continue
         echo "== the plugin $name: $url"
-        #CLD: 2026-11-30T22:00:00Z: what the app's copy left (files git did not remove, e.g. ones not in it): moved aside, the clone takes the folder
-        if [ -e "$BASE/app/plugins/$name" ]; then
-            as_user mv "$BASE/app/plugins/$name" "$BASE/app/plugins/$name.old-$(date +%Y%m%d%H%M%S)"
-            echo "   what was left in app/plugins/$name moved to app/plugins/$name.old-<time>"
-        fi
         as_user git clone -q "$url" "$BASE/app/plugins/$name"
         echo "   now: $(show_commit "$BASE/app/plugins/$name" HEAD)"
     done
@@ -234,7 +206,7 @@ status() {
         echo "  remote: $(show_commit "$repo" '@{u}')"
         local_commits "$repo"
     done < <(repos)
-    #CLD: 2026-11-30T22:00:00Z: the plugins of PLUGIN_REPOS not cloned (a copy the app's repository had, ITOps before its own repository: run replaces it), as the cloned ones above
+    #the plugins of PLUGIN_REPOS not cloned, as the cloned ones above
     for entry in "${PLUGIN_REPOS[@]}"; do
         [ -e "$BASE/app/plugins/${entry%% *}/.git" ] || echo "$BASE/app/plugins/${entry%% *}: not added (run adds it when asked)"
     done
@@ -271,7 +243,6 @@ run() {
         fi
     done < <(repos)
 
-    retire_clones '@{u}'
     while read -r repo; do
         echo "== $repo: $(show_commit "$repo" HEAD)"
         as_user git -C "$repo" merge --ff-only -q '@{u}'
