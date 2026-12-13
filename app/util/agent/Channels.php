@@ -2,10 +2,10 @@
 
 /*
     where an agent's answers go when the conversation is not on a chat page: an email (threaded: In-Reply-To, References, its address to reply to), or
-    (CLD: 2026-12-13T12:00:00+02:00) the channel of the trigger that started it, by its reply(): Teams (NodeTriggerTeams), Slack (NodeTriggerSlack).
+    (CLD: 2026-12-13T12:00:00+02:00) the channel of the trigger that started it, by its reply(): Teams, Slack (their plugins' NodeTriggerTeams, NodeTriggerSlack).
     The chat pages read the messages themselves (models\agent\AgentConversation).
     Channels::$sink: the check suite takes what would be sent (fn(kind, data) => what the call answers), so nothing leaves and no job reaches a running daemon;
-    the triggers' reply() and NodeTriggerTeams::graph use it too
+    the triggers' reply() and the Microsoft plugin's NodeTriggerTeams::graph use it too
 */
 
 namespace util\agent;

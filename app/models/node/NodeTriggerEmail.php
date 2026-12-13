@@ -233,7 +233,7 @@ class NodeTriggerEmail extends \models\wf\WfNode {
 	\V::app()->om->updateOne('AgentConversation', [ '_id' => $conv['_id'], 'aid' => $conv['aid'] ], [ '$set' => [ 'mail' => $mail ] ] + ($own !== '' ? [ '$push' => [ 'refs' => [ '$each' => [ $own ], '$slice' => -$C::MAX_REFS ] ] ] : []));
 	//the refs just pushed: the answer's In-Reply-To
 	$conv = $C::read($conv['_id'], $conv['aid']);
-	$text = trim((string)($msg['text'] ?? '')) !== '' ? (string)$msg['text'] : \models\node\NodeAppOutlookMail::htmlToText((string)($msg['html'] ?? ''));
+	$text = trim((string)($msg['text'] ?? '')) !== '' ? (string)$msg['text'] : \util\HtmlSafe::toText((string)($msg['html'] ?? ''));
 	$text = \util\EmailHtml::withoutQuote($text);
 	$seq = $C::addMessage($conv, 'user', [ 'text' => mb_substr($text, 0, $C::MAX_MESSAGE) ]);
 	$input = is_array($exe->input) ? $exe->input : [];

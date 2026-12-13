@@ -271,28 +271,6 @@ class SysObjects {
 		'class' => 'models\credential\CredentialGoogleDocs',
 		'variant-of' => 'Credential',
 	    ],
-	    //the Microsoft credentials (Microsoft 365 Mail over IMAP, and the Microsoft Graph ones: Outlook Mail, Outlook Calendar, OneDrive & SharePoint, Teams), core for every
-	    //account
-	    'CredentialMicrosoftMail' => [
-		'class' => 'models\credential\CredentialMicrosoftMail',
-		'variant-of' => 'Credential',
-	    ],
-	    'CredentialMicrosoftOutlook' => [
-		'class' => 'models\credential\CredentialMicrosoftOutlook',
-		'variant-of' => 'Credential',
-	    ],
-	    'CredentialMicrosoftCalendar' => [
-		'class' => 'models\credential\CredentialMicrosoftCalendar',
-		'variant-of' => 'Credential',
-	    ],
-	    'CredentialMicrosoftFiles' => [
-		'class' => 'models\credential\CredentialMicrosoftFiles',
-		'variant-of' => 'Credential',
-	    ],
-	    'CredentialMicrosoftTeams' => [
-		'class' => 'models\credential\CredentialMicrosoftTeams',
-		'variant-of' => 'Credential',
-	    ],
 	    //an FTP / FTPS / SFTP server and a key to decrypt files with (the FTP / SFTP step)
 	    'CredentialFtp' => [
 		'class' => 'models\credential\CredentialFtp',
@@ -324,19 +302,9 @@ class SysObjects {
 		'class' => 'models\credential\CredentialOdbc',
 		'variant-of' => 'Credential',
 	    ],
-	    //CLD: 2026-11-26T01:00:00+02:00: a Microsoft Entra ID tenant's app (the Entra ID steps and change trigger), core for every account
-	    'CredentialEntra' => [
-		'class' => 'models\credential\CredentialEntra',
-		'variant-of' => 'Credential',
-	    ],
 	    //CLD: 2026-11-25T18:00:00+02:00: an S3 storage account, Amazon S3 or S3-compatible (the S3 steps and object trigger), core for every account
 	    'CredentialS3' => [
 		'class' => 'models\credential\CredentialS3',
-		'variant-of' => 'Credential',
-	    ],
-	    //CLD: 2026-11-25T14:00:00+02:00: a Slack workspace's app (the Slack steps and message trigger), core for every account
-	    'CredentialSlack' => [
-		'class' => 'models\credential\CredentialSlack',
 		'variant-of' => 'Credential',
 	    ],
 	    //CLD: 2026-11-21T21:00:00+02:00: servers the SSH and Windows steps run commands on, core for every account
@@ -620,27 +588,6 @@ class SysObjects {
 		'class' => 'models\node\NodeAppGoogleDocs',
 		'wfNode' => 'app::google-docs',
 	    ],
-	    //the Microsoft steps (Outlook Mail, Outlook Calendar, OneDrive / SharePoint, Excel, Teams), core for every account
-	    'NodeAppOutlookMail' => [
-		'class' => 'models\node\NodeAppOutlookMail',
-		'wfNode' => 'app::outlook-mail',
-	    ],
-	    'NodeAppOutlookCalendar' => [
-		'class' => 'models\node\NodeAppOutlookCalendar',
-		'wfNode' => 'app::outlook-calendar',
-	    ],
-	    'NodeAppOneDrive' => [
-		'class' => 'models\node\NodeAppOneDrive',
-		'wfNode' => 'app::onedrive',
-	    ],
-	    'NodeAppExcel' => [
-		'class' => 'models\node\NodeAppExcel',
-		'wfNode' => 'app::excel',
-	    ],
-	    'NodeAppTeams' => [
-		'class' => 'models\node\NodeAppTeams',
-		'wfNode' => 'app::teams',
-	    ],
     'NodeTriggerForm' => [
 		'class' => 'models\node\NodeTriggerForm',
 		'wfNode' => 'trigger::form',
@@ -654,36 +601,9 @@ class SysObjects {
 		'class' => 'models\node\NodeTriggerChat',
 		'wfNode' => 'trigger::chat',
 	    ],
-	    'NodeTriggerTeams' => [
-		'class' => 'models\node\NodeTriggerTeams',
-		'wfNode' => 'trigger::teams',
-		'channel' => 'teams',
-	    ],
 	    'NodeAppChatReply' => [
 		'class' => 'models\node\NodeAppChatReply',
 		'wfNode' => 'app::chatreply',
-	    ],
-	    //CLD: 2026-11-26T01:00:00+02:00: Entra ID (Users, Groups, Access, API; NodeAppEntra their base; the change trigger: delta queries on a schedule, or Graph's notifications at /entra/<token>), core for every account
-	    'NodeAppEntraUsers' => [
-		'class' => 'models\node\NodeAppEntraUsers',
-		'wfNode' => 'app::entra-users',
-	    ],
-	    'NodeAppEntraGroups' => [
-		'class' => 'models\node\NodeAppEntraGroups',
-		'wfNode' => 'app::entra-groups',
-	    ],
-	    'NodeAppEntraAccess' => [
-		'class' => 'models\node\NodeAppEntraAccess',
-		'wfNode' => 'app::entra-access',
-	    ],
-	    'NodeAppEntraApi' => [
-		'class' => 'models\node\NodeAppEntraApi',
-		'wfNode' => 'app::entra-api',
-	    ],
-	    'NodeTriggerEntra' => [
-		'class' => 'models\node\NodeTriggerEntra',
-		'wfNode' => 'trigger::entra',
-		'endpoint' => 'entra',
 	    ],
 	    //CLD: 2026-11-25T18:00:00+02:00: S3 storage (Objects, Links, Buckets, API; NodeAppS3 their base; the object trigger: polling, or S3's event notifications through SNS at /s3/<token>), core for every account
 	    'NodeAppS3Objects' => [
@@ -706,33 +626,6 @@ class SysObjects {
 		'class' => 'models\node\NodeTriggerS3',
 		'wfNode' => 'trigger::s3',
 		'endpoint' => 's3',
-	    ],
-	    //CLD: 2026-11-25T14:00:00+02:00: Slack (one step per area, NodeAppSlack their base; the message trigger: an agent conversation, events at /slack/<token> or polling), core for every account
-	    'NodeAppSlackMessages' => [
-		'class' => 'models\node\NodeAppSlackMessages',
-		'wfNode' => 'app::slack-messages',
-	    ],
-	    'NodeAppSlackChannels' => [
-		'class' => 'models\node\NodeAppSlackChannels',
-		'wfNode' => 'app::slack-channels',
-	    ],
-	    'NodeAppSlackUsers' => [
-		'class' => 'models\node\NodeAppSlackUsers',
-		'wfNode' => 'app::slack-users',
-	    ],
-	    'NodeAppSlackFiles' => [
-		'class' => 'models\node\NodeAppSlackFiles',
-		'wfNode' => 'app::slack-files',
-	    ],
-	    'NodeAppSlackApi' => [
-		'class' => 'models\node\NodeAppSlackApi',
-		'wfNode' => 'app::slack-api',
-	    ],
-	    'NodeTriggerSlack' => [
-		'class' => 'models\node\NodeTriggerSlack',
-		'wfNode' => 'trigger::slack',
-		'endpoint' => 'slack',
-		'channel' => 'slack',
 	    ],
 	    //Run a workflow (starts a workflow that starts with Called by a workflow; waits for its outputs, or continues)
 	    'NodeAppWorkflow' => [

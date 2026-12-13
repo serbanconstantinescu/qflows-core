@@ -25,7 +25,7 @@ class Setup {
     //CLD: 2026-12-13T12:00:00+02:00: the plugins kept in the core's repository (app/plugins/<Name>), listed in plugins.json by default (listPlugins); the plugins of
     //their own repositories (MultiTenant, RegionalRO, RegionalEU, ITOps, SAP) are listed by install.sh, deploy.sh and docker.sh when cloned. One per vendor: its steps, credentials,
     //triggers and checks (in the step picker in this order, after the core's)
-    const PLUGINS = [ 'Amazon', 'Atlassian', 'Brevo', 'GitHub', 'GitLab', 'HubSpot', 'Infobip', 'Mailjet', 'Nextcloud', 'Okta', 'Salesforce', 'Shopify', 'Yousign', 'Zendesk' ];
+    const PLUGINS = [ 'Amazon', 'Atlassian', 'Brevo', 'GitHub', 'GitLab', 'HubSpot', 'Infobip', 'Mailjet', 'Microsoft', 'Nextcloud', 'Okta', 'Salesforce', 'Shopify', 'Slack', 'Yousign', 'Zendesk' ];
 
     const PHP_MIN = '8.1.0';
     //the mongo-php-library in app/pkgs needs this driver

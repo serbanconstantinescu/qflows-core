@@ -15,7 +15,7 @@
 namespace commands;
 
 class CheckCommand extends \sys\BaseController {
-    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'gdrive', 'gsheets', 'gmail', 'gcalendar', 'gdocs', 'microsoft', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 'slack', 's3', 'entra', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns' ];
+    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'gdrive', 'gsheets', 'gmail', 'gcalendar', 'gdocs', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns' ];
     //not run unless named in --only (demo: an account made and deleted, public services called)
     const SLOW = [ 'steps', 'demo' ];
 
@@ -1364,7 +1364,7 @@ class CheckCommand extends \sys\BaseController {
 	$this->check('Gmail: file ids (one, commas, a list, file objects)', [ [ 'a' ], [ 'a', 'b' ], [ 'a', 'b' ], [ 'f1' ] ],
 	    [ \models\File::idsOf('a'), \models\File::idsOf(' a, b ,a'), \models\File::idsOf([ 'a', 'b' ]), \models\File::idsOf([ 'id' => 'f1', 'filename' => 'x.pdf' ]) ]);
 	$this->check('Gmail: the query string (lists repeated)', '?q=from%3Aa%20b&labelIds=INBOX&labelIds=Label_1', $G::queryString([ 'q' => 'from:a b', 'labelIds' => [ 'INBOX', 'Label_1' ] ]));
-	$this->check('Gmail: HTML to text (links, paragraphs, scripts out)', "Hi Ana\n\nSee site (https://x.ro) & more", $G::htmlToText('<style>p{}</style><p>Hi <b>Ana</b></p><p>See <a href="https://x.ro">site</a> &amp; more</p>'));
+	$this->check('Gmail: HTML to text (links, paragraphs, scripts out)', "Hi Ana\n\nSee site (https://x.ro) & more", \util\HtmlSafe::toText('<style>p{}</style><p>Hi <b>Ana</b></p><p>See <a href="https://x.ro">site</a> &amp; more</p>'));
 
 	$fid = \models\File::createFromString('raport ș.csv', "a,b\n1,2\n", [ 'metadata' => [ 'project' => $this->project->_id, 'aid' => $this->account->_id, 'source' => 'check' ] ]);
 	try {
@@ -1566,143 +1566,6 @@ class CheckCommand extends \sys\BaseController {
 		[ $exe?->state, $exe?->getVariable('route'), $exe?->getVariable('doc', 'unset'), self::logLine($exe, 'Google Docs read: ') !== null ]);
 	} finally {
 	    $cred->delete();
-	}
-    }
-
-    //the Microsoft steps: the steps and credentials registered, the helpers (Graph queries and errors, addresses, ids, drives
-    //and items, times, cells), the settings refused, and a call of each step with a made-up token (Graph refuses it: the `error` output, the variable null, the error logged)
-    private function suiteMicrosoft() {
-	$n = [ self::class, 'node' ];
-	$e = [ self::class, 'edge' ];
-	$om = \V::app()->om;
-	$ns = '\\models\\node\\';
-	$M = $ns . 'NodeAppMicrosoft';
-	$mail = $ns . 'NodeAppOutlookMail';
-	$cal = $ns . 'NodeAppOutlookCalendar';
-	$drive = $ns . 'NodeAppOneDrive';
-	$xl = $ns . 'NodeAppExcel';
-	$teams = $ns . 'NodeAppTeams';
-	$all = \models\wf\WfNode::getAll();
-	$this->check('Microsoft: the step types, an `error` output when chosen', [ true, true, true, true, true, [ 'success', 'error' ] ],
-	    [ isset($all['app::outlook-mail']), isset($all['app::outlook-calendar']), isset($all['app::onedrive']), isset($all['app::excel']), isset($all['app::teams']),
-		$mail::outLabelsFor([ 'onError' => 'output' ]) ]);
-	$this->check('Microsoft: the credentials and what they provide (Microsoft 365 Mail: IMAP, still)', [ [ 'imap' ], [ 'msmail', 'http' ], [ 'mscalendar', 'http' ],
-	    [ 'msfiles', 'msexcel', 'http' ], [ 'msteams', 'http' ] ], array_map(fn($c) => \V::app()->om->getObjectClass($c)::$provides ?? null,
-	    [ 'CredentialMicrosoftMail', 'CredentialMicrosoftOutlook', 'CredentialMicrosoftCalendar', 'CredentialMicrosoftFiles', 'CredentialMicrosoftTeams' ]));
-	$this->check('Microsoft: the Graph scopes (User.Read + the permissions, on graph.microsoft.com)', 'https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/Mail.Send',
-	    \models\credential\CredentialMicrosoftOutlook::serviceScope());
-	$this->check('Microsoft: every step has its settings and a variable for each operation', [ true, true, true, true, true ], array_map(function($c) {
-	    $keys = array_column($c::configSchema(), 'key');
-	    foreach(array_keys($c::OPERATIONS) as $op) {
-		if (empty($c::outputVariables([ 'operation' => $op ])[$c::$defaultVariable]['type']))
-		    return "{$op}: no variable";
-	    }
-	    return in_array('credential', $keys, true) && in_array('operation', $keys, true) && in_array('onError', $keys, true);
-	}, [ $mail, $cal, $drive, $xl, $teams ]));
-
-	//helpers
-	$this->check('Microsoft: the query string ($ names kept, empty left out, booleans)', '?$select=id%2Cname&$top=5&x=true', $M::queryString([ '$select' => 'id,name', '$top' => 5, '$filter' => '', 'x' => true ]));
-	$this->check('Microsoft: Graph\'s errors (message and code; code only; none)', [ 'HTTP status 401: Access token is empty. (InvalidAuthenticationToken)', 'HTTP status 404: itemNotFound', 'HTTP status 500' ], [
-	    $M::errorText(401, [ 'error' => [ 'code' => 'InvalidAuthenticationToken', 'message' => 'Access token is empty.' ] ], 'HTTP status 401'),
-	    $M::errorText(404, [ 'error' => [ 'code' => 'itemNotFound' ] ], 'HTTP status 404'), $M::errorText(500, null, 'HTTP status 500') ]);
-	$this->check('Microsoft: recipients (text, names, a list of objects; doubles once)', [ [ 'emailAddress' => [ 'address' => 'a@x.ro' ] ], [ 'emailAddress' => [ 'address' => 'b@y.com' ] ] ],
-	    $M::recipients('a@x.ro; "B, Jr." <b@y.com>, a@x.ro'));
-	$this->check('Microsoft: addresses of recipients, ids (base64 encoded in a path; refused)', [ [ 'a@x.ro' ], 'AAMk%2Fx%2B%3D', 'refused' ], [ $M::addressesOf([ [ 'emailAddress' => [ 'address' => 'a@x.ro' ] ], [] ]),
-	    $M::graphId('AAMk/x+=', 'message'), (function() use ($M) { try { $M::graphId('a b', 'message'); return 'accepted'; } catch (\RuntimeException $ex) { return 'refused'; } })() ]);
-
-	$this->check('OneDrive: SharePoint sites (a site, a team site with a library path, the root site; not SharePoint refused)', [ [ 'contoso.sharepoint.com', '/sites/Team' ],
-	    [ 'contoso.sharepoint.com', '/teams/Sales%20EU' ], [ 'contoso.sharepoint.com', '/' ], 'refused' ], [ $drive::siteOf('https://contoso.sharepoint.com/sites/Team'),
-	    $drive::siteOf('https://Contoso.sharepoint.com/teams/Sales%20EU/Shared%20Documents/x.xlsx'), $drive::siteOf('https://contoso.sharepoint.com/'),
-	    (function() use ($drive) { try { $drive::siteOf('https://example.com/sites/x'); return 'accepted'; } catch (\RuntimeException $ex) { return 'refused'; } })() ]);
-	$this->check('OneDrive: paths (names encoded, the top, .. refused), the token of a sharing link', [ '/Rapoarte%202026/a%2Bb.xlsx', '', 'refused', 'u!aHR0cHM6Ly8xZHJ2Lm1zL3gvcw' ], [
-	    $drive::encodePath('/Rapoarte 2026//a+b.xlsx'), $drive::encodePath('/'), (function() use ($drive) { try { $drive::encodePath('/a/../b'); return 'accepted'; } catch (\RuntimeException $ex) { return 'refused'; } })(),
-	    $drive::shareToken('https://1drv.ms/x/s') ]);
-	$this->check('OneDrive: a drive item (its path in the drive, a folder)', [ '/Reports/2026.xlsx', false, true, 3 ], [
-	    $drive::itemOf([ 'id' => '1', 'name' => '2026.xlsx', 'file' => [ 'mimeType' => 'x' ], 'parentReference' => [ 'path' => '/drive/root:/Reports' ] ])['path'],
-	    $drive::itemOf([ 'name' => 'a', 'file' => [] ])['isFolder'], $drive::itemOf([ 'name' => 'b', 'folder' => [ 'childCount' => 3 ] ])['isFolder'],
-	    $drive::itemOf([ 'name' => 'b', 'folder' => [ 'childCount' => 3 ] ])['childCount'] ]);
-
-	$tz = new \DateTimeZone('Europe/Bucharest');
-	$this->check('Outlook Calendar: times (a duration; all day: midnights, the end day included; an end before the start refused)', [
-	    [ [ 'dateTime' => '2026-10-21T14:00:00', 'timeZone' => 'Europe/Bucharest' ], [ 'dateTime' => '2026-10-21T15:30:00', 'timeZone' => 'Europe/Bucharest' ] ],
-	    [ [ 'dateTime' => '2026-10-21T00:00:00', 'timeZone' => 'Europe/Bucharest' ], [ 'dateTime' => '2026-10-23T00:00:00', 'timeZone' => 'Europe/Bucharest' ] ], 'refused' ], [
-	    $cal::times('2026-10-21 14:00', '', false, 90, $tz), $cal::times('2026-10-21 10:00', '2026-10-22', true, 60, $tz),
-	    (function() use ($cal, $tz) { try { $cal::times('2026-10-21 14:00', '2026-10-21 13:00', false, 60, $tz); return 'accepted'; } catch (\RuntimeException $ex) { return 'refused'; } })() ]);
-	$this->check('Outlook Calendar: Graph\'s times read (UTC -> the step\'s zone; fractions of a second)', '2026-10-21T17:00:00+03:00',
-	    $cal::isoOf([ 'dateTime' => '2026-10-21T14:00:00.0000000', 'timeZone' => 'UTC' ], $tz));
-	$ev = $cal::eventOf([ 'id' => 'e1', 'subject' => 'Off', 'isAllDay' => true, 'start' => [ 'dateTime' => '2026-10-21T00:00:00.0000000', 'timeZone' => 'Europe/Bucharest' ],
-	    'end' => [ 'dateTime' => '2026-10-23T00:00:00.0000000', 'timeZone' => 'Europe/Bucharest' ], 'body' => [ 'contentType' => 'html', 'content' => '<p>Hi <b>all</b></p>' ],
-	    'onlineMeeting' => [ 'joinUrl' => 'https://teams.microsoft.com/l/x' ], 'attendees' => [ [ 'emailAddress' => [ 'address' => 'a@x.ro', 'name' => 'A' ], 'status' => [ 'response' => 'accepted' ], 'type' => 'required' ] ] ], $tz);
-	$this->check('Outlook Calendar: an all-day event (dates, the last day), its description as text, the Teams link, the attendees', [ '2026-10-21', '2026-10-22', 'Hi all', 'https://teams.microsoft.com/l/x', 'accepted' ],
-	    [ $ev['start'], $ev['end'], $ev['description'], $ev['teamsLink'], $ev['attendees'][0]['response'] ?? null ]);
-
-	$m = $mail::messageOf([ 'id' => 'm1', 'subject' => 'Factură', 'from' => [ 'emailAddress' => [ 'address' => 'a@x.ro', 'name' => 'Ana' ] ], 'toRecipients' => [ [ 'emailAddress' => [ 'address' => 'b@y.com' ] ] ],
-	    'internetMessageId' => '<abc@x>', 'body' => [ 'contentType' => 'html', 'content' => '<style>p{}</style><p>See <a href="https://x.ro">site</a> &amp; more</p>' ], 'isRead' => false, 'categories' => [ 'Red' ] ]);
-	$this->check('Outlook Mail: a message (sender, recipients, Message-ID without < >, the HTML body as text, unread, categories)', [ 'a@x.ro', 'Ana', [ 'b@y.com' ], 'abc@x', 'See site (https://x.ro) & more', false, [ 'Red' ] ],
-	    [ $m['from'], $m['from_name'], $m['to'], $m['message_id'], $m['text'], $m['is_read'], $m['categories'] ]);
-	$this->check('Teams: a message sent (its HTML as text)', [ 'x1', "Line 1\nLine 2" ], array_values(array_intersect_key($teams::messageOf([ 'id' => 'x1', 'body' => [ 'contentType' => 'html', 'content' => 'Line 1<br>Line 2' ] ]), [ 'id' => 1, 'text' => 1 ])));
-
-	$this->check('Excel: addresses (the cells of an address, bounds; a single cell)', [ 'A1:D20', [ 0, 1, 3, 20 ], [ 1, 2, 1, 2 ], 'B2' ],
-	    [ $xl::cellsOf("'My sheet'!A1:D20"), $xl::bounds('A1:D20'), $xl::bounds('b2'), $xl::cellsOf('B2') ]);
-	$this->check('Excel: an empty worksheet, empty rows at the end left out', [ true, false, [ [ 'a' ] ] ], [ $xl::isEmptyRange([ 'values' => [ [ '' ] ] ]), $xl::isEmptyRange([ 'values' => [ [ 'x' ] ] ]),
-	    $xl::trimEmpty([ [ 'a' ], [ '', null ], [ '' ] ]) ]);
-	$this->check('SheetRows: column names and positions (A, Z, AA, XFD; not a column)', [ 0, 25, 26, 16383, 'XFD', -1 ], [ \util\SheetRows::columnIndex('A'), \util\SheetRows::columnIndex('z'),
-	    \util\SheetRows::columnIndex('AA'), \util\SheetRows::columnIndex('XFD'), \util\SheetRows::columnName(16383), \util\SheetRows::columnIndex('A1') ]);
-	$this->check('SheetRows: objects matched to a header (a new column added)', [ [ 'Name', 'Qty', 'Note' ], [ [ 'a', 1, null ], [ 'b', null, 'x' ] ] ],
-	    \util\SheetRows::matrixFor([ [ 'Name' => 'a', 'Qty' => 1 ], [ 'Name' => 'b', 'Note' => 'x' ] ], [ 'Name', 'Qty' ], true));
-
-	//settings and runs: one credential of each kind with a made-up token (Graph refuses it)
-	$creds = [];
-	try {
-	    foreach([ 'CredentialMicrosoftOutlook', 'CredentialMicrosoftCalendar', 'CredentialMicrosoftFiles', 'CredentialMicrosoftTeams' ] as $variant) {
-		$c = $om->create($variant, [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'name' => "Check: {$variant} " . uniqid(), 'clientId' => 'x', 'clientSecret' => 'y', 'tenant' => 'common' ]);
-		$c->access_token = 'made-up';
-		$c->refresh_token = 'made-up';
-		$c->expires_at = time() + 3600;
-		if (!$c->save()) {
-		    $this->fail("Microsoft: the credential {$variant} was not saved: " . json_encode($c->errors()));
-		    return;
-		}
-		$creds[$variant] = (string)$c->_id;
-	    }
-	    $refused = fn($type, $name, $config, $cred) => implode(' | ', $this->errorsOf("ms {$name}", [ $n('m', 'trigger::manual'), $n('s', $type, $config + [ 'credential' => $cred ]), $e('e1', 'm', 's') ]));
-	    $mc = $creds['CredentialMicrosoftOutlook'];
-	    $this->check('Outlook Mail: valid (send; a reply needs no recipient or subject; a draft no recipient; search)', [ '', '', '', '' ], [
-		$refused('app::outlook-mail', 'send', [ 'to' => 'a@x.ro', 'subject' => 'Hi' ], $mc), $refused('app::outlook-mail', 'reply', [ 'replyTo' => '{{ m.id }}' ], $mc),
-		$refused('app::outlook-mail', 'draft', [ 'operation' => 'draft', 'subject' => 'Hi' ], $mc), $refused('app::outlook-mail', 'search', [ 'operation' => 'search' ], $mc) ]);
-	    $this->check('Outlook Mail refused: no recipients / subject, modify changing nothing, another kind of credential', [ true, true, true, true ], [
-		str_contains($refused('app::outlook-mail', 'noto', [ 'subject' => 'Hi' ], $mc), 'To: required'), str_contains($refused('app::outlook-mail', 'nosubject', [ 'to' => 'a@x.ro' ], $mc), 'Subject: required'),
-		str_contains($refused('app::outlook-mail', 'modify', [ 'operation' => 'modify', 'messageId' => 'abc' ], $mc), 'choose what to change'),
-		str_contains($refused('app::outlook-mail', 'cred', [ 'operation' => 'folders' ], $creds['CredentialMicrosoftTeams']), 'choose an Outlook Mail credential') ]);
-	    $this->check('Outlook Calendar refused: an unknown time zone, an update changing nothing', [ true, true ], [
-		str_contains($refused('app::outlook-calendar', 'tz', [ 'timeZone' => 'Mars/Base' ], $creds['CredentialMicrosoftCalendar']), 'Time zone: unknown'),
-		str_contains($refused('app::outlook-calendar', 'upd', [ 'operation' => 'update', 'eventId' => 'e1' ], $creds['CredentialMicrosoftCalendar']), 'at least one setting') ]);
-	    $this->check('OneDrive refused: a text without a name, a move without a folder or name, sharing with nobody; Excel: no workbook', [ true, true, true, true ], [
-		str_contains($refused('app::onedrive', 'up', [ 'operation' => 'upload', 'source' => 'text' ], $creds['CredentialMicrosoftFiles']), 'Name: required'),
-		str_contains($refused('app::onedrive', 'mv', [ 'operation' => 'move', 'itemId' => '/a.txt' ], $creds['CredentialMicrosoftFiles']), 'give a folder or a new name'),
-		str_contains($refused('app::onedrive', 'sh', [ 'operation' => 'share', 'itemId' => '/a.txt', 'shareWith' => 'people' ], $creds['CredentialMicrosoftFiles']), 'People: required'),
-		$refused('app::excel', 'wb', [ 'operation' => 'read' ], $creds['CredentialMicrosoftFiles']) !== '' ]);
-
-	    $runs = [
-		[ 'app::outlook-mail', 'Outlook Mail search: ', [ 'operation' => 'search', 'query' => 'from:{{ who }}' ], 'CredentialMicrosoftOutlook', 'outlook' ],
-		[ 'app::outlook-calendar', 'Outlook Calendar list: ', [ 'operation' => 'list', 'timeZone' => 'Europe/Bucharest' ], 'CredentialMicrosoftCalendar', 'calendar' ],
-		[ 'app::onedrive', 'OneDrive / SharePoint list: ', [ 'operation' => 'list', 'folder' => '/Reports' ], 'CredentialMicrosoftFiles', 'files' ],
-		[ 'app::excel', 'Excel read: ', [ 'operation' => 'read', 'workbook' => '/Reports/2026.xlsx' ], 'CredentialMicrosoftFiles', 'excel' ],
-		[ 'app::teams', 'Microsoft Teams teams: ', [ 'operation' => 'teams' ], 'CredentialMicrosoftTeams', 'teams' ],
-	    ];
-	    foreach($runs as [ $type, $prefix, $config, $variant, $var ]) {
-		$exe = $this->runFlow("ms {$type} refused token", [ $n('m', 'trigger::manual'), $n('s', $type, $config + [ 'credential' => $creds[$variant], 'onError' => 'output', 'timeout' => 15 ]),
-		    $n('ok', 'app::set', [ 'variable' => 'route', 'value' => 'success' ]), $n('err', 'app::set', [ 'variable' => 'route', 'value' => 'error' ]),
-		    $e('e1', 'm', 's'), $e('e2', 's', 'ok', 0), $e('e3', 's', 'err', 1) ], [ 'who' => 'ana@x.ro' ]);
-		$line = (string)self::logLine($exe, $prefix);
-		$this->check("{$type}: a refused token -> the `error` output, the variable null, Graph's error logged", [ 'end', 'error', null, true ],
-		    [ $exe?->state, $exe?->getVariable('route'), $exe?->getVariable($var, 'unset'), str_contains($line, 'HTTP status 401') ]);
-		if ($this->verbose)
-		    echo "    {$line}\n";
-	    }
-	} finally {
-	    foreach($creds as $id)
-		$om->findOne('Credential', [ '_id' => $om->to_oid($id) ])?->delete();
 	}
     }
 
@@ -3489,6 +3352,7 @@ class CheckCommand extends \sys\BaseController {
 	}
 	$this->check('agent tools: every integration step (of every family) declares WRITES, of its own operations', [ true, [] ], [ $count > 50, $problems ]);
 
+	//CLD: 2026-12-13T12:00:00+02:00: Teams: when the Microsoft plugin is on
 	$gz = $A::operations('gravityzone');
 	$fgt = $A::operations('fortigate');
 	$this->check('agent tools: names <prefix>_<step>_<operation> (one step or alternatives: <prefix>_<operation>); read / write; the API and PowerShell steps write', [
@@ -3496,7 +3360,8 @@ class CheckCommand extends \sys\BaseController {
 	    [ $gz['gz_endpoints_list']['writes'] ?? null, $gz['gz_incidents_isolate']['writes'] ?? null, $gz['gz_api_call']['writes'] ?? null, $fgt['fgt_addresses_block']['writes'] ?? null,
 		$A::operations('hyperv')['hyperv_powershell_run']['writes'] ?? null, $A::operations('gmail')['gmail_search']['writes'] ?? null ],
 	    [ $gz['gz_endpoints_task_status']['class'] ?? null, $gz['gz_endpoints_task_status']['op'] ?? null ], array_values(array_diff(array_keys($A::operations('database')), $A::readTools('database'))),
-	    !array_filter(array_keys($A::readTools('gravityzone')), fn($t) => !empty($gz[$t]['writes'])), isset($A::operations('teams')['teams_send_channel']) ]);
+	    !array_filter(array_keys($A::readTools('gravityzone')), fn($t) => !empty($gz[$t]['writes'])),
+	    !isset($A::families()['teams']) || isset($A::operations('teams')['teams_send_channel']) ]);
 
 	[ $schema, $fields ] = $A::inputSchema(\plugins\ITOps\models\node\NodeAppGzEndpoints::class, 'list');
 	[ $block, $blockFields ] = $A::inputSchema(\plugins\ITOps\models\node\NodeAppFgtAddresses::class, 'block');
@@ -4947,38 +4812,42 @@ class CheckCommand extends \sys\BaseController {
 	    $this->check('agent chat: email: automatic messages and bounces are not answered', [ true, true, true, false ], [ \models\node\NodeTriggerEmail::automatic($raw('a@b.c', 's', 'i@j', 'x', [ 'Auto-Submitted: auto-replied' ]), 'a@b.c'), \models\node\NodeTriggerEmail::automatic($raw('a@b.c', 's', 'i@j', 'x', [ 'Precedence: bulk' ]), 'a@b.c'), \models\node\NodeTriggerEmail::automatic($raw('a@b.c', 's', 'i@j', 'x'), ''), \models\node\NodeTriggerEmail::automatic($raw('a@b.c', 's', 'i@j', 'x', [ 'Auto-Submitted: no' ]), 'a@b.c') ]);
 
 	    // ---- Teams: an incoming message, a reply through the credential
-	    $teamsCred = $make('CredentialMicrosoftTeams', [ 'clientId' => 'check', 'clientSecret' => 'check' ]);
-	    $teamsAgent = $this->workflow('agent teams', [ $n('t', 'trigger::teams', [ 'credential' => (string)$teamsCred->_id, 'chat' => '', 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ]),
-		$n('r', 'app::chatreply', [ 'text' => 'You said: **{{ message }}**', 'format' => 'markdown' ]), $e('e1', 't', 'r') ]);
-	    $teamsAgent->save();
-	    $this->created[] = $teamsAgent->_id;
-	    $teamsNode = $teamsAgent->nodes['t'];
-	    $ranTeams = [];
-	    $runIt = function($exe) use (&$ranTeams) {
-		$exe->run();
-		$ranTeams[] = $exe;
-	    };
-	    \util\agent\Channels::$fake = [ '/me' => [ 'id' => 'me-id' ], '/me/chats' => [ 'value' => [] ] ];
-	    [ $stateT, $startedT ] = \models\node\NodeTriggerTeams::check($teamsAgent, $teamsNode, [], $runIt);
-	    $this->check('agent chat: Teams: the first check only notes where it starts', [ 'me-id', [] ], [ $stateT['me'] ?? null, $startedT ]);
-	    $stamp = gmdate('Y-m-d\TH:i:s.000\Z', time() + 1);
-	    $old = gmdate('Y-m-d\TH:i:s.000\Z', time() - 3600);
-	    \util\agent\Channels::$fake = [ '/me/chats' => [ 'value' => [ [ 'id' => '19:chat', 'lastMessagePreview' => [ 'createdDateTime' => $stamp ] ], [ 'id' => '19:quiet', 'lastMessagePreview' => [ 'createdDateTime' => $old ] ] ] ],
-		'/chats/19%3Achat/messages' => [ 'value' => [
-		    [ 'id' => 'm3', 'createdDateTime' => $stamp, 'messageType' => 'message', 'from' => [ 'user' => [ 'id' => 'me-id', 'displayName' => 'Agent' ] ], 'body' => [ 'contentType' => 'text', 'content' => 'my own' ] ],
-		    [ 'id' => 'm2', 'createdDateTime' => $stamp, 'messageType' => 'message', 'from' => [ 'user' => [ 'id' => 'ana-id', 'displayName' => 'Ana' ] ], 'body' => [ 'contentType' => 'html', 'content' => '<p>Is the <b>VPN</b> down?</p>' ] ],
-		    [ 'id' => 'm1', 'createdDateTime' => $old, 'messageType' => 'message', 'from' => [ 'user' => [ 'id' => 'ana-id', 'displayName' => 'Ana' ] ], 'body' => [ 'contentType' => 'text', 'content' => 'before it started' ] ],
-		    [ 'id' => 'm0', 'createdDateTime' => $stamp, 'messageType' => 'systemEventMessage', 'body' => [ 'contentType' => 'html', 'content' => '' ] ] ] ] ];
-	    $sent = [];
-	    [ $stateT, $startedT ] = \models\node\NodeTriggerTeams::check($teamsAgent, $teamsNode, $stateT, $runIt);
-	    $posted = array_values(array_filter($sent, fn($s) => $s[0] === 'graph' && $s[1]['method'] === 'POST'));
-	    $this->check('agent chat: Teams: a person\'s new message starts one run (not the account\'s own, not an older one, not a system event); the reply goes to that chat through the credential', [ 1, 'Is the VPN down?', 'Ana', 'teams', '/chats/19%3Achat/messages', true ],
-		[ count($startedT), trim((string)($ranTeams[0]?->getVariable('message') ?? '')), $ranTeams[0]?->getVariable('user')['name'] ?? null, $ranTeams[0]?->getVariable('conversation')['channel'] ?? null, $posted[0][1]['path'] ?? null, str_contains((string)($posted[0][1]['json']['body']['content'] ?? ''), '<strong>Is the VPN down?</strong>') ]);
-	    [ $stateT2, $startedT2 ] = \models\node\NodeTriggerTeams::check($teamsAgent, $teamsNode, $stateT, $runIt);
-	    $this->check('agent chat: Teams: the next check does not start it again', [], $startedT2);
-	    \util\agent\Channels::$fake['/chats/19%3Achat/messages']['value'][] = [ 'id' => 'm4', 'createdDateTime' => $stamp, 'messageType' => 'message', 'from' => [ 'user' => [ 'id' => 'ana-id', 'displayName' => 'Ana' ] ], 'body' => [ 'contentType' => 'text', 'content' => 'Thanks' ] ];
-	    [ $stateT3, $startedT3 ] = \models\node\NodeTriggerTeams::check($teamsAgent, $teamsNode, $stateT2, $runIt);
-	    $this->check('agent chat: Teams: the next message of the chat: the same conversation', [ 1, (string)$ranTeams[0]?->getVariable('conversation')['id'] ], [ count($startedT3), (string)($startedT3[0] ?? null)?->getVariable('conversation')['id'] ]);
+	    //CLD: 2026-12-13T12:00:00+02:00: the Microsoft plugin's trigger (when it is on: the core is checked without it)
+	    $TT = \V::app()->om->registry['NodeTriggerTeams']['class'] ?? null;
+	    if ($TT) {
+		$teamsCred = $make('CredentialMicrosoftTeams', [ 'clientId' => 'check', 'clientSecret' => 'check' ]);
+		$teamsAgent = $this->workflow('agent teams', [ $n('t', 'trigger::teams', [ 'credential' => (string)$teamsCred->_id, 'chat' => '', 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ]),
+		    $n('r', 'app::chatreply', [ 'text' => 'You said: **{{ message }}**', 'format' => 'markdown' ]), $e('e1', 't', 'r') ]);
+		$teamsAgent->save();
+		$this->created[] = $teamsAgent->_id;
+		$teamsNode = $teamsAgent->nodes['t'];
+		$ranTeams = [];
+		$runIt = function($exe) use (&$ranTeams) {
+		    $exe->run();
+		    $ranTeams[] = $exe;
+		};
+		\util\agent\Channels::$fake = [ '/me' => [ 'id' => 'me-id' ], '/me/chats' => [ 'value' => [] ] ];
+		[ $stateT, $startedT ] = $TT::check($teamsAgent, $teamsNode, [], $runIt);
+		$this->check('agent chat: Teams: the first check only notes where it starts', [ 'me-id', [] ], [ $stateT['me'] ?? null, $startedT ]);
+		$stamp = gmdate('Y-m-d\TH:i:s.000\Z', time() + 1);
+		$old = gmdate('Y-m-d\TH:i:s.000\Z', time() - 3600);
+		\util\agent\Channels::$fake = [ '/me/chats' => [ 'value' => [ [ 'id' => '19:chat', 'lastMessagePreview' => [ 'createdDateTime' => $stamp ] ], [ 'id' => '19:quiet', 'lastMessagePreview' => [ 'createdDateTime' => $old ] ] ] ],
+		    '/chats/19%3Achat/messages' => [ 'value' => [
+			[ 'id' => 'm3', 'createdDateTime' => $stamp, 'messageType' => 'message', 'from' => [ 'user' => [ 'id' => 'me-id', 'displayName' => 'Agent' ] ], 'body' => [ 'contentType' => 'text', 'content' => 'my own' ] ],
+			[ 'id' => 'm2', 'createdDateTime' => $stamp, 'messageType' => 'message', 'from' => [ 'user' => [ 'id' => 'ana-id', 'displayName' => 'Ana' ] ], 'body' => [ 'contentType' => 'html', 'content' => '<p>Is the <b>VPN</b> down?</p>' ] ],
+			[ 'id' => 'm1', 'createdDateTime' => $old, 'messageType' => 'message', 'from' => [ 'user' => [ 'id' => 'ana-id', 'displayName' => 'Ana' ] ], 'body' => [ 'contentType' => 'text', 'content' => 'before it started' ] ],
+			[ 'id' => 'm0', 'createdDateTime' => $stamp, 'messageType' => 'systemEventMessage', 'body' => [ 'contentType' => 'html', 'content' => '' ] ] ] ] ];
+		$sent = [];
+		[ $stateT, $startedT ] = $TT::check($teamsAgent, $teamsNode, $stateT, $runIt);
+		$posted = array_values(array_filter($sent, fn($s) => $s[0] === 'graph' && $s[1]['method'] === 'POST'));
+		$this->check('agent chat: Teams: a person\'s new message starts one run (not the account\'s own, not an older one, not a system event); the reply goes to that chat through the credential', [ 1, 'Is the VPN down?', 'Ana', 'teams', '/chats/19%3Achat/messages', true ],
+		    [ count($startedT), trim((string)($ranTeams[0]?->getVariable('message') ?? '')), $ranTeams[0]?->getVariable('user')['name'] ?? null, $ranTeams[0]?->getVariable('conversation')['channel'] ?? null, $posted[0][1]['path'] ?? null, str_contains((string)($posted[0][1]['json']['body']['content'] ?? ''), '<strong>Is the VPN down?</strong>') ]);
+		[ $stateT2, $startedT2 ] = $TT::check($teamsAgent, $teamsNode, $stateT, $runIt);
+		$this->check('agent chat: Teams: the next check does not start it again', [], $startedT2);
+		\util\agent\Channels::$fake['/chats/19%3Achat/messages']['value'][] = [ 'id' => 'm4', 'createdDateTime' => $stamp, 'messageType' => 'message', 'from' => [ 'user' => [ 'id' => 'ana-id', 'displayName' => 'Ana' ] ], 'body' => [ 'contentType' => 'text', 'content' => 'Thanks' ] ];
+		[ $stateT3, $startedT3 ] = $TT::check($teamsAgent, $teamsNode, $stateT2, $runIt);
+		$this->check('agent chat: Teams: the next message of the chat: the same conversation', [ 1, (string)$ranTeams[0]?->getVariable('conversation')['id'] ], [ count($startedT3), (string)($startedT3[0] ?? null)?->getVariable('conversation')['id'] ]);
+	    }
 
 	    // ---- retention; a deleted workflow
 	    $oldConv = $begin($ana);
@@ -4992,7 +4861,8 @@ class CheckCommand extends \sys\BaseController {
 	    $C::prune((object)[ '_id' => $account->_id, 'execution_log_retention' => '30' ]);
 	    $this->check('agent chat: retention: past the account\'s log retention the conversation, its messages and its run (its variables hold what was said) go; a recent one stays', [ null, 0, 0, true ],
 		[ $C::read($oldConv['_id'], $account->_id), \V::app()->om->count('AgentMessage', [ 'conversation' => $oldConv['_id'] ]), $om->count('WfExecution', [ '_id' => $oldRun->_id ]), $C::read($keptConv['_id'], $account->_id) !== null ]);
-	    $this->check('agent chat: Teams: the credential asks to read chats', true, in_array('Chat.Read', \models\credential\CredentialMicrosoftTeams::$permissions, true));
+	    if ($TT)
+		$this->check('agent chat: Teams: the credential asks to read chats', true, in_array('Chat.Read', \V::app()->om->getObjectClass('CredentialMicrosoftTeams')::$permissions, true));
 	    $wfGone = $om->findById('Workflow', (string)$wf->_id);
 	    $convGone = $conv['_id'];
 	    $wfGone->delete();
@@ -5676,6 +5546,9 @@ class CheckCommand extends \sys\BaseController {
 
 	    //Google / Microsoft: their credentials and steps on every tier
 	    foreach([ 'google' => [ 'CredentialGoogleMail', 'NodeAppGoogleDrive' ], 'microsoft' => [ 'CredentialMicrosoftMail', 'NodeAppOneDrive' ] ] as $feature => [ $cred, $step ]) {
+		//CLD: 2026-12-13T12:00:00+02:00: a vendor's plugin that is off: nothing to check
+		if (!isset(\V::app()->om->registry[$cred]))
+		    continue;
 		$on = [];
 		foreach([ 'free', 'team', 'enterprise' ] as $tier) {
 		    $set($tier);
@@ -6399,260 +6272,6 @@ class CheckCommand extends \sys\BaseController {
 	}
     }
 
-    //CLD: 2026-11-26T01:00:00+02:00: Entra ID against a fake Microsoft Graph (commands/tests/EntraTestServer.php; util\vendor\Entra::$testing: its address for the sign-in and Graph): values,
-    //the credential (a client secret, a certificate's signed assertion, a wrong secret, the form), a 429 waited for, Users (search with ConsistencyLevel, the manager, create with a
-    //password made, a duplicate said, update, disable, reset the password, sign out, groups, offboard: groups left but not a dynamic one, licenses removed), Groups (by name,
-    //Microsoft 365 ones, create with members, add (already there: fine), remove), Access (licenses by SKU, an app role by name, sign-in methods reset, a temporary access pass),
-    //the API step, the AI tools, the change trigger (delta: users created / deleted, members added / removed; subscriptions made and renewed; the address's validation and clientState)
-    private function suiteEntra() {
-	$E = \util\vendor\Entra::class;
-	$TE = \models\node\NodeTriggerEntra::class;
-	$U = \models\node\NodeAppEntraUsers::class;
-	$om = \V::app()->om;
-	$n = [ self::class, 'node' ];
-	$e = [ self::class, 'edge' ];
-	$thrown = function(\Closure $f) {
-	    try {
-		$f();
-		return 'no error';
-	    } catch (\Throwable $x) {
-		return $x->getMessage();
-	    }
-	};
-	$pw = $U::newPassword();
-	$this->check('entra: values: a user by UPN (encoded) or ID, not one refused, an OData literal, a password made (16, the four kinds)', [
-	    'ana%40acme.com', '11111111-1111-1111-1111-111111111111', 'User: a user principal name (ana@acme.com) or an object ID: `ana`', "'O''Brien'", [ 16, true ] ], [
-	    \models\node\NodeAppEntra::userRef('ana@acme.com'), \models\node\NodeAppEntra::userRef([ 'id' => '11111111-1111-1111-1111-111111111111' ]), $thrown(fn() => \models\node\NodeAppEntra::userRef('ana')),
-	    $E::quote("O'Brien"), [ strlen($pw), (bool)preg_match('/[A-Z]/', $pw) && preg_match('/[a-z]/', $pw) && preg_match('/[0-9]/', $pw) && preg_match('/[^A-Za-z0-9]/', $pw) ] ]);
-
-	$dir = sys_get_temp_dir() . '/qflows-check-entra-' . uniqid();
-	@mkdir($dir, 0700, true);
-	$pk = openssl_pkey_new([ 'private_key_bits' => 2048 ]);
-	$crt = openssl_csr_sign(openssl_csr_new([ 'commonName' => 'qflows-check' ], $pk, [ 'digest_alg' => 'sha256' ]), null, $pk, 30, [ 'digest_alg' => 'sha256' ]);
-	openssl_x509_export($crt, $certPem);
-	openssl_pkey_export($pk, $keyPem);
-	file_put_contents("{$dir}/cert.pem", $certPem);
-	$server = $this->startServer('entra', 'EntraTestServer.php', $dir, [ 'ENTRA_STATE' => $dir, 'ENTRA_NO_VALIDATION' => '1' ]);
-	if (!$server)
-	    return;
-	[ $port, $proc ] = $server;
-	$E::$testing = "http://127.0.0.1:{$port}";
-	$requests = function() use ($dir) {
-	    $list = array_map(fn($l) => json_decode($l, true), array_filter(explode("\n", (string)@file_get_contents("{$dir}/requests.jsonl"))));
-	    @unlink("{$dir}/requests.jsonl");
-	    return $list;
-	};
-	$db = fn() => json_decode((string)@file_get_contents("{$dir}/db.json"), true);
-	$ANA = '11111111-1111-1111-1111-111111111111';
-	$DAN = '22222222-2222-2222-2222-222222222222';
-	$SALES = 'aaaaaaaa-0000-0000-0000-000000000001';
-	$creds = [];
-	$wfs = [];
-	$started = [];
-	$jobs = [];
-	try {
-	    $make = function(array $over) use ($om, &$creds) {
-		$c = $om->create('CredentialEntra', $over + [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'name' => 'Check: Entra ' . uniqid(), 'tenantId' => 'acme.onmicrosoft.com',
-		    'clientId' => '99999999-9999-9999-9999-999999999999' ]);
-		if (!$c->validates() || !$c->save()) {
-		    $this->fail('entra: the credential was not saved: ' . json_encode($c->errors()));
-		    return null;
-		}
-		$creds[] = $c;
-		return $om->findById('CredentialEntra', (string)$c->_id);
-	    };
-	    $sec = $make([ 'auth' => 'secret', 'clientSecret' => 'sec-check' ]);
-	    $cer = $make([ 'auth' => 'certificate', 'certificate' => $certPem, 'privateKey' => $keyPem, 'clientId' => '88888888-8888-8888-8888-888888888888' ]);
-	    $wrong = $make([ 'auth' => 'secret', 'clientSecret' => 'nope', 'clientId' => '77777777-7777-7777-7777-777777777777' ]);
-	    if (!$sec || !$cer || !$wrong)
-		return;
-	    $bad = $om->create('CredentialEntra', [ 'name' => 'x', 'tenantId' => 'not a tenant', 'clientId' => 'x', 'auth' => 'certificate', 'certificate' => 'no', 'privateKey' => 'no' ]);
-	    $bad->validates();
-	    file_put_contents("{$dir}/busy.json", '1');
-	    $this->check('entra: the form (a tenant, a client ID, a certificate, a private key); Test: the organization (after a 429\'s wait), with a certificate\'s signed assertion; a wrong secret said', [
-		[ 'tenantId', 'clientId', 'certificate', 'privateKey' ], 'connected to Acme (acme.com)', 'connected to Acme (acme.com)', 'the sign-in was refused: AADSTS7000215: Invalid client secret provided.' ], [
-		array_values(array_intersect([ 'tenantId', 'clientId', 'certificate', 'privateKey' ], array_keys((array)$bad->errors()))), $sec->test(), $cer->test(), $thrown(fn() => $wrong->test()) ]);
-
-	    $step = function($fq, $cfg, $vars = []) use ($n, $e, $sec, $requests) {
-		$requests();
-		$exe = $this->runFlow("entra {$fq}", [ $n('m', 'trigger::manual'), $n('s', $fq, $cfg + [ 'credential' => (string)$sec->_id, 'onError' => 'output' ]),
-		    $n('err', 'app::set', [ 'variable' => 'route', 'value' => 'error' ]), $e('e1', 'm', 's'), $e('e2', 's', 'err', 1) ], $vars);
-		return [ $exe, $requests() ];
-	    };
-
-	    //the change trigger, its first check before the changes below (it reads to the end, starts nothing)
-	    $save = fn($x) => $x->save();
-	    $wf = $this->workflow('entra change', [ $n('t', 'trigger::entra', $TE::initConfig() + [ 'credential' => (string)$sec->_id, 'receive' => 'poll', 'kinds' => array_keys($TE::KINDS),
-		'mode' => 'interval', 'every' => 5, 'every_unit' => 'minutes' ]), $n('s', 'app::set', [ 'variable' => 'got', 'value' => '{{ change.kind }}' ]), $e('e1', 't', 's') ]);
-	    $this->check('entra: change: the workflow is valid', true, $wf->validates());
-	    $wf->save();
-	    $this->created[] = $wf->_id;
-	    $wfs[] = $wf;
-	    $node = $wf->nodes['t'];
-	    [ $s0, $none ] = $TE::check($wf, $node, [], $save);
-
-	    //Users
-	    $US = 'app::entra-users';
-	    [ $u1, $sentL ] = $step($US, [ 'operation' => 'list', 'search' => 'ana', 'enabled' => 'true', 'variable' => 'x' ]);
-	    [ $u2, ] = $step($US, [ 'operation' => 'get', 'user' => 'dan@acme.com', 'withManager' => true, 'variable' => 'x' ]);
-	    [ $u3, $sentC ] = $step($US, [ 'operation' => 'create', 'displayName' => 'Eva Marin', 'upn' => 'eva@acme.com', 'department' => 'HR', 'usageLocation' => 'ro', 'more' => '{"employeeId": "4711"}', 'variable' => 'x' ]);
-	    $eva = (string)($u3?->getVariable('x')['id'] ?? '');
-	    [ $u4, ] = $step($US, [ 'operation' => 'create', 'displayName' => 'Eva', 'upn' => 'eva@acme.com', 'variable' => 'x' ]);
-	    [ $u5, ] = $step($US, [ 'operation' => 'update', 'user' => 'eva@acme.com', 'jobTitle' => 'Recruiter', 'variable' => 'x' ]);
-	    [ $u6, ] = $step($US, [ 'operation' => 'disable', 'user' => $eva, 'variable' => 'x' ]);
-	    [ $u7, ] = $step($US, [ 'operation' => 'resetPassword', 'user' => $eva, 'variable' => 'x' ]);
-	    [ $u8, ] = $step($US, [ 'operation' => 'groups', 'user' => 'dan@acme.com', 'variable' => 'x' ]);
-	    [ $u9, ] = $step($US, [ 'operation' => 'setManager', 'user' => $eva, 'manager' => 'ana@acme.com', 'variable' => 'x' ]);
-	    $this->check('entra: Users list (a search: ConsistencyLevel eventual; enabled only), get with the manager, create (a password made, given back; a usage location in capitals; more properties), '
-		. 'the same UPN again: error, update, disable, reset the password (made), the groups, set the manager', [
-		[ [ 'ana@acme.com' ], 'eventual' ], [ 'Dan Ionescu', 'ana@acme.com' ], [ 'eva@acme.com', 16, 'RO', '4711', true ], 'error', 'Recruiter', false, [ 16, true ], [ 'Sales', 'Ops', 'All staff' ], $ANA ], [
-		[ array_column($u1?->getVariable('x')['items'] ?? [], 'upn'), $sentL[1]['consistency'] ?? ($sentL[0]['consistency'] ?? null) ], [ $u2?->getVariable('x')['displayName'] ?? null, $u2?->getVariable('x')['manager']['upn'] ?? null ],
-		[ $u3?->getVariable('x')['upn'] ?? null, strlen((string)($u3?->getVariable('x')['password'] ?? '')), $db()['users'][$eva]['usageLocation'] ?? null, $db()['users'][$eva]['employeeId'] ?? null,
-		    $db()['passwords'][$eva]['forceChangePasswordNextSignIn'] ?? null ], $u4?->getVariable('route'), $u5?->getVariable('x')['jobTitle'] ?? null, $u6?->getVariable('x')['enabled'] ?? null,
-		[ strlen((string)($u7?->getVariable('x')['password'] ?? '')), $db()['passwords'][$eva]['password'] === ($u7?->getVariable('x')['password'] ?? '-') ], array_column($u8?->getVariable('x')['items'] ?? [], 'displayName'),
-		$db()['managers'][$eva] ?? null ]);
-
-	    //Access
-	    $A = 'app::entra-access';
-	    [ $a1, ] = $step($A, [ 'operation' => 'skus', 'variable' => 'x' ]);
-	    [ $a2, ] = $step($A, [ 'operation' => 'assignLicense', 'user' => 'ana@acme.com', 'sku' => 'spe_e3', 'variable' => 'x' ]);
-	    [ $a3, ] = $step($A, [ 'operation' => 'assignApp', 'user' => 'ana@acme.com', 'app' => 'Payroll', 'role' => 'viewer', 'variable' => 'x' ]);
-	    [ $a4, ] = $step($A, [ 'operation' => 'assignApp', 'user' => 'ana@acme.com', 'app' => 'Payroll', 'role' => 'Admin', 'variable' => 'x' ]);
-	    [ $a5, ] = $step($A, [ 'operation' => 'appRoles', 'user' => 'ana@acme.com', 'variable' => 'x' ]);
-	    [ $a6, ] = $step($A, [ 'operation' => 'removeApp', 'user' => 'ana@acme.com', 'app' => 'Payroll', 'variable' => 'x' ]);
-	    [ $a7, ] = $step($A, [ 'operation' => 'methods', 'user' => 'dan@acme.com', 'variable' => 'x' ]);
-	    [ $a8, ] = $step($A, [ 'operation' => 'resetMfa', 'user' => 'dan@acme.com', 'variable' => 'x' ]);
-	    [ $a9, ] = $step($A, [ 'operation' => 'createTap', 'user' => 'dan@acme.com', 'minutes' => 120, 'variable' => 'x' ]);
-	    $this->check('entra: Access: the tenant\'s licenses (9 available), assign one by part number, an app role by its value (another: error), the user\'s apps, removed; sign-in methods, '
-		. 'reset (the password kept), a temporary access pass', [
-		[ 'SPE_E3', 9 ], [ 'sku-e3-0000-0000-0000-000000000000' ], [ 'role0000-0000-0000-0000-000000000001', 'error' ], [ 'Payroll' ], 1, 3, [ [ 'phoneAuthenticationMethod', 'microsoftAuthenticatorAuthenticationMethod' ], [ 'pwd' ] ],
-		[ 'TAP-12345', 120 ] ], [
-		[ $a1?->getVariable('x')['items'][0]['sku'] ?? null, $a1?->getVariable('x')['items'][0]['available'] ?? null ], $db()['licenses'][$ANA] ?? null, [ $a3?->getVariable('x')['roleId'] ?? null, $a4?->getVariable('route') ],
-		array_column($a5?->getVariable('x')['items'] ?? [], 'app'), $a6?->getVariable('x')['removed'] ?? null, $a7?->getVariable('x')['count'] ?? null,
-		[ $a8?->getVariable('x')['removed'] ?? null, array_column($db()['methods'][$DAN] ?? [], 'id') ], [ $a9?->getVariable('x')['pass'] ?? null, $a9?->getVariable('x')['minutes'] ?? null ] ]);
-
-	    //Groups
-	    $G = 'app::entra-groups';
-	    [ $g1, ] = $step($G, [ 'operation' => 'list', 'kind' => 'microsoft365', 'variable' => 'x' ]);
-	    [ $g2, ] = $step($G, [ 'operation' => 'get', 'group' => 'Sales', 'variable' => 'x' ]);
-	    [ $g3, $sentG ] = $step($G, [ 'operation' => 'create', 'displayName' => 'Incident 4711', 'users' => '{{ who }}', 'ownersOf' => 'ana@acme.com', 'variable' => 'x' ], [ 'who' => [ 'ana@acme.com', $DAN ] ]);
-	    [ $g4, ] = $step($G, [ 'operation' => 'addMembers', 'group' => 'Sales', 'users' => 'eva@acme.com, dan@acme.com', 'variable' => 'x' ]);
-	    [ $g5, ] = $step($G, [ 'operation' => 'members', 'group' => $SALES, 'variable' => 'x' ]);
-	    [ $g6, ] = $step($G, [ 'operation' => 'removeMember', 'group' => 'Sales', 'user' => 'eva@acme.com', 'variable' => 'x' ]);
-	    [ $g7, ] = $step($G, [ 'operation' => 'get', 'group' => 'Nope', 'variable' => 'x' ]);
-	    $this->check('entra: Groups: Microsoft 365 ones, one by name (security), create (members and an owner bound, a mail nickname from the name), add (one already there: fine), the members, remove one; '
-		. 'no such group: error', [
-		[ 'Ops' ], [ 'Sales', 'security' ], [ 'security', 'Incident-4711', 2, 1 ], [ [ $eva ], [ $DAN ] ], [ 'Dan Ionescu', 'Eva Marin' ], $eva, 'error' ], [
-		array_column($g1?->getVariable('x')['items'] ?? [], 'displayName'), [ $g2?->getVariable('x')['displayName'] ?? null, $g2?->getVariable('x')['kind'] ?? null ],
-		[ $g3?->getVariable('x')['kind'] ?? null, $sentG[count($sentG) - 1]['body']['mailNickname'] ?? null, count($sentG[count($sentG) - 1]['body']['members@odata.bind'] ?? []), count($sentG[count($sentG) - 1]['body']['owners@odata.bind'] ?? []) ],
-		[ $g4?->getVariable('x')['added'] ?? null, $g4?->getVariable('x')['already'] ?? null ], array_column($g5?->getVariable('x')['items'] ?? [], 'displayName'), $g6?->getVariable('x')['removed'] ?? null, $g7?->getVariable('route') ]);
-
-	    //offboard, the API step, the tools
-	    [ $o1, ] = $step($US, [ 'operation' => 'offboard', 'user' => 'dan@acme.com', 'removeManager' => true, 'variable' => 'x' ]);
-	    [ $api, ] = $step('app::entra-api', [ 'operation' => 'request', 'method' => 'GET', 'path' => '/organization', 'variable' => 'z' ]);
-	    [ $apiBad, ] = $step('app::entra-api', [ 'operation' => 'request', 'method' => 'GET', 'path' => '/users/../x', 'variable' => 'z' ]);
-	    $ops = \util\agent\Tools::operations('entra');
-	    $o = $o1?->getVariable('x') ?? [];
-	    $this->check('entra: Users offboard: disabled, signed out, the groups left (not the dynamic one), the licenses and the manager removed; API: any path; .. refused; as AI tools', [
-		[ true, true, [ 'Sales', 'Ops', 'Incident 4711' ], [ 'All staff' ], [ 'SPE_E3' ], true, [], false, true ], [ 'Acme', 'error' ], [ true, false, false, true ] ], [
-		[ $o['disabled'] ?? null, $o['sessionsRevoked'] ?? null, $o['groupsRemoved'] ?? null, $o['groupsKept'] ?? null, $o['licensesRemoved'] ?? null, $o['managerRemoved'] ?? null, $o['errors'] ?? null,
-		    $db()['users'][$DAN]['accountEnabled'] ?? null, in_array($DAN, $db()['revoked'] ?? [], true) ], [ $api?->getVariable('z')['data']['value'][0]['displayName'] ?? null, $apiBad?->getVariable('route') ],
-		[ $ops['entra_users_offboard']['writes'] ?? null, $ops['entra_users_get']['writes'] ?? null, $ops['entra_groups_members']['writes'] ?? null, $ops['entra_access_reset_mfa']['writes'] ?? null ] ]);
-
-	    //the change trigger: what changed since its first check (a delta query gives an object's state now: the deletion is read apart)
-	    [ $s1, $changes ] = $TE::check($wf, $node, $s0, $save);
-	    [ $d1, ] = $step($US, [ 'operation' => 'delete', 'user' => 'eva@acme.com', 'variable' => 'x' ]);
-	    [ $s2, $deleted ] = $TE::check($wf, $node, $s1, $save);
-	    [ , $again ] = $TE::check($wf, $node, $s2, $save);
-	    $started = array_merge($started, $changes, $deleted, $again);
-	    $kinds = array_map(fn($x) => [ $x->getVariable('change')['kind'] ?? null, $x->getVariable('change')['user']['upn'] ?? $x->getVariable('change')['user']['id'] ?? null, $x->getVariable('change')['group']['displayName'] ?? null ], $changes);
-	    $only = $node;
-	    $only['config']['kinds'] = [ 'memberRemoved' ];
-	    $only['config']['groups'] = 'Ops';
-	    [ , $opsOnly ] = $TE::check($wf, $only, [ 'since' => $s0['since'], 'groups' => $s0['groups'] ], $save);
-	    $started = array_merge($started, $opsOnly);
-	    $this->check('entra: change: the first check reads to the end and starts nothing; then: a user created (its UPN), changed, deleted; members added (with the user) and removed (with the group\'s name); '
-		. 'checked again: none; only members removed from Ops', [
-		[ [], true, true, true, true, true, [ 'userDeleted', $eva ] ], [], [ [ 'memberRemoved', $DAN, 'Ops' ] ] ], [
-		[ $none, in_array([ 'userCreated', 'eva@acme.com', null ], $kinds, true), in_array([ 'userUpdated', 'dan@acme.com', null ], $kinds, true),
-		    in_array([ 'memberAdded', 'eva@acme.com', 'Sales' ], $kinds, true), in_array([ 'memberRemoved', $eva, 'Sales' ], $kinds, true), in_array([ 'memberRemoved', $DAN, 'Ops' ], $kinds, true),
-		    array_values(array_unique(array_map(fn($x) => $x->getVariable('change')['kind'] . ' ' . ($x->getVariable('change')['user']['id'] ?? ''), $deleted)))
-			=== [ 'userDeleted ' . $eva ] ? [ 'userDeleted', $eva ] : array_map(fn($x) => $x->getVariable('change')['kind'], $deleted) ], $again,
-		array_map(fn($x) => [ $x->getVariable('change')['kind'] ?? null, $x->getVariable('change')['user']['id'] ?? null, $x->getVariable('change')['group']['displayName'] ?? null ], $opsOnly) ]);
-
-	    //notifications: the subscriptions, their renewal
-	    $nnode = array_replace_recursive($node, [ 'config' => [ 'receive' => 'notifications' ] ]);
-	    [ $n1, $nr1 ] = $TE::check($wf, $nnode, $s2, $save);
-	    $subs1 = $db()['subs'] ?? [];
-	    $n1['subs'][0]['expires'] = gmdate('Y-m-d\TH:i:s\Z', time() + 3600);
-	    $unode = $nnode;
-	    $unode['config']['kinds'] = [ 'userCreated' ];
-	    [ $n2, $nr2 ] = $TE::check($wf, $unode, $n1, $save);
-	    $started = array_merge($started, $nr1, $nr2);
-	    $subs2 = $db()['subs'] ?? [];
-	    $this->check('entra: change: notifications: subscriptions to users and groups (the step\'s address and secret), hourly checks; one ending within a day renewed, one no longer needed deleted', [
-		[ [ 'users', 'groups' ], true, true ], [ true, [ 'users' ] ], [ true, false ] ], [
-		[ array_column(array_values($subs1), 'resource'), (array_values($subs1)[0]['notificationUrl'] ?? '') === $node['config']['url'], (array_values($subs1)[0]['clientState'] ?? '') === $node['config']['secret'] ],
-		[ !empty(array_values($subs2)[0]['renewed']), array_column(array_values($subs2), 'resource') ],
-		[ $TE::matches([ 'receive' => 'notifications' ], new \DateTimeImmutable('2026-11-25 10:07:00')), $TE::matches([ 'receive' => 'notifications' ], new \DateTimeImmutable('2026-11-25 10:08:00')) ] ]);
-
-	    //the address
-	    $init = $TE::initConfig();
-	    $ev = $this->workflow('entra notifications', [ $n('t', 'trigger::entra', $init + [ 'credential' => (string)$sec->_id, 'receive' => 'notifications', 'kinds' => [ 'userCreated' ] ]),
-		$n('s', 'app::set', [ 'variable' => 'got', 'value' => '{{ change.kind }}' ]), $e('e1', 't', 's') ]);
-	    $ev->save();
-	    $this->created[] = $ev->_id;
-	    $wfs[] = $ev;
-	    $version = $om->create('WfVersion', [ 'aid' => $ev->aid, 'project' => $ev->project, 'wf' => $ev->_id, 'number' => 1, 'name' => (string)$ev->name, 'nodes' => $ev->nodes ]);
-	    $version->save();
-	    $ev->version = $version->_id;
-	    $ev->status = \models\Workflow::PUBLISHED;
-	    $ev->save();
-	    $host = (string)parse_url($init['url'], PHP_URL_HOST);
-	    $post = function($url, $body, $method = 'POST') use ($host) {
-		$ch = curl_init($url);
-		curl_setopt_array($ch, [ CURLOPT_CUSTOMREQUEST => $method, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => [ 'Content-Type: application/json' ],
-		    CURLOPT_RESOLVE => [ "{$host}:443:127.0.0.1" ], CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0 ]);
-		$answer = (string)curl_exec($ch);
-		$status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-		curl_close($ch);
-		return [ $status, $answer ];
-	    };
-	    [ $status, $echo ] = $post($init['url'] . '?validationToken=Validation%3A%20abc', '');
-	    if ($status === 0) {
-		echo "  skipped: the change trigger's address (this installation's web server cannot be reached from here)\n";
-	    } else {
-		[ $wrongState ] = $post($init['url'], json_encode([ 'value' => [ [ 'clientState' => 'wrong', 'changeType' => 'created', 'resource' => 'users/x' ] ] ]));
-		[ $okStatus, $answer ] = $post($init['url'], json_encode([ 'value' => [ [ 'clientState' => $init['secret'], 'changeType' => 'created', 'resource' => 'users/x' ] ] ]));
-		$jobs = iterator_to_array($om->find('Job', [ 'job_spec' => '\\util\\Scheduler::run', 'job_data.wf' => (string)$ev->_id ]), false);
-		//a running daemon may have taken the job already: its state said, not counted
-		$this->check('entra: change: the address: the validation token answered as text; a wrong clientState refused; a notification: the step\'s check queued (202)', [
-		    [ 200, 'Validation: abc' ], 401, [ 202, 'queued' ] ], [ [ $status, $echo ], $wrongState, [ $okStatus, json_decode($answer, true)['state'] ?? null ] ]);
-	    }
-	} finally {
-	    $E::$testing = null;
-	    foreach($jobs as $j)
-		$j->delete();
-	    foreach($started as $x) {
-		foreach($om->find('Job', [ 'job_spec' => '\\util\\Scheduler::start', 'job_data.exe' => (string)$x->_id ]) as $job)
-		    $job->delete();
-		$x->delete();
-	    }
-	    foreach($wfs as $wf) {
-		\models\TriggerState::beforeWorkflowDelete($wf);
-		foreach($om->find('WfVersion', [ 'wf' => $wf->_id ]) as $v)
-		    $v->delete();
-	    }
-	    foreach($creds as $c)
-		$c->delete();
-	    proc_terminate($proc);
-	    proc_close($proc);
-	    foreach(glob("{$dir}/*") as $f)
-		@unlink($f);
-	    @rmdir($dir);
-	}
-    }
-
     //CLD: 2026-11-25T18:00:00+02:00: S3 against a fake service (commands/tests/S3TestServer.php, path style, every signature checked again; util\vendor\S3::$testing: its address):
     //values (keys, buckets, XML, errors, AWS's own SigV4 examples, an SNS signature), the credential (a default bucket, the buckets, a wrong secret, an endpoint's form), Objects
     //(list with folders and At most, upload a text with metadata and a class, a project file, When the key exists: Fail, download into a project file, read text / JSON, info,
@@ -6902,307 +6521,6 @@ class CheckCommand extends \sys\BaseController {
 	} finally {
 	    $S::$testing = null;
 	    \util\vendor\Sns::$testing = null;
-	    foreach($started as $x) {
-		foreach($om->find('Job', [ 'job_spec' => '\\util\\Scheduler::start', 'job_data.exe' => (string)$x->_id ]) as $job)
-		    $job->delete();
-		$x->delete();
-	    }
-	    foreach($wfs as $wf) {
-		\models\TriggerState::beforeWorkflowDelete($wf);
-		foreach($om->find('WfVersion', [ 'wf' => $wf->_id ]) as $v)
-		    $v->delete();
-	    }
-	    foreach($files as $f)
-		$om->findOne('File', [ '_id' => $f ])?->delete();
-	    foreach($creds as $c)
-		$c->delete();
-	    proc_terminate($proc);
-	    proc_close($proc);
-	    foreach(glob("{$dir}/*") as $f)
-		@unlink($f);
-	    @rmdir($dir);
-	}
-    }
-
-    //CLD: 2026-11-25T14:00:00+02:00: Slack against a fake workspace (commands/tests/SlackTestServer.php; util\vendor\Slack::$testing: its address): values (Markdown as mrkdwn, the event
-    //signature, a ts of a link, a message's text, Slack's errors), the credential (Test: auth.test; a wrong token; a bot token's form), a 429 waited for, Messages (to #name, to a
-    //person by email, in a thread and in the channel, blocks, update, react, history, a thread, a link, schedule; not in the channel: the error output), Channels, Users, Files
-    //(upload a text, download into a project file, list, delete), the API step, the AI tools, the message trigger (polling: a direct message, a mention, the thread's next message;
-    //not the app's own, another bot's, an edit; Reply to chat in the direct message / the thread; events: /slack/<token> signed, the challenge, each message once)
-    private function suiteSlack() {
-	$S = \util\vendor\Slack::class;
-	$TS = \models\node\NodeTriggerSlack::class;
-	$om = \V::app()->om;
-	$n = [ self::class, 'node' ];
-	$e = [ self::class, 'edge' ];
-	$thrown = function(\Closure $f) {
-	    try {
-		$f();
-		return 'no error';
-	    } catch (\Throwable $x) {
-		return $x->getMessage();
-	    }
-	};
-	$secret = 'sign-secret';
-	$t = time();
-	$sig = fn($body, $ts) => 'v0=' . hash_hmac('sha256', "v0:{$ts}:{$body}", $secret);
-	$this->check('slack: values: Markdown as mrkdwn (code kept, &<> escaped, a link), the signature (right, old, changed), a ts of a link, a message\'s text, a missing scope said', [
-	    "*Title*\n*bold* _it_ ~x~ <https://a.io/b|site> &lt;b&gt; `**c**`\n• one", [ true, false, false ], '1700000000.000100', 'Hi @Ana see link (https://a.b) #general',
-	    'missing_scope: the app lacks a permission (scope) `chat:write` (add it under OAuth & Permissions, then reinstall the app)' ], [
-	    $S::mrkdwn("# Title\n**bold** *it* ~~x~~ [site](https://a.io/b) <b> `**c**`\n- one"),
-	    [ $S::verify('{}', $t, $sig('{}', $t), $secret), $S::verify('{}', $t - 400, $sig('{}', $t - 400), $secret), $S::verify('{"a":1}', $t, $sig('{}', $t), $secret) ],
-	    $S::ts('https://acme.slack.com/archives/CGEN00001/p1700000000000100'), $S::plain('Hi <@UANA00001> see <https://a.b|link> <#CGEN00001|general>', [ 'UANA00001' => 'Ana' ]),
-	    $S::message([ 'ok' => false, 'error' => 'missing_scope', 'needed' => 'chat:write' ]) ]);
-
-	$dir = sys_get_temp_dir() . '/qflows-check-slack-' . uniqid();
-	@mkdir($dir, 0700, true);
-	$server = $this->startServer('slack', 'SlackTestServer.php', $dir, [ 'SLACK_STATE' => $dir ]);
-	if (!$server)
-	    return;
-	[ $port, $proc ] = $server;
-	$S::$testing = "http://127.0.0.1:{$port}";
-	$requests = function() use ($dir) {
-	    $list = array_map(fn($l) => json_decode($l, true), array_filter(explode("\n", (string)@file_get_contents("{$dir}/requests.jsonl"))));
-	    @unlink("{$dir}/requests.jsonl");
-	    return $list;
-	};
-	$calls = fn($sent, $method) => array_values(array_filter($sent, fn($r) => $r['path'] === "/api/{$method}"));
-	$db = fn() => json_decode((string)@file_get_contents("{$dir}/db.json"), true);
-	$put = function(\Closure $f) use ($dir, $db) {
-	    $d = $db();
-	    $f($d);
-	    file_put_contents("{$dir}/db.json", json_encode($d, JSON_UNESCAPED_SLASHES));
-	};
-	$creds = [];
-	$files = [];
-	$wfs = [];
-	$started = [];
-	try {
-	    $make = function(array $over) use ($om, &$creds) {
-		$c = $om->create('CredentialSlack', $over + [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'name' => 'Check: Slack ' . uniqid() ]);
-		if (!$c->validates() || !$c->save()) {
-		    $this->fail('slack: the credential was not saved: ' . json_encode($c->errors()));
-		    return null;
-		}
-		$creds[] = $c;
-		return $om->findById('CredentialSlack', (string)$c->_id);
-	    };
-	    $tok = $make([ 'botToken' => 'xoxb-test', 'signingSecret' => $secret ]);
-	    $noSecret = $make([ 'botToken' => 'xoxb-test' ]);
-	    $wrong = $make([ 'botToken' => 'xoxb-nope' ]);
-	    if (!$tok || !$noSecret || !$wrong)
-		return;
-	    $bad = $om->create('CredentialSlack', [ 'name' => 'x', 'botToken' => 'xoxp-user-token' ]);
-	    $bad->validates();
-	    $requests();
-	    $this->check('slack: the form (a bot token starts with xoxb-); Test: the workspace and the bot, Bearer; without a signing secret said; a wrong token said', [
-		[ 'botToken' ], 'connected to Acme (https://acme.slack.com) as qflows', 'Bearer xoxb-test', 'connected to Acme (https://acme.slack.com) as qflows; no signing secret: the message trigger can only poll',
-		'invalid_auth: the bot token is refused' ], [
-		array_values(array_intersect([ 'botToken', 'signingSecret' ], array_keys((array)$bad->errors()))), $tok->test(), $requests()[0]['auth'] ?? null, $noSecret->test(), $thrown(fn() => $wrong->test()) ]);
-	    file_put_contents("{$dir}/throttle.json", '1');
-	    $this->check('slack: a 429 waited for (Retry-After), then sent again', 'UBOT00001', $tok->client(20)->call('auth.test')['user_id'] ?? null);
-
-	    $step = function($fq, $cfg, $vars = []) use ($n, $e, $tok, $requests) {
-		$requests();
-		$exe = $this->runFlow("slack {$fq}", [ $n('m', 'trigger::manual'), $n('s', $fq, $cfg + [ 'credential' => (string)$tok->_id, 'onError' => 'output' ]),
-		    $n('err', 'app::set', [ 'variable' => 'route', 'value' => 'error' ]), $e('e1', 'm', 's'), $e('e2', 's', 'err', 1) ], $vars);
-		return [ $exe, $requests() ];
-	    };
-	    $M = 'app::slack-messages';
-
-	    //Messages
-	    [ $m1, $sent1 ] = $step($M, [ 'operation' => 'send', 'to' => '#general', 'message' => 'Deploy **{{ v }}** done <ok>', 'variable' => 'x' ], [ 'v' => '1.2' ]);
-	    $post1 = $calls($sent1, 'chat.postMessage')[0]['args'] ?? [];
-	    $x1 = $m1?->getVariable('x');
-	    [ $m2, $sent2 ] = $step($M, [ 'operation' => 'send', 'to' => 'ana@acme.com', 'message' => 'Hi', 'format' => 'text', 'variable' => 'x' ]);
-	    [ $m3, $sent3 ] = $step($M, [ 'operation' => 'send', 'to' => 'CGEN00001', 'thread' => '{{ t }}', 'broadcast' => true, 'message' => 'In the thread',
-		'blocks' => '[{"type":"section","text":{"type":"mrkdwn","text":"*B*"}}]', 'variable' => 'x' ], [ 't' => $x1['link'] ?? '' ]);
-	    $post3 = $calls($sent3, 'chat.postMessage')[0]['args'] ?? [];
-	    [ $m4, ] = $step($M, [ 'operation' => 'send', 'to' => '#random', 'message' => 'x', 'variable' => 'x' ]);
-	    [ $m5, ] = $step($M, [ 'operation' => 'send', 'to' => '#nowhere', 'message' => 'x', 'variable' => 'x' ]);
-	    $this->check('slack: Messages send: to #name (looked up), Markdown as mrkdwn, the link; to a person by email: their direct messages, plain text escaped; in a thread given by link, '
-		. 'also in the channel, blocks; not in the channel and no such channel: the error output', [
-		[ 'CGEN00001', 'Deploy *1.2* done &lt;ok&gt;', 'true' ], true, [ 'DANA00001', 'Hi' ], [ $x1['ts'] ?? null, 'true', 'section' ], [ 'error', 'error' ],
-		[ 'not_in_channel: the app is not a member of the channel: invite it (/invite @app)', 'To: no channel #nowhere the app can see (a private one: invite the app first)' ] ], [
-		[ $post1['channel'] ?? null, $post1['text'] ?? null, $post1['mrkdwn'] ?? null ], str_starts_with((string)($x1['link'] ?? ''), 'https://acme.slack.com/archives/CGEN00001/p'),
-		[ $calls($sent2, 'conversations.open')[0]['args']['users'] === 'UANA00001' ? ($calls($sent2, 'chat.postMessage')[0]['args']['channel'] ?? null) : null, $m2?->getVariable('x')['text'] ?? null ],
-		[ $post3['thread_ts'] ?? null, $post3['reply_broadcast'] ?? null, json_decode((string)($post3['blocks'] ?? '[]'), true)[0]['type'] ?? null ], [ $m4?->getVariable('route'), $m5?->getVariable('route') ],
-		[ preg_replace('/^.*send: /', '', (string)self::logLine($m4, 'Slack Messages send: ')), preg_replace('/^.*send: /', '', (string)self::logLine($m5, 'Slack Messages send: ')) ] ]);
-
-	    $ts1 = (string)($x1['ts'] ?? '');
-	    [ $u1, ] = $step($M, [ 'operation' => 'update', 'channel' => '#general', 'ts' => $ts1, 'message' => 'Deploy _done_', 'format' => 'mrkdwn', 'variable' => 'x' ]);
-	    [ $r1, $sentR ] = $step($M, [ 'operation' => 'react', 'channel' => 'CGEN00001', 'ts' => $ts1, 'emoji' => ':white_check_mark:', 'variable' => 'x' ]);
-	    [ $r2, ] = $step($M, [ 'operation' => 'react', 'channel' => 'CGEN00001', 'ts' => $ts1, 'emoji' => 'white_check_mark', 'variable' => 'x' ]);
-	    [ $h1, ] = $step($M, [ 'operation' => 'history', 'channel' => '#general', 'variable' => 'x' ]);
-	    [ $h2, ] = $step($M, [ 'operation' => 'replies', 'channel' => '#general', 'ts' => $ts1, 'variable' => 'x' ]);
-	    [ $p1, ] = $step($M, [ 'operation' => 'permalink', 'channel' => '#general', 'ts' => $ts1, 'variable' => 'x' ]);
-	    [ $s1, $sentS ] = $step($M, [ 'operation' => 'schedule', 'to' => '#general', 'at' => gmdate('c', time() + 3600), 'message' => 'Later', 'variable' => 'x' ]);
-	    [ $s2, ] = $step($M, [ 'operation' => 'schedule', 'to' => '#general', 'at' => '2020-01-01T00:00:00Z', 'message' => 'Past', 'variable' => 'x' ]);
-	    [ $d1, ] = $step($M, [ 'operation' => 'delete', 'channel' => '#general', 'ts' => (string)($m3?->getVariable('x')['ts'] ?? ''), 'variable' => 'x' ]);
-	    $this->check('slack: Messages update (mrkdwn as typed), react (colons dropped; twice: Slack\'s error), history (the newest first, the thread\'s reply broadcast), a thread, the link, '
-		. 'schedule (in the past refused), delete', [
-		'Deploy _done_', [ 'white_check_mark', 'error' ], [ 2, 'In the thread' ], [ 2, $ts1 ], true, [ (string)(time() + 3600), 'error' ], true ], [
-		$u1?->getVariable('x')['text'] ?? null, [ $calls($sentR, 'reactions.add')[0]['args']['name'] ?? null, $r2?->getVariable('route') ],
-		[ $h1?->getVariable('x')['count'] ?? null, $h1?->getVariable('x')['items'][0]['text'] ?? null ], [ $h2?->getVariable('x')['count'] ?? null, $h2?->getVariable('x')['items'][0]['ts'] ?? null ],
-		str_ends_with((string)($p1?->getVariable('x')['link'] ?? ''), '/p' . str_replace('.', '', $ts1)), [ $calls($sentS, 'chat.scheduleMessage')[0]['args']['post_at'] ?? null, $s2?->getVariable('route') ],
-		$d1?->getVariable('x')['deleted'] ?? null ]);
-
-	    //Channels, Users
-	    $C = 'app::slack-channels';
-	    [ $c1, ] = $step($C, [ 'operation' => 'list', 'kinds' => [ 'public_channel', 'private_channel' ], 'variable' => 'x' ]);
-	    [ $c2, ] = $step($C, [ 'operation' => 'create', 'name' => '#Incident-4711', 'private' => true, 'variable' => 'x' ]);
-	    $newId = (string)($c2?->getVariable('x')['id'] ?? '');
-	    [ $c3, $sentI ] = $step($C, [ 'operation' => 'invite', 'channel' => $newId, 'users' => '{{ people }}', 'variable' => 'x' ], [ 'people' => [ 'ana@acme.com', 'UDAN00001' ] ]);
-	    [ $c4, ] = $step($C, [ 'operation' => 'invite', 'channel' => $newId, 'users' => 'ana@acme.com', 'variable' => 'x' ]);
-	    [ $c5, ] = $step($C, [ 'operation' => 'topic', 'channel' => $newId, 'value' => 'Printer {{ 1 + 1 }}', 'variable' => 'x' ]);
-	    [ $c6, ] = $step($C, [ 'operation' => 'members', 'channel' => $newId, 'withNames' => true, 'variable' => 'x' ]);
-	    [ $c7, ] = $step($C, [ 'operation' => 'create', 'name' => 'has space', 'variable' => 'x' ]);
-	    [ $c8, ] = $step($C, [ 'operation' => 'archive', 'channel' => $newId, 'variable' => 'x' ]);
-	    [ $c9, ] = $step($C, [ 'operation' => 'join', 'channel' => '#random', 'variable' => 'x' ]);
-	    $U = 'app::slack-users';
-	    [ $us1, ] = $step($U, [ 'operation' => 'byEmail', 'email' => 'ANA@acme.com', 'variable' => 'x' ]);
-	    [ $us2, ] = $step($U, [ 'operation' => 'byEmail', 'email' => 'old@acme.com', 'variable' => 'x' ]);
-	    [ $us3, ] = $step($U, [ 'operation' => 'list', 'variable' => 'x' ]);
-	    [ $us4, ] = $step($U, [ 'operation' => 'presence', 'user' => 'UANA00001', 'variable' => 'x' ]);
-	    [ $us5, ] = $step($U, [ 'operation' => 'me', 'variable' => 'x' ]);
-	    $this->check('slack: Channels list (public, private the app is in; not direct messages), create private (the name lower case), invite by email and id (all there already: done), topic, '
-		. 'members with names, a name with a space refused, archive, join; Users by email (a deactivated one: none), the people only, presence, the app', [
-		[ 'general', 'random', 'ops' ], [ 'incident-4711', true ], [ 'UANA00001,UDAN00001', 'success' ], 'Printer 2', [ 'qflows', 'Ana', 'Dan Ionescu' ], 'error', true, true,
-		[ 'Ana', 'ana@acme.com', 'SRE', 'error' ], [ 'UANA00001', 'UDAN00001' ], true, [ 'UBOT00001', 'Acme' ] ], [
-		array_column($c1?->getVariable('x')['items'] ?? [], 'name'), [ $c2?->getVariable('x')['name'] ?? null, $c2?->getVariable('x')['private'] ?? null ],
-		[ $calls($sentI, 'conversations.invite')[0]['args']['users'] ?? null, $c4 && !$c4->getVariable('route') ? 'success' : 'error' ], $c5?->getVariable('x')['topic'] ?? null,
-		array_column($c6?->getVariable('x')['items'] ?? [], 'name'), $c7?->getVariable('route'), $c8?->getVariable('x')['archived'] ?? null, $c9?->getVariable('x')['member'] ?? null,
-		[ $us1?->getVariable('x')['name'] ?? null, $us1?->getVariable('x')['email'] ?? null, $us1?->getVariable('x')['title'] ?? null, $us2?->getVariable('route') ],
-		array_column($us3?->getVariable('x')['items'] ?? [], 'id'), $us4?->getVariable('x')['active'] ?? null, [ $us5?->getVariable('x')['id'] ?? null, $us5?->getVariable('x')['team'] ?? null ] ]);
-
-	    //Files, the API step, the tools
-	    $F = 'app::slack-files';
-	    [ $f1, $sentF ] = $step($F, [ 'operation' => 'upload', 'to' => '#general', 'source' => 'text', 'name' => 'report.txt', 'content' => 'Total: {{ 2 * 21 }}', 'comment' => '**Weekly** report', 'variable' => 'f' ]);
-	    $fileId = (string)($f1?->getVariable('f')['id'] ?? '');
-	    [ $f2, ] = $step($F, [ 'operation' => 'download', 'file' => $fileId, 'variable' => 'f' ]);
-	    $saved = $f2?->getVariable('f')['id'] ?? null;
-	    if ($saved)
-		$files[] = $saved;
-	    $savedFile = $saved ? $om->findOne('File', [ '_id' => $saved ]) : null;
-	    $bytes = $savedFile ? stream_get_contents(\models\File::_bucket()->openDownloadStream($savedFile->_id)) : null;
-	    [ $f3, ] = $step($F, [ 'operation' => 'list', 'channel' => '#general', 'variable' => 'f' ]);
-	    [ $f4, ] = $step($F, [ 'operation' => 'upload', 'to' => '#general', 'source' => 'file', 'sourceFile' => '000000000000000000000000', 'variable' => 'f' ]);
-	    [ $f5, ] = $step($F, [ 'operation' => 'delete', 'file' => $fileId, 'variable' => 'f' ]);
-	    [ $a1, $sentA ] = $step('app::slack-api', [ 'operation' => 'call', 'method' => 'pins.add', 'args' => '{"channel": "CGEN00001", "timestamp": "{{ ts }}"}', 'variable' => 'z' ], [ 'ts' => $ts1 ]);
-	    [ $a2, ] = $step('app::slack-api', [ 'operation' => 'call', 'method' => '../auth', 'variable' => 'z' ]);
-	    $ops = \util\agent\Tools::operations('slack');
-	    $this->check('slack: Files upload a text (the address Slack gives, then shared with a comment as mrkdwn), download into a project file, list, a missing project file, delete; '
-		. 'API: any method; not a method refused; as AI tools (send writes, history reads)', [
-		[ 'report.txt', 'CGEN00001', '*Weekly* report', '9' ], 'Total: 42', [ 1, 'report.txt' ], 'error', true, [ true, 'error' ], [ true, false, false, true ] ], [
-		[ $f1?->getVariable('f')['name'] ?? null, $calls($sentF, 'files.completeUploadExternal')[0]['args']['channel_id'] ?? null,
-		    $calls($sentF, 'files.completeUploadExternal')[0]['args']['initial_comment'] ?? null, $calls($sentF, 'files.getUploadURLExternal')[0]['args']['length'] ?? null ],
-		$bytes, [ $f3?->getVariable('f')['count'] ?? null, $f3?->getVariable('f')['items'][0]['name'] ?? null ], $f4?->getVariable('route'), $f5?->getVariable('f')['deleted'] ?? null,
-		[ $a1?->getVariable('z')['ok'] ?? null, $a2?->getVariable('route') ],
-		[ $ops['slack_messages_send']['writes'] ?? null, $ops['slack_messages_history']['writes'] ?? null, $ops['slack_users_by_email']['writes'] ?? null, $ops['slack_channels_invite']['writes'] ?? null ] ]);
-
-	    //the message trigger: polling
-	    $agent = fn($name, array $cfg) => $this->workflow($name, [ $n('t', 'trigger::slack', $TS::initConfig() + $cfg + [ 'credential' => (string)$tok->_id, 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ]),
-		$n('r', 'app::chatreply', [ 'text' => 'You said: **{{ message }}** ({{ slack.kind }})', 'format' => 'markdown' ]), $e('e1', 't', 'r') ]);
-	    $noSecretErr = $this->errorsOf('slack no secret', [ $n('t', 'trigger::slack', $TS::initConfig() + [ 'credential' => (string)$noSecret->_id, 'receive' => 'events' ]) ]);
-	    $wf = $agent('slack agent', [ 'receive' => 'poll', 'channels' => '#general' ]);
-	    $this->check('slack: message: polling is valid; receiving events without a signing secret refused; not scheduled when receiving events', [ true, true, [ true, false ] ], [ $wf->validates(),
-		str_contains(json_encode($noSecretErr), 'no signing secret'), [ $TS::matches([ 'receive' => 'poll', 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ], new \DateTimeImmutable()),
-		$TS::matches([ 'receive' => 'events', 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ], new \DateTimeImmutable()) ] ]);
-	    $wf->save();
-	    $this->created[] = $wf->_id;
-	    $wfs[] = $wf;
-	    $node = $wf->nodes['t'];
-	    $ran = [];
-	    $runIt = function($exe) use (&$ran) {
-		$exe->run();
-		$ran[] = $exe;
-	    };
-	    [ $st0, $none ] = $TS::check($wf, $node, [], $runIt);
-	    $at = time() + 5;
-	    file_put_contents("{$dir}/clock.txt", (string)$at);
-	    $mention = sprintf('%d.%06d', $at, 901);
-	    $put(function(&$d) use ($at, $mention) {
-		$m = fn($channel, $seq, array $more) => [ 'type' => 'message', 'channel' => $channel, 'ts' => sprintf('%d.%06d', $at, $seq) ] + $more;
-		$d['messages'][] = $m('DANA00001', 900, [ 'user' => 'UANA00001', 'text' => 'Is the VPN down?' ]);
-		$d['messages'][] = $m('CGEN00001', 901, [ 'user' => 'UDAN00001', 'text' => '<@UBOT00001> deploy status?' ]);
-		$d['messages'][] = $m('CGEN00001', 902, [ 'user' => 'UDAN00001', 'text' => 'hello all' ]);
-		$d['messages'][] = $m('CGEN00001', 903, [ 'user' => 'UOTH00001', 'bot_id' => 'BOTH0001', 'text' => '<@UBOT00001> I am a bot' ]);
-		$d['messages'][] = $m('CGEN00001', 904, [ 'user' => 'UDAN00001', 'subtype' => 'channel_join', 'text' => '<@UBOT00001> joined' ]);
-		$d['messages'][] = $m('DANA00001', 905, [ 'user' => 'UBOT00001', 'bot_id' => 'BBOT00001', 'text' => 'my own' ]);
-	    });
-	    $requests();
-	    [ $st1, $first ] = $TS::check($wf, $node, $st0, $runIt);
-	    $sentT = $calls($requests(), 'chat.postMessage');
-	    $byKind = [];
-	    foreach($first as $x)
-		$byKind[$x->getVariable('slack')['kind'] ?? ''] = $x;
-	    [ $st2, $again ] = $TS::check($wf, $node, $st1, $runIt);
-	    $put(function(&$d) use ($at, $mention) {
-		$d['messages'][] = [ 'type' => 'message', 'channel' => 'CGEN00001', 'ts' => sprintf('%d.%06d', $at, 950), 'thread_ts' => $mention, 'user' => 'UDAN00001', 'text' => 'and the database?' ];
-	    });
-	    $requests();
-	    [ , $thread ] = $TS::check($wf, $node, $st2, $runIt);
-	    $sentThread = $calls($requests(), 'chat.postMessage');
-	    $started = array_merge($started, $first, $again, $thread);
-	    $this->check('slack: message: polling: the first check only notes where it starts; then a direct message and a mention start a run each (not a message without the mention, another '
-		. 'bot\'s, a join, the app\'s own), the mention dropped, the person\'s name; Reply to chat in the direct message and in the mention\'s thread; checked again: none; the thread\'s next '
-		. 'message without a mention: the same conversation, answered in the thread', [
-		[ 'UBOT00001', [] ], [ 2, 'Is the VPN down?', 'Ana', 'deploy status?', 'Dan Ionescu', 'DANA00001', "CGEN00001:{$mention}" ],
-		[ [ 'CGEN00001', $mention, 'You said: *deploy status?* (mention)' ], [ 'DANA00001', null, 'You said: *Is the VPN down?* (dm)' ] ], [], [ 1, 'thread', true, $mention ] ], [
-		[ $st0['me'] ?? null, $none ], [ count($first), $byKind['dm']?->getVariable('message'), $byKind['dm']?->getVariable('user')['name'] ?? null, $byKind['mention']?->getVariable('message'),
-		    $byKind['mention']?->getVariable('user')['name'] ?? null, \models\agent\AgentConversation::read((string)($byKind['dm']?->getVariable('conversation')['id'] ?? ''), $wf->aid)['thread'] ?? null,
-		    \models\agent\AgentConversation::read((string)($byKind['mention']?->getVariable('conversation')['id'] ?? ''), $wf->aid)['thread'] ?? null ],
-		array_map(fn($r) => [ $r['args']['channel'] ?? null, $r['args']['thread_ts'] ?? null, $r['args']['text'] ?? null ], $sentT), $again,
-		[ count($thread), $thread[0]?->getVariable('slack')['kind'] ?? null, (string)($thread[0]?->getVariable('conversation')['id'] ?? '') === (string)($byKind['mention']?->getVariable('conversation')['id'] ?? '-'),
-		    $sentThread[0]['args']['thread_ts'] ?? null ] ]);
-	    $this->check('slack: message: an event noted once (a retry, a mention that is also a message)', [ false, true, false ], [ $TS::seenEvent($wf, 't', 'C1:1.1'), $TS::seenEvent($wf, 't', 'C1:1.1'), $TS::seenEvent($wf, 't', 'C1:1.2') ]);
-
-	    //the message trigger: events at /slack/<token>
-	    $init = $TS::initConfig();
-	    $ev = $this->workflow('slack events', [ $n('t', 'trigger::slack', $init + [ 'credential' => (string)$tok->_id, 'receive' => 'events', 'mode' => 'interval', 'every' => 1, 'every_unit' => 'minutes' ]),
-		$n('s', 'app::set', [ 'variable' => 'got', 'value' => '{{ message }}' ]), $e('e1', 't', 's') ]);
-	    $this->check('slack: message: events: the workflow is valid; its address', [ true, true ], [ $ev->validates(), (bool)preg_match('~/trigger/slack/[a-f0-9]{32}$~', (string)$init['url']) ]);
-	    $ev->save();
-	    $this->created[] = $ev->_id;
-	    $wfs[] = $ev;
-	    $version = $om->create('WfVersion', [ 'aid' => $ev->aid, 'project' => $ev->project, 'wf' => $ev->_id, 'number' => 1, 'name' => (string)$ev->name, 'nodes' => $ev->nodes ]);
-	    $version->save();
-	    $ev->version = $version->_id;
-	    $ev->status = \models\Workflow::PUBLISHED;
-	    $ev->save();
-	    $host = (string)parse_url($init['url'], PHP_URL_HOST);
-	    $post = function($body, $signed = true, $method = 'POST') use ($init, $host, $sig) {
-		$ts = time();
-		$ch = curl_init($init['url']);
-		curl_setopt_array($ch, [ CURLOPT_CUSTOMREQUEST => $method, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20,
-		    CURLOPT_HTTPHEADER => [ 'Content-Type: application/json', "X-Slack-Request-Timestamp: {$ts}", 'X-Slack-Signature: ' . ($signed ? $sig($body, $ts) : 'v0=00') ],
-		    CURLOPT_RESOLVE => [ "{$host}:443:127.0.0.1" ], CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0 ]);
-		$answer = json_decode((string)curl_exec($ch), true);
-		$status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-		curl_close($ch);
-		return [ $status, $answer ];
-	    };
-	    [ $status ] = $post('', true, 'GET');
-	    if ($status === 0) {
-		echo "  skipped: the message trigger's address (this installation's web server cannot be reached from here)\n";
-	    } else {
-		$event = fn(array $e) => json_encode([ 'type' => 'event_callback', 'team_id' => 'TACME0001', 'event_id' => 'Ev' . uniqid(), 'authorizations' => [ [ 'user_id' => 'UBOT00001', 'is_bot' => true ] ],
-		    'event' => $e + [ 'type' => 'message', 'channel' => 'DANA00001', 'channel_type' => 'im', 'user' => 'UANA00001', 'ts' => sprintf('%d.%06d', time(), 777) ] ]);
-		[ $unsigned ] = $post('{"type":"url_verification","challenge":"abc"}', false);
-		[ , $challenge ] = $post('{"type":"url_verification","challenge":"abc"}');
-		$dm = $event([ 'text' => 'Printer down' ]);
-		[ $okStatus, $accepted ] = $post($dm);
-		[ , $dup ] = $post($dm);
-		[ , $bot ] = $post($event([ 'text' => 'x', 'bot_id' => 'BOTH0001', 'ts' => '1.000001' ]));
-		$runs = iterator_to_array($om->find('WfExecution', [ 'wf' => $ev->_id, 'trigger' => 'slack' ]), false);
-		$started = array_merge($started, $runs);
-		$this->check('slack: message: events: a GET refused, unsigned refused, the challenge answered; a direct message: one run (the same event again: duplicate; a bot\'s: ignored)', [
-		    405, 401, 'abc', 200, 'accepted', 'duplicate', 'ignored', [ 'Printer down' ] ], [
-		    $status, $unsigned, $challenge['challenge'] ?? null, $okStatus, $accepted['state'] ?? null, $dup['state'] ?? null, $bot['state'] ?? null,
-		    array_map(fn($x) => $x->getVariable('message'), $runs) ]);
-	    }
-	} finally {
-	    $S::$testing = null;
 	    foreach($started as $x) {
 		foreach($om->find('Job', [ 'job_spec' => '\\util\\Scheduler::start', 'job_data.exe' => (string)$x->_id ]) as $job)
 		    $job->delete();
@@ -9691,8 +9009,8 @@ class CheckCommand extends \sys\BaseController {
 	sort($chats);
 	$channels = array_column(array_filter(\V::app()->om->registry, fn($d) => !empty($d['channel'])), 'class', 'channel');
 	ksort($channels);
-	$this->check('steps: the chat triggers; the channels of their conversations', [ [ 'trigger::chat', 'trigger::slack', 'trigger::teams' ], [ 'slack' => 'models\node\NodeTriggerSlack', 'teams' => 'models\node\NodeTriggerTeams' ] ],
-	    [ $chats, $channels ]);
+	$this->check('steps: Chat is a chat trigger; each channel\'s trigger (the plugins\') answers it (reply) and is a chat trigger', [ true, [] ],
+	    [ in_array('trigger::chat', $chats, true), array_keys(array_filter($channels, fn($c) => !method_exists($c, 'reply') || !$c::$chat)) ]);
 	$sent = [];
 	\util\agent\Channels::$sink = function($kind, $data) use (&$sent) { $sent[] = $kind; return []; };
 	$refused = null;

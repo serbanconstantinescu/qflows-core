@@ -354,7 +354,7 @@ class NodeAppGmail extends NodeAppGoogle {
 	$body = \util\Expression::toText($value('body'));
 	if ($this->cfg('bodyType', 'text') === 'html') {
 	    $m['html'] = $body;
-	    $m['text'] = self::htmlToText($body);
+	    $m['text'] = \util\HtmlSafe::toText($body);
 	} else {
 	    $m['text'] = $body;
 	}
@@ -569,17 +569,6 @@ class NodeAppGmail extends NodeAppGoogle {
     // ------------------------------------------------------------------------------------
     //messages
 
-
-    //a text version of an HTML body
-    public static function htmlToText($html) {
-	$s = preg_replace('~<(script|style)\b.*?</\1>~is', '', (string)$html);
-	$s = preg_replace('~<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>~is', '$2 ($1)', $s);
-	$s = preg_replace('~<br\s*/?>~i', "\n", $s);
-	$s = preg_replace('~</(p|div|h[1-6]|li|tr|table|blockquote)>~i', "\n\n", $s);
-	$s = html_entity_decode(strip_tags($s), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-	$s = preg_replace("/[ \t]+/", ' ', $s);
-	return trim(preg_replace("/\n\s*\n\s*(\n\s*)+/", "\n\n", $s));
-    }
 
     //the RFC 822 message of $m = { from, from_name, to, cc, bcc, subject, text, html (optional), in_reply_to, references, attachments: [ File ] }: text, or text + HTML
     //(multipart/alternative), in multipart/mixed with the attachments; encoded headers (CR / LF removed: no header injection); Bcc kept (Gmail removes it when sending)

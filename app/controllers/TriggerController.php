@@ -13,7 +13,7 @@ namespace controllers;
 
 class TriggerController extends \sys\APIController {
 
-    use triggers\Slack, triggers\S3, triggers\Entra;
+    use triggers\S3;
 
     //when the request came: the runs' received_at (as a date, and as text in their variables)
     protected $received = null;

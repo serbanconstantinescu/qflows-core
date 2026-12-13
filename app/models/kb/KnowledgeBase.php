@@ -274,7 +274,7 @@ class KnowledgeBase extends \sys\BaseModel {
 	if (preg_match('~html~i', $type)) {
 	    if (preg_match('~<title\b[^>]*>(.*?)</title>~is', $body, $m))
 		$title = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-	    $body = \models\node\NodeAppGmail::htmlToText(preg_replace('~<head\b.*?</head>~is', '', $body));
+	    $body = \util\HtmlSafe::toText(preg_replace('~<head\b.*?</head>~is', '', $body));
 	}
 	return [ 'key' => $url, 'title' => $title !== '' ? $title : $shown, 'text' => $body, 'source' => [ 'type' => 'url', 'url' => $url ] ];
     }

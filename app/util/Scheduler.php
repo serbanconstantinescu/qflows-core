@@ -161,7 +161,7 @@ class Scheduler {
 	    return;
 	}
 
-	//CLD: 2026-12-05T12:00:00+02:00: a job queued before its account was suspended (tick skips them from then on), or by a vendor's notification (triggers\Entra)
+	//CLD: 2026-12-05T12:00:00+02:00: a job queued before its account was suspended (tick skips them from then on), or by a vendor's notification (the Microsoft plugin's triggers/entra.php)
 	if (\models\Account::isSuspended($wf->aid)) {
 	    \V::app()->log->info("Scheduler: workflow {$wf->_id}: the account is suspended, skipped");
 	    return;

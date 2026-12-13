@@ -69,7 +69,7 @@ class NodeAppWebPage extends NodeAppHttp {
 	if (is_string($content) && preg_match('~<title\b[^>]*>(.*?)</title>~is', $content, $m))
 	    $title = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 	if (is_string($content) && $this->cfg('keep', 'text') === 'text' && preg_match('~html~i', $contentType))
-	    $content = \models\node\NodeAppGmail::htmlToText(preg_replace('~<head\b.*?</head>~is', '', $content));
+	    $content = \util\HtmlSafe::toText(preg_replace('~<head\b.*?</head>~is', '', $content));
 
 	$page = [
 	    'ok' => $response['ok'],

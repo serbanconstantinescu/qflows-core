@@ -34,18 +34,9 @@ class Tools {
 	//CLD: 2026-11-21T21:00:00+02:00: commands on servers as tools (run a script, restart a service: writes, asked for approval by default)
 	'ssh' => [ 'label' => 'SSH', 'prefix' => 'ssh', 'capability' => 'ssh', 'steps' => [ \models\node\NodeAppSsh::class ] ],
 	'windows' => [ 'label' => 'Windows', 'prefix' => 'win', 'capability' => 'windows', 'steps' => [ \models\node\NodeAppWindows::class ] ],
-	//CLD: 2026-11-26T01:00:00+02:00: Entra ID's steps as tools
-	'entra' => [ 'label' => 'Entra ID', 'prefix' => 'entra', 'capability' => 'entra', 'base' => \models\node\NodeAppEntra::class ],
 	//CLD: 2026-11-25T18:00:00+02:00: the S3 steps as tools
 	's3' => [ 'label' => 'S3 storage', 'prefix' => 's3', 'capability' => 's3', 'base' => \models\node\NodeAppS3::class ],
-	//CLD: 2026-11-25T14:00:00+02:00: Slack's steps as tools
-	'slack' => [ 'label' => 'Slack', 'prefix' => 'slack', 'capability' => 'slack', 'base' => \models\node\NodeAppSlack::class ],
 	'database' => [ 'label' => 'Database', 'prefix' => 'db', 'capability' => null, 'base' => \models\node\NodeAppDatabase::class, 'alt' => true ],
-	'outlookMail' => [ 'label' => 'Outlook Mail', 'prefix' => 'outlook_mail', 'capability' => null, 'steps' => [ \models\node\NodeAppOutlookMail::class ] ],
-	'outlookCalendar' => [ 'label' => 'Outlook Calendar', 'prefix' => 'outlook_calendar', 'capability' => null, 'steps' => [ \models\node\NodeAppOutlookCalendar::class ] ],
-	'onedrive' => [ 'label' => 'OneDrive / SharePoint', 'prefix' => 'onedrive', 'capability' => null, 'steps' => [ \models\node\NodeAppOneDrive::class ] ],
-	'excel' => [ 'label' => 'Excel', 'prefix' => 'excel', 'capability' => null, 'steps' => [ \models\node\NodeAppExcel::class ] ],
-	'teams' => [ 'label' => 'Microsoft Teams', 'prefix' => 'teams', 'capability' => null, 'steps' => [ \models\node\NodeAppTeams::class ] ],
 	'gmail' => [ 'label' => 'Gmail', 'prefix' => 'gmail', 'capability' => null, 'steps' => [ \models\node\NodeAppGmail::class ] ],
 	'googleDrive' => [ 'label' => 'Google Drive', 'prefix' => 'gdrive', 'capability' => null, 'steps' => [ \models\node\NodeAppGoogleDrive::class ] ],
 	'googleSheets' => [ 'label' => 'Google Sheets', 'prefix' => 'gsheets', 'capability' => null, 'steps' => [ \models\node\NodeAppGoogleSheets::class ] ],

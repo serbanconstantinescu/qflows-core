@@ -3,6 +3,7 @@
 /*
     HTML of unknown origin (e.g. an AI step's `html`, a web page's) cleaned to formatting only, for an email (util\EmailHtml):
 	\util\HtmlSafe::clean($html)
+    CLD: 2026-12-13T12:00:00+02:00: and HTML as text: \util\HtmlSafe::toText($html)
     Kept: the tags of FORMATTING (their text, nothing else of them); links' href only http(s) / mailto (and title), ol start, table cells' align / colspan / rowspan.
     Dropped with their content: DROPPED (scripts, styles, frames, forms, media...).
     Other tags: their content stays (the tag goes). Every other attribute goes (style, class, on*, ...);
@@ -20,6 +21,18 @@ class HtmlSafe {
     const ATTRIBUTES = [ 'a' => [ 'href', 'title' ], 'ol' => [ 'start' ], 'th' => [ 'align', 'colspan', 'rowspan' ], 'td' => [ 'align', 'colspan', 'rowspan' ] ];
     //the longest HTML cleaned (bytes); the rest is cut
     const MAX_LENGTH = 500000;
+
+    //CLD: 2026-12-13T12:00:00+02:00: HTML as text: links as `text (address)`, a line per <br>, paragraphs and blocks apart, scripts, styles and <head> out (an email's,
+    //a chat message's, a web page's text; the steps of several vendors share it)
+    public static function toText($html) {
+	$s = preg_replace('~<(script|style|head)\b.*?</\1>~is', '', (string)$html);
+	$s = preg_replace('~<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>~is', '$2 ($1)', $s);
+	$s = preg_replace('~<br\s*/?>~i', "\n", $s);
+	$s = preg_replace('~</(p|div|h[1-6]|li|tr|table|blockquote)>~i', "\n\n", $s);
+	$s = html_entity_decode(strip_tags($s), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+	$s = preg_replace("/[ \t\x{00A0}]+/u", ' ', $s);
+	return trim(preg_replace("/\n\s*\n\s*(\n\s*)+/", "\n\n", $s));
+    }
 
     //$html with formatting only
     public static function clean($html) {
