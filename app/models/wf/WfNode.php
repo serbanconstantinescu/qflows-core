@@ -59,7 +59,7 @@ class WfNode extends \sys\NestedModel {
 	//CLD: 2026-11-12T23:30:00+02:00: the Yousign steps (e-signature)
 	'signature' => 'E-signature',
 	'ai' => 'AI',
-	//the steps of a country or region (the Regional<code> plugins, e.g. RegionalRO)
+	//the steps of a country's or region's institutions and services (plugins: ANAF, BNR, SmartBill, VIES, ECB, TED, ...)
 	'regional' => 'Regional',
 	//CLD: 2026-11-11T23:10:00+02:00: the SAP plugin's steps (SAP Cloud Integration; later SAP Business One, S/4HANA)
 	'sap' => 'SAP',

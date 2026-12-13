@@ -23,18 +23,20 @@ namespace util;
 
 class Setup {
 
-    //CLD: 2026-12-13T12:00:00+02:00: the plugins kept in the core's repository (app/plugins/<Name>), listed in plugins.json by default (listPlugins); the plugins of
-    //their own repositories (MultiTenant, RegionalRO, RegionalEU) are listed by install.sh, deploy.sh and docker.sh when cloned. One per vendor: its steps, credentials,
-    //triggers and checks (in the step picker in this order, after the core's)
-    const PLUGINS = [ 'Amazon', 'Atlassian', 'Bitdefender', 'Brevo', 'Checkmk', 'Fortinet', 'GitHub', 'GitLab', 'GLPI', 'Google', 'HubSpot', 'Infobip', 'Mailjet', 'Microsoft', 'Namecheap',
-	'Nextcloud', 'Okta', 'PatchMon', 'Proxmox', 'Salesforce', 'SAP', 'Shopify', 'Slack', 'Sophos', 'Synology', 'Veeam', 'VMware', 'Wazuh', 'Yousign', 'Zabbix', 'Zendesk' ];
+    //CLD: 2026-12-13T12:00:00+02:00: the plugins kept in the core's repository (app/plugins/<Name>), listed in plugins.json by default (listPlugins); MultiTenant, of its
+    //own repository, is not. One per vendor: its steps, credentials, triggers and checks (in the step picker in this order, after the core's)
+    const PLUGINS = [ 'Amazon', 'ANAF', 'Atlassian', 'Bitdefender', 'BNR', 'Brevo', 'Cargus', 'Checkmk', 'ECB', 'FanCourier', 'FGO', 'Fortinet', 'GitHub', 'GitLab', 'GLPI',
+	'Google', 'HubSpot', 'Infobip', 'Mailjet', 'Microsoft', 'Namecheap', 'Nextcloud', 'Okta', 'PatchMon', 'Proxmox', 'Salesforce', 'Sameday', 'SAP', 'Shopify', 'Slack',
+	'SmartBill', 'Sophos', 'Synology', 'TED', 'Veeam', 'VIES', 'VMware', 'Wazuh', 'Yousign', 'Zabbix', 'Zendesk' ];
 
-    //CLD: 2026-12-13T12:00:00+02:00: the plugins split into others (0.99.1038: ITOps into its vendors' plugins, Hyper-V and Intune into Microsoft): plugin => [ its
-    //successor => the product of the old plugin's `products` it was ]. listPlugins replaces the old one's entry: each successor on when the old one was and its
-    //`products` named it (no `products`: all of them)
+    //CLD: 2026-12-13T12:00:00+02:00: the plugins split into others (0.99.1038: ITOps into its vendors' plugins, Hyper-V and Intune into Microsoft; 0.99.1039: RegionalRO and
+    //RegionalEU into theirs): plugin => [ its successor => the product of the old plugin's `products` it was (null: none) ]. listPlugins replaces the old one's entry: each
+    //successor on when the old one was and its `products` named it (no `products`: all of them)
     const SPLIT = [
 	'ITOps' => [ 'Bitdefender' => 'gravityzone', 'Fortinet' => 'fortigate', 'Sophos' => 'sophos', 'Wazuh' => 'wazuh', 'Veeam' => 'veeam', 'Synology' => 'synology',
 	    'Checkmk' => 'checkmk', 'Zabbix' => 'zabbix', 'PatchMon' => 'patchmon', 'VMware' => 'vmware', 'Proxmox' => 'proxmox', 'GLPI' => 'glpi', 'Namecheap' => 'namecheap' ],
+	'RegionalRO' => [ 'ANAF' => null, 'BNR' => null, 'SmartBill' => null, 'FGO' => null, 'Sameday' => null, 'FanCourier' => null, 'Cargus' => null ],
+	'RegionalEU' => [ 'VIES' => null, 'ECB' => null, 'TED' => null ],
     ];
 
     const PHP_MIN = '8.1.0';

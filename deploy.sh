@@ -3,10 +3,10 @@
 #the installation updated to what is pushed (run it in the installation that is deployed to, e.g. /home/app): the repository with its submodules, the MultiTenant
 #plugin's own repository when it has it, tc-lib-pdf when it is missing (scripts/tc-lib-pdf.sh), the new indexes, the data migrations (sys::migrate), the role of Haraka's
 #MongoDB user (haraka_role), then PHP-FPM and the daemon restarted.
-#CLD: 2026-11-24T12:00:00+02:00: run asks about the plugins RegionalRO and RegionalEU (their own public repositories, PLUGIN_REPOS): cloned ones updated with the app
-#(asked, on by default), missing ones cloned into app/plugins/ and turned on in plugins.json (asked, off by default); without a terminal the defaults, nothing asked
-#CLD: 2026-12-13T12:00:00+02:00: ITOps and SAP are in the app's repository since 0.99.1038 (ITOps split into its vendors' plugins): an old clone of either is moved aside
-#before the app's update (retire_clones), sys::plugins lists them
+#CLD: 2026-12-13T12:00:00+02:00: run asks about the plugins of their own public repositories (PLUGIN_REPOS; none now): cloned ones updated with the app (asked, on
+#by default), missing ones cloned into app/plugins/ and turned on in plugins.json (asked, off by default); without a terminal the defaults, nothing asked.
+#ITOps and SAP are in the app's repository since 0.99.1038, RegionalRO and RegionalEU since 0.99.1039 (each split into its vendors' plugins): an old clone of one is
+#moved aside before the app's update (retire_clones), sys::plugins lists them
 #The repositories are fetched first and only fast-forwarded, so a remote that cannot be reached or a local commit stops it before anything changes.
 #CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the app's repository added to plugins.json when it does not name them (sys::plugins)
 #Every step can be run again: after a failure, fix it and run it again.
@@ -23,16 +23,16 @@ APP_USER=$(stat -c %U "$BASE/app")
 PLUGIN="$BASE/app/plugins/MultiTenant"
 DAEMON=qflows-daemon
 #the plugins in their own (public) repositories: <name> <repository> <what it has>, in app/plugins/<name>
-PLUGIN_REPOS=(
-    "RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git Romania: ANAF, BNR, e-Factura, couriers"
-    "RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git the EU: VIES, ECB rates, TED tenders"
-)
-#CLD: 2026-12-13T12:00:00+02:00: the plugins that had their own repository and are in the app's since 0.99.1038 (ITOps, split into its vendors' plugins; SAP): <name>
+PLUGIN_REPOS=()
+#CLD: 2026-12-13T12:00:00+02:00: the plugins that had their own repository and are in the app's (0.99.1038: ITOps, split into its vendors' plugins, SAP; 0.99.1039:
+#RegionalRO, RegionalEU, split into theirs): <name>
 #<a plugin of the app's that tells the update brings it>. An old clone of one is moved aside (app/plugins/<name>.old-<time>, kept) before the app's update ($1: the commit it
-#goes to) when that commit has it, so git writes the app's files in its place; sys::plugins then replaces its plugins.json entry (ITOps: by its vendors')
+#goes to) when that commit has it, so git writes the app's files in its place; sys::plugins then replaces its plugins.json entry (a split one: by its vendors')
 RETIRED_REPOS=(
     "ITOps Bitdefender"
     "SAP SAP"
+    "RegionalRO ANAF"
+    "RegionalEU VIES"
 )
 retire_clones() {
     local entry name marker

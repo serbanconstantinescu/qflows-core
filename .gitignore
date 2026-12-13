@@ -21,10 +21,8 @@ app.env
 /docker/.env
 # an installation's own settings (plugins.json, mcp.json, next to app.env, are not whitelisted above)
 *.local.php
-# plugins kept in their own repositories, cloned into app/plugins/ (each its own git repository): MultiTenant (serbanconstantinescu/qflows-multitenant), RegionalRO (serbanconstantinescu/qflows-regional-ro), RegionalEU (serbanconstantinescu/qflows-regional-eu), ProjectChat (no repository yet); ITOps and SAP: in this repository since 0.99.1038 (ITOps split into its vendors' plugins)
+# plugins kept in their own repositories, cloned into app/plugins/ (each its own git repository): MultiTenant (serbanconstantinescu/qflows-multitenant), ProjectChat (no repository yet); ITOps and SAP: in this repository since 0.99.1038 (ITOps split into its vendors' plugins), RegionalRO and RegionalEU since 0.99.1039 (split into theirs)
 /app/plugins/MultiTenant/
-/app/plugins/RegionalRO/
-/app/plugins/RegionalEU/
 /app/plugins/ProjectChat/
 # tc-lib-pdf and its fonts: downloaded and built by scripts/tc-lib-pdf.sh
 /app/pkgs/tc-lib-pdf/

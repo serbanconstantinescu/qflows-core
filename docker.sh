@@ -8,7 +8,8 @@
 #the options as name=value, saying what they choose (--mail=mailpit|host-haraka, --browser=yes|no, --code=image|working-tree); docker.sh help lists the commands and options.
 #docker compose itself works as well (from docker/: COMPOSE_FILE is in .env). Run as a user of the docker group (or root).
 #CLD: 2026-11-30T22:00:00Z: --plugins=<list> clones plugins kept in their own (public) repositories into the image (PLUGINS: their names, repositories) and turns them on
-#(CLD: 2026-12-13T12:00:00+02:00: itops gone: the IT products' steps are plugins in the app's repository since 0.99.1038, on by default); demo / demo-delete
+#(CLD: 2026-12-13T12:00:00+02:00: itops gone: the IT products' steps are plugins in the app's repository since 0.99.1038, regional-ro and regional-eu since 0.99.1039: one
+#per vendor, on by default; PLUGINS empty, an update builds the image without them); demo / demo-delete
 #run demo::create / demo::delete in the app container, their options passed on (with Mailpit: its emails kept, --keep-emails)
 
 set -euo pipefail
@@ -21,13 +22,11 @@ DOCKER_DIR="$SELF_DIR/docker"
 ENV_FILE="$DOCKER_DIR/.env"
 REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
 # the plugins --plugins can add: option name => the plugin's name, its repository
-declare -A PLUGINS=(
-    [regional-ro]="RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git"
-    [regional-eu]="RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git"
-)
-#CLD: 2026-11-29T16:00:00+02:00: the regional ones on by default (a new .env, or one from before the plugins' setting); their order (the associative array has none)
-PLUGINS_DEFAULT=regional-ro,regional-eu
-PLUGINS_ORDER=(regional-ro regional-eu)
+#CLD: 2026-12-13T12:00:00+02:00: none now (RegionalRO and RegionalEU are in the app's repository since 0.99.1039, as their vendors' plugins)
+declare -A PLUGINS=()
+#the ones on by default (a new .env, or one from before the plugins' setting); their order (the associative array has none)
+PLUGINS_DEFAULT=none
+PLUGINS_ORDER=()
 BRANCH_DEFAULT="main"
 # the repository's working tree (docker/ is its own, never downloaded)
 CHECKOUT=0
@@ -61,10 +60,9 @@ Options (install, setup): what is not given is asked; the defaults are the curre
   --browser=yes|no          the web browser for the AI steps (playwright)
   --code=image              the app's code as cloned in the image
   --code=working-tree       development, in a clone of the repository only: its working tree mounted over the image's code
-  --plugins=<list>|none     plugins, separated by commas (default: regional-ro,regional-eu): regional-ro (Romania: ANAF, BNR, e-Factura,
-                            couriers, ...), regional-eu (VIES, ECB rates, TED tenders), cloned into the image (a change needs a build); the demo's
-                            Romanian and EU workflows need the
-                            regional ones. Left out later, a plugin stays named in plugins.json: "enabled": false turns it off
+  --plugins=none            plugins of their own repositories cloned into the image: none offered now (the app's own plugins,
+                            Romania's and the EU's included, are in its repository, on by default: "enabled": false in plugins.json
+                            turns one off)
 
 HTTPS is yours: the site is on 127.0.0.1:8080 for your reverse proxy (README.md: Reverse proxy).
 EOF
@@ -81,7 +79,7 @@ option_value() {
     esac
 }
 
-#--plugins' value checked: its names (regional-ro,...) without repeats, or none
+#--plugins' value checked: its names (PLUGINS) without repeats, or none
 plugin_list() {
     local out=() p
     [ "$1" != "none" ] || { echo none; return; }
@@ -105,7 +103,7 @@ fi
 DEV=
 BROWSER=
 MAIL=
-# the --plugins option's names (regional-ro,...), "none", or empty: not given
+# the --plugins option's names (PLUGINS), "none", or empty: not given
 PLUGIN_LIST=
 SERVICES=()
 while [ "$#" -gt 0 ]; do
@@ -267,7 +265,7 @@ in_list() {
 }
 
 #CLD: 2026-11-30T22:00:00Z: the image's plugins (QFLOWS_PLUGINS) again from the ones turned on (NFN_PLUGINS) and PLUGINS' repositories, for update (one no longer in
-#PLUGINS, e.g. ITOps since 0.99.1038, left out of the build); an .env without NFN_PLUGINS (made before the plugins' setting) is left as it is
+#PLUGINS, e.g. ITOps since 0.99.1038, RegionalRO and RegionalEU since 0.99.1039, left out of the build); an .env without NFN_PLUGINS (made before the plugins' setting) is left as it is
 plugins_from_env() {
     local opt name url build=""
     grep -q '^NFN_PLUGINS=' "$ENV_FILE" || return 0
@@ -378,9 +376,9 @@ setup() {
         ! in_list "${PLUGINS[$opt]%% *}" "$(get_env NFN_PLUGINS)" || current="${current:+$current,}$opt"
     done
     grep -q '^NFN_PLUGINS=' "$ENV_FILE" || current=$PLUGINS_DEFAULT
-    if [ -z "$PLUGIN_LIST" ] && [ "$INTERACTIVE" -eq 1 ]; then
+    if [ -z "$PLUGIN_LIST" ] && [ "$INTERACTIVE" -eq 1 ] && [ "${#PLUGINS[@]}" -gt 0 ]; then
         local answer
-        read -r -p "Plugins to add, separated by commas: regional-ro (Romania: ANAF, BNR, e-Factura), regional-eu (VIES, ECB, TED); none [${current:-none}] " answer
+        read -r -p "Plugins to add, separated by commas: ${PLUGINS_ORDER[*]}; none [${current:-none}] " answer
         PLUGIN_LIST=$(plugin_list "${answer:-${current:-none}}")
     fi
     PLUGIN_LIST=${PLUGIN_LIST:-${current:-none}}

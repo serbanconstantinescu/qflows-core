@@ -8390,10 +8390,13 @@ class CheckCommand extends \sys\BaseController {
 	$net = [ 'anaf' => $reach('webservicesp.anaf.ro'), 'bnr' => $reach('www.bnr.ro'), 'vies' => $reach('ec.europa.eu'), 'ted' => $reach('api.ted.europa.eu'), 'certs' => $reach('expired.badssl.com') ];
 	foreach(array_keys(array_filter($net, fn($ok) => !$ok)) as $k)
 	    echo "  skip  {$k}: no answer from the network, its runs not counted\n";
-	$ro = in_array('RegionalRO', (array)\V::app()->config('modules'), true);
-	$eu = in_array('RegionalEU', (array)\V::app()->config('modules'), true);
-	if (!$ro || !$eu)
-	    echo '  skip  ' . implode(', ', array_merge($ro ? [] : [ 'RegionalRO' ], $eu ? [] : [ 'RegionalEU' ])) . " off: its workflows not checked\n";
+	//CLD: 2026-12-13T12:00:00+02:00: the plugins of the Romanian and EU workflows (RegionalRO and RegionalEU until 0.99.1039): Supplier check ANAF + VIES, the invoice ANAF + BNR, tenders TED
+	$off = array_values(array_diff([ 'ANAF', 'BNR', 'VIES', 'TED' ], (array)\V::app()->config('modules')));
+	$ro = !array_intersect([ 'ANAF', 'BNR' ], $off);
+	$eu = !in_array('TED', $off, true);
+	$supplier = !array_intersect([ 'ANAF', 'VIES' ], $off);
+	if ($off)
+	    echo '  skip  ' . implode(', ', $off) . " off: their workflows not checked\n";
 
 	$account = $this->account;
 	$crt = \V::app()->user->crtProject;
@@ -8409,7 +8412,7 @@ class CheckCommand extends \sys\BaseController {
 
 	    $projects = [ 'Finance', 'IT Operations' ];
 	    $names = [ 'Expense approval', 'Weekly pending expenses report', 'New hire onboarding', 'Security alert playbook (simulated)', 'Certificate expiry watch' ];
-	    if ($ro && $eu)
+	    if ($supplier)
 		$names[] = 'Supplier check';
 	    if ($ro) {
 		$projects[] = 'Romania';
@@ -8444,11 +8447,11 @@ class CheckCommand extends \sys\BaseController {
 	    if ($net['certs'])
 		$this->check('demo: certificates: 2 runs ended / waiting, today\'s task open, the hosts checked', [ 2, 1, 4 ],
 		    [ $runs('Certificate expiry watch'), $open('Certificate expiry watch'), $om->count((string)$r['tables']['hosts']->iname, [ 'aid' => $aid, 'checked_at' => [ '$nin' => [ null, '' ] ] ]) ]);
-	    if ($ro && $eu && $net['anaf'] && $net['vies'])
+	    if ($supplier && $net['anaf'] && $net['vies'])
 		$this->check('demo: supplier check: 3 runs, 1 task open, 9 suppliers', [ 3, 1, 9 ], [ $runs('Supplier check'), $open('Supplier check'), $rows('suppliers') ]);
 	    if ($ro && $net['anaf'] && $net['bnr'])
 		$this->check('demo: invoices: 3 runs, 2 valid with their PDF, 1 task open', [ 3, 2, 2, 1 ],
-		    [ $runs('Foreign-currency invoice'), $rows('invoices'), $om->count('File', [ 'aid' => $aid, 'metadata.source' => 'regional-ro' ]), $open('Foreign-currency invoice') ]);
+		    [ $runs('Foreign-currency invoice'), $rows('invoices'), $om->count('File', [ 'aid' => $aid, 'metadata.source' => 'ro-efactura' ]), $open('Foreign-currency invoice') ]);
 	    if ($eu && $net['ted']) {
 		$n = (int)$runs('EU tender alerts');
 		$this->check('demo: tenders: a row per run, two decided', [ true, $n, min(2, $n) ],

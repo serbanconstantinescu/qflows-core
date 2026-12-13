@@ -22,16 +22,16 @@ use MongoDB\BSON\UTCDateTime;
 	    (Send email, attached); two runs, the last two Mondays;
 	  * New hire onboarding: a form (name, email, role, start date, manager) -> `hires` -> three Human tasks side by side (IT: Tom, the manager, HR: Elena; reminders on their
 	    time limits) -> Merge, Merge -> `hires` updated -> a welcome email; three hires: done, HR still open, just started (all three open);
-	  * Supplier check (RegionalRO and RegionalEU): a form of codes -> ANAF Company Lookup (Romanian CUIs) and VIES (EU VAT numbers) -> the valid ones into `suppliers`, the others
+	  * Supplier check (the ANAF and VIES plugins): a form of codes -> ANAF Company Lookup (Romanian CUIs) and VIES (EU VAT numbers) -> the valid ones into `suppliers`, the others
 	    (inactive, not a VAT payer, invalid, unknown) a Human task to Maria; three runs with real public codes: all valid, one decided, one waiting;
 	- "IT Operations":
 	  * Security alert playbook (simulated): a webhook receiving a Wazuh-shaped alert -> Switch on the rule level: 10 or more a Human task "Block <srcip>?" for the On call role
 	    (approved: `blocklist`; rejected / expired: `alerts`), below 10 into `alerts`; a Note (FortiGate in production); four runs: blocked, rejected, low, waiting;
 	  * Certificate expiry watch (daily 07:00): `hosts` (4 public hosts: the project's site, this server's host or github.com, example.com, expired.badssl.com) -> Loop: Read a
 	    certificate -> each row updated (days left, issuer, valid to, checked at) -> fewer than 30 days or expired: a Human task (Tom, Maria); two runs (yesterday's task done);
-	- "Romania" (RegionalRO): Foreign-currency invoice: a form (client CUI, number, lines in EUR) -> ANAF Company Lookup -> BNR rates -> Code (UBL 2.1 / CIUS-RO XML) -> ANAF e-Factura
+	- "Romania" (ANAF, BNR): Foreign-currency invoice: a form (client CUI, number, lines in EUR) -> ANAF Company Lookup -> BNR rates -> Code (UBL 2.1 / CIUS-RO XML) -> ANAF e-Factura
 	  validate (public) -> valid: e-Factura PDF (into Files) + `invoices`; not valid: a Human task. Nothing is uploaded to ANAF. Three runs: two valid, one not (waiting);
-	- "EU tenders" (RegionalEU): EU tender alerts: the TED notice trigger (CPV 72000000, Romania, calls for competition) -> `tenders` -> a Human task "Go / no-go" to Maria ->
+	- "EU tenders" (TED): EU tender alerts: the TED notice trigger (CPV 72000000, Romania, calls for competition) -> `tenders` -> a Human task "Go / no-go" to Maria ->
 	  `tenders` updated; runs for the newest notices of a real TED search made now (none when TED does not answer: said so);
 	- with --ai-from (an account of this server): its Assistant and embedding settings copied (the keys stay encrypted with this server's key) and the knowledge base "Expense
 	  policy" (five policy texts) indexed; without it there is no knowledge base (it needs an embedding model).
@@ -171,9 +171,11 @@ class DemoCommand extends \sys\BaseController {
 	    if ($om->count('User', [ 'username' => "{$prefix}{$k}" ]))
 		throw new \RuntimeException("a user {$prefix}{$k} exists already (a demo account is there: ../v demo::delete --account=<id>)");
 	}
-	$ro = self::pluginOn('RegionalRO');
-	$eu = self::pluginOn('RegionalEU');
-	$skipped = array_merge($ro && $eu ? [] : [ 'Supplier check (RegionalRO and RegionalEU)' ], $ro ? [] : [ 'Foreign-currency invoice (RegionalRO)' ], $eu ? [] : [ 'EU tender alerts (RegionalEU)' ]);
+	//CLD: 2026-12-13T12:00:00+02:00: the workflows of the vendors' plugins (RegionalRO and RegionalEU until 0.99.1039): each made when its plugins are on
+	$ro = self::pluginOn('ANAF') && self::pluginOn('BNR');
+	$eu = self::pluginOn('TED');
+	$supplier = self::pluginOn('ANAF') && self::pluginOn('VIES');
+	$skipped = array_merge($supplier ? [] : [ 'Supplier check (ANAF and VIES)' ], $ro ? [] : [ 'Foreign-currency invoice (ANAF and BNR)' ], $eu ? [] : [ 'EU tender alerts (TED)' ]);
 
 	//the account, its roles, the users
 	$account = \models\Account::create([ 'state' => 'active', 'name' => $name ]);
@@ -233,7 +235,7 @@ class DemoCommand extends \sys\BaseController {
 
 	$this->base = rtrim(defined('BASE_URL') ? BASE_URL : '', '/');
 	$workflows = [];
-	$workflows += $this->finance($projects['Finance'], $ro && $eu);
+	$workflows += $this->finance($projects['Finance'], $supplier);
 	$workflows += $this->itOperations($projects['IT Operations'], $roles['oncall']);
 	if ($ro)
 	    $workflows += $this->romania($projects['Romania']);
@@ -787,7 +789,7 @@ J;
     }
 
     // ------------------------------------------------------------------------------------
-    //Romania (RegionalRO)
+    //Romania (ANAF, BNR)
 
     private function romania($project) {
 	[ $wfs ] = $this->import($project, [ 'DT-INVOICES' => [ 'invoices', self::invoiceColumns(), [] ] ],
@@ -900,7 +902,7 @@ J;
     }
 
     // ------------------------------------------------------------------------------------
-    //EU tenders (RegionalEU)
+    //EU tenders (TED)
 
     const TED_FILTERS = [ 'cpv' => '72000000', 'countries' => 'RO', 'kinds' => [ 'competition' ] ];
 
@@ -912,15 +914,15 @@ J;
 	//the newest notices TED has now, as the trigger would start them (the first two decided)
 	try {
 	    $cfg = self::TED_FILTERS;
-	    $filters = \plugins\RegionalEU\models\node\NodeAppEuTed::filters(fn($k) => (string)($cfg[$k] ?? ''), fn($k) => $cfg[$k] ?? '', $cfg['kinds']);
-	    [ $raw ] = \plugins\RegionalEU\util\Ted::search(\plugins\RegionalEU\util\Ted::query($filters), array_keys(\plugins\RegionalEU\util\Ted::FIELDS), 4, 'ACTIVE', 60);
+	    $filters = \plugins\TED\models\node\NodeAppEuTed::filters(fn($k) => (string)($cfg[$k] ?? ''), fn($k) => $cfg[$k] ?? '', $cfg['kinds']);
+	    [ $raw ] = \plugins\TED\util\Ted::search(\plugins\TED\util\Ted::query($filters), array_keys(\plugins\TED\util\Ted::FIELDS), 4, 'ACTIVE', 60);
 	} catch (\Throwable $e) {
 	    $this->lines[] = 'EU tender alerts: no tenders seeded, TED did not answer (' . $e->getMessage() . ')';
 	    return $wfs;
 	}
 	$decisions = [ [ 'go', 'Fits our ERP integration team; ask for the documents.' ], [ 'no-go', 'Too large for us alone: look for a partner next time.' ] ];
 	foreach(array_values($raw) as $i => $n) {
-	    $notice = \plugins\RegionalEU\util\Ted::notice($n, 'eng');
+	    $notice = \plugins\TED\util\Ted::notice($n, 'eng');
 	    $exe = \models\wf\WfExecution::startFor($wf->forVersion($v), 'eu-ted-notice', [ 'started_at' => new UTCDateTime(), 'vars' => [ 'notice' => $notice ] ], 'ted');
 	    $exe->log('ted', "TED notice {$notice['publicationNumber']}: " . mb_substr((string)$notice['title'], 0, 200));
 	    $exe->save();

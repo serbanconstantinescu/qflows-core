@@ -13,10 +13,10 @@
 #    when it is not there yet (run again: kept; scripts/tc-lib-pdf.sh install updates it)
 #  - the web browser of the AI steps after the background services:
 #    scripts/setup_playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
-#  CLD: 2026-11-17T02:00:00+02:00: the plugins kept in their own repositories (PLUGIN_REPOS: RegionalRO, RegionalEU; asked, on by default) cloned into app/plugins/ with the
-#  app's files and turned on in plugins.json (an entry set to "enabled": false stays off); run again, those behind their origin are updated when asked (as the app's code)
-#  CLD: 2026-12-13T12:00:00+02:00: ITOps and SAP are in the app's repository since 0.99.1038 (ITOps split into its vendors' plugins, on by default: sys::plugins lists
-#  them); an old clone of either is moved aside when the app's code is updated (retire_clones)
+#  CLD: 2026-12-13T12:00:00+02:00: the plugins kept in their own repositories (PLUGIN_REPOS: none now) cloned into app/plugins/ with the app's files and turned on in
+#  plugins.json (an entry set to "enabled": false stays off); run again, those behind their origin are updated when asked (as the app's code). ITOps and SAP are in the
+#  app's repository since 0.99.1038, RegionalRO and RegionalEU since 0.99.1039 (each split into its vendors' plugins, on by default: sys::plugins lists them); an old clone
+#  of one is moved aside when the app's code is updated (retire_clones)
 #
 # Run again: an app already set up keeps its settings and account (only the options are asked);
 #   what is already done is left as it is. Its code is updated from git first, when asked (only a clean working tree on its branch, fast-forward),
@@ -38,16 +38,16 @@ set -euo pipefail
 
 REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
 #the plugins in their own (public) repositories: <name> <repository>, cloned into app/plugins/<name>
-PLUGIN_REPOS=(
-    "RegionalRO https://github.com/serbanconstantinescu/qflows-regional-ro.git"
-    "RegionalEU https://github.com/serbanconstantinescu/qflows-regional-eu.git"
-)
-#CLD: 2026-12-13T12:00:00+02:00: the plugins that had their own repository and are in the app's since 0.99.1038 (ITOps, split into its vendors' plugins; SAP): <name>
+PLUGIN_REPOS=()
+#CLD: 2026-12-13T12:00:00+02:00: the plugins that had their own repository and are in the app's (0.99.1038: ITOps, split into its vendors' plugins, SAP; 0.99.1039:
+#RegionalRO, RegionalEU, split into theirs): <name>
 #<a plugin of the app's that tells the update brings it>. An old clone of one is moved aside (app/plugins/<name>.old-<time>, kept) before the app's update ($1: the commit it
-#goes to) when that commit has it, so git writes the app's files in its place; sys::plugins then replaces its plugins.json entry (ITOps: by its vendors')
+#goes to) when that commit has it, so git writes the app's files in its place; sys::plugins then replaces its plugins.json entry (a split one: by its vendors')
 RETIRED_REPOS=(
     "ITOps Bitdefender"
     "SAP SAP"
+    "RegionalRO ANAF"
+    "RegionalEU VIES"
 )
 retire_clones() {
     local entry name marker
@@ -458,12 +458,9 @@ if [ ! -e "$BASE/ssl/ssl.crt" ] || [ "$(readlink "$BASE/ssl/ssl.crt" 2>/dev/null
     [ "$OPT_LE" -eq 0 ] || ask LE_EMAIL "Email for Let's Encrypt's notices" ""
 fi
 
-# the plugins of their own repositories: on by default; those there already are kept either way (and updated when asked)
-ask_yes OPT_PLUGINS "The Romanian and EU public-registry steps (the plugins RegionalRO and RegionalEU: ANAF, BNR, e-Factura, VIES, ECB, TED)" y
-
-#CLD: 2026-11-30T22:00:00Z: the plugins chosen (their repositories cloned or updated)
+#CLD: 2026-12-13T12:00:00+02:00: the plugins of PLUGIN_REPOS chosen (their repositories cloned or updated): none now, RegionalRO and RegionalEU were asked here until
+#0.99.1039 (their vendors' plugins are in the app's repository, on by default)
 PLUGINS_CHOSEN=()
-[ "$OPT_PLUGINS" -eq 0 ] || PLUGINS_CHOSEN+=(RegionalRO RegionalEU)
 [ "${#PLUGINS_CHOSEN[@]}" -eq 0 ] || [ ! -d "$BASE/app" ] || check_plugins "${PLUGINS_CHOSEN[@]}"
 
 # one question; scripts/setup_playwright.sh install updates it when it is there

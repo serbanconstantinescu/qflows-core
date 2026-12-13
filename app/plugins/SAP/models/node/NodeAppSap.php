@@ -2,7 +2,7 @@
 
 /*
     the base of every SAP step of the plugin (not registered itself), for each SAP product its own base under it (NodeAppSapCpi: SAP Cloud Integration; later SAP Business One,
-    S/4HANA OData), as the core's integration bases (models\node\NodeAppShopify) and RegionalRO's NodeAppRo:
+    S/4HANA OData), as the core's integration bases (models\node\NodeAppShopify, NodeAppOperations):
 	- the shape: one input, `success` (+ `error` when On error is "Continue on the `error` output"); in the picker's group SAP
 	- the settings: the credential (of static::$capability, labelled $credentialLabel), the operation (static::OPERATIONS; one: not shown), the operation's own settings
 	    (operationFields(): each shown for its operations), At most (the lists: LISTS), timeout, result variable, on error

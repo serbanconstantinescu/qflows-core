@@ -1,8 +1,8 @@
 <?php
 
 /*
-    CLD: 2026-11-15T16:00:00+02:00: the base of the email services' steps (Brevo, Mailjet, Amazon SES; not registered itself), as the integration bases (NodeAppInfobip, RegionalRO's
-    NodeAppRo):
+    CLD: 2026-11-15T16:00:00+02:00: the base of the email services' steps (Brevo, Mailjet, Amazon SES; not registered itself), as the integration bases (NodeAppInfobip,
+    NodeAppOperations):
 	- the shape: one input, `success` (+ `error` when On error is "Continue on the `error` output"); in the picker's group Email
 	- the settings: the credential (static::$capability, labelled $credentialLabel: its client() in $client), the operation (static::OPERATIONS), the operation's own settings
 	    (operationFields(): each shown for its operations), At most (LISTS), timeout, result variable, on error
