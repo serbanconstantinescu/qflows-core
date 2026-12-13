@@ -2,7 +2,7 @@
 
 /*
     Google Drive - works with the files of a Google Drive account (Drive API v3), through a Google Drive (OAuth) credential of the project
-    (\models\credential\CredentialGoogleDrive, provides `gdrive`). Inspired by sim.ai's Google Drive block. Operations (setting `operation`):
+    (\plugins\Google\models\credential\CredentialGoogleDrive, provides `gdrive`). Inspired by sim.ai's Google Drive block. Operations (setting `operation`):
 	list          files of a folder / of the whole Drive, searched by name, by type, or with a Drive query (q); paged up to the largest number of results
 	get           the information of one file
 	download      the content saved in the project's Files (as Download File: allowed types only, largest size); Google Docs / Sheets / Slides / Drawings exported
@@ -17,7 +17,7 @@
     On error (Drive API errors, not found, too large, a type that may not be saved) - fail the step, or continue on a second output `error` (as HTTP Request: $outPorts)
 */
 
-namespace models\node;
+namespace plugins\Google\models\node;
 
 class NodeAppGoogleDrive extends NodeAppGoogle {
     //static data/structure

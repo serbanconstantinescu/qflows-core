@@ -4,9 +4,9 @@
 //https://www.googleapis.com/auth/spreadsheets (all the spreadsheets the account can open). Provides `gsheets` (the Google Sheets step) and `http` (HTTP Request: a bearer token).
 //A Google Drive credential works for the Google Sheets step too (the Sheets API accepts the Drive scope)
 
-namespace models\credential;
+namespace plugins\Google\models\credential;
 
-class CredentialGoogleSheets extends \models\credential\CredentialGoogleOAuth2 {
+class CredentialGoogleSheets extends \plugins\Google\models\credential\CredentialGoogleOAuth2 {
     public static $label = 'Google Sheets (OAuth)';
     public static $icon = 'bi-google';
     public static $provides = [ 'gsheets', 'http' ];

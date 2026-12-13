@@ -3,9 +3,9 @@
 //Google Drive (OAuth); the Google app needs the Google Drive API enabled and the scope
 //https://www.googleapis.com/auth/drive (all the files the account can open). Provides `gdrive` (the Google Drive step) and `http` (HTTP Request: a bearer token for other Google APIs)
 
-namespace models\credential;
+namespace plugins\Google\models\credential;
 
-class CredentialGoogleDrive extends \models\credential\CredentialGoogleOAuth2 {
+class CredentialGoogleDrive extends \plugins\Google\models\credential\CredentialGoogleOAuth2 {
     public static $label = 'Google Drive (OAuth)';
     public static $icon = 'bi-google';
     //gsheets, gdocs: the Google Sheets and Docs steps (their APIs accept the Drive scope)

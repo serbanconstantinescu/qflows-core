@@ -3,9 +3,9 @@
 //Google Calendar (OAuth); the Google app needs the Google Calendar API enabled and the scope
 //https://www.googleapis.com/auth/calendar (the calendars the account can open). Provides `gcalendar` (the Google Calendar step) and `http` (HTTP Request: a bearer token)
 
-namespace models\credential;
+namespace plugins\Google\models\credential;
 
-class CredentialGoogleCalendar extends \models\credential\CredentialGoogleOAuth2 {
+class CredentialGoogleCalendar extends \plugins\Google\models\credential\CredentialGoogleOAuth2 {
     public static $label = 'Google Calendar (OAuth)';
     public static $icon = 'bi-google';
     public static $provides = [ 'gcalendar', 'http' ];

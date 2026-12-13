@@ -3,7 +3,7 @@
 //base of the Google OAuth credential types (Gmail, Drive, ...): Google endpoints, offline access, instance methods; subclasses
 //give the scopes. The OAuth client (web application) is created in Google Cloud Console > APIs & Services > Credentials
 
-namespace models\credential;
+namespace plugins\Google\models\credential;
 
 abstract class CredentialGoogleOAuth2 extends \models\credential\CredentialOAuth2 {
     public static $group = 'Google';

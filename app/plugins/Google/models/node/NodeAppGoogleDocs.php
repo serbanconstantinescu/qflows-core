@@ -13,7 +13,7 @@
     On error (Docs / Drive API errors, e.g. not found, no access, a credential without the Drive scope for copy) - fail the step, or continue on the `error` output (NodeAppGoogle)
 */
 
-namespace models\node;
+namespace plugins\Google\models\node;
 
 class NodeAppGoogleDocs extends NodeAppGoogle {
     //static data/structure

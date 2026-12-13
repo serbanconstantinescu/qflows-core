@@ -17,7 +17,7 @@
     On error (Sheets API errors, e.g. not found, no access, a bad range) - fail the step, or continue on a second output `error` (as HTTP Request: $outPorts)
 */
 
-namespace models\node;
+namespace plugins\Google\models\node;
 
 class NodeAppGoogleSheets extends NodeAppGoogle {
     //static data/structure

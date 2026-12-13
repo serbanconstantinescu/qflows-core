@@ -2,7 +2,7 @@
 
 /*
     Google Calendar - lists, creates, changes and deletes the events of a Google calendar (Calendar API v3), through a Google Calendar (OAuth)
-    credential of the project (\models\credential\CredentialGoogleCalendar, provides `gcalendar`). Inspired by sim.ai's Google Calendar block. Operations (setting `operation`):
+    credential of the project (\plugins\Google\models\credential\CredentialGoogleCalendar, provides `gcalendar`). Inspired by sim.ai's Google Calendar block. Operations (setting `operation`):
 	list       the events between two times (default: from now, 7 days), searched by text; recurring events as their single occurrences, by start time
 	get        one event
 	create     an event: title, description, location, start / end (or a duration), all day, time zone, guests (invitations sent or not), a Google Meet link, a recurrence (RRULE)
@@ -16,7 +16,7 @@
     On error (Calendar API errors, e.g. not found, no access, a bad time) - fail the step, or continue on a second output `error` (as HTTP Request: $outPorts)
 */
 
-namespace models\node;
+namespace plugins\Google\models\node;
 
 class NodeAppGoogleCalendar extends NodeAppGoogle {
     //static data/structure
@@ -387,7 +387,7 @@ class NodeAppGoogleCalendar extends NodeAppGoogle {
 	    throw new \ErrorException('Google Calendar: create: the event needs a start');
 	}
 
-	$guests = self::addresses($value('attendees'));
+	$guests = self::emailAddresses($value('attendees'));
 	if ($guests) {
 	    $attendees = array_values((array)($current['attendees'] ?? []));
 	    $known = array_map(fn($a) => strtolower((string)($a['email'] ?? '')), $attendees);

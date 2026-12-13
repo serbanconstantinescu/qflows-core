@@ -37,11 +37,6 @@ class Tools {
 	//CLD: 2026-11-25T18:00:00+02:00: the S3 steps as tools
 	's3' => [ 'label' => 'S3 storage', 'prefix' => 's3', 'capability' => 's3', 'base' => \models\node\NodeAppS3::class ],
 	'database' => [ 'label' => 'Database', 'prefix' => 'db', 'capability' => null, 'base' => \models\node\NodeAppDatabase::class, 'alt' => true ],
-	'gmail' => [ 'label' => 'Gmail', 'prefix' => 'gmail', 'capability' => null, 'steps' => [ \models\node\NodeAppGmail::class ] ],
-	'googleDrive' => [ 'label' => 'Google Drive', 'prefix' => 'gdrive', 'capability' => null, 'steps' => [ \models\node\NodeAppGoogleDrive::class ] ],
-	'googleSheets' => [ 'label' => 'Google Sheets', 'prefix' => 'gsheets', 'capability' => null, 'steps' => [ \models\node\NodeAppGoogleSheets::class ] ],
-	'googleCalendar' => [ 'label' => 'Google Calendar', 'prefix' => 'gcalendar', 'capability' => null, 'steps' => [ \models\node\NodeAppGoogleCalendar::class ] ],
-	'googleDocs' => [ 'label' => 'Google Docs', 'prefix' => 'gdocs', 'capability' => null, 'steps' => [ \models\node\NodeAppGoogleDocs::class ] ],
     ];
 
     //the value of `<family>Credential` of a family without credential (`credential` => false): the family is used

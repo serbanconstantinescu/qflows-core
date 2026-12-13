@@ -250,27 +250,6 @@ class SysObjects {
 		'class' => 'models\credential\CredentialSmtp',
 		'variant-of' => 'Credential',
 	    ],
-	    //the Google credentials (OAuth: Mail, Drive, Sheets, Calendar, Docs), core for every account
-	    'CredentialGoogleMail' => [
-		'class' => 'models\credential\CredentialGoogleMail',
-		'variant-of' => 'Credential',
-	    ],
-	    'CredentialGoogleDrive' => [
-		'class' => 'models\credential\CredentialGoogleDrive',
-		'variant-of' => 'Credential',
-	    ],
-	    'CredentialGoogleSheets' => [
-		'class' => 'models\credential\CredentialGoogleSheets',
-		'variant-of' => 'Credential',
-	    ],
-	    'CredentialGoogleCalendar' => [
-		'class' => 'models\credential\CredentialGoogleCalendar',
-		'variant-of' => 'Credential',
-	    ],
-	    'CredentialGoogleDocs' => [
-		'class' => 'models\credential\CredentialGoogleDocs',
-		'variant-of' => 'Credential',
-	    ],
 	    //an FTP / FTPS / SFTP server and a key to decrypt files with (the FTP / SFTP step)
 	    'CredentialFtp' => [
 		'class' => 'models\credential\CredentialFtp',
@@ -566,27 +545,6 @@ class SysObjects {
 	    'NodeAppReadEmail' => [
 		'class' => 'models\node\NodeAppReadEmail',
 		'wfNode' => 'app::read-email',
-	    ],
-	    //the Google steps (Drive, Sheets, Gmail, Calendar, Docs), core for every account
-	    'NodeAppGoogleDrive' => [
-		'class' => 'models\node\NodeAppGoogleDrive',
-		'wfNode' => 'app::google-drive',
-	    ],
-	    'NodeAppGoogleSheets' => [
-		'class' => 'models\node\NodeAppGoogleSheets',
-		'wfNode' => 'app::google-sheets',
-	    ],
-	    'NodeAppGmail' => [
-		'class' => 'models\node\NodeAppGmail',
-		'wfNode' => 'app::gmail',
-	    ],
-	    'NodeAppGoogleCalendar' => [
-		'class' => 'models\node\NodeAppGoogleCalendar',
-		'wfNode' => 'app::google-calendar',
-	    ],
-	    'NodeAppGoogleDocs' => [
-		'class' => 'models\node\NodeAppGoogleDocs',
-		'wfNode' => 'app::google-docs',
 	    ],
     'NodeTriggerForm' => [
 		'class' => 'models\node\NodeTriggerForm',

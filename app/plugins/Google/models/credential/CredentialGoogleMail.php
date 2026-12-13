@@ -3,9 +3,9 @@
 //Gmail / Google Workspace mailbox over IMAP with OAuth (XOAUTH2); the Google app needs the Gmail API scope https://mail.google.com/
 //a variant of models\Credential (base CredentialGoogleOAuth2);
 
-namespace models\credential;
+namespace plugins\Google\models\credential;
 
-class CredentialGoogleMail extends \models\credential\CredentialGoogleOAuth2 {
+class CredentialGoogleMail extends \plugins\Google\models\credential\CredentialGoogleOAuth2 {
     public static $label = 'Google Mail (OAuth)';
     public static $icon = 'bi-google';
     public static $group = 'Email';

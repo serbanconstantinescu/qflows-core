@@ -11,14 +11,14 @@
 	    (expressions, settings) fail the step
 	- the API calls: api() on static::API (JSON in and out, a list in the query repeated), call() for any request (the answer kept up to a size), errorText() (Google's
 	    message), authHeaders() (the credential's bearer token)
-	- helpers: driveId() (an id from a Google link), addresses(), names(), the content types by extension (UPLOAD_TYPES)
+	- helpers: driveId() (an id from a Google link), names(), the content types by extension (UPLOAD_TYPES)
 */
 
-namespace models\node;
+namespace plugins\Google\models\node;
 
 abstract class NodeAppGoogle extends \models\wf\WfNode {
     //its operations can be an AI step's tools (util\agent\Tools: settingValue, setResult)
-    use AgentToolTrait;
+    use \models\node\AgentToolTrait;
 
     //static data/structure
     public static $type = 'app';
@@ -238,24 +238,6 @@ abstract class NodeAppGoogle extends \models\wf\WfNode {
 	if (preg_match('~/(?:d|folders)/([A-Za-z0-9_-]{10,})~', $v, $m) || preg_match('~[?&]id=([A-Za-z0-9_-]{10,})~', $v, $m))
 	    return $m[1];
 	return $v;
-    }
-
-    //the addresses of a setting's value: a list, or text separated by commas / semicolons (Name <a@x> too); invalid addresses refused (\RuntimeException)
-    public static function addresses($value) {
-	$parts = is_array($value) ? array_map(fn($v) => is_array($v) ? (string)($v['email'] ?? '') : \util\Expression::toText($v), array_values($value)) : [ \util\Expression::toText($value) ];
-	$emails = [];
-	foreach($parts as $part) {
-	    $found = \util\MailParser::parseAddresses(str_replace(';', ',', $part));
-	    if (trim($part) !== '' && !$found)
-		throw new \RuntimeException('not an email address: `' . mb_substr($part, 0, 100) . '`');
-	    foreach($found as $a)
-		$emails[] = trim($a['email']);
-	}
-	foreach($emails as $email) {
-	    if (!\util\Validator::rule('email', $email))
-		throw new \RuntimeException('not an email address: `' . mb_substr($email, 0, 100) . '`');
-	}
-	return array_values(array_unique($emails));
     }
 
     //names separated by commas (trimmed, empty ones and doubles left out)

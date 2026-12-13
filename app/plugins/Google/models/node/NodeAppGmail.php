@@ -2,7 +2,7 @@
 
 /*
     Gmail - sends, drafts, searches and organizes the messages of a Gmail / Google Workspace mailbox over the Gmail API, through a
-    Google Mail (OAuth) credential of the project (\models\credential\CredentialGoogleMail, provides `gmail`; the same credential the Read emails step uses over IMAP).
+    Google Mail (OAuth) credential of the project (\plugins\Google\models\credential\CredentialGoogleMail, provides `gmail`; the same credential the Read emails step uses over IMAP).
     Inspired by sim.ai's Gmail block. Operations (setting `operation`):
 	send     a message from the account: to / cc / bcc, subject, text or HTML, project files as attachments; optionally a reply to a message (same thread, In-Reply-To /
 	           References, "Re: " subject, to the sender when no recipient is given)
@@ -17,7 +17,7 @@
     On error (Gmail API errors, e.g. not found, no access; a project file missing; attachments too large) - fail the step, or continue on a second output `error` (as HTTP Request)
 */
 
-namespace models\node;
+namespace plugins\Google\models\node;
 
 class NodeAppGmail extends NodeAppGoogle {
     //static data/structure
@@ -346,9 +346,9 @@ class NodeAppGmail extends NodeAppGoogle {
 	$m = [
 	    'from' => (string)$this->cred->email,
 	    'from_name' => $text('fromName'),
-	    'to' => self::addresses($value('to')),
-	    'cc' => self::addresses($value('cc')),
-	    'bcc' => self::addresses($value('bcc')),
+	    'to' => self::emailAddresses($value('to')),
+	    'cc' => self::emailAddresses($value('cc')),
+	    'bcc' => self::emailAddresses($value('bcc')),
 	    'subject' => $text('subject'),
 	];
 	$body = \util\Expression::toText($value('body'));
@@ -376,7 +376,7 @@ class NodeAppGmail extends NodeAppGoogle {
 	    if ($m['subject'] === '')
 		$m['subject'] = preg_match('/^\s*re:/i', $h['subject'] ?? '') ? (string)$h['subject'] : 'Re: ' . ($h['subject'] ?? '');
 	    if (!$m['to'] && !$m['cc'] && !$m['bcc'])
-		$m['to'] = self::addresses($h['reply-to'] ?? '' ?: ($h['from'] ?? ''));
+		$m['to'] = self::emailAddresses($h['reply-to'] ?? '' ?: ($h['from'] ?? ''));
 	}
 	if (!$m['to'] && !$m['cc'] && !$m['bcc'] && !$draft)
 	    throw new \RuntimeException('no recipient');
