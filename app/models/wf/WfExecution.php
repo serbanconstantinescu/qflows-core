@@ -3,9 +3,8 @@
 namespace models\wf;
 
 /*
-    past the trigger and beforeSave dropped the edges), node receive()/execute() contract (see WfNode),
-    output ports followed per edge (If takes one branch),
-    Merge joins, re-entrant nodes with a step limit, per-execution variables and log
+    CLD: 2026-12-13T18:00:00Z: a run of a workflow: tokens on the steps, moved one pass at a time (advance: each step's receive()/execute(), see WfNode; the output ports
+    followed per connection), Merge joins, Loop passes, Wait sleeps; its variables (WfExecutionValue) and log lines (WfExecutionMessage) are records of their own
 */
 
 class WfExecution extends \sys\BaseModel {
@@ -265,10 +264,10 @@ class WfExecution extends \sys\BaseModel {
 	}
     }
 
-    //CLD: 2026-12-12T12:00:00Z: the execution's document holds its state, tokens, log, input and steps (its variables are records: storageDocument); one still too large
+    //CLD: 2026-12-12T12:00:00Z: the execution's document holds its state, tokens, input and steps (its variables are records: storageDocument); one still too large
     //to save (MongoDB: 16 MB at most: a huge input, many steps' settings) fails with the size, so that the failed state is saved (not a run left `run` with the daemon's error).
-    //$options['filter']: what the document must match too (BaseModel::save; run(): not killed meanwhile), false when it does not
-    //CLD: 2026-12-12T12:00:00Z: a variable larger than VALUE_MAX fails the run, the value replaced by a note
+    //$options['filter']: what the document must match too (BaseModel::save; run(): not killed meanwhile), false when it does not. A variable larger than VALUE_MAX fails
+    //the run, the value replaced by a note
     public function save($options = []) {
 	$this->tooLarge = null;
 	try {
@@ -444,25 +443,26 @@ class WfExecution extends \sys\BaseModel {
     private $projectVars = null;
 
     //CLD: 2026-11-22T12:00:00Z: the variables are read and written here without the model's change check (BaseModel::__get / __set compare the whole array,
-    //serialized: ~20-40 ms per call with a list of 13000 items, three calls per loop pass); a write marks them changed, the save writes them
+    //serialized: ~20-40 ms per call with a list of 13000 items, three calls per loop pass); a write marks them changed, the save writes them. Always an array once
+    //read (_init, loadValues)
     //the project variables are credentials of type Variable (models\credential\CredentialVariable)
     public function expressionVariables() {
 	$this->loadValues();
 	if ($this->projectVars === null)
 	    $this->projectVars = \models\credential\CredentialVariable::expressionValues($this->aid, $this->project);
-	return array_merge(is_array($this->_data['variables'] ?? null) ? $this->_data['variables'] : [], [ \models\credential\CredentialVariable::EXPRESSION_NAME => $this->projectVars ]);
+	return array_merge($this->_data['variables'] ?? [], [ \models\credential\CredentialVariable::EXPRESSION_NAME => $this->projectVars ]);
     }
 
     public function getVariable($name, $default = null) {
 	$this->loadValues();
-	$vars = is_array($this->_data['variables'] ?? null) ? $this->_data['variables'] : [];
+	$vars = $this->_data['variables'] ?? [];
 	return array_key_exists($name, $vars) ? $vars[$name] : $default;
     }
 
     public function setVariable($name, $value) {
 	//CLD: 2026-12-12T12:00:00Z: the others read first (a save writes the variables it holds)
 	$this->loadValues();
-	$vars = is_array($this->_data['variables'] ?? null) ? $this->_data['variables'] : [];
+	$vars = $this->_data['variables'] ?? [];
 	$vars[$name] = $value;
 	$this->_data['variables'] = $vars;
 	if ($this->_trackChanges)
@@ -514,9 +514,12 @@ class WfExecution extends \sys\BaseModel {
 		    $this->_odata['state'] = 'run';
 	    }
 
+	    //CLD: 2026-12-13T18:00:00Z: a new one saved as running at once (the execution log's entry then has its id), then after each pass (SAVE_SLOW, SAVE_RATE)
 	    if ($this->state == 'new') {
-		if (!$this->exists())
-		    $this->save();
+		$this->state = 'run';
+		if (empty($this->start_at))
+		    $this->start_at = new \MongoDB\BSON\UTCDateTime();
+		$this->save();
 		\models\ExecutionLog::record('execution.start', null, 'trigger: ' . $this->trigger . ($this->version ? ', v' . (int)$this->version : ', draft'));
 	    } elseif ($this->state == 'sleep') {
 		//CLD: 2026-11-12T12:00:00+02:00: a sleeping run continues: logged with the step it slept at (and the loop item) and how late it woke, so a run that sleeps as
@@ -528,13 +531,6 @@ class WfExecution extends \sys\BaseModel {
 		\models\ExecutionLog::$step = null;
 	    }
 
-	    //saved as running at once, then after each pass (SAVE_SLOW, SAVE_RATE)
-	    if ($this->state == 'new') {
-		$this->state = 'run';
-		if (empty($this->start_at))
-		    $this->start_at = new \MongoDB\BSON\UTCDateTime();
-		$this->save();
-	    }
 	    //the times of the latest saves (SAVE_RATE)
 	    $recent = [ microtime(true) ];
 
@@ -596,17 +592,9 @@ class WfExecution extends \sys\BaseModel {
     //kill a running (or waiting) execution: `cancel` in the database (a targeted update: the process running it may save meanwhile; it stops at its next
     //pass, see saveRunning()), its daemon jobs removed (not run / queued again) and the worker running one stopped (util\Daemon::kill). $by: who killed it (the log). False when it no longer runs
     public function kill($by = null) {
-	$now = new \MongoDB\BSON\UTCDateTime();
 	$message = 'killed' . ($by ? ' by ' . $by : '');
-	$n = \V::app()->om->updateOne('WfExecution', [ '_id' => $this->_id, 'aid' => $this->aid, 'state' => [ '$in' => [ 'new', 'run', 'sleep' ] ] ],
-	    [ '$set' => [ 'state' => 'cancel', 'error' => $message, 'end_at' => $now, 'wake_at' => null ] ]);
-	if (!$n)
+	if (!$this->markStopped('cancel', $message, [ 'new', 'run', 'sleep' ]))
 	    return false;
-	//CLD: 2026-12-12T12:00:00Z: its log's line once it is cancelled
-	WfExecutionMessage::insert([ WfExecutionMessage::line(null, $message) + [ 'execution' => $this->_id, 'aid' => $this->aid ] ]);
-	$this->state = 'cancel';
-	//CLD: 2026-11-28T10:00:00Z: the project's open pages told (app.wfexecutions)
-	\util\Daemon::push('execution::changed', [ 'aid' => $this->aid, 'project' => $this->project ], [ 'wf' => (string)$this->wf, 'execution' => (string)$this->_id, 'state' => (string)$this->state, 'test' => !empty($this->test_run) ]);
 
 	$query = [ 'job_data.exe' => (string)$this->_id, 'job_spec' => [ '$in' => [ '\\util\\Scheduler::start', '\\util\\Scheduler::resume' ] ], 'state' => [ '$in' => [ 'new', 'run' ] ] ];
 	foreach(\V::app()->om->find('Job', $query, [ 'arrays' => true, 'projection' => [ '_id' => 1, 'state' => 1 ] ]) as $job) {
@@ -615,11 +603,6 @@ class WfExecution extends \sys\BaseModel {
 	    if ($job['state'] === 'run')
 		\util\Daemon::kill((string)$job['_id']);
 	}
-
-	$outer = \models\ExecutionLog::$execution;
-	\models\ExecutionLog::$execution = $this;
-	\models\ExecutionLog::record('execution.cancel', null, $message);
-	\models\ExecutionLog::$execution = $outer;
 
 	//its open tasks (Human task, an AI step's approval) are cancelled; an AI step's saved conversation is removed
 	//CLD: 2026-11-28T10:00:00Z: some cancelled: the open pages of the account told (My tasks, its badge, the Overview)
@@ -658,24 +641,11 @@ class WfExecution extends \sys\BaseModel {
 	    return 0;
 	$query = [ '_id' => [ '$in' => array_map(fn($id) => \V::app()->om->to_oid($id), array_values($ids)) ], 'state' => [ '$in' => [ 'new', 'run' ] ] ];
 	$ended = 0;
-	foreach(\V::app()->om->find('WfExecution', $query, [ 'projection' => [ '_id' => 1, 'aid' => 1, 'project' => 1, 'wf' => 1, 'trigger' => 1, 'input' => 1, 'version' => 1, 'state' => 1, 'rerun_of' => 1 ] ]) as $exe) {
-	    $now = new \MongoDB\BSON\UTCDateTime();
-	    $n = \V::app()->om->updateOne('WfExecution', [ '_id' => $exe->_id, 'aid' => $exe->aid, 'state' => [ '$in' => [ 'new', 'run' ] ] ],
-		[ '$set' => [ 'state' => 'error', 'error' => (string)$reason, 'end_at' => $now, 'wake_at' => null ] ]);
-	    if (!$n)
+	foreach(\V::app()->om->find('WfExecution', $query, [ 'projection' => [ '_id' => 1, 'aid' => 1, 'project' => 1, 'wf' => 1, 'trigger' => 1, 'input' => 1, 'version' => 1, 'state' => 1,
+	    'rerun_of' => 1, 'test_run' => 1 ] ]) as $exe) {
+	    if (!$exe->markStopped('error', (string)$reason, [ 'new', 'run' ]))
 		continue;
-	    //CLD: 2026-12-12T12:00:00Z: its log's line once it failed
-	    WfExecutionMessage::insert([ WfExecutionMessage::line(null, 'error: ' . $reason) + [ 'execution' => $exe->_id, 'aid' => $exe->aid ] ]);
-	    $exe->state = 'error';
-	    $exe->error = (string)$reason;
 	    $ended++;
-	    //CLD: 2026-11-28T10:00:00Z: the project's open pages told (app.wfexecutions)
-	    \util\Daemon::push('execution::changed', [ 'aid' => $exe->aid, 'project' => $exe->project ], [ 'wf' => (string)$exe->wf, 'execution' => (string)$exe->_id, 'state' => (string)$exe->state, 'test' => !empty($exe->test_run) ]);
-
-	    $outer = \models\ExecutionLog::$execution;
-	    \models\ExecutionLog::$execution = $exe;
-	    \models\ExecutionLog::record('execution.error', null, (string)$reason);
-	    \models\ExecutionLog::$execution = $outer;
 	    \models\agent\AgentTrace::stopOpen($exe);
 	    $exe->notifyCaller();
 	    \V::app()->hooks->applyHook('execution:stopped', [ $exe ]);
@@ -684,6 +654,25 @@ class WfExecution extends \sys\BaseModel {
 	$nested = array_map(fn($e) => (string)$e->_id, iterator_to_array(\V::app()->om->find('WfExecution', [ 'input.caller.execution' => [ '$in' => array_map('strval', array_values($ids)) ],
 	    'state' => [ '$in' => [ 'new', 'run' ] ] ], [ 'projection' => [ '_id' => 1 ] ]), false));
 	return $ended + self::endLost($nested, $reason);
+    }
+
+    //CLD: 2026-12-13T18:00:00Z: stopped from outside (kill: cancel; endLost: error) when still in one of the states $from in the database (a targeted update: the process
+    //running it may save meanwhile; it stops at its next pass, see saveRunning()): ended with $message (its log's line: `error: ` before it for an error), the project's
+    //open pages told (app.wfexecutions), the execution log's execution.<state> entry. False when it was no longer in $from
+    private function markStopped($state, $message, array $from) {
+	$n = \V::app()->om->updateOne('WfExecution', [ '_id' => $this->_id, 'aid' => $this->aid, 'state' => [ '$in' => $from ] ],
+	    [ '$set' => [ 'state' => $state, 'error' => (string)$message, 'end_at' => new \MongoDB\BSON\UTCDateTime(), 'wake_at' => null ] ]);
+	if (!$n)
+	    return false;
+	WfExecutionMessage::insert([ WfExecutionMessage::line(null, ($state === 'error' ? 'error: ' : '') . $message) + [ 'execution' => $this->_id, 'aid' => $this->aid ] ]);
+	$this->state = $state;
+	$this->error = (string)$message;
+	\util\Daemon::push('execution::changed', [ 'aid' => $this->aid, 'project' => $this->project ], [ 'wf' => (string)$this->wf, 'execution' => (string)$this->_id, 'state' => $state, 'test' => !empty($this->test_run) ]);
+	$outer = \models\ExecutionLog::$execution;
+	\models\ExecutionLog::$execution = $this;
+	\models\ExecutionLog::record('execution.' . $state, null, (string)$message);
+	\models\ExecutionLog::$execution = $outer;
+	return true;
     }
 
     //CLD: 2026-12-12T12:00:00Z: saved unless killed meanwhile (state `cancel` in the database: then also here, false), in the save's own write (BaseModel::save filter)
@@ -715,8 +704,8 @@ class WfExecution extends \sys\BaseModel {
 	$until = microtime(true) + $seconds;
 	do {
 	    usleep(self::WAIT_POLL * 1000);
-	    if (\V::app()->om->count('WfExecution', [ '_id' => $this->_id, 'aid' => $this->aid, 'state' => [ '$nin' => [ 'new', 'run' ] ] ])) {
-		$fresh = \V::app()->om->findOne('WfExecution', [ '_id' => $this->_id, 'aid' => $this->aid ]);
+	    $fresh = \V::app()->om->findOne('WfExecution', [ '_id' => $this->_id, 'aid' => $this->aid, 'state' => [ '$nin' => [ 'new', 'run' ] ] ]);
+	    if ($fresh) {
 		foreach([ 'state', 'error', 'variables', 'version', 'end_at' ] as $k)
 		    $this->$k = $fresh->$k;
 		return $this->state;
@@ -725,18 +714,8 @@ class WfExecution extends \sys\BaseModel {
 	return 'queued';
     }
 
-    //one pass over the current tokens; true if any node completed (more work may follow)
-    public function advance() {
-	if (!$this->canRun())
-	    throw new \ErrorException('state does not permit running');
-	$this->loadValues();
-
-	if ($this->state == 'new') {
-	    $this->state = 'run';
-	    if (empty($this->start_at))
-		$this->start_at = new \MongoDB\BSON\UTCDateTime();
-	}
-
+    //one pass over the current tokens (run(): a running execution, its variables read); true if any node completed (more work may follow)
+    private function advance() {
 	$pending = $this->tokens;
 	$tokens = [];
 	$progress = false;

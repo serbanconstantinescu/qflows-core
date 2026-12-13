@@ -3424,6 +3424,26 @@ class CheckCommand extends \sys\BaseController {
 	$exe->run();
 	$this->check('Run a workflow: no loops (a workflow already in the chain)', [ 'end', true ],
 	    [ $exe->state, str_contains((string)($exe->getVariable('result')['error'] ?? ''), 'already running in this chain of workflows') ]);
+
+	//CLD: 2026-12-13T18:00:00Z: runs lost (a crashed worker, a daemon restart: WfExecution::endLost): a running one ends as error (its log's line, the execution log), the run it
+	//waits for with it; one that ended already is left alone. No sleeping caller here: its resume would queue a job (taken by a running daemon)
+	$lostWf = $saved('call lost', [ $n('m', 'trigger::manual'), $n('s', 'app::set', [ 'variable' => 'x', 'value' => '1' ]), $e('e1', 'm', 's') ]);
+	$mk = function($state, $input = []) use ($lostWf) {
+	    $x = \models\wf\WfExecution::startFor($lostWf, 'console', $input);
+	    $x->state = $state;
+	    $x->save();
+	    return $x;
+	};
+	$a = $mk('run');
+	$b = $mk('run', [ 'caller' => [ 'execution' => (string)$a->_id, 'wait' => true ] ]);
+	$done = $mk('end');
+	$ended = \models\wf\WfExecution::endLost([ (string)$a->_id, (string)$done->_id ], 'worker lost (check)');
+	$fa = $om->findOne('WfExecution', [ '_id' => $a->_id ]);
+	$lines = $fa ? $fa->messages() : [];
+	$this->check('endLost: the lost run and the one it waits for end as error; its log line and execution log entry; an ended one untouched',
+	    [ 2, 'error', 'worker lost (check)', 'error: worker lost (check)', true, 'error', 'end' ],
+	    [ $ended, $fa?->state, $fa?->error, end($lines)['message'] ?? null, (bool)$om->findOne('ExecutionLog', [ 'execution' => (string)$a->_id, 'action' => 'execution.error' ]),
+	    $om->findOne('WfExecution', [ '_id' => $b->_id ])?->state, $om->findOne('WfExecution', [ '_id' => $done->_id ])?->state ]);
     }
 
     //CLD: 2026-11-15T13:00:00+02:00: the agent suites use the ITOps plugin's FortiGate (and GravityZone) steps as their tools: skipped, said, while the installation has
