@@ -9,6 +9,7 @@
 !/scripts/
 !/app.env.example
 !/install.sh
+!/deploy.sh
 !/docker.sh
 !/README.md
 !/LICENSE
@@ -16,8 +17,6 @@
 !/docker/
 
 # --- never commit (secrets / runtime) ---
-# the update script: copied by hand to each installation (deploy.sh run takes a copy its commit still tracks out of git's index)
-/deploy.sh
 app.env
 # the compose settings (passwords), next to docker/compose.yaml
 /docker/.env
