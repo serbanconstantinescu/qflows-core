@@ -351,7 +351,9 @@ window.app.BaseDataView = (function() {
     			o.textContent = label;
     			b_select.appendChild(o);
     		    });
+    		    //CLD: 2026-12-14T10:00:00+02:00: the value shown is the row's (a new row's empty value sent "": a filter on Yes found the rows Off)
     		    b_select.value = row.value || "true";
+    		    row.value = b_select.value;
     		    b_select.addEventListener("change", () => { row.value = b_select.value; });
     		    wrap.appendChild(b_select);
     		    break;

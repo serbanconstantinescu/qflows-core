@@ -114,6 +114,11 @@ class Conditions {
 	    //ne every row, `in` leaves it out (none left: no row)
 	    $item = in_array($op, [ 'eq', 'ne' ], true) ? $f->castItem($value) : null;
 	    $none = $item === null && !self::isEmpty($value);
+	    //CLD: 2026-12-14T10:00:00+02:00: a switch / checkbox is off when false or not set (both shown Off / No, as `empty`): eq / ne off are "not true" / true
+	    if (($f instanceof \sys\fields\Field_switch || $f instanceof \sys\fields\Field_checkbox) && in_array($op, [ 'eq', 'ne' ], true)) {
+		$parts[] = ($item === true) === ($op === 'eq') ? [ $key => true ] : [ $key => [ '$ne' => true ] ];
+		continue;
+	    }
 	    $parts[] = match($op) {
 		'eq' => $none ? [ '_id' => null ] : [ $key => $item ],
 		'ne' => $none ? [ '_id' => [ '$ne' => null ] ] : [ $key => [ '$ne' => $item ] ],

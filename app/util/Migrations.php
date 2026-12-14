@@ -38,6 +38,8 @@ class Migrations {
 	[ 'id' => 'executionValues', 'version' => '0.99.1025', 'label' => 'the executions\' variables moved to records in execution_values, the values in parts put together, a running Loop\'s results into its variable; stored_values and the parts dropped', 'method' => 'executionValues' ],
 	//CLD: 2026-12-12T12:00:00Z: an execution's log as records of their own (models\wf\WfExecutionMessage), all its lines kept
 	[ 'id' => 'executionMessages', 'version' => '0.99.1026', 'label' => 'the executions\' logs moved to execution_messages (a record per line)', 'method' => 'executionMessages' ],
+	//CLD: 2026-12-14T10:00:00+02:00: the saved views' Yes / No conditions on a switch / checkbox column saved with an empty value (the grid sent "" for the Yes it showed)
+	[ 'id' => 'dataViewBooleans', 'version' => '0.99.1045', 'label' => 'the data tables\' saved views: an empty value of a switch / checkbox column\'s condition set to Yes (true)', 'method' => 'dataViewBooleans' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -266,6 +268,34 @@ class Migrations {
 	    $done[] = Format::plural($n, 'account') . ' ' . $key;
 	}
 	return ($dryRun ? 'would set ' : 'set ') . implode(', ', $done);
+    }
+
+    //0.99.1045: a saved view's condition { field, op: eq / ne, value: "" } on a switch / checkbox column of its table: the value the grid showed (Yes: "true")
+    protected static function dataViewBooleans($dryRun) {
+	$views = \V::app()->mongo->selectCollection(\models\datatable\DataTableView::_database(), \models\datatable\DataTableView::_collection());
+	$changed = $conditions = 0;
+	foreach($views->find([ 'filter' => [ '$elemMatch' => [ 'op' => [ '$in' => [ 'eq', 'ne' ] ], 'value' => '' ] ] ], [ 'typeMap' => \sys\Mongo::TYPEMAP ]) as $v) {
+	    $table = \V::app()->om->findById('DataTableDef', $v['table']);
+	    if (!$table)
+		continue;
+	    $columns = $table->columns();
+	    $filter = array_values((array)$v['filter']);
+	    $n = 0;
+	    foreach($filter as $i => $c) {
+		$f = $columns[$c['field'] ?? ''] ?? null;
+		if (($f instanceof \sys\fields\Field_switch || $f instanceof \sys\fields\Field_checkbox) && in_array($c['op'] ?? '', [ 'eq', 'ne' ], true) && ($c['value'] ?? null) === '') {
+		    $filter[$i]['value'] = 'true';
+		    $n++;
+		}
+	    }
+	    if (!$n)
+		continue;
+	    if (!$dryRun)
+		$views->updateOne([ '_id' => $v['_id'] ], [ '$set' => [ 'filter' => $filter ] ]);
+	    $changed++;
+	    $conditions += $n;
+	}
+	return ($dryRun ? 'would set ' : 'set ') . Format::plural($conditions, 'condition') . ' in ' . Format::plural($changed, 'view');
     }
 
     //0.99.985: the collections of the accounts' MCP servers and their open sessions renamed; one whose new name is already there is left as it is (said in the summary)
