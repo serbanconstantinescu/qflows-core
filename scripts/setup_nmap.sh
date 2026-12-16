@@ -5,17 +5,24 @@
 #  - unit qflows-nmap, user qflows-nmap (no login), folder /var/lib/qflows-nmap (the only one it writes), code in /opt/qflows-nmap (root's):
 #    the server at commit $COMMIT (scripts/nmap/server.patch: get-scan-details returns the hosts, ports and services, not only a summary: the app's
 #    MCP client reads tools, not resources), a Python 3.12 venv with the versions of its uv.lock (scripts/nmap/requirements.txt), supergateway
-#  - port: --port, else NMAP_MCP_PORT of app.env, else 8933; --stateful: each session (each run of an AI step) its own server process, so its scans
+#  - port: --port, else NMAP_MCP_PORT of the settings, else 8933; --stateful: each session (each run of an AI step) its own server process, so its scans
 #    are not seen by another account's
-#CLD: 2026-12-16T10:00:00Z: the address it listens on: --host, else NMAP_MCP_HOST, else 127.0.0.1 (one of this machine's addresses, or 0.0.0.0 / ::
-#    for all), so it can run on another machine than the app. Every request needs the API key of $CONF_DIR/api-key (made at the first install,
-#    a new one with --new-key; sent by the app as Authorization: Bearer). --clients (NMAP_MCP_CLIENTS: addresses / networks, comma separated):
-#    only they may connect to the port (the firewall table, input). This script does not open the port in the system's firewall (firewalld).
-#    Not 127.0.0.1: the app's entry is also written to $CONF_DIR/mcp-server.json (root's), to copy to the app's machine and add there with
-#    ./v mcpserver::add --id=nmap --file=<the copy>. On a machine without the app, the scripts folder is enough (setup_nmap.sh and nmap/)
+#CLD: 2026-12-16T12:00:00Z: the address it listens on: --host, else NMAP_MCP_HOST, else 127.0.0.1 (one of this machine's addresses, or 0.0.0.0 / ::
+#    for all), so it can run on another machine than the app. On a machine without the app, the scripts folder in a user's home is enough
+#    (setup_nmap.sh and nmap/: <home>/scripts).
+#  - its files in the home (the home's user's, private; written as that user, not root; the unit stays in /etc/systemd/system):
+#    - the settings (NMAP_MCP_*): app.env when the app is there, else nmap.env, written by each install with the settings it used (the options are
+#      kept for the next run); an option overrides them
+#    - nmap-api-key, which every request needs (made at the first install, a new one with --new-key; sent by the app as Authorization: Bearer; the
+#      service gets it from systemd, LoadCredential: ProtectHome hides the home from its user)
+#    - nmap.nft, the firewall table (below), loaded by root when the service starts: the home's user can change it
+#    - not on 127.0.0.1, nmap-mcp-server.json: the app's entry (with the key) to copy to the app's machine and add there with
+#      ./v mcpserver::add --id=nmap --file=<the copy>
+#  - --clients (NMAP_MCP_CLIENTS: addresses / networks, comma separated): only they may connect to the port (the firewall table, input). This script
+#    does not open the port in the system's firewall (firewalld)
 #  - nmap only through scripts/nmap/nmap-wrapper.sh (/opt/qflows-nmap/bin/nmap, first in the service's PATH): allowed options only, no files,
 #    one target of at most --max-hosts (NMAP_MCP_MAX_HOSTS, default 256) addresses, a scan killed after 10 minutes
-#  - firewall table qflows_nmap (nftables, /etc/qflows-nmap/egress.nft): with --allow (NMAP_MCP_ALLOW: networks, comma separated) the service user
+#  - firewall table qflows_nmap (nftables, <home>/nmap.nft): with --allow (NMAP_MCP_ALLOW: networks, comma separated) the service user
 #    reaches only those networks (and the name servers of /etc/resolv.conf); without it every address but this machine (loopback), link-local
 #    (169.254.169.254 too) and multicast
 #  - unprivileged by default (TCP connect scans, -sV, -sC); --privileged (NMAP_MCP_PRIVILEGED=true): CAP_NET_RAW and CAP_NET_ADMIN for SYN, UDP and
@@ -34,6 +41,13 @@ set -euo pipefail
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
 BASE=$(cd "$(dirname "$SELF")/.." && pwd)
 APP_USER=$(stat -c %U "$BASE/app" 2>/dev/null || echo root)
+#the home's user: the API key and the settings are theirs
+OWNER=$(stat -c %U "$BASE")
+KEY_FILE=$BASE/nmap-api-key
+NFT_FILE=$BASE/nmap.nft
+REMOTE_ENTRY=$BASE/nmap-mcp-server.json
+#the settings: app.env, else (no app) the scanner's own
+if [ -f "$BASE/app.env" ]; then SETTINGS=$BASE/app.env; else SETTINGS=$BASE/nmap.env; fi
 
 #the server's commit (its last, 2025-04-24) and supergateway's version
 REPO=imjdl/nmap-mcpserver
@@ -41,10 +55,10 @@ COMMIT=287e9a2774416cc925556f2ca424c76c2d53215f
 GATEWAY_VERSION=4.3.1
 PYTHON=python3.12
 
-#a setting of app.env (the last one), else $2
+#a setting of the settings' file (the last one), else $2
 app_env() {
     local v
-    v=$(sed -n "s/^$1=['\"]\{0,1\}\([^'\"]*\).*/\1/p" "$BASE/app.env" 2>/dev/null | tail -1 || true)
+    v=$(sed -n "s/^$1=['\"]\{0,1\}\([^'\"]*\).*/\1/p" "$SETTINGS" 2>/dev/null | tail -1 || true)
     echo "${v:-$2}"
 }
 HOST=$(app_env NMAP_MCP_HOST 127.0.0.1)
@@ -59,12 +73,8 @@ PRIVILEGED=$(app_env NMAP_MCP_PRIVILEGED false)
 SERVICE=qflows-nmap
 SVC_USER=qflows-nmap
 HOME_DIR=/var/lib/qflows-nmap
-CONF_DIR=/etc/qflows-nmap
 OPT_DIR=/opt/qflows-nmap
-NFT_FILE=$CONF_DIR/egress.nft
 UNIT=/etc/systemd/system/$SERVICE.service
-KEY_FILE=$CONF_DIR/api-key
-REMOTE_ENTRY=$CONF_DIR/mcp-server.json
 NFT_TABLE=qflows_nmap
 
 command="${1:-}"
@@ -159,28 +169,37 @@ check_settings() {
     esac
 }
 
-#the API key: kept across installs, a new one with --new-key; readable by the service's user
-write_key() {
-    if [ "$NEW_KEY" = true ] || [ ! -s "$KEY_FILE" ]; then
-        (umask 077 && head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$KEY_FILE")
-    fi
-    chown "root:$SVC_USER" "$KEY_FILE"
-    chmod 640 "$KEY_FILE"
+#a command as the home's user, files created private (their folder: root must not follow links planted there)
+as_owner() {
+    runuser -u "$OWNER" -- sh -c 'umask 077 && exec "$@"' sh "$@"
 }
 
-#the app's entry (scripts/nmap/mcp-server.json) with url $1 and the API key, into file $2; without the unit ($3 = remote): another machine has no qflows-nmap
+#the API key: kept across installs, a new one with --new-key
+write_key() {
+    if [ "$NEW_KEY" = true ] || ! as_owner test -s "$KEY_FILE"; then
+        as_owner sh -c 'head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n" > "$1"' sh "$KEY_FILE"
+    fi
+}
+
+#without the app: the settings used, for the next run
+write_settings() {
+    [ "$SETTINGS" != "$BASE/app.env" ] || return 0
+    printf '%s\n' "#written by $SELF install: the settings it used (an option overrides them)" "NMAP_MCP_HOST=$HOST" "NMAP_MCP_PORT=$PORT" \
+        "NMAP_MCP_CLIENTS=$CLIENTS" "NMAP_MCP_ALLOW=$ALLOW" "NMAP_MCP_MAX_HOSTS=$MAX_HOSTS" "NMAP_MCP_PRIVILEGED=$PRIVILEGED" | as_owner sh -c 'cat > "$1"' sh "$SETTINGS"
+}
+
+#the app's entry (scripts/nmap/mcp-server.json) with url $1 and the API key, on stdout (read as the home's user); without the unit ($2 = remote):
+#another machine has no qflows-nmap
 write_entry() {
-    "$OPT_DIR/venv/bin/python" -I -c '
+    as_owner "$OPT_DIR/venv/bin/python" -I -c '
 import json, sys
 e = json.load(open(sys.argv[1]))
 e["url"] = sys.argv[2]
 e["headers"] = { "Authorization": "Bearer " + open(sys.argv[3]).read().strip() }
-if sys.argv[5] == "remote":
+if sys.argv[4] == "remote":
     e.pop("service", None)
-with open(sys.argv[4], "w") as f:
-    json.dump(e, f, indent=4)
-    f.write("\n")
-' "$MCP_ENTRY" "$1" "$KEY_FILE" "$2" "${3:-}"
+print(json.dumps(e, indent=4))
+' "$MCP_ENTRY" "$1" "$KEY_FILE" "${2:-}"
 }
 
 #nmap, Python 3.12, nftables
@@ -270,8 +289,7 @@ write_nft() {
             echo "    }"
         fi
         echo "}"
-    } > "$NFT_FILE"
-    chmod 644 "$NFT_FILE"
+    } | as_owner sh -c 'cat > "$1"' sh "$NFT_FILE"
 }
 
 write_unit() {
@@ -305,7 +323,9 @@ Environment=NMAP_HOST_TIMEOUT=300s
 $privileged
 #the firewall table first (as root: +), removed when the service stops
 ExecStartPre=+/usr/sbin/nft -f $NFT_FILE
-ExecStart=$(command -v node) $OPT_DIR/gateway/node_modules/supergateway/dist/index.js --stdio "$OPT_DIR/venv/bin/python -m nmap_mcp" --outputTransport streamableHttp --stateful --sessionTimeout 900000 --host $HOST --port $PORT --apiKeyFile $KEY_FILE --logLevel info
+#the API key, read by systemd (the home is hidden from the service: ProtectHome), in the service's credentials folder (%d)
+LoadCredential=api-key:$KEY_FILE
+ExecStart=$(command -v node) $OPT_DIR/gateway/node_modules/supergateway/dist/index.js --stdio "$OPT_DIR/venv/bin/python -m nmap_mcp" --outputTransport streamableHttp --stateful --sessionTimeout 900000 --host $HOST --port $PORT --apiKeyFile %d/api-key --logLevel info
 ExecStopPost=+-/usr/sbin/nft delete table inet $NFT_TABLE
 Restart=on-failure
 RestartSec=5
@@ -350,8 +370,8 @@ case "$command" in
         echo "+ nmap-mcpserver ${COMMIT:0:7}, supergateway $GATEWAY_VERSION, on $HOST:$PORT (clients ${CLIENTS:-any, with the key}), networks ${ALLOW:-any but this machine and link-local}, at most $MAX_HOSTS hosts a scan, privileged $PRIVILEGED"
         id "$SVC_USER" >/dev/null 2>&1 || useradd --system --home-dir "$HOME_DIR" --shell /sbin/nologin --comment "nmap MCP server of $BASE" "$SVC_USER"
         install -d -o "$SVC_USER" -g "$SVC_USER" -m 750 "$HOME_DIR"
-        install -d -m 755 "$CONF_DIR"
         write_key
+        write_settings
         write_nft
         /usr/sbin/nft -c -f "$NFT_FILE"
         write_unit
@@ -365,12 +385,12 @@ case "$command" in
         if ! local_host; then
             remote_url=$url
             case "$HOST" in 0.0.0.0|::) remote_url="http://$(url_host "$(hostname -I | awk '{ print $1 }')"):$PORT/mcp" ;; esac
-            (umask 077 && write_entry "$remote_url" "$REMOTE_ENTRY" remote)
+            write_entry "$remote_url" remote | as_owner sh -c 'cat > "$1"' sh "$REMOTE_ENTRY"
         fi
         #the server in mcp.json (the entry in a copy the app's user can read), a test
         if [ -f "$BASE/app.env" ]; then
             entry=$(mktemp)
-            write_entry "$url" "$entry"
+            write_entry "$url" > "$entry"
             chown "$APP_USER" "$entry"
             as_app mcpserver::add --id=nmap --file="$entry" || { rm -f "$entry"; exit 1; }
             rm -f "$entry"
@@ -396,6 +416,7 @@ case "$command" in
     status)
         systemctl --no-pager --lines=10 status "$SERVICE" || true
         echo "--- code: $(cat "$OPT_DIR/src/COMMIT" 2>/dev/null || echo 'not installed')"
+        echo "--- settings: $SETTINGS; API key: $KEY_FILE$([ -f "$REMOTE_ENTRY" ] && echo "; the entry for the app: $REMOTE_ENTRY")"
         echo "--- firewall table:"
         /usr/sbin/nft list table inet "$NFT_TABLE" 2>/dev/null || echo "not loaded (root needed to list it, or the service is stopped)"
         ;;
@@ -411,7 +432,7 @@ case "$command" in
         systemctl daemon-reload
         /usr/sbin/nft delete table inet "$NFT_TABLE" 2>/dev/null || true
         rm -rf "$OPT_DIR"
-        echo "Removed the service and $OPT_DIR; kept: user $SVC_USER, $HOME_DIR, $CONF_DIR (the firewall table, the API key), the nmap package (remove them by hand when no longer needed)"
+        echo "Removed the service and $OPT_DIR; kept: user $SVC_USER, $HOME_DIR, $NFT_FILE, $KEY_FILE$([ "$SETTINGS" = "$BASE/app.env" ] || echo ", $SETTINGS")$([ -f "$REMOTE_ENTRY" ] && echo ", $REMOTE_ENTRY"), the nmap package (remove them by hand when no longer needed)"
         ;;
     *)
         usage
