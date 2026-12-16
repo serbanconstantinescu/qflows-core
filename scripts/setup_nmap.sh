@@ -5,8 +5,14 @@
 #  - unit qflows-nmap, user qflows-nmap (no login), folder /var/lib/qflows-nmap (the only one it writes), code in /opt/qflows-nmap (root's):
 #    the server at commit $COMMIT (scripts/nmap/server.patch: get-scan-details returns the hosts, ports and services, not only a summary: the app's
 #    MCP client reads tools, not resources), a Python 3.12 venv with the versions of its uv.lock (scripts/nmap/requirements.txt), supergateway
-#  - port: --port, else NMAP_MCP_PORT of app.env, else 8933; on 127.0.0.1 only (http://localhost:<port>/mcp); --stateful: each session (each run
-#    of an AI step) its own server process, so its scans are not seen by another account's
+#  - port: --port, else NMAP_MCP_PORT of app.env, else 8933; --stateful: each session (each run of an AI step) its own server process, so its scans
+#    are not seen by another account's
+#CLD: 2026-12-16T10:00:00Z: the address it listens on: --host, else NMAP_MCP_HOST, else 127.0.0.1 (one of this machine's addresses, or 0.0.0.0 / ::
+#    for all), so it can run on another machine than the app. Every request needs the API key of $CONF_DIR/api-key (made at the first install,
+#    a new one with --new-key; sent by the app as Authorization: Bearer). --clients (NMAP_MCP_CLIENTS: addresses / networks, comma separated):
+#    only they may connect to the port (the firewall table, input). This script does not open the port in the system's firewall (firewalld).
+#    Not 127.0.0.1: the app's entry is also written to $CONF_DIR/mcp-server.json (root's), to copy to the app's machine and add there with
+#    ./v mcpserver::add --id=nmap --file=<the copy>. On a machine without the app, the scripts folder is enough (setup_nmap.sh and nmap/)
 #  - nmap only through scripts/nmap/nmap-wrapper.sh (/opt/qflows-nmap/bin/nmap, first in the service's PATH): allowed options only, no files,
 #    one target of at most --max-hosts (NMAP_MCP_MAX_HOSTS, default 256) addresses, a scan killed after 10 minutes
 #  - firewall table qflows_nmap (nftables, /etc/qflows-nmap/egress.nft): with --allow (NMAP_MCP_ALLOW: networks, comma separated) the service user
@@ -17,7 +23,8 @@
 #install also (the polkit rule of scripts/setup_daemon.sh lets the Services page control the unit): the server in mcp.json
 #(scripts/nmap/mcp-server.json, its url with the port; an entry changed by hand is written again), a test; uninstall takes it out of mcp.json first.
 #Run as root:
-#   sudo scripts/setup_nmap.sh install [--port=<n>] [--allow=<cidr,...>|any] [--max-hosts=<n>] [--privileged|--unprivileged]   install / update, start
+#   sudo scripts/setup_nmap.sh install [--host=<ip>] [--port=<n>] [--clients=<cidr,...>|any] [--new-key] [--allow=<cidr,...>|any] [--max-hosts=<n>]
+#                                      [--privileged|--unprivileged]   install / update, start
 #   sudo scripts/setup_nmap.sh start | stop | restart | status | uninstall
 #Then the accounts that may use it: Settings > MCP servers (or ./v mcpserver::enable --account=<id> --server=nmap)
 #Scan only networks you own or are allowed to scan: the AI steps choose the targets.
@@ -26,7 +33,7 @@ set -euo pipefail
 
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
 BASE=$(cd "$(dirname "$SELF")/.." && pwd)
-APP_USER=$(stat -c %U "$BASE/app")
+APP_USER=$(stat -c %U "$BASE/app" 2>/dev/null || echo root)
 
 #the server's commit (its last, 2025-04-24) and supergateway's version
 REPO=imjdl/nmap-mcpserver
@@ -40,7 +47,10 @@ app_env() {
     v=$(sed -n "s/^$1=['\"]\{0,1\}\([^'\"]*\).*/\1/p" "$BASE/app.env" 2>/dev/null | tail -1 || true)
     echo "${v:-$2}"
 }
+HOST=$(app_env NMAP_MCP_HOST 127.0.0.1)
 PORT=$(app_env NMAP_MCP_PORT 8933)
+CLIENTS=$(app_env NMAP_MCP_CLIENTS "")
+NEW_KEY=false
 ALLOW=$(app_env NMAP_MCP_ALLOW "")
 MAX_HOSTS=$(app_env NMAP_MCP_MAX_HOSTS 256)
 PRIVILEGED=$(app_env NMAP_MCP_PRIVILEGED false)
@@ -53,13 +63,18 @@ CONF_DIR=/etc/qflows-nmap
 OPT_DIR=/opt/qflows-nmap
 NFT_FILE=$CONF_DIR/egress.nft
 UNIT=/etc/systemd/system/$SERVICE.service
+KEY_FILE=$CONF_DIR/api-key
+REMOTE_ENTRY=$CONF_DIR/mcp-server.json
 NFT_TABLE=qflows_nmap
 
 command="${1:-}"
 [ -n "$command" ] && shift || true
 while [ "$#" -gt 0 ]; do
     case $1 in
+        --host=*) HOST="${1#*=}" ;;
         --port=*) PORT="${1#*=}" ;;
+        --clients=*) CLIENTS="${1#*=}" ;;
+        --new-key) NEW_KEY=true ;;
         --allow=*) ALLOW="${1#*=}" ;;
         --max-hosts=*) MAX_HOSTS="${1#*=}" ;;
         --privileged) PRIVILEGED=true ;;
@@ -69,9 +84,12 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 [ "$ALLOW" != "any" ] || ALLOW=""
+[ "$CLIENTS" != "any" ] || CLIENTS=""
+HOST=${HOST#[}
+HOST=${HOST%]}
 
 usage() {
-    echo "usage: sudo $0 {install [--port=<n>] [--allow=<cidr,...>|any] [--max-hosts=<n>] [--privileged|--unprivileged] | start | stop | restart | status | uninstall}"
+    echo "usage: sudo $0 {install [--host=<ip>] [--port=<n>] [--clients=<cidr,...>|any] [--new-key] [--allow=<cidr,...>|any] [--max-hosts=<n>] [--privileged|--unprivileged] | start | stop | restart | status | uninstall}"
     exit 1
 }
 
@@ -94,10 +112,34 @@ as_app() {
 system_node() {
     unset NVM_DIR NVM_BIN NVM_INC NPM_CONFIG_PREFIX npm_config_prefix
     export PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
-    command -v node >/dev/null && command -v npm >/dev/null || { echo "Node.js and npm are needed (system-wide)"; exit 1; }
+    command -v node >/dev/null && command -v npm >/dev/null || { echo "Node.js and npm are needed (system-wide): sudo $BASE/scripts/setup_node.sh install"; exit 1; }
     case "$(command -v node)" in
-        /root/*|/home/*) echo "node is $(command -v node), a user's own: use a system-wide Node.js"; exit 1 ;;
+        /root/*|/home/*) echo "node is $(command -v node), a user's own: use a system-wide Node.js (sudo $BASE/scripts/setup_node.sh install)"; exit 1 ;;
     esac
+    #supergateway's oldest
+    [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] || { echo "Node.js $(node -v): supergateway needs 20 or newer (sudo $BASE/scripts/setup_node.sh install --version=<major>)"; exit 1; }
+}
+
+#loopback: only this machine reaches it
+local_host() {
+    [[ "$HOST" == 127.* ]] || [ "$HOST" = "::1" ]
+}
+
+#the address clients use in the URL: localhost when it listens on all addresses (on this machine) or loopback, IPv6 in brackets
+url_host() {
+    case "$1" in
+        0.0.0.0|::) echo localhost ;;
+        *:*) echo "[$1]" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+#addresses or networks (CIDR), comma separated, for option $1
+check_networks() {
+    local net
+    for net in ${2//,/ }; do
+        [[ "$net" =~ ^[0-9.]+(/[0-9]+)?$ ]] || [[ "$net" =~ ^[0-9A-Fa-f:]+(/[0-9]+)?$ ]] || { echo "$1: addresses or networks (CIDR), comma separated, not $net"; exit 1; }
+    done
 }
 
 #checks the settings
@@ -105,10 +147,40 @@ check_settings() {
     [[ "$PORT" =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || { echo "--port: 1024-65535"; exit 1; }
     [[ "$MAX_HOSTS" =~ ^[0-9]+$ ]] && [ "$MAX_HOSTS" -ge 1 ] || { echo "--max-hosts: a number"; exit 1; }
     [[ "$PRIVILEGED" =~ ^(true|false)$ ]] || { echo "NMAP_MCP_PRIVILEGED: true or false"; exit 1; }
-    local net
-    for net in ${ALLOW//,/ }; do
-        [[ "$net" =~ ^[0-9.]+(/[0-9]+)?$ ]] || [[ "$net" =~ ^[0-9A-Fa-f:]+(/[0-9]+)?$ ]] || { echo "--allow: addresses or networks (CIDR), comma separated, not $net"; exit 1; }
-    done
+    check_networks --allow "$ALLOW"
+    check_networks --clients "$CLIENTS"
+    #an address of this machine (not a name: systemd starts it before names may resolve)
+    case "$HOST" in
+        0.0.0.0|::) ;;
+        *)
+            [[ "$HOST" =~ ^[0-9.]+$ ]] || [[ "$HOST" =~ ^[0-9A-Fa-f:]+$ ]] || { echo "--host: an IP address of this machine, or 0.0.0.0 / :: (all), not $HOST"; exit 1; }
+            local_host || ip -o addr show | awk '{ split($4, a, "/"); print a[1] }' | grep -qixF "$HOST" || { echo "--host: $HOST is not an address of this machine (ip addr)"; exit 1; }
+            ;;
+    esac
+}
+
+#the API key: kept across installs, a new one with --new-key; readable by the service's user
+write_key() {
+    if [ "$NEW_KEY" = true ] || [ ! -s "$KEY_FILE" ]; then
+        (umask 077 && head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$KEY_FILE")
+    fi
+    chown "root:$SVC_USER" "$KEY_FILE"
+    chmod 640 "$KEY_FILE"
+}
+
+#the app's entry (scripts/nmap/mcp-server.json) with url $1 and the API key, into file $2; without the unit ($3 = remote): another machine has no qflows-nmap
+write_entry() {
+    "$OPT_DIR/venv/bin/python" -I -c '
+import json, sys
+e = json.load(open(sys.argv[1]))
+e["url"] = sys.argv[2]
+e["headers"] = { "Authorization": "Bearer " + open(sys.argv[3]).read().strip() }
+if sys.argv[5] == "remote":
+    e.pop("service", None)
+with open(sys.argv[4], "w") as f:
+    json.dump(e, f, indent=4)
+    f.write("\n")
+' "$MCP_ENTRY" "$1" "$KEY_FILE" "$2" "${3:-}"
 }
 
 #nmap, Python 3.12, nftables
@@ -150,7 +222,7 @@ install_code() {
 #the firewall table: the service user's NEW connections are refused outside what it may reach (answers to the clients of the server are not new).
 #The name servers of /etc/resolv.conf stay reachable on port 53
 write_nft() {
-    local dns4="" dns6="" allow4="" allow6="" ns net
+    local dns4="" dns6="" allow4="" allow6="" clients4="" clients6="" ns net
     for ns in $(awk '/^nameserver/ { print $2 }' /etc/resolv.conf); do
         case "$ns" in
             *:*) dns6="$dns6${dns6:+, }$ns" ;;
@@ -161,6 +233,12 @@ write_nft() {
         case "$net" in
             *:*) allow6="$allow6${allow6:+, }$net" ;;
             *) allow4="$allow4${allow4:+, }$net" ;;
+        esac
+    done
+    for net in ${CLIENTS//,/ }; do
+        case "$net" in
+            *:*) clients6="$clients6${clients6:+, }$net" ;;
+            *) clients4="$clients4${clients4:+, }$net" ;;
         esac
     done
     {
@@ -181,6 +259,16 @@ write_nft() {
             echo "        meta skuid \"$SVC_USER\" ct state new meta nfproto { ipv4, ipv6 } reject"
         fi
         echo "    }"
+        #only --clients reach the port (and this machine itself)
+        if [ -n "$CLIENTS" ]; then
+            echo "    chain input {"
+            echo "        type filter hook input priority 0; policy accept;"
+            echo "        tcp dport $PORT iif lo accept"
+            [ -n "$clients4" ] && echo "        tcp dport $PORT ip saddr { $clients4 } accept"
+            [ -n "$clients6" ] && echo "        tcp dport $PORT ip6 saddr { $clients6 } accept"
+            echo "        tcp dport $PORT reject with tcp reset"
+            echo "    }"
+        fi
         echo "}"
     } > "$NFT_FILE"
     chmod 644 "$NFT_FILE"
@@ -217,7 +305,7 @@ Environment=NMAP_HOST_TIMEOUT=300s
 $privileged
 #the firewall table first (as root: +), removed when the service stops
 ExecStartPre=+/usr/sbin/nft -f $NFT_FILE
-ExecStart=$(command -v node) $OPT_DIR/gateway/node_modules/supergateway/dist/index.js --stdio "$OPT_DIR/venv/bin/python -m nmap_mcp" --outputTransport streamableHttp --stateful --sessionTimeout 900000 --host 127.0.0.1 --port $PORT --logLevel info
+ExecStart=$(command -v node) $OPT_DIR/gateway/node_modules/supergateway/dist/index.js --stdio "$OPT_DIR/venv/bin/python -m nmap_mcp" --outputTransport streamableHttp --stateful --sessionTimeout 900000 --host $HOST --port $PORT --apiKeyFile $KEY_FILE --logLevel info
 ExecStopPost=+-/usr/sbin/nft delete table inet $NFT_TABLE
 Restart=on-failure
 RestartSec=5
@@ -259,10 +347,11 @@ case "$command" in
         install_packages
         install_code
         [ -f "$OPT_DIR/gateway/node_modules/supergateway/dist/index.js" ] || { echo "supergateway $GATEWAY_VERSION: dist/index.js not found in $OPT_DIR/gateway"; exit 1; }
-        echo "+ nmap-mcpserver ${COMMIT:0:7}, supergateway $GATEWAY_VERSION, port $PORT, networks ${ALLOW:-any but this machine and link-local}, at most $MAX_HOSTS hosts a scan, privileged $PRIVILEGED"
+        echo "+ nmap-mcpserver ${COMMIT:0:7}, supergateway $GATEWAY_VERSION, on $HOST:$PORT (clients ${CLIENTS:-any, with the key}), networks ${ALLOW:-any but this machine and link-local}, at most $MAX_HOSTS hosts a scan, privileged $PRIVILEGED"
         id "$SVC_USER" >/dev/null 2>&1 || useradd --system --home-dir "$HOME_DIR" --shell /sbin/nologin --comment "nmap MCP server of $BASE" "$SVC_USER"
         install -d -o "$SVC_USER" -g "$SVC_USER" -m 750 "$HOME_DIR"
         install -d -m 755 "$CONF_DIR"
+        write_key
         write_nft
         /usr/sbin/nft -c -f "$NFT_FILE"
         write_unit
@@ -271,13 +360,32 @@ case "$command" in
         systemctl restart "$SERVICE"
         sleep 3
         systemctl --no-pager --lines=5 status "$SERVICE" || true
-        #the server in mcp.json, a test
+        url="http://$(url_host "$HOST"):$PORT/mcp"
+        #the entry for the app on another machine: the address others reach (all addresses: this machine's first)
+        if ! local_host; then
+            remote_url=$url
+            case "$HOST" in 0.0.0.0|::) remote_url="http://$(url_host "$(hostname -I | awk '{ print $1 }')"):$PORT/mcp" ;; esac
+            (umask 077 && write_entry "$remote_url" "$REMOTE_ENTRY" remote)
+        fi
+        #the server in mcp.json (the entry in a copy the app's user can read), a test
         if [ -f "$BASE/app.env" ]; then
-            as_app mcpserver::add --id=nmap --file="$MCP_ENTRY" --url="http://localhost:$PORT/mcp"
+            entry=$(mktemp)
+            write_entry "$url" "$entry"
+            chown "$APP_USER" "$entry"
+            as_app mcpserver::add --id=nmap --file="$entry" || { rm -f "$entry"; exit 1; }
+            rm -f "$entry"
             as_app mcpserver::test --server=nmap || echo "! the test failed: sudo $SELF status"
-            echo "Done: http://127.0.0.1:$PORT/mcp, in mcp.json as \`nmap\`. The accounts that may use it: Settings > MCP servers (or ./v mcpserver::enable --account=<id> --server=nmap)"
+            echo "Done: $url, in mcp.json as \`nmap\`. The accounts that may use it: Settings > MCP servers (or ./v mcpserver::enable --account=<id> --server=nmap)"
+        elif local_host; then
+            echo "Done: $url. The app is not set up yet ($BASE/app.env): run this again after it, to add the server to mcp.json"
         else
-            echo "Done: http://127.0.0.1:$PORT/mcp. The app is not set up yet ($BASE/app.env): run this again after it, to add the server to mcp.json"
+            echo "Done: $url"
+        fi
+        if ! local_host; then
+            echo "For the app on another machine: copy $REMOTE_ENTRY there (it holds the API key: keep it private; url $remote_url, edit it if the app reaches this machine at another address),"
+            echo "  then in its folder, as the app's user: ./v mcpserver::add --id=nmap --file=<the copy> (a new key, --new-key: copy and add it again)"
+            echo "  The app's machine must reach port $PORT/tcp here: this script does not change the system's firewall (firewalld: firewall-cmd --permanent --add-port=$PORT/tcp)."
+            echo "  The key travels over plain HTTP: keep the two machines on a trusted network, or put a TLS proxy in front"
         fi
         ;;
     start|stop|restart)
@@ -303,7 +411,7 @@ case "$command" in
         systemctl daemon-reload
         /usr/sbin/nft delete table inet "$NFT_TABLE" 2>/dev/null || true
         rm -rf "$OPT_DIR"
-        echo "Removed the service and $OPT_DIR; kept: user $SVC_USER, $HOME_DIR, $NFT_FILE, the nmap package (remove them by hand when no longer needed)"
+        echo "Removed the service and $OPT_DIR; kept: user $SVC_USER, $HOME_DIR, $CONF_DIR (the firewall table, the API key), the nmap package (remove them by hand when no longer needed)"
         ;;
     *)
         usage
