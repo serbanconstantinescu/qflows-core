@@ -167,12 +167,6 @@ function get_config($mode = 'web') {
 
     $_config['autoload'] = [
 	'ns_map' => [
-	    //ReactPHP and friends
-	    'React\EventLoop'		=> BASE . '/app/pkgs/reactphp-event-loop/src',
-	    'React\ChildProcess'	=> BASE . '/app/pkgs/reactphp-child-process/src',
-	    'React\Stream'		=> BASE . '/app/pkgs/reactphp-stream/src',
-	    'Evenement'			=> BASE . '/app/pkgs/evenement/src',
-
 	    //php asn1 library
 	    'FG\ASN1'			=> BASE . '/app/pkgs/php-asn1/lib/ASN1',
 	    'FG\Utility'		=> BASE . '/app/pkgs/php-asn1/lib/Utility',

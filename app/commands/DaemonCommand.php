@@ -19,7 +19,7 @@
 namespace commands;
 
 class DaemonCommand extends \sys\BaseController {
-    //workers info: pid => [ process, state START|IDLE|ASSIGNED|BUSY|STOP, jid, aid, project, created_at, updated_at, idle_since, buffer ]
+    //workers info: pid => [ process (sys\eventloop\ChildProcess), state START|IDLE|ASSIGNED|BUSY|STOP, jid, aid, project, created_at, updated_at, idle_since ]
     public $workers = [];
 
     //the config
@@ -28,7 +28,7 @@ class DaemonCommand extends \sys\BaseController {
     //the worker command
     public $worker_cmd = '';
 
-    //ReactPHP's loop
+    //sys\eventloop\EventLoop
     public $loop = null;
 
     //for cron-like scheduler
@@ -45,18 +45,18 @@ class DaemonCommand extends \sys\BaseController {
     //for alerting
     public $prev_jobs_count = 0;
 
-    //the job listener (a TCP stream server on 127.0.0.1) and its connections (id => [ stream, buffer ])
+    //the job listener (a TCP stream server on 127.0.0.1) and its connections (id => sys\eventloop\Stream)
     public $job_listener = null;
     public $job_conns = [];
 
-    //CLD: 2026-11-28T10:00:00Z: the browsers' live events (setup_push_listener): the listener and its streams (id => [ stream, head, claims, out, since, writing, closing ])
+    //CLD: 2026-12-19T12:00:00Z: the browsers' live events (setup_push_listener): the listener and its streams (id => [ stream (sys\eventloop\Stream), head, claims, since, closing ])
     public $push_listener = null;
     public $push_conns = [];
 
     //worker mode
     public $pid = null;
 
-    public $stdin;
+    //sys\eventloop\Stream on STDOUT
     public $stdout;
 
     public $job_counter = 0;
@@ -69,9 +69,6 @@ class DaemonCommand extends \sys\BaseController {
 
     public $master_last_seen = 0;
 
-    //partial line from the master (worker mode)
-    public $stdin_buffer = '';
-
 
     //-------------------------------------------------------------------
     //worker related functions: start, kill, dispatch jobs
@@ -82,7 +79,7 @@ class DaemonCommand extends \sys\BaseController {
 	$process = $this->workers[$pid]['process'];
 	$this->workers[$pid]['state'] = 'STOP';
 	\V::app()->log->debug("WMGR: worker {$pid} will get SIGTERM");
-	$process->terminate(SIGTERM);
+	$process->kill(SIGTERM);
 
 	$this->loop->addTimer(2, function() use ($process, $pid) {
 	    if ($process->isRunning()) {
@@ -181,49 +178,21 @@ class DaemonCommand extends \sys\BaseController {
 
     public function start_worker() {
 	\V::app()->log->info("WMGR: create new worker...");
-	$process = new \React\ChildProcess\Process($this->worker_cmd);
-
-	//start the process or stop here when it cannot start (the pipes below did not exist)
-	try {
-	    $process->start($this->loop);
-	} catch (\RuntimeException $e) {
-	    \V::app()->log->error("WMGR: could not create worker: " . $e->getMessage());
+	//CLD: 2026-12-19T12:00:00Z: a sys\eventloop\ChildProcess: its stdout read as lines (worker_message), its stderr the daemon's (the journal)
+	$process = null;
+	$process = new \sys\eventloop\ChildProcess($this->loop, $this->worker_cmd,
+	    function($msg) use (&$process) {
+		if (!empty($this->workers[$process->pid]))
+		    $this->worker_message($process->pid, $msg);
+	    },
+	    function($code, $term) use (&$process) {
+		$this->worker_exit($process->pid, $code, $term);
+	    });
+	if (!$process->start()) {
+	    \V::app()->log->error("WMGR: could not create worker: " . (error_get_last()['message'] ?? 'proc_open failed'));
 	    return false;
 	}
-
-	$pid = $process->getPid();
-
-	//on exit
-	$process->on('exit', function ($code, $term) use ($pid) {
-	    if ($code > 0)
-		\V::app()->log->warn("WMGR: worker with pid:{$pid} exited with code: $code");
-
-	    //reap hung-up jobs
-	    //CLD: 2026-11-23T12:00:00Z: the reason says how it ended (exit code or signal; killed over --job-timeout); while the daemon stops: a restart (reap_job)
-	    if (!empty($this->workers[$pid]['jid']))
-		$this->reap_job($this->workers[$pid]['jid'], $this->stopping ? 'the daemon stopped while it ran' : $this->workers[$pid]['lost'] ?? ("the daemon worker running it stopped (" . ($term !== null ? "signal {$term}" : "exit code {$code}")
-		    . ($code == 255 ? ': a PHP fatal error, e.g. out of memory' : '') . ')'), $this->stopping);
-
-	    unset($this->workers[$pid]);
-
-	    //keep the minimum; its slot may let a waiting event run
-	    if (!$this->stopping) {
-		$this->ensure_workers();
-		$this->dispatch_jobs();
-	    }
-	});
-
-	$process->stdout->on('data', function($chunk) use ($pid) {
-	    if (empty($this->workers[$pid]))
-		return;
-	    $this->workers[$pid]['buffer'] .= $chunk;
-	    while (!empty($this->workers[$pid]) && ($nl = strpos($this->workers[$pid]['buffer'], "\n")) !== false) {
-		$msg = trim(substr($this->workers[$pid]['buffer'], 0, $nl));
-		$this->workers[$pid]['buffer'] = substr($this->workers[$pid]['buffer'], $nl + 1);
-		if ($msg !== '')
-		    $this->worker_message($pid, $msg);
-	    }
-	});
+	$pid = $process->pid;
 
 	$this->workers[$pid] = [
 	    'process' => $process,
@@ -234,9 +203,28 @@ class DaemonCommand extends \sys\BaseController {
 	    'jid' => null,
 	    'aid' => null,
 	    'project' => null,
-	    'buffer' => '',
 	];
 	return true;
+    }
+
+    //worker $pid exited
+    protected function worker_exit($pid, $code, $term) {
+	if ($code > 0)
+	    \V::app()->log->warn("WMGR: worker with pid:{$pid} exited with code: $code");
+
+	//reap hung-up jobs
+	//CLD: 2026-11-23T12:00:00Z: the reason says how it ended (exit code or signal; killed over --job-timeout); while the daemon stops: a restart (reap_job)
+	if (!empty($this->workers[$pid]['jid']))
+	    $this->reap_job($this->workers[$pid]['jid'], $this->stopping ? 'the daemon stopped while it ran' : $this->workers[$pid]['lost'] ?? ("the daemon worker running it stopped (" . ($term !== null ? "signal {$term}" : "exit code {$code}")
+		. ($code == 255 ? ': a PHP fatal error, e.g. out of memory' : '') . ')'), $this->stopping);
+
+	unset($this->workers[$pid]);
+
+	//keep the minimum; its slot may let a waiting event run
+	if (!$this->stopping) {
+	    $this->ensure_workers();
+	    $this->dispatch_jobs();
+	}
     }
 
     //one message of worker $pid (see the protocol at the top)
@@ -487,29 +475,11 @@ class DaemonCommand extends \sys\BaseController {
 	    $conn = @stream_socket_accept($server, 0);
 	    if (!$conn)
 		return;
-	    stream_set_blocking($conn, false);
+	    //CLD: 2026-12-19T12:00:00Z: a Stream read as lines: closed at its end, a last command without a newline still handled
 	    $id = (int)$conn;
-	    $this->job_conns[$id] = [ 'stream' => $conn, 'buffer' => '' ];
-
-	    $this->loop->addReadStream($conn, function($conn) use ($id) {
-		$chunk = fread($conn, 8192);
-		if ($chunk === '' || $chunk === false) {
-		    //closed: a last command may come without a newline
-		    $rest = trim($this->job_conns[$id]['buffer'] ?? '');
-		    $this->loop->removeReadStream($conn);
-		    fclose($conn);
-		    unset($this->job_conns[$id]);
-		    if ($rest !== '')
-			$this->job_command($rest);
-		    return;
-		}
-		$this->job_conns[$id]['buffer'] .= $chunk;
-		while (($nl = strpos($this->job_conns[$id]['buffer'], "\n")) !== false) {
-		    $line = trim(substr($this->job_conns[$id]['buffer'], 0, $nl));
-		    $this->job_conns[$id]['buffer'] = substr($this->job_conns[$id]['buffer'], $nl + 1);
-		    if ($line !== '')
-			$this->job_command($line);
-		}
+	    $this->job_conns[$id] = new \sys\eventloop\Stream($this->loop, $conn);
+	    $this->job_conns[$id]->readLines($this->job_command(...), function() use ($id) {
+		unset($this->job_conns[$id]);
 	    });
 	});
     }
@@ -552,10 +522,8 @@ class DaemonCommand extends \sys\BaseController {
     }
 
     public function close_job_listener() {
-	foreach($this->job_conns as $c) {
-	    $this->loop->removeReadStream($c['stream']);
-	    @fclose($c['stream']);
-	}
+	foreach($this->job_conns as $stream)
+	    $stream->close();
 	$this->job_conns = [];
 
 	if (!empty($this->job_listener)) {
@@ -597,30 +565,27 @@ class DaemonCommand extends \sys\BaseController {
 		@fclose($conn);
 		return;
 	    }
-	    stream_set_blocking($conn, false);
+	    //CLD: 2026-12-19T12:00:00Z: a Stream read in chunks: the request (push_read), its end closes it; written buffered (push_write)
 	    $id = (int)$conn;
-	    $this->push_conns[$id] = [ 'stream' => $conn, 'head' => '', 'claims' => null, 'out' => '', 'since' => time(), 'writing' => false, 'closing' => false ];
-	    $this->loop->addReadStream($conn, function($conn) use ($id) {
+	    $stream = new \sys\eventloop\Stream($this->loop, $conn);
+	    $this->push_conns[$id] = [ 'stream' => $stream, 'head' => '', 'claims' => null, 'since' => time(), 'closing' => false ];
+	    $stream->read(function($chunk) use ($id) {
 		try {
-		    $this->push_read($id);
+		    $this->push_read($id, $chunk);
 		} catch (\Throwable $e) {
 		    \V::app()->log->error('WMGR: live events: ' . $e->getMessage());
 		    $this->push_close($id);
 		}
+	    }, function() use ($id) {
+		$this->push_close($id);
 	    });
 	});
     }
 
     //the request, until its empty line; after it only the end of the stream matters
-    protected function push_read($id) {
+    protected function push_read($id, $chunk) {
 	if (!isset($this->push_conns[$id]))
 	    return;
-	$stream = $this->push_conns[$id]['stream'];
-	$chunk = @fread($stream, 8192);
-	if ($chunk === false || ($chunk === '' && feof($stream))) {
-	    $this->push_close($id);
-	    return;
-	}
 	if ($this->push_conns[$id]['claims'] !== null || $this->push_conns[$id]['closing'])
 	    return;
 
@@ -653,64 +618,38 @@ class DaemonCommand extends \sys\BaseController {
 
     //an answer that ends the stream (sent, then closed)
     protected function push_reply($id, $status) {
-	$this->push_conns[$id]['closing'] = true;
-	$this->push_write($id, "HTTP/1.1 {$status}\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+	$this->push_end($id, "HTTP/1.1 {$status}\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     }
 
+    //the last data of the stream: sent, then it is closed
+    protected function push_end($id, $data) {
+	if (!isset($this->push_conns[$id]))
+	    return;
+	$this->push_conns[$id]['closing'] = true;
+	$this->push_write($id, $data);
+	if (isset($this->push_conns[$id]))
+	    $this->push_conns[$id]['stream']->end(fn() => $this->push_close($id));
+    }
+
+    //a page that reads too slowly (over PUSH_MAX_BACKLOG not sent yet) is dropped
     protected function push_write($id, $data) {
 	if (!isset($this->push_conns[$id]))
 	    return;
-	if (strlen($this->push_conns[$id]['out']) + strlen($data) > self::PUSH_MAX_BACKLOG) {
+	$stream = $this->push_conns[$id]['stream'];
+	if ($stream->buffered() + strlen($data) > self::PUSH_MAX_BACKLOG) {
 	    \V::app()->log->debug('WMGR: live events: a page reads too slowly, closed');
 	    $this->push_close($id);
 	    return;
 	}
-	$this->push_conns[$id]['out'] .= $data;
-	if (!$this->push_conns[$id]['writing'])
-	    $this->push_flush($id);
-    }
-
-    //what the socket takes now; the rest when it is writable again
-    protected function push_flush($id) {
-	if (!isset($this->push_conns[$id]))
-	    return;
-	$c = $this->push_conns[$id];
-	$n = $c['out'] === '' ? 0 : @fwrite($c['stream'], $c['out']);
-	if ($n === false) {
-	    $this->push_close($id);
-	    return;
-	}
-	$out = (string)substr($c['out'], $n);
-	$this->push_conns[$id]['out'] = $out;
-	if ($out === '') {
-	    if ($c['writing']) {
-		$this->loop->removeWriteStream($c['stream']);
-		$this->push_conns[$id]['writing'] = false;
-	    }
-	    if ($c['closing'])
-		$this->push_close($id);
-	} elseif (!$c['writing']) {
-	    $this->push_conns[$id]['writing'] = true;
-	    $this->loop->addWriteStream($c['stream'], function() use ($id) {
-		try {
-		    $this->push_flush($id);
-		} catch (\Throwable $e) {
-		    \V::app()->log->error('WMGR: live events: ' . $e->getMessage());
-		    $this->push_close($id);
-		}
-	    });
-	}
+	$stream->write($data);
     }
 
     protected function push_close($id) {
 	if (!isset($this->push_conns[$id]))
 	    return;
-	$c = $this->push_conns[$id];
+	$stream = $this->push_conns[$id]['stream'];
 	unset($this->push_conns[$id]);
-	$this->loop->removeReadStream($c['stream']);
-	if ($c['writing'])
-	    $this->loop->removeWriteStream($c['stream']);
-	@fclose($c['stream']);
+	$stream->close();
     }
 
     //PUSH:<json> { type, scope: { key: value }, data }: to the streams whose claims hold each key of the scope (a claim may be a list); an empty scope: to none
@@ -747,8 +686,7 @@ class DaemonCommand extends \sys\BaseController {
 		if ($c['since'] < $now - 10)
 		    $this->push_close($id);
 	    } elseif ((int)($c['claims']['exp'] ?? 0) <= $now) {
-		$this->push_conns[$id]['closing'] = true;
-		$this->push_write($id, "event: expired\ndata: {}\n\n");
+		$this->push_end($id, "event: expired\ndata: {}\n\n");
 	    } else {
 		$this->push_write($id, ": ping\n\n");
 	    }
@@ -806,8 +744,8 @@ class DaemonCommand extends \sys\BaseController {
 	    $this->reap_job($job['_id'], 'the daemon restarted while it ran', true);
 	$this->continueInterrupted();
 
-	//create the loop runner
-	$this->loop = \React\EventLoop\Loop::get();
+	//create the loop runner: libuv (ext-uv) when there, else stream_select
+	$this->loop = \sys\eventloop\EventLoop::create();
 
 	//setup signal handlers
 	//one handler for both signals, kept: removeSignal() finds it by identity
@@ -924,7 +862,7 @@ class DaemonCommand extends \sys\BaseController {
 	    $this->timer = null;
 	}
 	foreach ($this->workers as $pid => $w)
-	    $w['process']->terminate(SIGTERM);
+	    $w['process']->kill(SIGTERM);
 
 	$deadline = microtime(true) + 5;
 	while (!empty($this->workers) && microtime(true) < $deadline) {
@@ -1218,10 +1156,9 @@ class DaemonCommand extends \sys\BaseController {
 
     protected function leave() {
 	$this->exiting = true;
-	$this->stdout->on('close', function() {
+	$this->stdout->end(function() {
 	    $this->loop->stop();
 	});
-	$this->stdout->end();
     }
 
     public function run_worker() {
@@ -1254,8 +1191,8 @@ class DaemonCommand extends \sys\BaseController {
 	cli_set_process_title($this->base_process_title);
 
 
-	//create the loop runner
-	$this->loop = \React\EventLoop\Loop::get();
+	//create the loop runner: libuv (ext-uv) when there, else stream_select
+	$this->loop = \sys\eventloop\EventLoop::create();
 
 	//setup signal handlers
 	//one handler for both signals, kept: removeSignal() finds it by identity
@@ -1264,21 +1201,9 @@ class DaemonCommand extends \sys\BaseController {
 	$this->loop->addSignal(SIGINT, $this->stopHandler);
 	$this->loop->addSignal(SIGTERM, $this->stopHandler);
 
-	$this->stdin = new \React\Stream\ReadableResourceStream(fopen('php://stdin', 'r+'), $this->loop);
-	$this->stdout = new \React\Stream\WritableResourceStream(fopen('php://stdout', 'w+'), $this->loop);
-
-	//lines are buffered across chunks and handled one by one (worker_command)
-	$this->stdin->on('data', function ($chunk) {
-	    $this->stdin_buffer .= $chunk;
-	    while (($nl = strpos($this->stdin_buffer, "\n")) !== false) {
-		$msg = trim(substr($this->stdin_buffer, 0, $nl));
-		$this->stdin_buffer = substr($this->stdin_buffer, $nl + 1);
-		if ($msg !== '')
-		    $this->worker_command($msg);
-	    }
-	});
-	//the master is gone (pipe closed)
-	$this->stdin->on('close', function() {
+	//CLD: 2026-12-19T12:00:00Z: sys\eventloop\Stream: stdin read as lines (worker_command), at its end the master is gone (pipe closed)
+	$this->stdout = new \sys\eventloop\Stream($this->loop, STDOUT);
+	(new \sys\eventloop\Stream($this->loop, STDIN))->readLines($this->worker_command(...), function() {
 	    \V::app()->log->info("Worker[{$this->pid}]: master closed the pipe, exit");
 	    $this->loop->stop();
 	});
