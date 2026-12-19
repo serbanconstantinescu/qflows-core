@@ -134,6 +134,16 @@ status() {
     fi
 }
 
+#files changed here that the update changes too
+changed_both() {
+    comm -12 <(as_user git -C "$1" diff --name-only HEAD '@{u}' | sort) <(as_user git -C "$1" diff --name-only HEAD | sort)
+}
+
+#of those, the ones whose content here is the update's
+same_as_update() {
+    comm -23 <(changed_both "$1") <(as_user git -C "$1" diff --name-only '@{u}' | sort)
+}
+
 run() {
     local repo fpm
     [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo $0 run"; exit 1; }
@@ -146,10 +156,11 @@ run() {
             local_commits "$repo"
             exit 1
         fi
-        #CLD: 2026-11-23T14:00:00Z: files changed here that the update changes too (the fast-forward would stop half-way): nothing changed, listed. Settings belong in
+        #CLD: 2026-12-19T12:00:00+02:00: files changed here that the update changes too (the fast-forward would stop half-way): nothing changed, listed. One
+        #already as the update has it (e.g. a script copied by hand) is no clash: undone before the fast-forward (same_as_update). Settings belong in
         #app.env (e.g. the daemon's: DAEMON_<OPTION>), which git does not track
         local clash
-        clash=$(comm -12 <(as_user git -C "$repo" diff --name-only HEAD '@{u}' | sort) <(as_user git -C "$repo" diff --name-only HEAD | sort))
+        clash=$(comm -12 <(changed_both "$repo") <(as_user git -C "$repo" diff --name-only '@{u}' | sort))
         if [ -n "$clash" ]; then
             echo "$repo: files changed here that the update changes too: nothing changed. Commit them, or undo them (git -C $repo checkout -- <file>);"
             echo "a setting belongs in app.env (the daemon's: DAEMON_<OPTION>, see app.env.example)"
@@ -160,6 +171,13 @@ run() {
 
     while read -r repo; do
         echo "== $repo: $(show_commit "$repo" HEAD)"
+        #CLD: 2026-12-19T12:00:00+02:00: git refuses to fast-forward over a changed file even when it already has the update's content
+        local same
+        same=$(same_as_update "$repo")
+        if [ -n "$same" ]; then
+            printf '%s\n' "$same" | sed 's/^/   already as the update has it: /'
+            printf '%s\n' "$same" | as_user git -C "$repo" checkout -q --pathspec-from-file=- HEAD --
+        fi
         as_user git -C "$repo" merge --ff-only -q '@{u}'
         echo "   now: $(show_commit "$repo" HEAD)"
     done < <(repos)
