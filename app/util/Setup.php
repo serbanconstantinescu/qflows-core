@@ -16,7 +16,7 @@
 //CLD: 2026-12-13T12:00:00+02:00: the plugins shipped in the core's repository (PLUGINS), listed in plugins.json by default:
 //  Setup::listPlugins($plugins, &$error)   adds those of $plugins (PLUGINS) plugins.json does not name, each with the entry of its plugins.json.example (an entry of a
 //                                  plugin split into others, SPLIT: replaced by its successors' first, in $replaced): the names added, or null with the reason
-//                                  in $error (commands\SysCommand::plugins; install.sh, deploy.sh and the Docker image's start run it). A plugin loads only when
+//                                  in $error (commands\SysCommand::plugins; install.sh (installing and updating) and the Docker image's start run it). A plugin loads only when
 //                                  plugins.json lists it: turned off with "enabled": false (a removed entry is added again)
 */
 namespace util;

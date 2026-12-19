@@ -57,8 +57,18 @@ Then it shows what it will do, asks to go on, and:
 3. writes php.ini, the app's PHP-FPM pool and logrotate (`scripts/system/`), the certificate and the nginx site
 4. sets up the app: it asks the database, the outgoing email and the first account (company or team, its owner); the app checks the answers itself (`app/v sys::validate`) and asks again when one is wrong
 5. installs the options and the background services (the parts below)
+6. creates the indexes, runs the data migrations (`app/v sys::indexes`, `sys::migrate`) and restarts PHP-FPM and the daemon
 
-The firewall is not changed: open 80 and 443 (and 25 for inbound email). Run it again, e.g. `sudo bash /home/<user>/install.sh`, to add an option later or to update: the app's settings and account are kept, and what is done is left as it is. It first offers to update the app's code from git (`<n> new commits`), when its working tree has no local changes and its branch can fast-forward, then starts again from the new code; it offers the same for each plugin it cloned; the parts below then update what they install.
+The firewall is not changed: open 80 and 443 (and 25 for inbound email). Run it again, e.g. `sudo bash /home/<user>/install.sh`, to add an option later: the app's settings and account are kept, and what is done is left as it is. It first offers to update the app's code from git (`<n> new commits`, as `update` below does it), then starts again from the new code; the parts below then update what they install.
+
+### Updating
+
+```sh
+sudo /home/<user>/install.sh update    # the code updated to what is pushed, then the plugins, the indexes, the migrations and the restart
+/home/<user>/install.sh status         # the commits here and on the remote; changes nothing
+```
+
+`update` asks nothing and runs on any distribution. It fetches and checks every repository first (the app's, with its submodules, and MultiTenant's when it has its own) and only fast-forwards: a remote that cannot be reached, a commit made here, or a file changed here that the update changes too stops it before anything changes. A file that already has the update's content (a script copied by hand) does not stop it. A setting belongs in `app.env`, which git does not track. After the code it starts again from the new code for the rest: `sys::plugins`, tc-lib-pdf when it is missing, the indexes, the data migrations, the role of Haraka's MongoDB user, then PHP-FPM and the daemon restarted. Every step can be run again.
 
 The setup in the browser (every address of the site while `app.env` is missing) does step 4 instead; run `install.sh` after it for the options and the services.
 

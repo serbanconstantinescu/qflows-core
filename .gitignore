@@ -9,7 +9,6 @@
 !/scripts/
 !/app.env.example
 !/install.sh
-!/deploy.sh
 !/docker.sh
 !/README.md
 !/LICENSE

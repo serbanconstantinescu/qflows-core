@@ -20,7 +20,7 @@ namespace commands;
 
     CLD: 2026-12-13T12:00:00+02:00: before and after the setup
 	../v sys::plugins     the plugins shipped in the core's repository (util\Setup::PLUGINS) that plugins.json does not name, added to it with their default entry
-			      (util\Setup::listPlugins); install.sh, deploy.sh and the Docker image's start run it; exits with 1 when plugins.json cannot be read or written
+			      (util\Setup::listPlugins); install.sh (installing and updating) and the Docker image's start run it; exits with 1 when plugins.json cannot be read or written
 
     once set up (app.env exists)
 	../v sys::indexes     creates the indexes every model declares (static $indexes of its class, plugins' models included); creating an index that exists does nothing,
@@ -29,7 +29,7 @@ namespace commands;
 	../v sys::migrate [--dry-run] [--list]     the data migrations this version needs and this database has not had (util\Migrations: those of
 			      versions up to data\Version::NUMBER, without a record in models\Migration), oldest first, each recorded once done; --dry-run says what each
 			      would change and records nothing; --list shows every migration and when it ran. Stops at the first that fails (exit 1); run it again once
-			      fixed. deploy.sh runs it after sys::indexes
+			      fixed. install.sh runs it after sys::indexes
 	../v sys::audit [--account=<id>]     checks the audit log's seal (models\AuditLog::verify): changed or forged entries, missing ones, entries without a MAC; every account,
 			      or one; exits with 1 when a problem is found
 	../v sys::run --id=<workflow id>     starts an execution of the workflow (its draft) and runs it; not when its connections or steps' settings have errors
