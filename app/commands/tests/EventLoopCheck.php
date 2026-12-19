@@ -1,44 +1,35 @@
 <?php
 
-//checks sys\eventloop (EventLoop, Stream, ChildProcess) the way DaemonCommand uses it; no database, no daemon
-/*
-    app/v.php eventloop::run [--select] [--verbose]
-	in about 4 s:
-	- timers: one fires once, a periodic one (0.1 s) cancelled at 0.55 s fired 5 times, one cancelled before it fires does not fire
-	- signals: two handlers of SIGUSR1 both called, one removed, then only the other
-	- streams (socket pairs): 1 MB written without blocking (buffered()), read in chunks, end() (closed once sent: onClosed),
-	  the reader's end left open, then close(); close() of a writer drops what is buffered, the peer read as lines gets the
-	  rest (a last line without a newline) and is closed at its end
-	- a TCP listener on 127.0.0.1 (a free port) accepted with addReadStream, its connections a Stream read as lines;
-	  the last line comes without a newline, at close
-	- 2 workers (this command with --worker, a ChildProcess each) over stdin/stdout, the daemon's protocol: IDLE, NEWJOB:<id>, BUSY:<id>, DONE:<id>,
-	  PING/PONG, EXIT; jobs: j1..j4 (0.2 s), big (a 1 MB line to the master), exit (EXIT, then end of its stdout: exit code 0),
-	  crash (exit code 3), hang (never returns: KILLJOB from a second connection, SIGTERM, SIGKILL 2 s later, as kill_worker);
-	  a worker that exits is replaced
-	- the master gone: a second master (--orphan) starts a worker, says its pid once it is idle and is killed with SIGKILL;
-	  the worker finds its stdin closed and exits (looked for with posix_kill 0, every 0.1 s, up to 3 s)
-	- the daemon's shutdown: SIGTERM to itself stops the loop, the workers get SIGTERM, the loop is run again (0.1 s at a time,
-	  up to 5 s) until they exited, with code 0
-	--select   EventLoopSelect even when ext-uv is there (master and workers); without it EventLoop::create() picks
-	--verbose  what the master receives
-	exits with 1 when a check fails
-    app/v.php eventloop::run --worker [--select]     a worker (started by the master)
-    app/v.php eventloop::run --orphan [--select]     a master of one worker, killed by the master: WORKER:<pid> once it is idle
+namespace commands\tests;
 
-*/
-namespace commands;
-
-class EventloopCommand extends \sys\BaseController {
+//the check suite's `eventloop` checks (commands/CheckCommand::suiteEventloop): sys\eventloop (EventLoop, Stream, ChildProcess) the way
+//DaemonCommand uses it; no database, no daemon. In about 4 s:
+//  - timers: one fires once, a periodic one (0.1 s) cancelled at 0.55 s fired 5 times, one cancelled before it fires does not fire
+//  - signals: two handlers of SIGUSR1 both called, one removed, then only the other
+//  - streams (socket pairs): 1 MB written without blocking (buffered()), read in chunks, end() (closed once sent: onClosed),
+//    the reader's end left open, then close(); close() of a writer drops what is buffered, the peer read as lines gets the
+//    rest (a last line without a newline) and is closed at its end
+//  - a TCP listener on 127.0.0.1 (a free port) accepted with addReadStream, its connections a Stream read as lines;
+//    the last line comes without a newline, at close
+//  - 2 workers (EventLoopWorker.php worker, a ChildProcess each) over stdin/stdout, the daemon's protocol: IDLE, NEWJOB:<id>, BUSY:<id>,
+//    DONE:<id>, PING/PONG, EXIT; jobs: j1..j4 (0.2 s), big (a 1 MB line to the master), exit (EXIT, then end of its stdout: exit code 0),
+//    crash (exit code 3), hang (never returns: KILLJOB from a second connection, SIGTERM, SIGKILL 2 s later, as kill_worker);
+//    a worker that exits is replaced
+//  - the master gone: a second master (EventLoopWorker.php orphan) starts a worker, says its pid once it is idle and is killed with
+//    SIGKILL; the worker finds its stdin closed and exits (looked for with posix_kill 0, every 0.1 s, up to 3 s)
+//  - the daemon's shutdown: SIGTERM to itself stops the loop, the workers get SIGTERM, the loop is run again (0.1 s at a time,
+//    up to 5 s) until they exited, with code 0
+//$select: EventLoopSelect (master and workers) even when ext-uv is there; else EventLoop::create() picks
+class EventLoopCheck {
 
     public $loop = null;
     public $select = false;
     public $verbose = false;
     public $stopHandler = null;
+    //function(bool $ok, string $label)
+    public $report;
 
-    public $failed = 0;
-
-    //master: the worker command, workers (pid => [ state, jid, leaving ]), jobs to give, what came back
-    public $worker_cmd = '';
+    //master: workers (pid => [ process, state, jid, leaving ]), jobs to give, what came back
     public $workers = [];
     public $queue = [];
     public $stopping = false;
@@ -51,53 +42,38 @@ class EventloopCommand extends \sys\BaseController {
     public $pings = 0;
     public $big = 0;
     public $streamsDone = 0;
-    //worker and second master: their Stream on STDOUT
-    public $stdout = null;
 
     //the second master and its worker: its signal, how long the worker took to exit (seconds; false: it did not)
     public $orphan = [ 'pid' => null, 'worker' => null, 'term' => null, 'gone' => null ];
 
-    //worker: a job running, leaving (EXIT written)
-    public $busy = false;
-    public $leaving = false;
-
     const JOBS = [ 'j1', 'j2', 'big', 'exit', 'j3', 'crash', 'j4', 'hang' ];
     const DONE = [ 'j1', 'j2', 'big', 'exit', 'j3', 'j4' ];
 
-    public function run() {
-	$this->select = !empty(\V::app()->request->params['select']);
-	$this->verbose = !empty(\V::app()->request->params['verbose']);
-	$this->worker_cmd = 'exec ' . escapeshellarg(PHP_BINARY) . ' -f ' . escapeshellarg(BASE . '/app/v.php') . ' eventloop::run --worker'
-	    . ($this->select ? ' --select' : '');
-	if (!empty(\V::app()->request->params['worker']))
-	    return $this->run_worker();
-	if (!empty(\V::app()->request->params['orphan']))
-	    return $this->run_orphan();
-	return $this->run_master();
+    //$verbose: what the master receives, with the time
+    public function __construct(callable $report, bool $select = false, bool $verbose = false) {
+        $this->report = $report;
+        $this->select = $select;
+        $this->verbose = $verbose;
     }
 
-    protected function create_loop() {
-	if (!$this->select)
-	    return \sys\eventloop\EventLoop::create();
-	return new \sys\eventloop\EventLoopSelect();
+    //EventLoopWorker.php in a mode: worker, orphan
+    protected function command($mode) {
+	return 'exec ' . escapeshellarg(PHP_BINARY) . ' -f ' . escapeshellarg(__DIR__ . '/EventLoopWorker.php') . " {$mode}" . ($this->select ? ' --select' : '');
     }
 
     protected function check($ok, $label) {
-	echo ($ok ? 'ok    ' : 'FAIL  ') . $label . "\n";
-	if (!$ok)
-	    $this->failed++;
+	($this->report)((bool)$ok, $label);
     }
 
     protected function trace($msg) {
 	if ($this->verbose)
-	    echo sprintf("%8.3f  %s\n", hrtime(true) / 1e9, $msg);
+	    echo sprintf("        %8.3f  %s\n", hrtime(true) / 1e9, $msg);
     }
 
-    //-------------------------------------------------------------------
-    //master
-    public function run_master() {
-	$this->loop = $this->create_loop();
-	echo "backend: " . get_class($this->loop) . (function_exists('uv_loop_new') ? ' (ext-uv loaded)' : ' (no ext-uv)') . "\n";
+    public function run() {
+	$this->loop = $this->select ? new \sys\eventloop\EventLoopSelect() : \sys\eventloop\EventLoop::create();
+	$this->check($this->select ? $this->loop instanceof \sys\eventloop\EventLoopSelect : get_class($this->loop) == (function_exists('uv_loop_new') ? \sys\eventloop\EventLoopUv::class : \sys\eventloop\EventLoopSelect::class),
+	    'the backend: ' . get_class($this->loop) . (function_exists('uv_loop_new') ? ' (ext-uv loaded)' : ' (no ext-uv)'));
 
 	$this->stopHandler = $this->stop_master(...);
 	$this->loop->addSignal(SIGINT, $this->stopHandler);
@@ -111,7 +87,7 @@ class EventloopCommand extends \sys\BaseController {
 	$server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
 	if (!$server) {
 	    $this->check(false, "listen on 127.0.0.1: {$errstr}");
-	    exit(1);
+	    return;
 	}
 	stream_set_blocking($server, false);
 	$this->port = (int)parse_url('tcp://' . stream_socket_get_name($server, false), PHP_URL_PORT);
@@ -174,10 +150,6 @@ class EventloopCommand extends \sys\BaseController {
 	$this->check($codes && array_values(array_unique($codes)) === [ 0 ], 'with code 0 (' . implode(', ', array_map('json_encode', $codes)) . ')');
 	foreach ($this->workers as $pid => $w)
 	    posix_kill($pid, SIGKILL);
-
-	echo $this->failed ? "{$this->failed} failed\n" : "all passed\n";
-	if ($this->failed)
-	    exit(1);
     }
 
     //Stream on socket pairs; the checks when each reader is at its end
@@ -301,7 +273,7 @@ class EventloopCommand extends \sys\BaseController {
 
     protected function start_worker() {
 	$p = null;
-	$p = new \sys\eventloop\ChildProcess($this->loop, $this->worker_cmd,
+	$p = new \sys\eventloop\ChildProcess($this->loop, $this->command('worker'),
 	    function($line) use (&$p) {
 		$this->worker_message($p->pid, $line);
 	    },
@@ -419,8 +391,7 @@ class EventloopCommand extends \sys\BaseController {
     //a second master, killed (as a daemon that crashed) once its worker is idle; the worker should exit by itself
     // (posix_kill 0 finds it until it exited and was reaped by init, its parent once the master is gone)
     protected function orphan() {
-	$cmd = 'exec ' . escapeshellarg(PHP_BINARY) . ' -f ' . escapeshellarg(BASE . '/app/v.php') . ' eventloop::run --orphan'
-	    . ($this->select ? ' --select' : '');
+	$cmd = $this->command('orphan');
 	$p = null;
 	$p = new \sys\eventloop\ChildProcess($this->loop, $cmd,
 	    function($line) use (&$p) {
@@ -466,90 +437,5 @@ class EventloopCommand extends \sys\BaseController {
 	$this->loop->removeSignal(SIGINT, $this->stopHandler);
 	$this->loop->removeSignal(SIGTERM, $this->stopHandler);
 	$this->loop->stop();
-    }
-
-    //-------------------------------------------------------------------
-    //the second master: one worker, its pid once it is idle, PONG to its PING; waits to be killed
-    public function run_orphan() {
-	$this->loop = $this->create_loop();
-	$this->stdout = new \sys\eventloop\Stream($this->loop, STDOUT);
-	$p = null;
-	$p = new \sys\eventloop\ChildProcess($this->loop, $this->worker_cmd,
-	    function($line) use (&$p) {
-		if ($line == 'IDLE')
-		    $this->stdout->write("WORKER:{$p->pid}\n");
-		elseif ($line == 'PING')
-		    $p->stdin->write("PONG\n");
-	    },
-	    function() {
-		$this->loop->stop();
-	    });
-	if (!$p->start())
-	    exit(1);
-	$this->loop->run();
-    }
-
-    //-------------------------------------------------------------------
-    //worker
-    public function run_worker() {
-	$this->loop = $this->create_loop();
-
-	$this->stopHandler = function($signo) {
-	    $this->loop->removeSignal(SIGINT, $this->stopHandler);
-	    $this->loop->removeSignal(SIGTERM, $this->stopHandler);
-	    $this->loop->stop();
-	};
-	$this->loop->addSignal(SIGINT, $this->stopHandler);
-	$this->loop->addSignal(SIGTERM, $this->stopHandler);
-
-	$this->stdout = new \sys\eventloop\Stream($this->loop, STDOUT);
-	(new \sys\eventloop\Stream($this->loop, STDIN))->readLines($this->worker_command(...), function() {
-	    $this->loop->stop();
-	});
-	$this->loop->addPeriodicTimer(0.5, function() {
-	    if (!$this->busy && !$this->leaving)
-		$this->stdout->write("PING\n");
-	});
-
-	$this->stdout->write("IDLE\n");
-	$this->loop->run();
-    }
-
-    protected function worker_command($line) {
-	[ $cmd, $jid ] = explode(':', $line, 2) + [ 1 => '' ];
-	if ($cmd != 'NEWJOB')
-	    return;
-
-	$this->busy = true;
-	$this->stdout->write("BUSY:{$jid}\n");
-	switch ($jid) {
-	    //as a job that blocks: no loop, SIGTERM only noted
-	    case 'hang':
-		$this->loop->addTimer(0, function() {
-		    while (true)
-			sleep(30);
-		});
-		return;
-	    case 'crash':
-		$this->loop->addTimer(0.1, function() { exit(3); });
-		return;
-	    case 'big':
-		//over the pipe's 64 KB: written as the master reads
-		$this->stdout->write('DATA:' . str_repeat('x', 1048576) . "\n");
-		break;
-	}
-	$this->loop->addTimer(0.2, function() use ($jid) {
-	    $this->busy = false;
-	    //as the daemon's worker over its memory limit: EXIT before DONE, then its stdout ends
-	    if ($jid == 'exit') {
-		$this->leaving = true;
-		$this->stdout->write("EXIT\n");
-		$this->stdout->write("DONE:{$jid}\n");
-		$this->stdout->end(function() { $this->loop->stop(); });
-		return;
-	    }
-	    $this->stdout->write("DONE:{$jid}\n");
-	    $this->stdout->write("IDLE\n");
-	});
     }
 }

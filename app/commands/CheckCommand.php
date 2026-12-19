@@ -6,7 +6,7 @@
 	Workflows needed are created in a project, run, and deleted with their executions (through ObjectManager)
 
     ../v check::run                        all suites except the slow one
-    ../v check::run --only=loop,if         some suites: j, expr, types, if, switch, loop, mcp, vars, code, forms, email, urls, steps (slow: big loops and endless cycles, ~1 min),
+    ../v check::run --only=loop,if         some suites: j, expr, types, if, switch, loop, mcp, vars, code, forms, email, urls, eventloop (the daemon's event loop, ~8 s), steps (slow: big loops and endless cycles, ~1 min),
 					   demo (CLD: 2026-11-17T00:30:00+02:00: only when named: demo::create's account made, counted and deleted; calls ANAF, BNR, VIES, TED and 4 hosts)
     ../v check::run --project=<id>         where the workflows are created (default: the first project of the first account)
     ../v check::run --verbose              also the passed checks
@@ -15,7 +15,7 @@
 namespace commands;
 
 class CheckCommand extends \sys\BaseController {
-    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns' ];
+    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop' ];
     //not run unless named in --only (demo: an account made and deleted, public services called)
     const SLOW = [ 'steps', 'demo' ];
 
@@ -8737,5 +8737,14 @@ class CheckCommand extends \sys\BaseController {
 	$exe = $this->runFlow('steps top cycle', [ $n('m', 'trigger::manual'), $n('a', 'app::set', [ 'variable' => 'x', 'value' => '1' ]), $n('b', 'app::set', [ 'variable' => 'y', 'value' => '1' ]),
 	    $e('e1', 'm', 'a'), $e('e2', 'a', 'b'), $e('e3', 'b', 'a') ]);
 	$this->check('an endless cycle outside loops stops', [ 'error', 'too many steps (endless loop?)' ], [ $exe?->state, $exe?->error ]);
+    }
+
+    //CLD: 2026-12-19T13:30:00Z: sys\eventloop (EventLoop, Stream, ChildProcess) the way DaemonCommand uses it, no database (commands/tests/EventLoopCheck.php, its processes
+    //commands/tests/EventLoopWorker.php): on the backend EventLoop::create() picks, then on EventLoopSelect; about 4 s each
+    private function suiteEventloop() {
+	foreach([ false, true ] as $select) {
+	    $backend = $select ? 'select' : (function_exists('uv_loop_new') ? 'uv' : 'select, no ext-uv');
+	    (new \commands\tests\EventLoopCheck(fn($ok, $label) => $this->check("{$backend}: {$label}", true, $ok), $select, $this->verbose))->run();
+	}
     }
 }
