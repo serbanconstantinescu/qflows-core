@@ -105,6 +105,9 @@ window.app.CodeEditor = (function() {
 			'.cm-scroller': { fontFamily: 'var(--bs-font-monospace)', minHeight: (lines * 1.45) + 'em', maxHeight: '60vh' },
 			'.cm-gutters': { backgroundColor: 'var(--bs-tertiary-bg)', borderRight: '1px solid var(--bs-border-color)' },
 		    }),
+		    //CLD: 2026-12-21T10:00:00+02:00: CodeMirror's own texts (its phrases) in the app's language
+		    EditorState.phrases.of({ 'Completions': app.utils.t('Completions'), 'Control character': app.utils.t('Control character'), 'Diagnostics': app.utils.t('Diagnostics'),
+			'No diagnostics': app.utils.t('No diagnostics'), 'Selection deleted': app.utils.t('Selection deleted'), 'close': app.utils.t('close'), 'folded code': app.utils.t('folded code'), 'unfold': app.utils.t('unfold') }),
 		    EditorState.tabSize.of(4),
 		],
 	    });

@@ -36,7 +36,7 @@ echo \util\VString::insert($tpl, [
     btn.addEventListener('click', async () => {
 	msg.textContent = '';
 	if (!form.validate()) {
-	    msg.textContent = 'Some fields need attention.';
+	    msg.textContent = app.utils.t('Some fields need attention.');
 	    return;
 	}
 	btn.disabled = true;
@@ -48,12 +48,12 @@ echo \util\VString::insert($tpl, [
 		    'X-Csrf-Token': document.querySelector('meta[name=csrf-token]')?.content || '' },
 		body: JSON.stringify({ answers: form.getData() }),
 	    });
-	    const answer = await res.json().catch(() => ({ error: 'The server did not answer as expected.' }));
+	    const answer = await res.json().catch(() => ({ error: app.utils.t('The server did not answer as expected.') }));
 	    if (answer.ok) {
 		root.innerHTML = '';
 		const done = document.createElement('div');
 		done.className = 'alert alert-success mb-0';
-		done.textContent = answer.message || 'Sent.';
+		done.textContent = answer.message || app.utils.t('Sent.');
 		root.appendChild(done);
 		return;
 	    }
@@ -62,9 +62,9 @@ echo \util\VString::insert($tpl, [
 		if (field)
 		    field.setInvalid(answer.errors[key]);
 	    });
-	    msg.textContent = answer.error || ('Not sent (' + res.status + ')');
+	    msg.textContent = answer.error || app.utils.t('Not sent ({:status})', { status: res.status });
 	} catch (err) {
-	    msg.textContent = 'Not sent: ' + err.message;
+	    msg.textContent = app.utils.t('Not sent: {:error}', { error: err.message });
 	}
 	btn.disabled = false;
     });

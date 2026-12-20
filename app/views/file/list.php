@@ -2,12 +2,12 @@
 
 //CLD: 2026-11-27T10:00:00+02:00: the files and folders of $folder (null: the top level), folders first: a folder opens it, a file its page; New folder, Upload (into
 //this folder); rows: Rename (folders), Move, Delete (a folder only when empty). A search or a filter looks in every folder (the Folder column then)
-$this->pageTitle = $folder ? 'Files: ' . $folder->filename : 'Files';
+$this->pageTitle = $folder ? \V::t('Files: {:name}', [ 'name' => $folder->filename ]) : \V::t('Files');
 
 $here = $folder ? [ 'folder' => $folder->_id ] : [];
 
 //Files, then the folders down to this one (each opens it); labels escaped here
-$crumbs = [ [ 'label' => 'Home', 'href' => '/site/index' ], [ 'label' => 'Files', 'href' => $folder ? '/file/list' : null ] ];
+$crumbs = [ [ 'label' => \V::t('Home'), 'href' => '/site/index' ], [ 'label' => \V::t('Files'), 'href' => $folder ? '/file/list' : null ] ];
 foreach($folder ? array_merge($folder->folders(), [ $folder ]) : [] as $f)
     $crumbs[] = [ 'label' => \V::app()->html->escape((string)$f->filename), 'href' => $f === $folder ? null : \V::app()->createUrl('/file/list', [ 'folder' => $f->_id ]) ];
 $crumbs = array_map(fn($c) => array_filter($c, fn($v) => $v !== null), $crumbs);
@@ -34,13 +34,13 @@ $sf = \util\WidgetsUtil::getSchema('File');
 $sf['schema']['filename']['link'] = "{% if (item.kind == 'folder') { %}/file/list?folder={{item._id}}{% } else { %}/file/view/{{item._id}}{% } %}";
 $sf['schema']['filename']['icon'] = "{% if (item.kind == 'folder') { %}bi-folder-fill text-warning{% } else { %}bi-file-earmark text-body-secondary{% } %}";
 //the folder a row is in: for a search or a filter (the server's `show`)
-$sf['schema']['folder'] = [ 'label' => 'Folder', 'type' => 'text', 'filter' => false, 'edit' => false, 'delete' => false, 'show' => false ];
+$sf['schema']['folder'] = [ 'label' => \V::t('Folder'), 'type' => 'text', 'filter' => false, 'edit' => false, 'delete' => false, 'show' => false ];
 $schema = \util\JSON::encode($sf['schema']);
 $filter = \util\JSON::encode($sf['filter']);
 
 $dataUrl = \util\JSON::encode(\V::app()->createUrl('/file/list', $here + [ 'data' => 1 ]));
 $folderId = \util\JSON::encode($folder ? (string)$folder->_id : '');
-$title = \util\JSON::encode(\V::app()->html->escape($folder ? (string)$folder->filename : 'Files'));
+$title = \util\JSON::encode(\V::app()->html->escape($folder ? (string)$folder->filename : \V::t('Files')));
 
 $script = "
 +function(){
@@ -157,7 +157,7 @@ $script = "
 <div id="dropzone" class="main-body p-4">
     <div id="files-list"></div>
     <div id="dropzone-message" class="text-center border-info border-2 rounded h-100 d-none" style="border-style: dashed">
-	<div class="position-relative" style="top:50%;left:50%;transform:translate(-50%);">Drop files to upload</div>
+	<div class="position-relative" style="top:50%;left:50%;transform:translate(-50%);"><?= \V::t('Drop files to upload') ?></div>
     </div>
 </div>
 

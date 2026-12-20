@@ -20,12 +20,12 @@ class TokenController extends \sys\SignedInController {
 	$this->project = $this->currentProjectOrError();
 	//the tokens only of a project whose MCP server is on (Account::mcpEnabled)
 	if (!$this->account->mcpEnabled($this->project->_id))
-	    \V::app()->error(403, 'The MCP server of this project is off: the account\'s owners turn it on in Settings, AI policy');
+	    \V::app()->error(403, \V::t('The MCP server of this project is off: the account\'s owners turn it on in Settings, AI policy'));
     }
 
     public function list($req, $resp) {
 	if (!\V::app()->user->can('McpToken::list'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	if (!empty($req->query['data']))
 	    $resp->sendJSON($this->__data('McpToken', [ 'project' => $this->project->_id ]));
@@ -35,7 +35,7 @@ class TokenController extends \sys\SignedInController {
 
     public function create($req, $resp) {
 	if (!\V::app()->user->can('McpToken::create'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//unsaved until it is valid
 	$token = \V::app()->om->create('McpToken', [ 'aid' => $this->account->_id, 'project' => $this->project->_id ]);
@@ -60,14 +60,14 @@ class TokenController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$token = \V::app()->om->findOne('McpToken', [ '_id' => $oid, 'project' => $this->project->_id ]);
 	if (empty($token))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	if (!\V::app()->user->can('McpToken::delete', [ 'object' => $token ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	if ($req->is('post')) {
 	    $token->delete();
-	    $this->addToast('success', 'OK', 'Token revoked');
+	    $this->addToast('success', \V::t('OK'), \V::t('Token revoked'));
 	    $this->addEvent('object::deleted', [ 'object' => 'McpToken', 'oid' => null ]);
 	    $this->sendEvents();
 	}

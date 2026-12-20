@@ -9,12 +9,12 @@ $body = "<div id='{$id}'></div>";
 $form_end = \V::app()->form->end();
 
 $footer = "
-<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>Cancel</button>
-<button type='submit' class='btn btn-primary'>Update</button>
+<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>" . \V::t('Cancel') . "</button>
+<button type='submit' class='btn btn-primary'>" . \V::t('Update') . "</button>
 ";
 
 $modal = new \sys\html\Modal([
-    'title' => 'Variables',
+    'title' => \V::t('Variables'),
     'body' => $body,
     'footer' => $footer,
     'beforeContent' => $form_begin,
@@ -33,7 +33,7 @@ $schema = [
 	[
 	    'type' => 'editgrid',
 	    'key' => 'contacts',
-	    'label' => 'Emergency contacts',
+	    'label' => \V::t('Emergency contacts'),
 	    'addLabel' => '+ Add contact',
 	    'minRows' => 0,
 	    'maxRows' => 5,
@@ -45,26 +45,26 @@ $schema = [
 		[
 		    'type' => 'text',
 		    'key' => 'name',
-		    'label' => 'Name',
+		    'label' => \V::t('Name'),
 		    'width' => 5,
 		    'required' => true
 		],
 		[
 		    'type' => 'select',
 		    'key' => 'relation',
-		    'label' => 'Relation',
+		    'label' => \V::t('Relation'),
 		    'width' => 4,
 		    'choices' =>  [
-        		[ 'value' => 'us', 'label' => 'United States' ],
-        		[ 'value' => 'ro', 'label' => 'Romania' ],
-        		[ 'value' => 'de', 'label' => 'Germany' ],
-        		[ 'value' => 'fr', 'label' => 'France' ],
+        		[ 'value' => 'us', 'label' => \V::t('United States') ],
+        		[ 'value' => 'ro', 'label' => \V::t('Romania') ],
+        		[ 'value' => 'de', 'label' => \V::t('Germany') ],
+        		[ 'value' => 'fr', 'label' => \V::t('France') ],
     		    ]
 		],
 		[
 		    'type' => 'text',
 		    'key' => 'phone',
-		    'label' => 'Phone',
+		    'label' => \V::t('Phone'),
 		    'width' => 3
 		]
 	    ]

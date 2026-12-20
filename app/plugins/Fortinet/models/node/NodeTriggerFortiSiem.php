@@ -20,7 +20,8 @@ class NodeTriggerFortiSiem extends \models\wf\WfNode {
     public static $outputs = 1;
 
     const USER = 'qflows';
-    const STATUSES = [ 'new' => 'New', 'update' => 'Update', 'clear' => 'Clear' ];
+    //CLD: 2026-12-21T10:00:00+02:00: Cleared, not Clear: one catalog for all, where Clear is the button that empties a field
+    const STATUSES = [ 'new' => 'New', 'update' => 'Update', 'clear' => 'Cleared' ];
 
     public static function tokenData(array $node) {
 	return [];

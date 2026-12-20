@@ -3,7 +3,7 @@
 //submitted through app.pjax: saved, the dialog closes (the controller sends only events); refused, it comes back with the error
 
 $tpl = '
-<label class="form-label" for="{:id}">Title</label>
+<label class="form-label" for="{:id}">' . \V::t('Title') . '</label>
 <input type="text" class="form-control{:invalid}" id="{:id}" name="title" value="{:title}" maxlength="{:max}" required>
 {:error}
 ';
@@ -16,12 +16,12 @@ $body = \util\VString::insert($tpl, [
 ]);
 
 $footer = '
-<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-<button type="submit" class="btn btn-primary">Rename</button>
+<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">' . \V::t('Cancel') . '</button>
+<button type="submit" class="btn btn-primary">' . \V::t('Rename') . '</button>
 ';
 
 $modal = new \sys\html\Modal([
-    'title' => 'Rename conversation',
+    'title' => \V::t('Rename conversation'),
     'body' => $body,
     'footer' => $footer,
     'beforeContent' => \V::app()->form->create(null, [ 'action' => \V::app()->createUrl('', [ 'conversation' => $conv['_id'] ]) ]),

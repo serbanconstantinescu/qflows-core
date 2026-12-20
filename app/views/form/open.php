@@ -6,8 +6,8 @@ $this->pageTitle = $title;
 $header = $inApp ? \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
     'expand' => (new \sys\html\BtnExpandSidebar())->render(),
     'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'Forms', 'href' => '/form/list' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('Forms'), 'href' => '/form/list' ],
 	[ 'label' => \V::app()->html->escape($title) ],
     ]]))->render(),
 ]) : '';

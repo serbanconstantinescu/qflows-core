@@ -47,7 +47,7 @@ foreach(array_unique(array_merge(array_keys($projects), array_keys($usage['proje
     <?php if ($showTier): ?>
     <div class="pt-4 mb-4">
 	<span class="badge text-bg-primary align-middle me-1"><?= \V::app()->html->escape(Tiers::labelOf($account)) ?></span>
-	<span class="text-muted">What the account uses of its plan's limits. The limits are for the whole account.</span>
+	<span class="text-muted"><?= \V::t('What the account uses of its plan\'s limits. The limits are for the whole account.') ?></span>
     </div>
     <?php endif; ?>
 
@@ -64,9 +64,9 @@ foreach(array_unique(array_merge(array_keys($projects), array_keys($usage['proje
 		</div>
 		<?php endif; ?>
 		<?php if ($key === 'datatable_records'): ?>
-		<div class="form-text">The largest table<?= $usage['tables'] ? ': ' . \V::app()->html->escape($usage['tables'][0]['name']) : '' ?>; the limit is for each table.</div>
+		<div class="form-text"><?= $usage['tables'] ? \V::t('The largest table: {:name}; the limit is for each table.', [ 'name' => \V::app()->html->escape($usage['tables'][0]['name']) ]) : \V::t('The largest table; the limit is for each table.') ?></div>
 		<?php elseif ($key === 'ai_monthly_credits'): ?>
-		<div class="form-text">This month; top-ups are on top of it.</div>
+		<div class="form-text"><?= \V::t('This month; top-ups are on top of it.') ?></div>
 		<?php endif; ?>
 	    </div>
 	</div>
@@ -74,19 +74,19 @@ foreach(array_unique(array_merge(array_keys($projects), array_keys($usage['proje
     </div>
 
     <?php if ($features): ?>
-    <h6>Features</h6>
+    <h6><?= \V::t('Features') ?></h6>
     <ul class="list-unstyled small mb-4">
 	<?php foreach($features as [ $label, $on ]): ?>
-	<li><i class="bi <?= $on ? 'bi-check-circle text-success' : 'bi-x-circle text-muted' ?> me-1" aria-hidden="true"></i><?= \V::app()->html->escape($label) ?><?= $on ? '' : ' <span class="text-muted">(not included)</span>' ?></li>
+	<li><i class="bi <?= $on ? 'bi-check-circle text-success' : 'bi-x-circle text-muted' ?> me-1" aria-hidden="true"></i><?= \V::app()->html->escape($label) ?><?= $on ? '' : ' <span class="text-muted">' . \V::t('(not included)') . '</span>' ?></li>
 	<?php endforeach; ?>
     </ul>
     <?php endif; ?>
 
     <?php if ($close): ?>
-    <h6>Data tables close to the row limit</h6>
+    <h6><?= \V::t('Data tables close to the row limit') ?></h6>
     <div class="table-responsive mb-4" style="max-width: 960px">
 	<table class="table table-sm align-middle small">
-	    <thead><tr><th>Table</th><th>Project</th><th class="text-end">Rows</th></tr></thead>
+	    <thead><tr><th><?= \V::t('Table') ?></th><th><?= \V::t('Project') ?></th><th class="text-end"><?= \V::t('Rows') ?></th></tr></thead>
 	    <tbody>
 	    <?php foreach($close as $t): ?>
 		<tr>
@@ -100,14 +100,14 @@ foreach(array_unique(array_merge(array_keys($projects), array_keys($usage['proje
     </div>
     <?php endif; ?>
 
-    <h6>Per project</h6>
+    <h6><?= \V::t('Per project') ?></h6>
     <div class="table-responsive" style="max-width: 960px">
 	<table class="table table-sm align-middle small">
-	    <thead><tr><th>Project</th><th class="text-end">Data tables</th><th class="text-end">Rows</th><th class="text-end">Files</th></tr></thead>
+	    <thead><tr><th><?= \V::t('Project') ?></th><th class="text-end"><?= \V::t('Data tables') ?></th><th class="text-end"><?= \V::t('Rows') ?></th><th class="text-end"><?= \V::t('Files') ?></th></tr></thead>
 	    <tbody>
 	    <?php foreach($perProject as [ $p, $u ]): ?>
 		<tr>
-		    <td><?= $p ? \V::app()->html->escape($p->name) . (!empty($p->personal) ? ' <span class="text-muted">(personal)</span>' : '') : '<span class="text-muted">(removed project)</span>' ?></td>
+		    <td><?= $p ? \V::app()->html->escape($p->name) . (!empty($p->personal) ? ' <span class="text-muted">' . \V::t('(personal)') . '</span>' : '') : '<span class="text-muted">' . \V::t('(removed project)') . '</span>' ?></td>
 		    <td class="text-end"><?= \util\Format::number($u['datatables']) ?></td>
 		    <td class="text-end"><?= \util\Format::number($u['records']) ?></td>
 		    <td class="text-end"><?= \V::app()->html->escape(Tiers::format($u['files_bytes'], 'bytes')) ?></td>

@@ -3,12 +3,12 @@
 //when type == select), server errors on the fields; submitted as a regular form through app.pjax's submit handler
 $isEdit = !empty($field);
 if ($isEdit) {
-    $t_ok = 'Update';
-    $t_title = 'Update column';
+    $t_ok = \V::t('Update');
+    $t_title = \V::t('Update column');
     $actionUrl = \V::app()->createUrl('', [ 'id' => $dt->_id, 'key' => $field->key ]);
 } else {
-    $t_ok = 'Create';
-    $t_title = 'Add column';
+    $t_ok = \V::t('Create');
+    $t_title = \V::t('Add column');
     $actionUrl = \V::app()->createUrl('', [ 'id' => $dt->_id ]);
 }
 

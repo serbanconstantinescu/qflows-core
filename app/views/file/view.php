@@ -1,14 +1,14 @@
 <?php
 //file page - details, image preview (images only), download
 
-$this->pageTitle = 'File: ' . $file->filename;
+$this->pageTitle = \V::t('File: {:name}', [ 'name' => $file->filename ]);
 
 $name = \V::app()->html->escape($file->filename);
 $contentUrl = \V::app()->createUrl('/file/content', [ 'id' => $file->_id ]);
 $downloadUrl = \V::app()->createUrl('/file/content', [ 'id' => $file->_id, 'download' => 1 ]);
 
 //CLD: 2026-11-27T10:00:00+02:00: Files, the folders the file is in (each opens it), the file
-$crumbs = [ [ 'label' => 'Home', 'href' => '/site/index' ], [ 'label' => 'Files', 'href' => '/file/list' ] ];
+$crumbs = [ [ 'label' => \V::t('Home'), 'href' => '/site/index' ], [ 'label' => \V::t('Files'), 'href' => '/file/list' ] ];
 foreach($file->folders() as $f)
     $crumbs[] = [ 'label' => \V::app()->html->escape((string)$f->filename), 'href' => \V::app()->createUrl('/file/list', [ 'folder' => $f->_id ]) ];
 $crumbs[] = [ 'label' => $name ];
@@ -28,7 +28,7 @@ if ($preview === 'viewer')
     <div>
 	<!-- no-pjax: a download is not a page -->
 	<?php //the text in .btn-label (only the icon on phones) ?>
-	<a href="<?= $downloadUrl ?>" class="btn btn-sm btn-primary" no-pjax><i class="bi bi-download me-1"></i><span class="btn-label">Download</span></a>
+	<a href="<?= $downloadUrl ?>" class="btn btn-sm btn-primary" no-pjax><i class="bi bi-download me-1"></i><span class="btn-label"><?= \V::t('Download') ?></span></a>
     </div>
 </div>
 
@@ -44,22 +44,22 @@ if ($preview === 'viewer')
 	    <?php else: ?>
 	    <div class="border rounded p-5 text-center text-muted">
 		<i class="bi bi-file-earmark fs-1 d-block mb-2"></i>
-		No preview for this file type.
+		<?= \V::t('No preview for this file type.') ?>
 	    </div>
 	    <?php endif; ?>
 	</div>
 
 	<div class="col-lg-3">
 	    <dl class="mb-0">
-		<dt>Name</dt>
+		<dt><?= \V::t('Name') ?></dt>
 		<dd class="text-break"><?= $name ?></dd>
-		<dt>Size</dt>
+		<dt><?= \V::t('Size') ?></dt>
 		<dd><?= $file->schema['length']->display() ?></dd>
-		<dt>Type</dt>
+		<dt><?= \V::t('Type') ?></dt>
 		<dd><?= \V::app()->html->escape((string)$file->type) ?></dd>
-		<dt>Owner</dt>
+		<dt><?= \V::t('Owner') ?></dt>
 		<dd><?= $file->schema['owner']->display() ?></dd>
-		<dt>Uploaded</dt>
+		<dt><?= \V::t('Uploaded') ?></dt>
 		<dd class="mb-0"><?= $file->schema['created_at']->display() ?></dd>
 	    </dl>
 	</div>

@@ -1,7 +1,7 @@
 <?php
 //CLD: 2026-12-13T12:00:00+02:00: an invitation's link (ProjectController::member_add, member_invite_resend) when the installation sends no email: shown once (modal),
 //for the inviter to give to $email; Done goes back to the project's Members tab
-$copyTpl = "<button type='button' class='btn btn-sm btn-outline-secondary' onclick=\"navigator.clipboard.writeText(document.getElementById('{:id}').textContent); this.innerHTML='<i class=\\'bi bi-check2\\'></i>'\" title='Copy'><i class='bi bi-clipboard'></i></button>";
+$copyTpl = "<button type='button' class='btn btn-sm btn-outline-secondary' onclick=\"navigator.clipboard.writeText(document.getElementById('{:id}').textContent); this.innerHTML='<i class=\\'bi bi-check2\\'></i>'\" title='" . \V::app()->html->escape(\V::t('Copy')) . "'><i class='bi bi-clipboard'></i></button>";
 
 $bodyTpl = '
 <div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle me-1"></i>This installation sends no email: give this link to {:email} yourself. Copy it now: it is not shown again.</div>
@@ -18,7 +18,7 @@ $body = \util\VString::insert($bodyTpl, [
 ]);
 
 $modal = new \sys\html\Modal([
-    'title' => 'Invitation link',
+    'title' => \V::t('Invitation link'),
     'body' => $body,
     'footer' => \V::app()->html->link('Done', \V::app()->createUrl('/project/settings', [ 'id' => $project->_id, '__tab' => 'members' ]), [ 'class' => 'btn btn-primary' ]),
     'size' => '',

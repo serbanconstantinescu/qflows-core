@@ -1,6 +1,5 @@
 <?php
-$label = ($system ? 'System ' : '') . ($log == 'ExecutionLog' ? 'execution log' : 'audit log');
-$label = ucfirst($label);
+$label = $log == 'ExecutionLog' ? ($system ? \V::t('System execution log') : \V::t('Execution log')) : ($system ? \V::t('System audit log') : \V::t('Audit log'));
 $this->pageTitle = $label;
 
 //schema and filtering
@@ -11,7 +10,7 @@ unset($schema['updated_at']);
 if (!$system)
     unset($schema['project']);
 if (isset($schema['created_at']))
-    $schema['created_at']['label'] = 'When';
+    $schema['created_at']['label'] = \V::t('When');
 $schema = \util\JSON::encode($schema);
 $filter = \util\JSON::encode($sf['filter']);
 
@@ -23,7 +22,7 @@ $title = $system ? $label : $label . ': ' . \V::app()->html->escape((string)\V::
 //the audit log: all of it, or only the agents' tool calls
 $agentLink = '';
 if ($log == 'AuditLog')
-    $agentLink = \util\VString::insert('<a class=\'btn btn-sm {:cls} ms-3\' href=\'{:href}\'><i class=\'bi bi-robot me-1\'></i>Agent actions</a>', [
+    $agentLink = \util\VString::insert('<a class=\'btn btn-sm {:cls} ms-3\' href=\'{:href}\'><i class=\'bi bi-robot me-1\'></i>' . \V::t('Agent actions') . '</a>', [
 	'cls' => $agent ? 'btn-primary' : 'btn-outline-primary',
 	'href' => '/audit/list' . ($agent ? $q : ($q === '' ? '?agent=1' : "{$q}&agent=1")),
     ]);
@@ -62,7 +61,7 @@ $script = "
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
     <?= (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
 	[ 'label' => $label ],
     ]]))->render() ?>
 </div>

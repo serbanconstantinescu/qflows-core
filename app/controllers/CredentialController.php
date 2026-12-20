@@ -28,9 +28,9 @@ class CredentialController extends \sys\SignedInController {
 	    'project' => $this->project->_id,
 	]);
 	if (empty($cred))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can($permName, [ 'object' => $cred ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	return $cred;
     }
 
@@ -42,7 +42,7 @@ class CredentialController extends \sys\SignedInController {
 
     public function list($req, $resp) {
 	if (!\V::app()->user->can('Credential::list'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//?shared=1: the credentials other projects share with this one: name, type, project (the page's second list)
 	if (!empty($req->query['data']) && !empty($req->query['shared'])) {
@@ -68,25 +68,25 @@ class CredentialController extends \sys\SignedInController {
     public function create($req, $resp) {
 	$type = (string)($req->query['type'] ?? '');
 	if (!\V::app()->om->isDefined($type))
-	    \V::app()->error(400, 'Unknown credential type');
+	    \V::app()->error(400, \V::t('Unknown credential type'));
 	//a type of a feature the account's tier does not have (util\Tiers)
 	if (!\util\Tiers::allows($this->account, $type))
 	    \V::app()->error(403, \util\Tiers::featureMessage($this->account, \V::app()->om->registry[$type]['feature']));
 	//a type this PHP cannot use (Credential::available(): e.g. a database type without its PDO driver)
 	$class = \V::app()->om->getObjectClass($type);
 	if (!$class::available())
-	    \V::app()->error(409, 'This credential type is not available: the server lacks the PHP extension it needs');
+	    \V::app()->error(409, \V::t('This credential type is not available: the server lacks the PHP extension it needs'));
 
 	$cred = \V::app()->om->create($type, [ 'aid' => $this->account->_id, 'project' => $this->project->_id ]);
 	if (!\V::app()->user->can('Credential::create', [ 'object' => $cred ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//CLD: 2026-11-19T12:00:00+02:00: ?inline=1: created from a step's dialog (app.credentialDialog), answered { id, label, oauth, testable } (the step's new choice)
 	$inline = !empty($req->query['inline']);
 	if ($req->is('post') && $this->saveForm($cred, $req->data)) {
 	    if ($inline)
 		$resp->sendJSON([ 'id' => (string)$cred->_id, 'label' => $cred->choiceLabel($this->project->_id), 'oauth' => $cred::isOAuth(), 'testable' => (bool)$cred::$testable ]);
-	    $this->addToast('success', 'OK', $cred::isOAuth() ? 'Credential created: use Connect to sign in at the provider' : 'Credential created');
+	    $this->addToast('success', \V::t('OK'), $cred::isOAuth() ? \V::t('Credential created: use Connect to sign in at the provider') : \V::t('Credential created'));
 	    $this->addEvent('object::created', [ 'object' => 'Credential', 'oid' => (string)$cred->_id ]);
 	    $this->sendEvents();
 	}
@@ -99,10 +99,10 @@ class CredentialController extends \sys\SignedInController {
 	$this->requireFeatureOf($cred);
 	//a stored variant that is no longer registered loads as a plain Credential
 	if (\V::app()->om->isVariant($cred->getObjectName()) !== 'Credential')
-	    \V::app()->error(409, 'The type of this credential is not available (plugin disabled?)');
+	    \V::app()->error(409, \V::t('The type of this credential is not available (plugin disabled?)'));
 
 	if ($req->is('post') && $this->saveForm($cred, $req->data)) {
-	    $this->addToast('success', 'OK', 'Credential saved');
+	    $this->addToast('success', \V::t('OK'), \V::t('Credential saved'));
 	    $this->addEvent('object::updated', [ 'object' => 'Credential', 'oid' => (string)$cred->_id ]);
 	    $this->sendEvents();
 	}
@@ -138,11 +138,11 @@ class CredentialController extends \sys\SignedInController {
 	if ($req->is('post')) {
 	    //not while it is shared: ending each share (the Share dialog) shows which workflows of the other project use it
 	    if (!empty((array)$cred->shares)) {
-		$this->addToast('error', 'Not deleted', 'This credential is shared with other projects: stop sharing it first');
+		$this->addToast('error', \V::t('Not deleted'), \V::t('This credential is shared with other projects: stop sharing it first'));
 		$this->sendEvents();
 	    }
 	    $cred->delete();
-	    $this->addToast('success', 'OK', 'Credential deleted');
+	    $this->addToast('success', \V::t('OK'), \V::t('Credential deleted'));
 	    $this->addEvent('object::deleted', [ 'object' => 'Credential', 'oid' => null ]);
 	    $this->sendEvents();
 	}
@@ -153,7 +153,7 @@ class CredentialController extends \sys\SignedInController {
 	$cred = $this->findOrError('Credential::update');
 	$this->requireFeatureOf($cred);
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 
 	//CLD: 2026-11-19T12:00:00+02:00: ?inline=1 (app.credentialDialog: Create and test): answered { ok, message }, no toast
 	$inline = !empty($req->query['inline']);
@@ -165,14 +165,14 @@ class CredentialController extends \sys\SignedInController {
 	    \models\AuditLog::record('credential.test', $cred, 'passed: ' . $message);
 	    if ($inline)
 		$resp->sendJSON([ 'ok' => true, 'message' => (string)$message ]);
-	    $this->addToast('success', 'Test passed', \V::app()->html->escape($message));
+	    $this->addToast('success', \V::t('Test passed'), \V::app()->html->escape($message));
 	} catch (\Exception $e) {
 	    if ($cred::$testable)
 		$cred->setStatus('error', $e->getMessage());
 	    \models\AuditLog::record('credential.test', $cred, 'failed: ' . $e->getMessage());
 	    if ($inline)
 		$resp->sendJSON([ 'ok' => false, 'message' => $e->getMessage() ]);
-	    $this->addToast('danger', 'Test failed', \V::app()->html->escape($e->getMessage()));
+	    $this->addToast('danger', \V::t('Test failed'), \V::app()->html->escape($e->getMessage()));
 	}
 	$this->addEvent('object::updated', [ 'object' => 'Credential', 'oid' => (string)$cred->_id ]);
 	$this->sendEvents();
@@ -185,7 +185,7 @@ class CredentialController extends \sys\SignedInController {
 	$cred = $this->findOrError('Credential::update');
 	$this->requireFeatureOf($cred);
 	if (!$cred::isOAuth())
-	    $this->back('danger', 'Not connected', 'This credential does not sign in at a provider');
+	    $this->back('danger', \V::t('Not connected'), \V::t('This credential does not sign in at a provider'));
 
 	$state = bin2hex(random_bytes(16));
 	$verifier = \util\OAuth2::newVerifier();
@@ -208,7 +208,7 @@ class CredentialController extends \sys\SignedInController {
 
 	$state = (string)($req->query['state'] ?? '');
 	if (!is_array($pending) || $state === '' || !hash_equals((string)$pending['state'], $state) || $pending['expires'] < time()) {
-	    $this->back('danger', 'Not connected', 'The sign-in expired or did not start here; use Connect again');
+	    $this->back('danger', \V::t('Not connected'), \V::t('The sign-in expired or did not start here; use Connect again'));
 	}
 
 	$cred = \V::app()->om->findOne('Credential', [
@@ -216,11 +216,11 @@ class CredentialController extends \sys\SignedInController {
 	    'project' => $this->project->_id,
 	]);
 	if (empty($cred) || !$cred::isOAuth() || !\V::app()->user->can('Credential::update', [ 'object' => $cred ])) {
-	    $this->back('danger', 'Not connected', 'Credential not found');
+	    $this->back('danger', \V::t('Not connected'), \V::t('Credential not found'));
 	}
 
 	if (!empty($req->query['error'])) {
-	    $this->back('danger', 'Not connected', 'The provider refused: ' . mb_substr((string)($req->query['error_description'] ?? $req->query['error']), 0, 300));
+	    $this->back('danger', \V::t('Not connected'), \V::t('The provider refused: {:error}', [ 'error' => mb_substr((string)($req->query['error_description'] ?? $req->query['error']), 0, 300) ]));
 	}
 
 	try {
@@ -230,9 +230,9 @@ class CredentialController extends \sys\SignedInController {
 	    $cred->save();
 	} catch (\Exception $e) {
 	    $cred->setStatus('error', $e->getMessage());
-	    $this->back('danger', 'Not connected', 'Sign-in failed: ' . $e->getMessage());
+	    $this->back('danger', \V::t('Not connected'), \V::t('Sign-in failed: {:error}', [ 'error' => $e->getMessage() ]));
 	}
-	$this->back('success', 'Connected', 'Connected ' . ($cred->email ?: $cred->name), $cred);
+	$this->back('success', \V::t('Connected'), \V::t('Connected {:name}', [ 'name' => $cred->email ?: $cred->name ]), $cred);
     }
 
     //back to the list with a toast

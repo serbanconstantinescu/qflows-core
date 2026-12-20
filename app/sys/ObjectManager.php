@@ -48,8 +48,9 @@ class ObjectManager {
     public function fieldDefs($objectName) {
 	$query = $this->accountQuery('Field', '\sys\fields\Field', [ 'objectName' => $objectName ], __METHOD__);
 	$key = json_encode($query);
+	//CLD: 2026-12-20T20:00:00+02:00: the users' own columns are not translated (a column named "Name" stays Name: translate false)
 	if (!isset($this->fieldDefs[$key]))
-	    $this->fieldDefs[$key] = array_map(fn($f) => $f->data(), $this->find('Field', $query)->toArray());
+	    $this->fieldDefs[$key] = array_map(fn($f) => [ 'translate' => false ] + $f->data(), $this->find('Field', $query)->toArray());
 	return $this->fieldDefs[$key];
     }
 

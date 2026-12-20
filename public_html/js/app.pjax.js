@@ -274,9 +274,9 @@ window.app.pjax = (function() {
 		const body = app.utils.el('div', 'popover-body d-flex align-items-center gap-2 py-2 px-3');
 		const text = app.utils.el('div', 'flex-grow-1 small');
 		text.innerHTML = message;
-		const ok = app.utils.el('button', 'btn btn-sm btn-success py-0 px-2', { type: 'button', title: 'Yes' });
+		const ok = app.utils.el('button', 'btn btn-sm btn-success py-0 px-2', { type: 'button', title: app.utils.t('Yes') });
 		ok.innerHTML = "<i class='bi bi-check-lg'></i>";
-		const cancel = app.utils.el('button', 'btn btn-sm btn-danger py-0 px-2', { type: 'button', title: 'No' });
+		const cancel = app.utils.el('button', 'btn btn-sm btn-danger py-0 px-2', { type: 'button', title: app.utils.t('No') });
 		cancel.innerHTML = "<i class='bi bi-x-lg'></i>";
 		body.append(text, ok, cancel);
 		node.append(arrow, body);

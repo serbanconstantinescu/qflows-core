@@ -14,7 +14,7 @@ class BtnExpandSidebar extends \sys\BaseObject {
 	    '<i class="bi bi-layout-sidebar-inset"></i>',
 	    '#',
 	    //shown when the sidebar is kept collapsed (User prefs sidebar_collapsed)
-	    [ 'class' => 'btn-expand-sidebar' . (empty(\V::app()->var('rt.prefs')['sidebar_collapsed']) ? ' d-none' : ''), 'title' => 'Expand Sidebar', 'escape' => false ]
+	    [ 'class' => 'btn-expand-sidebar' . (empty(\V::app()->var('rt.prefs')['sidebar_collapsed']) ? ' d-none' : ''), 'title' => \V::t('Expand sidebar'), 'escape' => false ]
 	);
     }
 }

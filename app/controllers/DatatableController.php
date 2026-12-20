@@ -14,7 +14,7 @@ class DatatableController extends \sys\SignedInController {
 
     public function list($req, $resp) {
 	if (!\V::app()->user->can('DataTable::list'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//?shared=1: the tables other projects share with this one, those the user may read (the page's second list)
 	$def = \models\datatable\DataTableDef::class;
@@ -83,13 +83,13 @@ class DatatableController extends \sys\SignedInController {
     //CLD: 2026-11-21T11:00:00+02:00: GET: the name dialog (form, a free name suggested); POST `name`: the table is made, with a first column Name, and opened
     public function create($req, $resp) {
 	if (!\V::app()->user->can('DataTable::create'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//the tier's limit of data tables (util\Tiers)
 	try {
 	    \util\Tiers::check($this->account, 'datatables');
 	} catch (\util\LimitException $e) {
-	    $this->addToast('danger', 'Limit reached', $e->getMessage());
+	    $this->addToast('danger', \V::t('Limit reached'), $e->getMessage());
 	    $this->redirect(\V::app()->createUrl('/datatable/list'));
 	    return;
 	}
@@ -124,7 +124,7 @@ class DatatableController extends \sys\SignedInController {
 	]);
 	$f->save();
 
-	$this->addToast('success', 'OK', 'Datatable created!');
+	$this->addToast('success', \V::t('OK'), \V::t('Datatable created!'));
 	$this->redirect(\V::app()->createUrl('/datatable/manage', [ 'id' => $dt->_id ]));
     }
 
@@ -134,7 +134,7 @@ class DatatableController extends \sys\SignedInController {
     //the column rules are skipped; one audit entry `datatable.import`). The uploaded file: keepUpload
     public function import($req, $resp) {
 	if (!\V::app()->user->can('DataTable::create'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$dir = $this->importDir();
 
@@ -394,13 +394,14 @@ class DatatableController extends \sys\SignedInController {
 	foreach($files as $f)
 	    @unlink($f);
 
-	//util\Format::plural
-	$message = \util\Format::plural($imported, 'row') . ' imported';
+	//CLD: 2026-12-20T14:00:00+02:00: the toast's parts translated whole (\V::tn); the audit entry above stays in English
+	$parts = [ \V::tn('{:n} row imported', '{:n} rows imported', $imported) ];
 	if ($skipped)
-	    $message .= '; skipped (not valid): row' . (count($skipped) > 1 ? 's ' : ' ') . implode(', ', array_slice($skipped, 0, 10)) . (count($skipped) > 10 ? '…' : '');
+	    $parts[] = \V::tn('skipped (not valid): row {:rows}', 'skipped (not valid): rows {:rows}', count($skipped), [ 'rows' => implode(', ', array_slice($skipped, 0, 10)) . (count($skipped) > 10 ? '…' : '') ]);
 	if ($unread)
-	    $message .= "; {$unread} " . ($unread > 1 ? 'values' : 'value') . ' could not be read as the column type and ' . ($unread > 1 ? 'were' : 'was') . ' left empty';
-	$this->addToast($skipped || $unread ? 'warning' : 'success', 'Imported', $message);
+	    $parts[] = \V::tn('{:n} value could not be read as the column type and was left empty', '{:n} values could not be read as the column type and were left empty', $unread);
+	$message = implode('; ', $parts);
+	$this->addToast($skipped || $unread ? 'warning' : 'success', \V::t('Imported'), $message);
 	$this->redirect(\V::app()->createUrl('/datatable/manage', [ 'id' => $dt->_id ]));
 	return null;
     }
@@ -414,7 +415,7 @@ class DatatableController extends \sys\SignedInController {
 	    $dt->assign($req->data, true);
 	    if ($dt->validates()) {
 		$dt->save();
-		$this->addToast('success', 'OK', 'Data Table saved!');
+		$this->addToast('success', \V::t('OK'), \V::t('Data Table saved!'));
 		//CLD: 2026-11-21T11:00:00+02:00: `label`: the new name (escaped) for the table page's breadcrumb
 		$this->addEvent('object::updated', [ 'object' => 'DataTableDef', 'oid' => (string)$dt->_id, 'label' => \V::app()->html->escape((string)$dt->name) ]);
 		$this->sendEvents();
@@ -430,11 +431,11 @@ class DatatableController extends \sys\SignedInController {
 	if ($req->is('post')) {
 	    //not while it is shared: ending each share (the Share dialog) shows which workflows of the other project use it
 	    if (!empty((array)$dt->shares)) {
-		$this->addToast('error', 'Not deleted', 'This table is shared with other projects: stop sharing it first');
+		$this->addToast('error', \V::t('Not deleted'), \V::t('This table is shared with other projects: stop sharing it first'));
 		$this->sendEvents();
 	    }
 	    $dt->delete();
-	    $this->addToast('success', 'OK', 'DataTable deleted!');
+	    $this->addToast('success', \V::t('OK'), \V::t('DataTable deleted!'));
 	    $this->addEvent('object::deleted', [ 'object' => 'DataTableDef', 'oid' => null ]);
 	    $this->sendEvents();
 	}
@@ -450,10 +451,10 @@ class DatatableController extends \sys\SignedInController {
 
 	$dt = \V::app()->om->findOne('DataTableDef', [ '_id' => $oid ]);
 	if (empty($dt))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	if (!\V::app()->user->can($permName, [ 'object' => $dt ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	return $dt;
     }
@@ -464,7 +465,7 @@ class DatatableController extends \sys\SignedInController {
 	if (is_string($key) && $key !== '')
 	    $field = \V::app()->om->findOne('Field', [ 'objectName' => $dt->iname, 'key' => $key ]);
 	if (empty($field))
-	    \V::app()->error(404, 'Column not found');
+	    \V::app()->error(404, \V::t('Column not found'));
 	return $field;
     }
 
@@ -479,7 +480,7 @@ class DatatableController extends \sys\SignedInController {
 	    if ($form->validates()) {
 		\sys\fields\Field::create($form->data())->save();
 
-		$this->addToast('success', 'OK', 'Column created!');
+		$this->addToast('success', \V::t('OK'), \V::t('Column created!'));
 		//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its columns again (views/datatable/manage.php: datatable::changed)
 		\util\Daemon::push('datatable::changed', [ 'aid' => $dt->aid ], [ 'table' => (string)$dt->_id, 'columns' => true ]);
 		$this->redirect(\V::app()->createUrl('/datatable/manage', [ 'id' => $dt->_id ]));
@@ -508,7 +509,7 @@ class DatatableController extends \sys\SignedInController {
 		$field->assign($form->data());
 		$field->save();
 
-		$this->addToast('success', 'OK', 'Column saved!');
+		$this->addToast('success', \V::t('OK'), \V::t('Column saved!'));
 		//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its columns again (views/datatable/manage.php: datatable::changed)
 		\util\Daemon::push('datatable::changed', [ 'aid' => $dt->aid ], [ 'table' => (string)$dt->_id, 'columns' => true ]);
 		$this->redirect(\V::app()->createUrl('/datatable/manage', [ 'id' => $dt->_id ]));
@@ -523,7 +524,7 @@ class DatatableController extends \sys\SignedInController {
 	$field = $this->findColumnOrError($dt, $req->query['key'] ?? null);
 
 	if (!$req->is('post'))
-	    \V::app()->error(400, 'malformed request: POST required');
+	    \V::app()->error(400, \V::t('malformed request: POST required'));
 
 	$key = $field->key;
 	$field->delete();
@@ -533,7 +534,7 @@ class DatatableController extends \sys\SignedInController {
 	if (\V::app()->om->isDefined($dt->iname))
 	    \V::app()->om->updateMany($dt->iname, [], [ '$unset' => [ $key => '' ] ]);
 
-	$this->addToast('success', 'OK', 'Column deleted!');
+	$this->addToast('success', \V::t('OK'), \V::t('Column deleted!'));
 	//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its columns again (views/datatable/manage.php: datatable::changed)
 	\util\Daemon::push('datatable::changed', [ 'aid' => $dt->aid ], [ 'table' => (string)$dt->_id, 'columns' => true ]);
 	$this->redirect(\V::app()->createUrl('/datatable/manage', [ 'id' => $dt->_id ]));
@@ -546,11 +547,11 @@ class DatatableController extends \sys\SignedInController {
     private function findRowOrError($dt) {
 	$rowId = $this->getOidParam('row');
 	if (empty($rowId))
-	    \V::app()->error(400, 'malformed request: row missing');
+	    \V::app()->error(400, \V::t('malformed request: row missing'));
 
 	$row = \V::app()->om->findOne($dt->iname, [ '_id' => $rowId ]);
 	if (empty($row))
-	    \V::app()->error(404, 'Row not found');
+	    \V::app()->error(404, \V::t('Row not found'));
 	return $row;
     }
 
@@ -566,11 +567,11 @@ class DatatableController extends \sys\SignedInController {
 		\util\Tiers::check($this->account, 'datatable_records', 1, $dt->iname);
 	    } catch (\util\LimitException $e) {
 		$over = $e->getMessage();
-		$this->addToast('danger', 'Limit reached', $over);
+		$this->addToast('danger', \V::t('Limit reached'), $over);
 	    }
 	    if ($over === null && $row->validates()) {
 		$row->save();
-		$this->addToast('success', 'OK', 'Row added!');
+		$this->addToast('success', \V::t('OK'), \V::t('Row added!'));
 		$this->addEvent('object::created', [ 'object' => $dt->iname, 'oid' => (string)$row->_id ]);
 		$this->sendEvents();
 	    }
@@ -586,12 +587,12 @@ class DatatableController extends \sys\SignedInController {
 	$row = \V::app()->om->create($dt->iname, [ 'aid' => $this->account->_id ]);
 	$field = $row->schema[(string)($req->query['key'] ?? '')] ?? null;
 	if (empty($field) || $field->type !== 'object')
-	    \V::app()->error(404, 'Column not found');
+	    \V::app()->error(404, \V::t('Column not found'));
 
 	//CLD: 2026-12-05T14:00:00+02:00: a row of a data table as target: its table decides (DataTableRow::checkAccess)
 	$target = \V::app()->om->getObjectDef((string)$field->object) ? \V::app()->om->create((string)$field->object, []) : null;
 	if ($target instanceof \models\datatable\DataTableRow && !\V::app()->user->can('DataTable::readData', [ 'object' => $target ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	[ $results, $more ] = $field->searchChoices($req->query['q'] ?? '', $req->query['page'] ?? 1);
 	//Response::sendJSON
@@ -608,7 +609,7 @@ class DatatableController extends \sys\SignedInController {
 	    $row->assign($req->data, true);
 	    if ($row->validates()) {
 		$row->save();
-		$this->addToast('success', 'OK', 'Row saved!');
+		$this->addToast('success', \V::t('OK'), \V::t('Row saved!'));
 		$this->addEvent('object::updated', [ 'object' => $dt->iname, 'oid' => (string)$row->_id ]);
 		$this->sendEvents();
 	    }
@@ -621,10 +622,10 @@ class DatatableController extends \sys\SignedInController {
 	$row = $this->findRowOrError($dt);
 
 	if (!$req->is('post'))
-	    \V::app()->error(400, 'malformed request: POST required');
+	    \V::app()->error(400, \V::t('malformed request: POST required'));
 
 	$row->delete();
-	$this->addToast('success', 'OK', 'Row deleted!');
+	$this->addToast('success', \V::t('OK'), \V::t('Row deleted!'));
 	$this->addEvent('object::deleted', [ 'object' => $dt->iname, 'oid' => (string)$row->_id ]);
 	$this->sendEvents();
     }
@@ -634,21 +635,21 @@ class DatatableController extends \sys\SignedInController {
     public function delete_rows($req, $resp) {
 	$dt = $this->findTable('DataTable::writeData');
 	if (!$req->is('post'))
-	    \V::app()->error(400, 'malformed request: POST required');
+	    \V::app()->error(400, \V::t('malformed request: POST required'));
 
 	if (!empty($req->query['all'])) {
 	    [ $query ] = $this->__listQuery(\V::app()->om->create($dt->iname, [ 'aid' => $this->account->_id ]));
 	} else {
 	    $ids = array_values(array_filter(explode(',', (string)($req->query['rows'] ?? '')), fn($id) => \util\Validator::rule('oid', $id)));
 	    if (!$ids) {
-		$this->addToast('error', 'Not deleted', 'No rows selected');
+		$this->addToast('error', \V::t('Not deleted'), \V::t('No rows selected'));
 		$this->sendEvents();
 	    }
 	    $query = [ '_id' => [ '$in' => array_map(fn($id) => \V::app()->om->to_oid($id), $ids) ] ];
 	}
 	$n = \V::app()->om->deleteMany($dt->iname, $query + [ 'aid' => $this->account->_id ]);
 	\models\AuditLog::record('datatable.rows.delete', $dt, \util\Format::plural($n, 'row') . ' deleted');
-	$this->addToast('success', 'OK', \util\Format::plural($n, 'row') . ' deleted');
+	$this->addToast('success', \V::t('OK'), \V::tn('{:n} row deleted', '{:n} rows deleted', $n, [ 'n' => \util\Format::number($n) ]));
 	$this->addEvent('object::deleted', [ 'object' => $dt->iname, 'oid' => null ]);
 	//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its rows again (views/datatable/manage.php: datatable::changed)
 	\util\Daemon::push('datatable::changed', [ 'aid' => $dt->aid ], [ 'table' => (string)$dt->_id, 'columns' => false ]);
@@ -837,12 +838,18 @@ class DatatableController extends \sys\SignedInController {
 	foreach($files as $f)
 	    @unlink($f);
 
-	$message = $details;
+	//CLD: 2026-12-20T14:00:00+02:00: the toast's parts translated whole (\V::tn); the audit entry above stays in English
+	$parts = [ \V::tn('{:n} row added from {:file}', '{:n} rows added from {:file}', $added, [ 'file' => $meta['name'] ]) ];
+	if ($mode === 'update')
+	    $parts[] = \V::tn('{:n} row updated', '{:n} rows updated', $updated);
+	if ($unread)
+	    $parts[] = \V::tn('{:n} value left empty', '{:n} values left empty', $unread);
 	if ($skipped)
-	    $message .= '; skipped (not valid): row' . (count($skipped) > 1 ? 's ' : ' ') . implode(', ', array_slice($skipped, 0, 10)) . (count($skipped) > 10 ? '…' : '');
+	    $parts[] = \V::tn('skipped (not valid): row {:rows}', 'skipped (not valid): rows {:rows}', count($skipped), [ 'rows' => implode(', ', array_slice($skipped, 0, 10)) . (count($skipped) > 10 ? '…' : '') ]);
+	$message = implode('; ', $parts);
 	//CLD: 2026-12-06T12:00:00+02:00: the table's open pages load its rows again (views/datatable/manage.php: datatable::changed)
 	\util\Daemon::push('datatable::changed', [ 'aid' => $dt->aid ], [ 'table' => (string)$dt->_id, 'columns' => false ]);
-	$this->addToast($skipped ? 'warning' : 'success', 'Imported', $message);
+	$this->addToast($skipped ? 'warning' : 'success', \V::t('Imported'), $message);
 	$this->redirect(\V::app()->createUrl('/datatable/manage', [ 'id' => $dt->_id ]));
 	return null;
     }
@@ -868,17 +875,17 @@ class DatatableController extends \sys\SignedInController {
     //POST ?id=<table>, name, filter (JSON: [ { field, op, value } ]) -> { view }; the name unique within the table, the fields its filterable columns
     public function create_view($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$dt = $this->findTable('DataTable::readData');
 	//the saved views are its own project's
 	if (!\V::app()->om->findById('Project', $dt->project)?->checkAccess(\V::app()->user->_id, 'DataTable::readData'))
-	    $resp->sendJSON([ 'error' => 'This table is shared: its saved views are managed by its own project' ], true, 403);
+	    $resp->sendJSON([ 'error' => \V::t('This table is shared: its saved views are managed by its own project') ], true, 403);
 
 	$name = trim((string)($req->data['name'] ?? ''));
 	if ($name === '' || mb_strlen($name) > 64)
-	    $resp->sendJSON([ 'error' => 'A name is required (at most 64 characters)' ], true, 422);
+	    $resp->sendJSON([ 'error' => \V::t('A name is required (at most 64 characters)') ], true, 422);
 	if (\V::app()->om->count('DataTableView', [ 'table' => $dt->_id, 'aid' => $dt->aid, 'name' => $name ]) > 0)
-	    $resp->sendJSON([ 'error' => 'A view named "' . $name . '" already exists' ], true, 422);
+	    $resp->sendJSON([ 'error' => \V::t('A view named "{:name}" already exists', [ 'name' => $name ]) ], true, 422);
 
 	$columns = $dt->columns();
 	$filter = [];
@@ -888,7 +895,7 @@ class DatatableController extends \sys\SignedInController {
 	    $filter[] = [ 'field' => $row['field'], 'op' => $row['op'], 'value' => is_scalar($row['value'] ?? null) ? (string)$row['value'] : '' ];
 	}
 	if (empty($filter))
-	    $resp->sendJSON([ 'error' => 'The filter is empty' ], true, 422);
+	    $resp->sendJSON([ 'error' => \V::t('The filter is empty') ], true, 422);
 
 	$view = \V::app()->om->create('DataTableView', [
 	    'aid' => $dt->aid,
@@ -898,7 +905,7 @@ class DatatableController extends \sys\SignedInController {
 	    'user' => \V::app()->user->_id,
 	]);
 	if (!$view->validates())
-	    $resp->sendJSON([ 'error' => 'The view is not valid' ], true, 422);
+	    $resp->sendJSON([ 'error' => \V::t('The view is not valid') ], true, 422);
 	$view->save();
 	$resp->sendJSON([ 'view' => $this->viewData($view) ]);
     }
@@ -906,18 +913,18 @@ class DatatableController extends \sys\SignedInController {
     //POST ?id=<table>&view=<view> -> { deleted: <view id> }
     public function delete_view($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$dt = $this->findTable('DataTable::readData');
 	//the saved views are its own project's
 	if (!\V::app()->om->findById('Project', $dt->project)?->checkAccess(\V::app()->user->_id, 'DataTable::readData'))
-	    $resp->sendJSON([ 'error' => 'This table is shared: its saved views are managed by its own project' ], true, 403);
+	    $resp->sendJSON([ 'error' => \V::t('This table is shared: its saved views are managed by its own project') ], true, 403);
 	$viewId = $this->getOidParam('view');
 	if (empty($viewId))
-	    \V::app()->error(400, 'malformed request: view missing');
+	    \V::app()->error(400, \V::t('malformed request: view missing'));
 
 	$view = \V::app()->om->findOne('DataTableView', [ '_id' => $viewId, 'table' => $dt->_id, 'aid' => $dt->aid ]);
 	if (empty($view))
-	    $resp->sendJSON([ 'error' => 'The view no longer exists' ], true, 404);
+	    $resp->sendJSON([ 'error' => \V::t('The view no longer exists') ], true, 404);
 	$view->delete();
 	$resp->sendJSON([ 'deleted' => $viewId ]);
     }
@@ -947,7 +954,7 @@ class DatatableController extends \sys\SignedInController {
 
 	$nRows = \V::app()->om->count($dt->iname, $query);
 	if ($nRows >= \util\SpreadsheetWriter::MAX_ROWS)
-	    \V::app()->error(422, 'Too many rows for an Excel sheet (' . \util\Format::number($nRows) . '): filter the table first');
+	    \V::app()->error(422, \V::t('Too many rows for an Excel sheet ({:n}): filter the table first', [ 'n' => \util\Format::number($nRows) ]));
 
 	$columns = [];
 	foreach($o->schema as $key => $f) {

@@ -154,8 +154,9 @@ class Tiers {
 	return empty($feature) || self::has($account, $feature);
     }
 
+    //CLD: 2026-12-20T14:00:00+02:00: translated (\V::t), shown to the user
     public static function featureMessage($account, $feature) {
-	return (self::features()[$feature] ?? $feature) . ' is not included in your plan (' . self::labelOf($account) . '). Contact your administrator.';
+	return \V::t('{:feature} is not included in your plan ({:plan}). Contact your administrator.', [ 'feature' => self::features()[$feature] ?? $feature, 'plan' => self::labelOf($account) ]);
     }
 
     // ------------------------------------------------------------------------------------

@@ -16,7 +16,7 @@ class FileController extends \sys\SignedInController {
     //every folder (the rows then say which: `folder`, shown by the grid's `show`)
     public function list($req, $resp) {
 	if (!\V::app()->user->can('File::list'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$folder = $this->folderOrError($req->query['folder'] ?? '');
 
@@ -53,14 +53,14 @@ class FileController extends \sys\SignedInController {
 	$oid = \V::app()->om->to_oid($id);
 	$folder = $oid ? \V::app()->om->findOne('Folder', [ '_id' => $oid, 'metadata.aid' => $this->account->_id, 'metadata.project' => $this->project->_id ]) : null;
 	if (empty($folder))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	return $folder;
     }
 
     //a new folder in folder ?folder= (none: the top level): its name in a dialog
     public function folder($req, $resp) {
 	if (!\V::app()->user->can('File::create'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	$parent = $this->folderOrError($req->query['folder'] ?? '');
 
 	$name = '';
@@ -69,14 +69,14 @@ class FileController extends \sys\SignedInController {
 	    $name = trim((string)($req->data['name'] ?? ''));
 	    try {
 		\models\Folder::add($this->account->_id, $this->project->_id, $parent?->_id, $name, \V::app()->user->_id);
-		$this->addToast('success', 'OK', 'Folder created!');
+		$this->addToast('success', \V::t('OK'), \V::t('Folder created!'));
 		$this->addEvent('object::created', [ 'object' => 'Folder' ]);
 		$this->sendEvents();
 	    } catch (\RuntimeException $e) {
 		$error = $e->getMessage();
 	    }
 	}
-	$this->render('folder', [ 'title' => 'New folder', 'button' => 'Create', 'name' => $name, 'error' => $error,
+	$this->render('folder', [ 'title' => \V::t('New folder'), 'button' => \V::t('Create'), 'name' => $name, 'error' => $error,
 	    'action' => \V::app()->createUrl('/file/folder', $parent ? [ 'folder' => $parent->_id ] : []) ]);
     }
 
@@ -84,7 +84,7 @@ class FileController extends \sys\SignedInController {
     public function rename($req, $resp) {
 	$folder = $this->entryOrError('File::update');
 	if (!$folder instanceof \models\Folder)
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	$name = (string)$folder->filename;
 	$error = null;
@@ -92,14 +92,14 @@ class FileController extends \sys\SignedInController {
 	    $name = trim((string)($req->data['name'] ?? ''));
 	    try {
 		$folder->rename($name);
-		$this->addToast('success', 'OK', 'Folder renamed!');
+		$this->addToast('success', \V::t('OK'), \V::t('Folder renamed!'));
 		$this->addEvent('object::updated', [ 'object' => 'Folder', 'oid' => (string)$folder->_id ]);
 		$this->sendEvents();
 	    } catch (\RuntimeException $e) {
 		$error = $e->getMessage();
 	    }
 	}
-	$this->render('folder', [ 'title' => 'Rename folder', 'button' => 'Rename', 'name' => $name, 'error' => $error,
+	$this->render('folder', [ 'title' => \V::t('Rename folder'), 'button' => \V::t('Rename'), 'name' => $name, 'error' => $error,
 	    'action' => \V::app()->createUrl('/file/rename', [ 'id' => $folder->_id ]) ]);
     }
 
@@ -120,7 +120,7 @@ class FileController extends \sys\SignedInController {
 		//CLD: 2026-12-06T12:00:00+02:00: the project's Files pages told (views/file/list.php: files::changed); a folder's move tells them itself (Folder::update)
 		if (!$isFolder)
 		    \util\Daemon::push('files::changed', [ 'aid' => $this->account->_id, 'project' => $this->project->_id ], []);
-		$this->addToast('success', 'OK', ($isFolder ? 'Folder' : 'File') . ' moved!');
+		$this->addToast('success', \V::t('OK'), $isFolder ? \V::t('Folder moved!') : \V::t('File moved!'));
 		$this->addEvent('object::updated', [ 'object' => $isFolder ? 'Folder' : 'File', 'oid' => (string)$entry->_id ]);
 		$this->sendEvents();
 	    } catch (\RuntimeException $e) {
@@ -154,9 +154,9 @@ class FileController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$entry = \V::app()->om->findOne('FileEntry', [ '_id' => $oid, 'metadata.aid' => $this->account->_id, 'metadata.project' => $this->project->_id ]);
 	if (empty($entry))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can($permName, [ 'object' => $entry ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	return $entry;
     }
 
@@ -165,12 +165,12 @@ class FileController extends \sys\SignedInController {
 	    return;
 
 	if (!\V::app()->user->can('File::create'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//errors as JSON { error } with a 4xx status
 	$file = $req->files['file'] ?? null;
 	if (empty($file))
-	    $resp->sendJSON([ 'error' => 'No file uploaded' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('No file uploaded') ], true, 400);
 
 	if ($file['error'] > 0) {
 	    $errors = [
@@ -184,14 +184,14 @@ class FileController extends \sys\SignedInController {
 		    8 => 'A PHP extension stopped the file upload.',
 	    ];
 
-	    $resp->sendJSON([ 'error' => 'File upload error: ' . ($errors[$file['error']] ?? 'unknown error') ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('File upload error: {:error}', [ 'error' => $errors[$file['error']] ?? 'unknown error' ]) ], true, 400);
 	}
 	if (!is_uploaded_file($file['tmp_name']))
-	    $resp->sendJSON([ 'error' => 'Not an uploaded file' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('Not an uploaded file') ], true, 400);
 
 	//only allowed file types (images, documents, spreadsheets, text, PDF; see File::$extensions)
 	if (!\models\File::isAllowedName($file['name']))
-	    $resp->sendJSON([ 'error' => 'File type not allowed' ], true, 415);
+	    $resp->sendJSON([ 'error' => \V::t('File type not allowed') ], true, 415);
 
 	//CLD: 2026-11-27T10:00:00+02:00: into the folder shown (`folder`: its _id; none: the top level)
 	$folder = $this->folderOrError((string)($req->data['folder'] ?? ''));
@@ -227,10 +227,10 @@ class FileController extends \sys\SignedInController {
 	    'metadata.project' => $this->project->_id,
 	]);
 	if (empty($file))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	if (!\V::app()->user->can($permName))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	return $file;
     }
@@ -277,19 +277,19 @@ class FileController extends \sys\SignedInController {
 	//File::delete without looking at the object, so without this a known file id from another account could be deleted
 	$entry = \V::app()->om->findOne('FileEntry', [ '_id' => $oid, 'metadata.aid' => $this->account->_id ]);
 	if (empty($entry))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	if (!\V::app()->user->can('File::delete', [ 'object' => $entry ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$what = $entry instanceof \models\Folder ? 'Folder' : 'File';
 	try {
 	    $entry->delete();
 	} catch (\RuntimeException $e) {
-	    $this->addToast('error', 'Not deleted', $e->getMessage());
+	    $this->addToast('error', \V::t('Not deleted'), $e->getMessage());
 	    $this->sendEvents();
 	}
-	$this->addToast('success', 'OK', $what . ' deleted!');
+	$this->addToast('success', \V::t('OK'), $what === 'Folder' ? \V::t('Folder deleted!') : \V::t('File deleted!'));
 	$this->addEvent('object::deleted', [ 'object' => $what, 'oid' => (string)$oid ]);
 	$this->sendEvents();
     }

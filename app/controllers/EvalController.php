@@ -17,16 +17,16 @@ class EvalController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$wf = \V::app()->om->findOne('Workflow', [ '_id' => $oid ]);
 	if (empty($wf))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can($permName, [ 'object' => $wf ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	return $wf;
     }
 
     private function findCase($wf, $id) {
 	$case = \util\Validator::rule('oid', (string)$id) ? \V::app()->om->findOne('WfTestCase', [ '_id' => (string)$id, 'wf' => $wf->_id, 'aid' => $wf->aid ]) : null;
 	if (empty($case))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	return $case;
     }
 
@@ -59,21 +59,21 @@ class EvalController extends \sys\SignedInController {
 	$wf = $this->findWorkflow('Workflow::read');
 	$run = WfTestRun::read((string)($req->query['run'] ?? ''), $wf);
 	if (!$run)
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	$resp->sendJSON([ 'run' => TestRuns::summary($run) + [ 'cases' => array_values((array)($run['cases'] ?? [])) ], 'diff' => TestRuns::diff($run, WfTestRun::previous($run)) ]);
     }
 
     //a case created (no `case_id`) or changed: POST `case`, JSON { name, vars, tools, mocks, checks } => { case }; its problems in { error }. Workflow::update
     public function case_save($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	$data = json_decode((string)($req->data['case'] ?? ''), true);
 	if (!is_array($data))
-	    $resp->sendJSON([ 'error' => 'No test case' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('No test case') ], true, 400);
 	$id = (string)($req->data['case_id'] ?? '');
 	if ($id === '' && \V::app()->om->count('WfTestCase', [ 'wf' => $wf->_id, 'aid' => $wf->aid ]) >= WfTestCase::MAX_CASES)
-	    $resp->sendJSON([ 'error' => 'A workflow has at most ' . WfTestCase::MAX_CASES . ' test cases' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('A workflow has at most {:n} test cases', [ 'n' => WfTestCase::MAX_CASES ]) ], true, 409);
 	$case = $id !== '' ? $this->findCase($wf, $id) : \V::app()->om->create('WfTestCase', [ 'aid' => $wf->aid, 'project' => $wf->project, 'wf' => $wf->_id, 'trigger' => '', 'source' => '', 'steps' => [], 'notes' => [] ]);
 	[ $checks, $errors ] = WfTestCase::normalize($data['checks'] ?? []);
 	[ $input, $more ] = WfTestCase::normalizeInput($data['vars'] ?? []);
@@ -106,21 +106,21 @@ class EvalController extends \sys\SignedInController {
     //Save as test case: from the execution ?execution= => { case }. Workflow::update
     public function case_from_execution($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	$eid = (string)($req->query['execution'] ?? '');
 	$exe = \util\Validator::rule('oid', $eid) ? \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ]) : null;
 	if (empty($exe))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (\V::app()->om->count('WfTestCase', [ 'wf' => $wf->_id, 'aid' => $wf->aid ]) >= WfTestCase::MAX_CASES)
-	    $resp->sendJSON([ 'error' => 'A workflow has at most ' . WfTestCase::MAX_CASES . ' test cases' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('A workflow has at most {:n} test cases', [ 'n' => WfTestCase::MAX_CASES ]) ], true, 409);
 	try {
 	    $case = TestRuns::fromExecution($wf, $exe);
 	} catch (\ErrorException $e) {
 	    $resp->sendJSON([ 'error' => ucfirst($e->getMessage()) ], true, 409);
 	}
 	if (!$case->validates() || !$case->save())
-	    $resp->sendJSON([ 'error' => 'The test case could not be saved: its inputs and recorded results are too large' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('The test case could not be saved: its inputs and recorded results are too large') ], true, 400);
 	\models\AuditLog::record('workflow.test.save', $wf, 'test case ' . (string)$case->name . ' from execution ' . $eid);
 	$resp->sendJSON([ 'case' => self::caseData($case) ]);
     }
@@ -128,12 +128,12 @@ class EvalController extends \sys\SignedInController {
     //POST ?case=. Workflow::update
     public function case_delete($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	$case = $this->findCase($wf, $req->query['case'] ?? '');
 	$name = (string)$case->name;
 	if (!$case->delete())
-	    $resp->sendJSON([ 'error' => 'The test case could not be deleted' ], true, 500);
+	    $resp->sendJSON([ 'error' => \V::t('The test case could not be deleted') ], true, 500);
 	\models\AuditLog::record('workflow.test.delete', $wf, 'test case ' . $name);
 	$resp->sendJSON([ 'deleted' => true ]);
     }
@@ -142,7 +142,7 @@ class EvalController extends \sys\SignedInController {
     //named start: BaseController::run() is the request dispatcher
     public function start($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	try {
 	    [ $run, $new ] = TestRuns::start($wf, (string)\V::app()->user->name);
@@ -157,24 +157,24 @@ class EvalController extends \sys\SignedInController {
     //POST ?run=. Workflow::update
     public function run_stop($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	$run = WfTestRun::read((string)($req->query['run'] ?? ''), $wf);
 	if (!$run)
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!TestRuns::stop($run, (string)\V::app()->user->name))
-	    $resp->sendJSON([ 'error' => 'The test run is no longer running' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('The test run is no longer running') ], true, 409);
 	$resp->sendJSON([ 'stopped' => true ]);
     }
 
     //Tests must pass to publish (POST `required`: 1 | 0). Workflow::publish; the change is in the audit log (a saved model)
     public function required($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::publish');
 	$wf->tests_required = !empty($req->data['required']) && (string)$req->data['required'] !== '0';
 	if (!$wf->save())
-	    $resp->sendJSON([ 'error' => 'The workflow could not be saved' ], true, 500);
+	    $resp->sendJSON([ 'error' => \V::t('The workflow could not be saved') ], true, 500);
 	$resp->sendJSON([ 'required' => (bool)$wf->tests_required ]);
     }
 }

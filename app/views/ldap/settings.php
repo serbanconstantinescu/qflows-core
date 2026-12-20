@@ -6,13 +6,13 @@
 */
 use models\LdapSettings;
 
-$this->pageTitle = 'LDAP sign-in';
+$this->pageTitle = \V::t('LDAP sign-in');
 
 $containerId = 'ldap-settings-' . uniqid();
 $formId = $containerId . '-form';
 
 //the form's fields, with the section titles before their first field
-$sections = [ 'directory' => 'Server', 'userFilter' => 'People', 'groupSource' => 'Groups', 'provision' => 'Who signs in' ];
+$sections = [ 'directory' => \V::t('Server'), 'userFilter' => \V::t('People'), 'groupSource' => \V::t('Groups'), 'provision' => \V::t('Who signs in') ];
 $fields = [];
 foreach(\util\SmartForm::modelFields($settings) as $f) {
     if (isset($sections[$f['key']])) {
@@ -92,7 +92,7 @@ $js = \util\JSON::encode([
 	    out.innerHTML = (r.lines || []).map((l) => `<div>${app.utils.escapeHtml(l)}</div>`).join('');
 	}).fail((x, s) => {
 	    out.className = 'mt-3 alert alert-danger small';
-	    out.textContent = (x.responseJSON && x.responseJSON.error) || 'The test did not run (' + (x.status || s) + ')';
+	    out.textContent = (x.responseJSON && x.responseJSON.error) || app.utils.t('The test did not run ({:status})', { status: x.status || s });
 	});
     };
     document.getElementById(o.containerId + '-test').addEventListener('click', () => test('connection'));
@@ -103,54 +103,54 @@ JS . "}({$js});");
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
     <?= (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'LDAP sign-in' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('LDAP sign-in') ],
     ]]))->render() ?>
 </div>
 
 <div class="main-body p-4">
     <div class="d-flex align-items-center w-100 align-items-top">
 	<div>
-	    <h5>LDAP sign-in</h5>
-	    <span class="text-muted">The people of the account sign in with their directory (Active Directory, OpenLDAP, ...) name and password; their role comes from their groups</span>
+	    <h5><?= \V::t('LDAP sign-in') ?></h5>
+	    <span class="text-muted"><?= \V::t('The people of the account sign in with their directory (Active Directory, OpenLDAP, ...) name and password; their role comes from their groups') ?></span>
 	</div>
 	<div class="flex-fill"></div>
-	<button type="button" class="btn btn-primary" data-ldap-save>Save</button>
+	<button type="button" class="btn btn-primary" data-ldap-save><?= \V::t('Save') ?></button>
     </div>
 
     <div class="row pt-4 g-4">
 	<div class="col-xl-8">
 	    <div id="<?= $containerId ?>"></div>
 	    <div class="pt-2">
-		<button type="button" class="btn btn-primary" data-ldap-save>Save</button>
+		<button type="button" class="btn btn-primary" data-ldap-save><?= \V::t('Save') ?></button>
 	    </div>
 	</div>
 
 	<div class="col-xl-4">
 	    <div class="card">
 		<div class="card-body">
-		    <h6 class="card-title">Try the settings</h6>
-		    <p class="small text-muted">With the values of the form, saved or not. Trying a sign-in signs nobody in and saves nothing.</p>
-		    <button type="button" class="btn btn-sm btn-outline-primary" id="<?= $containerId ?>-test"><i class="bi bi-plug me-1"></i>Test connection</button>
+		    <h6 class="card-title"><?= \V::t('Try the settings') ?></h6>
+		    <p class="small text-muted"><?= \V::t('With the values of the form, saved or not. Trying a sign-in signs nobody in and saves nothing.') ?></p>
+		    <button type="button" class="btn btn-sm btn-outline-primary" id="<?= $containerId ?>-test"><i class="bi bi-plug me-1"></i><?= \V::t('Test connection') ?></button>
 		    <hr>
-		    <input type="text" class="form-control form-control-sm mb-2" id="<?= $containerId ?>-login" placeholder="name (as typed at sign-in)" autocomplete="off">
-		    <input type="password" class="form-control form-control-sm mb-2" id="<?= $containerId ?>-password" placeholder="password" autocomplete="new-password">
-		    <button type="button" class="btn btn-sm btn-outline-primary" id="<?= $containerId ?>-try"><i class="bi bi-person-check me-1"></i>Try a sign-in</button>
+		    <input type="text" class="form-control form-control-sm mb-2" id="<?= $containerId ?>-login" placeholder="<?= \V::app()->html->escape(\V::t('name (as typed at sign-in)')) ?>" autocomplete="off">
+		    <input type="password" class="form-control form-control-sm mb-2" id="<?= $containerId ?>-password" placeholder="<?= \V::app()->html->escape(\V::t('password')) ?>" autocomplete="new-password">
+		    <button type="button" class="btn btn-sm btn-outline-primary" id="<?= $containerId ?>-try"><i class="bi bi-person-check me-1"></i><?= \V::t('Try a sign-in') ?></button>
 		    <div id="<?= $containerId ?>-result"></div>
-		    <p class="small text-muted mt-3 mb-0">Connection: <?= \V::app()->html->escape(\util\ldap\Client::autoDriver() === 'ext' ? 'PHP\'s ldap extension' : 'built-in client (PHP\'s ldap extension is not loaded)') ?></p>
+		    <p class="small text-muted mt-3 mb-0"><?= \util\ldap\Client::autoDriver() === 'ext' ? \V::t('Connection: PHP\'s ldap extension') : \V::t('Connection: built-in client (PHP\'s ldap extension is not loaded)') ?></p>
 		</div>
 	    </div>
 	</div>
     </div>
 
     <div class="pt-4">
-	<h6>LDAP users (<?= count($links) ?>)</h6>
+	<h6><?= \V::t('LDAP users ({:n})', [ 'n' => count($links) ]) ?></h6>
 	<?php if (!$links): ?>
-	<p class="text-muted small">None yet: people become LDAP users at their first LDAP sign-in.</p>
+	<p class="text-muted small"><?= \V::t('None yet: people become LDAP users at their first LDAP sign-in.') ?></p>
 	<?php else: ?>
 	<div class="table-responsive">
 	    <table class="table table-sm align-middle small">
-		<thead><tr><th>User</th><th>Email</th><th>Directory name</th><th>DN</th><th>Last sign-in</th><th></th></tr></thead>
+		<thead><tr><th><?= \V::t('User') ?></th><th><?= \V::t('Email') ?></th><th><?= \V::t('Directory name') ?></th><th><?= \V::t('DN') ?></th><th><?= \V::t('Last sign-in') ?></th><th></th></tr></thead>
 		<tbody>
 		<?php foreach($links as [ 'user' => $u, 'link' => $l ]): ?>
 		    <tr>
@@ -161,7 +161,7 @@ JS . "}({$js});");
 			<td><?= $l->synced_at ? \V::app()->html->escape($l->schema['synced_at']->display()) : '' ?></td>
 			<td class="text-end">
 			    <a class="btn btn-sm btn-outline-danger" href="<?= \V::app()->createUrl('/ldap/unlink', [ 'id' => $u->_id ]) ?>" data-method="post"
-				data-confirm="<?= \V::app()->html->escape('Unlink ' . \V::app()->html->escape($u) . '? The user then signs in with a password of this application (set with "Forgot username or password?")') ?>"><i class="bi bi-link-45deg me-1"></i>Unlink</a>
+				data-confirm="<?= \V::app()->html->escape('Unlink ' . \V::app()->html->escape($u) . '? The user then signs in with a password of this application (set with "Forgot username or password?")') ?>"><i class="bi bi-link-45deg me-1"></i><?= \V::t('Unlink') ?></a>
 			</td>
 		    </tr>
 		<?php endforeach; ?>

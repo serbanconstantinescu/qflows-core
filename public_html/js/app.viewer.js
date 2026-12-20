@@ -22,9 +22,9 @@ window.app.DocxViewer = (function() {
 	maxZoom: 3,
 	zoomStep: 1.25,
 	texts: {
-	    loading: 'Loading document…',
-	    error: 'Could not display this document.',
-	    libMissing: 'The document previewer is not available.',
+	    loading: app.utils.t('Loading document…'),
+	    error: app.utils.t('Could not display this document.'),
+	    libMissing: app.utils.t('The document previewer is not available.'),
 	},
     };
 
@@ -82,13 +82,13 @@ window.app.DocxViewer = (function() {
 
 	    //toolbar
 	    const bar = app.utils.el('div', 'd-flex align-items-center gap-1 mb-2');
-	    this.btnZoomOut = app.utils.el('button', 'btn btn-sm btn-icon ms-auto', { type: 'button', title: 'Zoom out' });
+	    this.btnZoomOut = app.utils.el('button', 'btn btn-sm btn-icon ms-auto', { type: 'button', title: app.utils.t('Zoom out') });
 	    this.btnZoomOut.innerHTML = '<i class="bi bi-zoom-out"></i>';
 	    this.zoomLabel = app.utils.el('span', 'small text-muted text-center');
 	    this.zoomLabel.style.minWidth = '3.5rem';
-	    this.btnZoomIn = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: 'Zoom in' });
+	    this.btnZoomIn = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: app.utils.t('Zoom in') });
 	    this.btnZoomIn.innerHTML = '<i class="bi bi-zoom-in"></i>';
-	    this.btnReset = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: 'Actual size' });
+	    this.btnReset = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: app.utils.t('Actual size') });
 	    this.btnReset.innerHTML = '<i class="bi bi-aspect-ratio"></i>';
 	    bar.append(this.btnZoomOut, this.zoomLabel, this.btnZoomIn, this.btnReset);
 	    this.toolbar = bar;
@@ -222,11 +222,11 @@ window.app.PdfViewer = (function() {
 	zoomStep: 1.25,
 	height: '75vh',                                 // height of the scrolling area
 	texts: {
-	    loading: 'Loading PDF…',
-	    error: 'Could not display this PDF.',
-	    libMissing: 'The PDF previewer is not available.',
-	    page: 'Page',
-	    of: 'of',
+	    loading: app.utils.t('Loading PDF…'),
+	    error: app.utils.t('Could not display this PDF.'),
+	    libMissing: app.utils.t('The PDF previewer is not available.'),
+	    page: app.utils.t('Page'),
+	    of: app.utils.t('of {:n}'),
 	},
     };
 
@@ -314,21 +314,21 @@ window.app.PdfViewer = (function() {
 
 	    //toolbar
 	    const bar = app.utils.el('div', 'd-flex align-items-center gap-1 mb-2 flex-wrap');
-	    this.btnPrev = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: 'Previous page' });
+	    this.btnPrev = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: app.utils.t('Previous page') });
 	    this.btnPrev.innerHTML = '<i class="bi bi-chevron-up"></i>';
-	    this.btnNext = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: 'Next page' });
+	    this.btnNext = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: app.utils.t('Next page') });
 	    this.btnNext.innerHTML = '<i class="bi bi-chevron-down"></i>';
 	    this.pageInput = app.utils.el('input', 'form-control form-control-sm text-center', { type: 'number', min: '1', value: '1', 'aria-label': t.page });
 	    this.pageInput.style.width = '4.5rem';
 	    this.pageCount = app.utils.el('span', 'small text-muted text-nowrap');
 
-	    this.btnZoomOut = app.utils.el('button', 'btn btn-sm btn-icon ms-auto', { type: 'button', title: 'Zoom out' });
+	    this.btnZoomOut = app.utils.el('button', 'btn btn-sm btn-icon ms-auto', { type: 'button', title: app.utils.t('Zoom out') });
 	    this.btnZoomOut.innerHTML = '<i class="bi bi-zoom-out"></i>';
 	    this.zoomLabel = app.utils.el('span', 'small text-muted text-center');
 	    this.zoomLabel.style.minWidth = '3.5rem';
-	    this.btnZoomIn = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: 'Zoom in' });
+	    this.btnZoomIn = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: app.utils.t('Zoom in') });
 	    this.btnZoomIn.innerHTML = '<i class="bi bi-zoom-in"></i>';
-	    this.btnFit = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: 'Fit width' });
+	    this.btnFit = app.utils.el('button', 'btn btn-sm btn-icon', { type: 'button', title: app.utils.t('Fit width') });
 	    this.btnFit.innerHTML = '<i class="bi bi-arrows-expand-vertical"></i>';
 
 	    bar.append(this.btnPrev, this.btnNext, this.pageInput, this.pageCount, this.btnZoomOut, this.zoomLabel, this.btnZoomIn, this.btnFit);
@@ -410,7 +410,7 @@ window.app.PdfViewer = (function() {
 	    }
 
 	    this.status.classList.add('d-none');
-	    this.pageCount.textContent = t.of + ' ' + this.doc.numPages;
+	    this.pageCount.textContent = t.of.replace('{:n}', this.doc.numPages);
 	    this.pageInput.max = String(this.doc.numPages);
 	    this._setToolbarEnabled(true);
 
@@ -532,11 +532,11 @@ window.app.XlsxViewer = (function() {
 	maxRows: 1000,                                     // rows parsed and shown per sheet
 	maxCols: 100,                                      // columns shown per sheet
 	texts: {
-	    loading: 'Loading spreadsheet…',
-	    error: 'Could not display this spreadsheet.',
-	    libMissing: 'The spreadsheet previewer is not available.',
-	    empty: 'This sheet is empty.',
-	    truncated: 'Showing the first {rows} rows and {cols} columns.',
+	    loading: app.utils.t('Loading spreadsheet…'),
+	    error: app.utils.t('Could not display this spreadsheet.'),
+	    libMissing: app.utils.t('The spreadsheet previewer is not available.'),
+	    empty: app.utils.t('This sheet is empty.'),
+	    truncated: app.utils.t('Showing the first {:rows} rows and {:cols} columns.'),
 	},
     };
 
@@ -704,7 +704,7 @@ window.app.XlsxViewer = (function() {
 	    const nRows = Math.min(rows.length, this.o.maxRows);
 
 	    if (cutRows || cutCols) {
-		this.note.textContent = t.truncated.replace('{rows}', nRows).replace('{cols}', nCols);
+		this.note.textContent = t.truncated.replace('{:rows}', nRows).replace('{:cols}', nCols);
 		this.note.classList.remove('d-none');
 	    }
 

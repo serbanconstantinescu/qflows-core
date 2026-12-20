@@ -599,6 +599,12 @@ class WfNode extends \sys\NestedModel {
 	foreach($defs as $fq => $def) {
 	    if (!\util\Tiers::allows($account, $def['objectName']) || !\V::app()->om->getObjectClass($def['objectName'])::available())
 		$defs[$fq]['unavailable'] = true;
+	    //CLD: 2026-12-20T20:00:00+02:00: the palette's step and group names in the language in use (here only: getAll() keeps English, for the logs and the AI);
+	    //the version follows the language (the tab asks the definitions again after a change); labelEn: the English name, also found by the palette's search
+	    $defs[$fq]['label'] = \V::t($def['label']);
+	    if ($defs[$fq]['label'] !== $def['label'])
+		$defs[$fq]['labelEn'] = $def['label'];
+	    $defs[$fq]['categoryLabel'] = \V::t($def['categoryLabel']);
 	}
 	//the app's version (the forms are not in $defs: a deploy can change them). Depends on the code and the tier only: a new credential or workflow
 	//no longer makes each tab ask the definitions again; the dialog of a step asks its form when it opens (WorkflowController::node_schema)

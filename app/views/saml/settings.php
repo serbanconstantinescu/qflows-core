@@ -6,14 +6,14 @@
 */
 use models\saml\SamlSettings;
 
-$this->pageTitle = 'SAML single sign-on';
+$this->pageTitle = \V::t('SAML single sign-on');
 
 $containerId = 'saml-settings-' . uniqid();
 $formId = $containerId . '-form';
 
 //the form's fields, with the section titles before their first field
-$sections = [ 'idpMetadataUrl' => 'Identity provider (IdP)', 'spEntityId' => 'This application (service provider)', 'attrEmail' => 'Attributes',
-    'groupMap' => 'Groups and roles', 'provision' => 'Who signs in' ];
+$sections = [ 'idpMetadataUrl' => \V::t('Identity provider (IdP)'), 'spEntityId' => \V::t('This application (service provider)'), 'attrEmail' => \V::t('Attributes'),
+    'groupMap' => \V::t('Groups and roles'), 'provision' => \V::t('Who signs in') ];
 $fields = [];
 foreach(\util\SmartForm::modelFields($settings) as $f) {
     if (isset($sections[$f['key']])) {
@@ -90,7 +90,7 @@ $details = [
 	    out.innerHTML = (r.lines || []).map((l) => `<div class="text-break">${app.utils.escapeHtml(l)}</div>`).join('');
 	}).fail((x, s) => {
 	    out.className = 'mt-3 alert alert-danger small';
-	    out.textContent = (x.responseJSON && x.responseJSON.error) || 'The import did not run (' + (x.status || s) + ')';
+	    out.textContent = (x.responseJSON && x.responseJSON.error) || app.utils.t('The import did not run ({:status})', { status: x.status || s });
 	});
     });
 
@@ -107,78 +107,78 @@ JS . "}({$js});");
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
     <?= (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'SAML single sign-on' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('SAML single sign-on') ],
     ]]))->render() ?>
 </div>
 
 <div class="main-body p-4">
     <div class="d-flex align-items-center w-100 align-items-top">
 	<div>
-	    <h5>SAML single sign-on</h5>
-	    <span class="text-muted">The people of the account sign in at your identity provider (Microsoft Entra ID, Okta, Google Workspace, ADFS, Keycloak, ...); their role comes from their groups</span>
+	    <h5><?= \V::t('SAML single sign-on') ?></h5>
+	    <span class="text-muted"><?= \V::t('The people of the account sign in at your identity provider (Microsoft Entra ID, Okta, Google Workspace, ADFS, Keycloak, ...); their role comes from their groups') ?></span>
 	</div>
 	<div class="flex-fill"></div>
-	<button type="button" class="btn btn-primary" data-saml-save>Save</button>
+	<button type="button" class="btn btn-primary" data-saml-save><?= \V::t('Save') ?></button>
     </div>
 
     <div class="row pt-4 g-4">
 	<div class="col-xl-8">
 	    <div id="<?= $containerId ?>"></div>
 	    <div class="pt-2">
-		<button type="button" class="btn btn-primary" data-saml-save>Save</button>
+		<button type="button" class="btn btn-primary" data-saml-save><?= \V::t('Save') ?></button>
 	    </div>
 	</div>
 
 	<div class="col-xl-4">
 	    <div class="card mb-4">
 		<div class="card-body">
-		    <h6 class="card-title">For the identity provider</h6>
-		    <p class="small text-muted">Register this application at the IdP with its metadata, or with these values.</p>
+		    <h6 class="card-title"><?= \V::t('For the identity provider') ?></h6>
+		    <p class="small text-muted"><?= \V::t('Register this application at the IdP with its metadata, or with these values.') ?></p>
 		    <?php foreach($details as $label => $value): ?>
 			<div class="small text-muted"><?= \V::app()->html->escape($label) ?></div>
 			<div class="d-flex align-items-start gap-1 mb-2">
 			    <code class="small text-break flex-fill"><?= \V::app()->html->escape($value) ?></code>
-			    <button type="button" class="btn btn-sm btn-link p-0" title="Copy" data-saml-copy="<?= \V::app()->html->escape($value) ?>"><i class="bi bi-clipboard"></i></button>
+			    <button type="button" class="btn btn-sm btn-link p-0" title="<?= \V::app()->html->escape(\V::t('Copy')) ?>" data-saml-copy="<?= \V::app()->html->escape($value) ?>"><i class="bi bi-clipboard"></i></button>
 			</div>
 		    <?php endforeach; ?>
-		    <div class="small text-muted">NameID format</div>
+		    <div class="small text-muted"><?= \V::t('NameID format') ?></div>
 		    <div class="small mb-3"><?= \V::app()->html->escape(SamlSettings::NAMEID_FORMATS[$settings->nameIdFormat] ?? $settings->nameIdFormat) ?></div>
-		    <div class="small text-muted">Certificate (signing, encryption)</div>
-		    <div class="small mb-3">Valid until <?= $expires ? \V::app()->html->escape(\util\Format::date($expires)) : '?' ?></div>
+		    <div class="small text-muted"><?= \V::t('Certificate (signing, encryption)') ?></div>
+		    <div class="small mb-3"><?= \V::t('Valid until {:date}', [ 'date' => $expires ? \V::app()->html->escape(\util\Format::date($expires)) : '?' ]) ?></div>
 		    <div class="d-flex flex-wrap gap-2">
-			<a class="btn btn-sm btn-outline-primary" href="<?= \V::app()->html->escape($settings->metadataUrl() . '?download=1') ?>"><i class="bi bi-download me-1"></i>Metadata</a>
-			<a class="btn btn-sm btn-outline-primary" href="<?= \V::app()->html->escape('data:application/x-pem-file;base64,' . base64_encode((string)$settings->spCert)) ?>" download="sp-certificate.pem"><i class="bi bi-file-earmark-lock me-1"></i>Certificate</a>
+			<a class="btn btn-sm btn-outline-primary" href="<?= \V::app()->html->escape($settings->metadataUrl() . '?download=1') ?>"><i class="bi bi-download me-1"></i><?= \V::t('Metadata') ?></a>
+			<a class="btn btn-sm btn-outline-primary" href="<?= \V::app()->html->escape('data:application/x-pem-file;base64,' . base64_encode((string)$settings->spCert)) ?>" download="sp-certificate.pem"><i class="bi bi-file-earmark-lock me-1"></i><?= \V::t('Certificate') ?></a>
 			<a class="btn btn-sm btn-outline-danger" href="<?= \V::app()->createUrl('/saml/renew') ?>" data-method="post"
-			    data-confirm="<?= \V::app()->html->escape('Make a new certificate? Sign-ins fail until the IdP has the new metadata (or certificate) when it checks signed requests or encrypts the assertions') ?>"><i class="bi bi-arrow-repeat me-1"></i>Renew</a>
+			    data-confirm="<?= \V::app()->html->escape('Make a new certificate? Sign-ins fail until the IdP has the new metadata (or certificate) when it checks signed requests or encrypts the assertions') ?>"><i class="bi bi-arrow-repeat me-1"></i><?= \V::t('Renew') ?></a>
 		    </div>
 		</div>
 	    </div>
 
 	    <div class="card">
 		<div class="card-body">
-		    <h6 class="card-title">Import the IdP's metadata</h6>
-		    <p class="small text-muted">From the IdP metadata URL of the form, or pasted here. It fills the IdP fields; nothing is saved.</p>
-		    <textarea class="form-control form-control-sm mb-2 font-monospace" rows="3" id="<?= $containerId ?>-xml" placeholder="&lt;EntityDescriptor ...&gt; (optional)" spellcheck="false"></textarea>
-		    <button type="button" class="btn btn-sm btn-outline-primary" id="<?= $containerId ?>-import"><i class="bi bi-cloud-download me-1"></i>Import</button>
+		    <h6 class="card-title"><?= \V::t('Import the IdP\'s metadata') ?></h6>
+		    <p class="small text-muted"><?= \V::t('From the IdP metadata URL of the form, or pasted here. It fills the IdP fields; nothing is saved.') ?></p>
+		    <textarea class="form-control form-control-sm mb-2 font-monospace" rows="3" id="<?= $containerId ?>-xml" placeholder="<?= \V::app()->html->escape(\V::t('<EntityDescriptor ...> (optional)')) ?>" spellcheck="false"></textarea>
+		    <button type="button" class="btn btn-sm btn-outline-primary" id="<?= $containerId ?>-import"><i class="bi bi-cloud-download me-1"></i><?= \V::t('Import') ?></button>
 		    <div id="<?= $containerId ?>-result"></div>
 		    <hr>
-		    <h6 class="card-title">Test the sign-in</h6>
-		    <p class="small text-muted">With the saved settings, on or off: you sign in at the IdP, and see what the sign-in would do here. Nobody is signed in, nothing is saved.</p>
-		    <a class="btn btn-sm btn-outline-primary" href="<?= \V::app()->createUrl('/saml/test') ?>" target="_blank" rel="noopener"><i class="bi bi-person-check me-1"></i>Test sign-in</a>
+		    <h6 class="card-title"><?= \V::t('Test the sign-in') ?></h6>
+		    <p class="small text-muted"><?= \V::t('With the saved settings, on or off: you sign in at the IdP, and see what the sign-in would do here. Nobody is signed in, nothing is saved.') ?></p>
+		    <a class="btn btn-sm btn-outline-primary" href="<?= \V::app()->createUrl('/saml/test') ?>" target="_blank" rel="noopener"><i class="bi bi-person-check me-1"></i><?= \V::t('Test sign-in') ?></a>
 		</div>
 	    </div>
 	</div>
     </div>
 
     <div class="pt-4">
-	<h6>SSO users (<?= count($links) ?>)</h6>
+	<h6><?= \V::t('SSO users ({:n})', [ 'n' => count($links) ]) ?></h6>
 	<?php if (!$links): ?>
-	<p class="text-muted small">None yet: people become SSO users at their first single sign-on.</p>
+	<p class="text-muted small"><?= \V::t('None yet: people become SSO users at their first single sign-on.') ?></p>
 	<?php else: ?>
 	<div class="table-responsive">
 	    <table class="table table-sm align-middle small">
-		<thead><tr><th>User</th><th>Email</th><th>Subject (NameID)</th><th>Last sign-in</th><th></th></tr></thead>
+		<thead><tr><th><?= \V::t('User') ?></th><th><?= \V::t('Email') ?></th><th><?= \V::t('Subject (NameID)') ?></th><th><?= \V::t('Last sign-in') ?></th><th></th></tr></thead>
 		<tbody>
 		<?php foreach($links as [ 'user' => $u, 'link' => $l ]): ?>
 		    <tr>
@@ -188,7 +188,7 @@ JS . "}({$js});");
 			<td><?= $l->synced_at ? \V::app()->html->escape($l->schema['synced_at']->display()) : '' ?></td>
 			<td class="text-end">
 			    <a class="btn btn-sm btn-outline-danger" href="<?= \V::app()->createUrl('/saml/unlink', [ 'id' => $u->_id ]) ?>" data-method="post"
-				data-confirm="<?= \V::app()->html->escape('Unlink ' . \V::app()->html->escape($u) . '? The user then signs in with a password of this application (set with "Forgot username or password?")') ?>"><i class="bi bi-link-45deg me-1"></i>Unlink</a>
+				data-confirm="<?= \V::app()->html->escape('Unlink ' . \V::app()->html->escape($u) . '? The user then signs in with a password of this application (set with "Forgot username or password?")') ?>"><i class="bi bi-link-45deg me-1"></i><?= \V::t('Unlink') ?></a>
 			</td>
 		    </tr>
 		<?php endforeach; ?>

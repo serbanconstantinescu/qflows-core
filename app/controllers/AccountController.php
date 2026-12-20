@@ -14,7 +14,7 @@ class AccountController extends \sys\SignedInController {
 	    'usage' => \V::app()->user->can('Account::usage'), 'services' => !\util\Services::adminPlugin() && \util\Services::allowed(),
 	    'mcpservers' => !\util\Services::adminPlugin() && \util\Services::allowed() ]));
 	if (!$tabs)
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	$tab = (string)($req->query['__tab'] ?? '');
 	if (!in_array($tab, $tabs, true))
 	    $tab = $tabs[0];
@@ -27,9 +27,9 @@ class AccountController extends \sys\SignedInController {
 	    if ($req->is('post')) {
 		$settings->assign($req->data, true);
 		if ($settings->validates() && $settings->save())
-		    $this->addToast('success', 'OK', 'Inbound mail settings saved!');
+		    $this->addToast('success', \V::t('OK'), \V::t('Inbound mail settings saved!'));
 		else
-		    $this->addToast('error', 'Not saved', 'Check the settings marked in the form');
+		    $this->addToast('error', \V::t('Not saved'), \V::t('Check the settings marked in the form'));
 	    }
 	    $domain = \util\InboundMail::domain();
 	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'settings', 'domain'));
@@ -65,7 +65,9 @@ class AccountController extends \sys\SignedInController {
 
 	    if ($this->account->validates()) {
 		$this->account->save();
-		$this->addToast('success', 'OK', 'Preferences saved!');
+		//CLD: 2026-12-20T14:00:00+02:00: a changed account language applies to this page already (for the users who chose none)
+		\V::app()->translate->use((string)\V::app()->config('rt.user')->language ?: (string)$this->account->language);
+		$this->addToast('success', \V::t('OK'), \V::t('Preferences saved!'));
 	    }
 	}
 

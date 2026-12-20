@@ -8,7 +8,7 @@ class RoleController extends \sys\SignedInController {
 
     public function list($req, $resp) {
 	if (!\V::app()->user->can('Role::list'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	if (!empty($req->query['data'])) {
 	    $response = $this->__data('Role');
@@ -22,9 +22,9 @@ class RoleController extends \sys\SignedInController {
     //a new custom role (POST; Role::create): "New role N", every permission off; its page follows (name and permissions)
     public function create($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	if (!\V::app()->user->can('Role::create'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	$permissions = [];
 	foreach(\data\SysPermissions::get() as $objectName => $perms) {
 	    foreach($perms as $p) {
@@ -35,8 +35,8 @@ class RoleController extends \sys\SignedInController {
 	$role = \V::app()->om->create('Role', [ 'aid' => $this->account->_id, 'name' => 'New role ' . (\V::app()->om->count('Role') + 1),
 	    'permissions' => $permissions, 'override' => [] ]);
 	if (!$role->validates() || !$role->save())
-	    \V::app()->error(400, 'The role could not be created');
-	$this->addToast('success', 'OK', 'Role created: set its name and permissions');
+	    \V::app()->error(400, \V::t('The role could not be created'));
+	$this->addToast('success', \V::t('OK'), \V::t('Role created: set its name and permissions'));
 	$this->redirect('/role/update/' . (string)$role->_id);
     }
 
@@ -44,13 +44,13 @@ class RoleController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$role = \V::app()->om->findOne('Role', [ '_id' => $oid ]);
 	if (empty($role))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	if (!\V::app()->user->can('Role::read', [ 'object' => $role ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	if ($req->is('post') && !\V::app()->user->can('Role::update', [ 'object' => $role ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//apply overrides
 	foreach($role->override as $permName => $ovrData)
@@ -60,7 +60,7 @@ class RoleController extends \sys\SignedInController {
 	    //process POST data
 	    $permissions = $req->getDataParam('permissions', []);
 	    if (empty($permissions) || !is_array($permissions))
-		\V::app()->error(400, 'Malformed request');
+		\V::app()->error(400, \V::t('Malformed request'));
 
 	    //get all permissions and set to false in `permissions`
 	    foreach(\data\SysPermissions::get() as $objectName => $perms) {
@@ -85,9 +85,9 @@ class RoleController extends \sys\SignedInController {
 
 	    if ($role->validates()) {
 		$role->save();
-		$this->addToast('success', 'OK', 'Role saved!');
+		$this->addToast('success', \V::t('OK'), \V::t('Role saved!'));
 	    } else {
-		$this->addToast('error', 'ERROR', 'Error on save!');
+		$this->addToast('error', \V::t('ERROR'), \V::t('Error on save!'));
 	    }
 	}
 

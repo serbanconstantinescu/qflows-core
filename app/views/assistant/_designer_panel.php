@@ -40,21 +40,21 @@ $canSettings = \V::app()->user->can('Account::update');
     <div class="inspector-body p-0 d-flex flex-column">
 	<div class="d-flex align-items-center gap-2 p-2 border-bottom">
 	    <i class="bi bi-stars text-primary"></i>
-	    <span class="fw-semibold me-auto">Assistant</span>
+	    <span class="fw-semibold me-auto"><?= \V::t('Assistant') ?></span>
 	    <?php //CLD: 2026-12-12T14:00:00+02:00: New conversation next to the close button (app.assistant.js: o.remove, shown while the conversation has messages) ?>
 	    <?php if ($assistantChat): ?>
-	    <button type="button" id="wf-assistant-new" class="btn btn-sm btn-icon d-none" title="New conversation (for everyone who may change this workflow)"><i class="bi bi-plus-lg"></i></button>
+	    <button type="button" id="wf-assistant-new" class="btn btn-sm btn-icon d-none" title="<?= \V::app()->html->escape(\V::t('New conversation (for everyone who may change this workflow)')) ?>"><i class="bi bi-plus-lg"></i></button>
 	    <?php endif; ?>
-	    <button type="button" class="btn btn-sm btn-icon wfa-close" title="Close the Assistant"><i class="bi bi-x-lg"></i></button>
+	    <button type="button" class="btn btn-sm btn-icon wfa-close" title="<?= \V::app()->html->escape(\V::t('Close the Assistant')) ?>"><i class="bi bi-x-lg"></i></button>
 	</div>
 	<?php if (!$assistantOn): ?>
 	<div class="p-3 small text-muted">
-	    <?= $viewVersion ? 'You are viewing a published version: the Assistant works on the draft (Back to the draft).' : 'You may not change this workflow, so the Assistant cannot build in it.' ?>
+	    <?= $viewVersion ? \V::t('You are viewing a published version: the Assistant works on the draft (Back to the draft).') : \V::t('You may not change this workflow, so the Assistant cannot build in it.') ?>
 	</div>
 	<?php elseif (!$assistantReady): ?>
 	<div class="p-3 small text-muted">
-	    <p class="mb-2">Describe the workflow you need in your own words, and the Assistant builds its steps and connections here.</p>
-	    <p class="mb-0"><i class="bi bi-plug me-1"></i>It is not set up yet: in <?php if ($canSettings): ?><a href="<?= \V::app()->html->escape($settingsUrl) ?>">Assistant settings</a><?php else: ?>Assistant settings<?php endif; ?>, choose System, or a provider (Claude, OpenAI, Gemini, Mistral, Ollama, Lemonade, LM Studio, vLLM, LiteLLM) with your key, and a model<?= $canSettings ? '' : ' (ask who manages the account)' ?>, then reopen this workflow.</p>
+	    <p class="mb-2"><?= \V::t('Describe the workflow you need in your own words, and the Assistant builds its steps and connections here.') ?></p>
+	    <p class="mb-0"><i class="bi bi-plug me-1"></i><?= \V::t($canSettings ? 'It is not set up yet: in {:settings}, choose System, or a provider (Claude, OpenAI, Gemini, Mistral, Ollama, Lemonade, LM Studio, vLLM, LiteLLM) with your key, and a model, then reopen this workflow.' : 'It is not set up yet: in {:settings}, choose System, or a provider (Claude, OpenAI, Gemini, Mistral, Ollama, Lemonade, LM Studio, vLLM, LiteLLM) with your key, and a model (ask who manages the account), then reopen this workflow.', [ 'settings' => $canSettings ? '<a href="' . \V::app()->html->escape($settingsUrl) . '">' . \V::t('Assistant settings') . '</a>' : \V::t('Assistant settings') ]) ?></p>
 	</div>
 	<?php else: ?>
 	<div id="wf-assistant-chat" class="d-flex flex-column flex-grow-1" style="min-height: 0"></div>

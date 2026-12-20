@@ -6,18 +6,19 @@ if (!window.app)
 window.app.formatter = (function() {
     //time ago: the words for each rule of timeAgo (normal / short: 1d, ~1h, <1m...)
     const AGO = {
+	//CLD: 2026-12-21T10:00:00+02:00: in the app's language: functions of the number (plural forms: app.utils.tn); short stays as it is
 	normal: {
-	    lessThanAMinute: 'less than a minute ago',
-	    oneMinute: '1 minute ago',
-	    minutes: '{0} minutes ago',
-	    aboutOneHour: 'about 1 hour ago',
-	    hours: '{0} hours ago',
-	    aboutOneDay: '1 day ago',
-	    days: '{0} days ago',
-	    aboutOneMonth: 'about 1 month ago',
-	    months: '{0} months ago',
-	    aboutOneYear: 'about 1 year ago',
-	    years: 'over {0} years ago',
+	    lessThanAMinute: () => app.utils.t('less than a minute ago'),
+	    oneMinute: () => app.utils.t('1 minute ago'),
+	    minutes: (n) => app.utils.tn('{:n} minute ago', '{:n} minutes ago', n),
+	    aboutOneHour: () => app.utils.t('about 1 hour ago'),
+	    hours: (n) => app.utils.tn('{:n} hour ago', '{:n} hours ago', n),
+	    aboutOneDay: () => app.utils.t('1 day ago'),
+	    days: (n) => app.utils.tn('{:n} day ago', '{:n} days ago', n),
+	    aboutOneMonth: () => app.utils.t('about 1 month ago'),
+	    months: (n) => app.utils.tn('{:n} month ago', '{:n} months ago', n),
+	    aboutOneYear: () => app.utils.t('about 1 year ago'),
+	    years: (n) => app.utils.tn('over {:n} year ago', 'over {:n} years ago', n),
 	},
 	short: {
 	    lessThanAMinute: '<1m',
@@ -66,8 +67,10 @@ window.app.formatter = (function() {
 	return isNaN(d) ? null : d;
     }
 
-    const DAYS = [ 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' ];
-    const MONTHS = [ 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December' ];
+    //CLD: 2026-12-21T10:00:00+02:00: in the app's language (app.utils.t), as util\Format::date on the server; D / M and the date picker's days take their first letters
+    const DAYS = [ app.utils.t('Sunday'), app.utils.t('Monday'), app.utils.t('Tuesday'), app.utils.t('Wednesday'), app.utils.t('Thursday'), app.utils.t('Friday'), app.utils.t('Saturday') ];
+    const MONTHS = [ app.utils.t('January'), app.utils.t('February'), app.utils.t('March'), app.utils.t('April'), app.utils.t('May'), app.utils.t('June'), app.utils.t('July'),
+	app.utils.t('August'), app.utils.t('September'), app.utils.t('October'), app.utils.t('November'), app.utils.t('December') ];
 
     /**
      * Format a Date using PHP date()-style single-character tokens.
@@ -179,7 +182,8 @@ window.app.formatter = (function() {
 	return d ? formatDate(d, fmt) : '';
     }
 
-    const compactFormat = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+    //CLD: 2026-12-21T10:00:00+02:00: numbers and the short times / days in the app's language (app.utils.locale), not the browser's
+    const compactFormat = new Intl.NumberFormat(app.utils.locale, { notation: 'compact', maximumFractionDigits: 1 });
 
     return {
 	//as util\Format::bytes: 1536 -> "1.5 KB", 0 -> "0 B"; binary (1024) or decimal (1000) units, KB / MB / GB / TB / PB;
@@ -219,21 +223,21 @@ window.app.formatter = (function() {
 	//d (a Date) in a PHP date() format: formatDate above
 	formatDate: formatDate,
 
-	//a time / a day, short, in the browser's language: 14:05, 11 Nov (the Overview's chart axis, its Updated time); d: a Date, ISO 8601 text or ms; not a date -> ''
+	//a time / a day, short, in the app's language: 14:05, 11 Nov (the Overview's chart axis, its Updated time); d: a Date, ISO 8601 text or ms; not a date -> ''
 	shortTime: function(d) {
 	    d = toDate(d);
-	    return d ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+	    return d ? d.toLocaleTimeString(app.utils.locale, { hour: '2-digit', minute: '2-digit' }) : '';
 	},
 
 	shortDate: function(d) {
 	    d = toDate(d);
-	    return d ? d.toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
+	    return d ? d.toLocaleDateString(app.utils.locale, { day: 'numeric', month: 'short' }) : '';
 	},
 
-	//a number with the browser's thousands separators (1,234); signed: a + before a positive one; empty -> 0
+	//a number with the app language's thousands separators (1,234; ro: 1.234); signed: a + before a positive one; empty -> 0
 	number: function(n, signed = false) {
 	    n = Number(n || 0);
-	    return (signed && n > 0 ? '+' : '') + n.toLocaleString();
+	    return (signed && n > 0 ? '+' : '') + n.toLocaleString(app.utils.locale);
 	},
 
 	//a number, compact: 1.2K, 3.4M
@@ -265,10 +269,12 @@ window.app.formatter = (function() {
 	//an AI cost { usd, credits }: $0.0042 under a cent, else $1.25; N credit(s); both when both; about: "about $1.25" (an estimate); none -> ''
 	cost: function(cost, about = false) {
 	    const parts = [];
-	    if (cost && cost.usd !== null && cost.usd !== undefined)
-		parts.push((about ? 'about $' : '$') + Number(cost.usd).toFixed(cost.usd > 0 && cost.usd < 0.01 ? 4 : 2));
+	    if (cost && cost.usd !== null && cost.usd !== undefined) {
+		const usd = '$' + Number(cost.usd).toFixed(cost.usd > 0 && cost.usd < 0.01 ? 4 : 2);
+		parts.push(about ? app.utils.t('about {:cost}', { cost: usd }) : usd);
+	    }
 	    if (cost && cost.credits !== null && cost.credits !== undefined)
-		parts.push(cost.credits + ' credit(s)');
+		parts.push(app.utils.tn('{:n} credit', '{:n} credits', cost.credits));
 	    return parts.join(', ');
 	},
 
@@ -297,12 +303,13 @@ window.app.formatter = (function() {
 	    const now = new Date();
 	    const diff = Math.floor((now - past) / 1000);
 	    const rule = AGO_RULES.find(([ below ]) => diff < below);
+	    const words = (key, n) => typeof texts[key] === 'function' ? texts[key](n) : fill(texts[key], n);
 	    if (!rule)
-		return fill(texts.years, Math.max(now.getFullYear() - past.getFullYear(), 0));
+		return words('years', Math.max(now.getFullYear() - past.getFullYear(), 0));
 	    if (typeof rule[1] === 'string')
-		return texts[rule[1]];
+		return words(rule[1]);
 	    const [ key, n ] = rule[1](diff, past, now);
-	    return fill(texts[key], n);
+	    return words(key, n);
 	},
     };
 })();

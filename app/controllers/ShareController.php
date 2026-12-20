@@ -22,11 +22,11 @@ class ShareController extends \sys\SignedInController {
 	    $access = (string)($req->data['access'] ?? '');
 	    //what the resource itself refuses (a workflow not published)
 	    if ($resource->shareProblem() !== null)
-		$this->addToast('error', 'Not shared', $resource->shareProblem());
+		$this->addToast('error', \V::t('Not shared'), $resource->shareProblem());
 	    elseif (!$project || !isset($resource::SHARE_LEVELS[$access]))
-		$this->addToast('error', 'Not shared', 'Choose a project and a level');
+		$this->addToast('error', \V::t('Not shared'), \V::t('Choose a project and a level'));
 	    elseif ($resource->shareOf($project->_id))
-		$this->addToast('warning', 'Not shared', 'It is already shared with that project');
+		$this->addToast('warning', \V::t('Not shared'), \V::t('It is already shared with that project'));
 	    else {
 		$this->saved($resource, $project, $access, $req->data);
 		//CLD: 2026-11-28T10:00:00Z: shared now: a toast for the project's members (util\Toasts)
@@ -39,7 +39,7 @@ class ShareController extends \sys\SignedInController {
 
     public function change($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$resource = $this->resource('share');
 	$access = (string)($req->data['access'] ?? '');
 	if (isset($resource::SHARE_LEVELS[$access]))
@@ -49,7 +49,7 @@ class ShareController extends \sys\SignedInController {
 
     public function remove($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$resource = $this->resource('share');
 	$resource->removeShare($this->sharedProject($resource));
 	$this->addEvent('object::updated', [ 'object' => $resource->getObjectName(), 'oid' => (string)$resource->_id ]);
@@ -65,10 +65,10 @@ class ShareController extends \sys\SignedInController {
 	    $project = $targets[(string)($req->data['project'] ?? '')] ?? null;
 	    $problem = $resource->moveProblem() ?? ($project ? $resource->moveNameProblem($project) : 'Choose a project');
 	    if ($problem !== null) {
-		$this->addToast('error', 'Not moved', $problem);
+		$this->addToast('error', \V::t('Not moved'), $problem);
 	    } else {
 		$resource->moveTo($project);
-		$this->addToast('success', 'Moved', (string)$resource->name . ' is now in project ' . $project->name);
+		$this->addToast('success', \V::t('Moved'), \V::t('{:name} is now in project {:project}', [ 'name' => (string)$resource->name, 'project' => (string)$project->name ]));
 		//its designer is open behind the dialog and would go on saving: as a delete, away from it
 		if ($resource instanceof \models\Workflow) {
 		    $this->addEvent('sidebar::refresh');
@@ -87,7 +87,7 @@ class ShareController extends \sys\SignedInController {
     private function saved($resource, $project, $access, $data) {
 	[ $options, $error ] = $resource->shareOptions(is_array($data) ? $data : []);
 	if ($error !== null) {
-	    $this->addToast('error', 'Not saved', $error);
+	    $this->addToast('error', \V::t('Not saved'), $error);
 	    return;
 	}
 	$resource->setShare($project, $access, $options);
@@ -110,17 +110,17 @@ class ShareController extends \sys\SignedInController {
     private function resource($action) {
 	$object = (string)(\V::app()->request->query['object'] ?? '');
 	if (!in_array($object, \data\Constants::PROJECT_KINDS, true))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	$resource = \V::app()->om->findOne($object, [ '_id' => $this->getOidOrError() ]);
 	if (empty($resource))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can($action === 'move' ? $resource::MOVE_PERMS['from'] : $resource::SHARE_PERM, [ 'object' => $resource ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	if ($action === 'move')
 	    return $resource;
 	$home = \V::app()->om->findOne('Project', [ '_id' => $resource->project, 'aid' => $resource->aid ]);
 	if (empty($home) || $home->personal)
-	    \V::app()->error(400, 'A personal project cannot share');
+	    \V::app()->error(400, \V::t('A personal project cannot share'));
 	return $resource;
     }
 
@@ -137,7 +137,7 @@ class ShareController extends \sys\SignedInController {
 	$id = $this->getOidOrError('project');
 	$project = $resource->shareOf($id) ? \V::app()->om->findOne('Project', [ '_id' => $id, 'aid' => $resource->aid ]) : null;
 	if (empty($project))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	return $project;
     }
 }

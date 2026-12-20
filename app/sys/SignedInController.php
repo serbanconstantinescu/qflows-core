@@ -21,6 +21,6 @@ class SignedInController extends BaseController {
 	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
 	$this->account = \V::app()->config('rt.account');
 	if (empty($this->account->_id))
-	    \V::app()->error(403, 'No account');
+	    \V::app()->error(403, \V::t('No account'));
     }
 }

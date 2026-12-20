@@ -22,7 +22,7 @@ class ServicesController extends \sys\SignedInController {
 	if (($admin = Services::admin()) !== null)
 	    ($admin['require'])();
 	elseif (!Services::ownerSignedIn())
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
     }
 
     public function index($req, $resp) {
@@ -37,17 +37,17 @@ class ServicesController extends \sys\SignedInController {
 
     public function control($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$id = (string)($req->data['id'] ?? '');
 	$verb = (string)($req->data['verb'] ?? '');
 	$s = Services::services()[$id] ?? null;
 	if (!$s)
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	[ $ok, $message ] = Services::control($s, $verb);
 	$who = Services::adminPlugin() ? 'super-admin' : 'owner';
 	\V::app()->log->info("Services: {$verb} {$id} by {$who} " . \V::app()->user->name . ': ' . ($ok ? 'ok' : $message));
 	\models\AuditLog::record('service_' . $verb, null, "{$who}: {$verb} {$s['label']} (" . ($ok ? 'done' : 'failed: ' . mb_substr($message, 0, 200)) . ')');
-	$this->addToast($ok ? 'success' : 'error', $ok ? 'Done' : 'Failed', $message);
+	$this->addToast($ok ? 'success' : 'error', $ok ? \V::t('Done') : \V::t('Failed'), $message);
 	//back where the services are (the account settings' tab without the MultiTenant plugin)
 	\V::app()->response->redirect(Services::pageUrl());
     }

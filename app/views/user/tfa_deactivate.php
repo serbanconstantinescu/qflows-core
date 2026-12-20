@@ -1,8 +1,8 @@
 <?php
 
 $tpl = '
-<p> Enter your 2FA code</p>
-<input id="{:id}" type="text" name="code" class="form-control form-control-lg mt-2 w-50" placeholder="Enter code">
+<p> ' . \V::t('Enter your 2FA code') . '</p>
+<input id="{:id}" type="text" name="code" class="form-control form-control-lg mt-2 w-50" placeholder="' . \V::app()->html->escape(\V::t('Enter code')) . '">
 ';
 
 $body = \util\VString::insert($tpl, [
@@ -10,12 +10,12 @@ $body = \util\VString::insert($tpl, [
 ]);
 
 $footer = '
-<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-<button type="submit" class="btn btn-primary">Deactivate</button>
+<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">' . \V::t('Cancel') . '</button>
+<button type="submit" class="btn btn-primary">' . \V::t('Deactivate') . '</button>
 ';
 
 $modal = new \sys\html\Modal([
-    'title' => 'Deactivate 2FA',
+    'title' => \V::t('Deactivate 2FA'),
     'body' => $body,
     'footer' => $footer,
     'beforeContent' => \V::app()->form->create(null, [ 'action' => \V::app()->createUrl('') ]),

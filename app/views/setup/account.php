@@ -18,7 +18,7 @@ $this->pageTitle = \V::t('Setup');
 	    <?php endif; ?>
 	    <?=\V::app()->form->create($form, [ 'action' => '/setup/account' ])?>
 	    <h5 class="mb-1"><?= \V::t('First account') ?></h5>
-	    <p class="text-muted small mb-3"><?= \V::t('Its owner can invite the others. Database:') ?> <?= \V::app()->html->escape($server['mongo_db']) ?></p>
+	    <p class="text-muted small mb-3"><?php //CLD: 2026-12-20T14:00:00+02:00: whole sentences with their values ({:key}), translated whole ?><?= \V::t('Its owner can invite the others. Database: {:db}', [ 'db' => \V::app()->html->escape($server['mongo_db']) ]) ?></p>
 	    <?= \V::app()->form->field('account_name', [ 'input' => [ 'autocomplete' => 'organization', 'autofocus' => 1 ] ] + [ 'dir' => 'v', 'type' => 'text', 'label' => \V::t('Company or team') ]) ?>
 	    <div class="row g-2">
 		<div class="col-sm-6"><?= \V::app()->form->field('username', [ 'input' => [ 'autocomplete' => 'username' ] ] + [ 'dir' => 'v', 'type' => 'text', 'label' => \V::t('Username') ]) ?></div>

@@ -38,15 +38,15 @@ class KnowledgeController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$kb = \V::app()->om->findOne('KnowledgeBase', [ '_id' => $oid, 'project' => $this->project->_id ]);
 	if (empty($kb))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can($permName, [ 'object' => $kb ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	return $kb;
     }
 
     public function list($req, $resp) {
 	if (!\V::app()->user->can('KnowledgeBase::list'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	if (!empty($req->query['data'])) {
 	    $query = [ 'project' => $this->project->_id ];
@@ -73,18 +73,18 @@ class KnowledgeController extends \sys\SignedInController {
     public function create($req, $resp) {
 	$kb = \V::app()->om->create('KnowledgeBase', [ 'aid' => $this->account->_id, 'project' => $this->project->_id ]);
 	if (!\V::app()->user->can('KnowledgeBase::create', [ 'object' => $kb ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	$settings = EmbeddingSettings::of($kb->aid);
 
 	if ($req->is('post')) {
 	    $kb->assign($req->data, true);
 	    $kb->model = trim((string)$settings->model);
 	    if (!$settings->ready()) {
-		$this->addToast('danger', 'Not created', 'Set the account\'s embedding model first (Settings: Knowledge bases)');
+		$this->addToast('danger', \V::t('Not created'), \V::t('Set the account\'s embedding model first (Settings: Knowledge bases)'));
 		$this->sendEvents();
 	    }
 	    if ($kb->validates() && $kb->save()) {
-		$this->addToast('success', 'OK', 'Knowledge base created');
+		$this->addToast('success', \V::t('OK'), \V::t('Knowledge base created'));
 		$this->addEvent('object::created', [ 'object' => 'KnowledgeBase', 'oid' => (string)$kb->_id ]);
 		$this->addEvent('pjax::redirect', [ 'url' => \V::app()->createUrl('/knowledge/manage', [ 'id' => $kb->_id ]) ]);
 		$this->sendEvents();
@@ -99,7 +99,7 @@ class KnowledgeController extends \sys\SignedInController {
 	if ($req->is('post')) {
 	    $kb->assign($req->data, true);
 	    if ($kb->validates() && $kb->save()) {
-		$this->addToast('success', 'OK', 'Knowledge base saved');
+		$this->addToast('success', \V::t('OK'), \V::t('Knowledge base saved'));
 		$this->addEvent('object::updated', [ 'object' => 'KnowledgeBase', 'oid' => (string)$kb->_id ]);
 		$this->sendEvents();
 	    }
@@ -109,10 +109,10 @@ class KnowledgeController extends \sys\SignedInController {
 
     public function delete($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$kb = $this->findKb('KnowledgeBase::delete');
 	$kb->delete();
-	$this->addToast('success', 'OK', 'Knowledge base deleted');
+	$this->addToast('success', \V::t('OK'), \V::t('Knowledge base deleted'));
 	$this->addEvent('object::deleted', [ 'object' => 'KnowledgeBase', 'oid' => null ]);
 	if (!empty($req->query['ret']))
 	    $this->addEvent('pjax::redirect', [ 'url' => \V::app()->createUrl('/knowledge/list') ]);
@@ -145,10 +145,10 @@ class KnowledgeController extends \sys\SignedInController {
 
     public function add($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$kb = $this->findKb('KnowledgeBase::update');
 	if (!EmbeddingSettings::of($kb->aid)->ready())
-	    $resp->sendJSON([ 'error' => 'Set the account\'s embedding model first (Settings: Knowledge bases)' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('Set the account\'s embedding model first (Settings: Knowledge bases)') ], true, 409);
 	$data = is_array($req->data) ? $req->data : [];
 	$sources = [];
 	foreach((array)($data['files'] ?? []) as $id)
@@ -158,7 +158,7 @@ class KnowledgeController extends \sys\SignedInController {
 	if (trim((string)($data['text'] ?? '')) !== '')
 	    $sources[] = [ 'type' => 'text', 'title' => (string)($data['title'] ?? ''), 'text' => (string)$data['text'], 'key' => (string)($data['key'] ?? '') ];
 	if (!$sources)
-	    $resp->sendJSON([ 'error' => 'Nothing to add' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('Nothing to add') ], true, 400);
 	$queued = [];
 	try {
 	    foreach($sources as $s)
@@ -172,17 +172,17 @@ class KnowledgeController extends \sys\SignedInController {
     //an uploaded file: a file of the project (as the Files page's upload), then queued
     public function upload($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$kb = $this->findKb('KnowledgeBase::update');
 	if (!\V::app()->user->can('File::create'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	if (!EmbeddingSettings::of($kb->aid)->ready())
-	    $resp->sendJSON([ 'error' => 'Set the account\'s embedding model first (Settings: Knowledge bases)' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('Set the account\'s embedding model first (Settings: Knowledge bases)') ], true, 409);
 	$file = $req->files['file'] ?? null;
 	if (empty($file) || ($file['error'] ?? 1) > 0 || !is_uploaded_file($file['tmp_name']))
-	    $resp->sendJSON([ 'error' => 'The file was not uploaded' . (empty($file['error']) ? '' : " (error {$file['error']})") ], true, 400);
+	    $resp->sendJSON([ 'error' => empty($file['error']) ? \V::t('The file was not uploaded') : \V::t('The file was not uploaded (error {:code})', [ 'code' => $file['error'] ]) ], true, 400);
 	if (!\models\File::isAllowedName($file['name']))
-	    $resp->sendJSON([ 'error' => 'File type not allowed' ], true, 415);
+	    $resp->sendJSON([ 'error' => \V::t('File type not allowed') ], true, 415);
 	$fp = fopen($file['tmp_name'], 'rb');
 	try {
 	    $id = \models\File::createFromStream($file['name'], $fp, [ 'metadata' => [ 'project' => $this->project->_id, 'owner' => \V::app()->user->_id,
@@ -200,21 +200,21 @@ class KnowledgeController extends \sys\SignedInController {
 
     public function remove($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$kb = $this->findKb('KnowledgeBase::update');
 	$doc = (string)($req->query['doc'] ?? '');
 	$d = \util\Validator::rule('oid', $doc) ? \V::app()->om->findOne('KbDocument', [ '_id' => $doc, 'kb' => $kb->_id, 'aid' => $kb->aid ], [ 'arrays' => true ]) : null;
 	if (!$d)
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	$kb->removeDocument((string)$d['key']);
-	$this->addToast('success', 'OK', 'Document removed');
+	$this->addToast('success', \V::t('OK'), \V::t('Document removed'));
 	$this->addEvent('object::deleted', [ 'object' => 'KbDocument', 'oid' => $doc ]);
 	$this->sendEvents();
     }
 
     public function search($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$kb = $this->findKb('KnowledgeBase::read');
 	$data = is_array($req->data) ? $req->data : [];
 	$start = microtime(true);
@@ -228,13 +228,13 @@ class KnowledgeController extends \sys\SignedInController {
 
     public function reindex($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$kb = $this->findKb('KnowledgeBase::update');
 	try {
 	    $kb->reindex();
-	    $this->addToast('success', 'OK', 'Re-indexing: the chunks are embedded again in the background. You will be told when it is done');
+	    $this->addToast('success', \V::t('OK'), \V::t('Re-indexing: the chunks are embedded again in the background. You will be told when it is done'));
 	} catch (\ErrorException $e) {
-	    $this->addToast('danger', 'Not re-indexed', $e->getMessage());
+	    $this->addToast('danger', \V::t('Not re-indexed'), $e->getMessage());
 	}
 	$this->addEvent('object::updated', [ 'object' => 'KnowledgeBase', 'oid' => (string)$kb->_id ]);
 	$this->sendEvents();
@@ -245,7 +245,7 @@ class KnowledgeController extends \sys\SignedInController {
 
     public function settings($req, $resp) {
 	if (!\V::app()->user->can('Account::update'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	$settings = EmbeddingSettings::of($this->account->_id);
 
 	if ($req->is('post')) {
@@ -255,9 +255,9 @@ class KnowledgeController extends \sys\SignedInController {
 	    if ($before !== [ (string)$settings->provider, trim((string)$settings->url) ] && (string)($req->data['api_key'] ?? '') === '')
 		$settings->api_key = '';
 	    if ($settings->validates() && $settings->save())
-		$this->addToast('success', 'OK', 'Knowledge base settings saved');
+		$this->addToast('success', \V::t('OK'), \V::t('Knowledge base settings saved'));
 	    else
-		$this->addToast('error', 'Not saved', 'Check the settings marked in the form');
+		$this->addToast('error', \V::t('Not saved'), \V::t('Check the settings marked in the form'));
 	}
 
 	//the knowledge bases of the account indexed with another model (re-index them)
@@ -273,17 +273,17 @@ class KnowledgeController extends \sys\SignedInController {
     //saved one, but only for the saved provider and Server URL
     public function connect($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	if (!\V::app()->user->can('Account::update'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	$data = is_array($req->data) ? $req->data : [];
 	$saved = EmbeddingSettings::of($this->account->_id);
 	$provider = (string)($data['provider'] ?? '');
 	if (!array_key_exists($provider, \data\AiProviders::forEmbeddings()))
-	    $resp->sendJSON([ 'error' => 'Choose a provider' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('Choose a provider') ], true, 400);
 	$url = trim((string)($data['url'] ?? ''));
 	if ($url !== '' && !\util\Validator::rule('httpUrl', $url, 'any', [ 'query' => false ]))
-	    $resp->sendJSON([ 'error' => 'Server URL: an http:// or https:// URL, without ? or #' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('Server URL: an http:// or https:// URL, without ? or #') ], true, 400);
 	$key = (string)($data['api_key'] ?? '');
 	if ($key === '' && $provider === (string)$saved->provider && $url === trim((string)$saved->url))
 	    $key = (string)$saved->api_key;
@@ -294,7 +294,7 @@ class KnowledgeController extends \sys\SignedInController {
 	    $resp->sendJSON([ 'error' => $e->getMessage() ], true, 502);
 	}
 	if (!$models)
-	    $resp->sendJSON([ 'error' => 'Connected, but the server lists no model' ], true, 502);
+	    $resp->sendJSON([ 'error' => \V::t('Connected, but the server lists no model') ], true, 502);
 	$resp->sendJSON([ 'models' => $models ]);
     }
 }

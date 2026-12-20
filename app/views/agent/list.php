@@ -3,20 +3,21 @@
 
 //the agents the user may talk to (AgentController::list); the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
-$this->pageTitle = 'Agents';
+$this->pageTitle = \V::t('Agents');
 $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
     'expand' => (new \sys\html\BtnExpandSidebar())->render(),
     'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'Agents' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('Agents') ],
     ]]))->render(),
 ]);
 echo $header;
-echo \util\VString::insert('<div class="main-body p-4"><div class="d-flex align-items-center mb-3"><h5 class="mb-0 flex-fill">Agents</h5>{:all}</div>', [
-    'all' => \V::app()->user->can('Account::update') ? '<a class="btn btn-sm btn-outline-secondary" href="/agent/conversations"><i class="bi bi-chat-left-text me-1"></i>All conversations</a>' : '',
+echo \util\VString::insert('<div class="main-body p-4"><div class="d-flex align-items-center mb-3"><h5 class="mb-0 flex-fill">{:title}</h5>{:all}</div>', [
+    'title' => \V::t('Agents'),
+    'all' => \V::app()->user->can('Account::update') ? '<a class="btn btn-sm btn-outline-secondary" href="/agent/conversations"><i class="bi bi-chat-left-text me-1"></i>' . \V::t('All conversations') . '</a>' : '',
 ]);
 if (!$agents) {
-    echo "<div class='text-muted'>No agents for you yet. An agent is a published workflow that starts with a Chat trigger.</div></div>";
+    echo \util\VString::insert("<div class='text-muted'>{:text}</div></div>", [ 'text' => \V::t('No agents for you yet. An agent is a published workflow that starts with a Chat trigger.') ]);
     return;
 }
 $rowTpl = '

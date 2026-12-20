@@ -11,17 +11,17 @@
  */
 window.app.Overview = (function() {
 
-    const PERIODS = { '24h': '24 hours', '7d': '7 days', '30d': '30 days', '90d': '90 days' };
+    const PERIODS = { '24h': app.utils.t('24 hours'), '7d': app.utils.t('7 days'), '30d': app.utils.t('30 days'), '90d': app.utils.t('90 days') };
     //the triggers of the runs (`email`: the Email inbound trigger, `file`: the File upload trigger)
-    const TRIGGERS = { manual: 'Manual', schedule: 'Schedule', webhook: 'Webhook', imap: 'Email (IMAP)', email: 'Email (inbound)', form: 'Form', file: 'File upload' };
+    const TRIGGERS = { manual: app.utils.t('Manual'), schedule: app.utils.t('Schedule'), webhook: app.utils.t('Webhook'), imap: app.utils.t('Email (IMAP)'), email: app.utils.t('Email (inbound)'), form: app.utils.t('Form'), file: app.utils.t('File upload') };
     //state -> [ label, icon, text class ]: never color alone
     const STATES = {
-	end: [ 'Completed', 'bi-check-circle', 'text-success' ],
-	error: [ 'Error', 'bi-x-circle', 'text-danger' ],
-	run: [ 'Running', 'bi-play-circle', 'text-primary' ],
-	sleep: [ 'Waiting', 'bi-hourglass-split', 'text-warning' ],
-	cancel: [ 'Cancelled', 'bi-slash-circle', 'text-secondary' ],
-	new: [ 'New', 'bi-circle', 'text-secondary' ],
+	end: [ app.utils.t('Completed'), 'bi-check-circle', 'text-success' ],
+	error: [ app.utils.t('Error'), 'bi-x-circle', 'text-danger' ],
+	run: [ app.utils.t('Running'), 'bi-play-circle', 'text-primary' ],
+	sleep: [ app.utils.t('Waiting'), 'bi-hourglass-split', 'text-warning' ],
+	cancel: [ app.utils.t('Cancelled'), 'bi-slash-circle', 'text-secondary' ],
+	new: [ app.utils.t('New'), 'bi-circle', 'text-secondary' ],
     };
     const STORE = 'qflows.overview.period';
     //CLD: 2026-11-28T10:00:00Z: the live events (app.live): loaded again, quietly, at most once a LIVE_MIN ms, when a task of the project changes (tasks::changed), a run of it starts
@@ -99,10 +99,10 @@ window.app.Overview = (function() {
 	build() {
 	    this.root.innerHTML = `
 		<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-		    <div class="btn-group btn-group-sm ov-periods" role="group" aria-label="Period">
+		    <div class="btn-group btn-group-sm ov-periods" role="group" aria-label="${app.utils.t('Period')}">
 			${Object.keys(PERIODS).map((p) => `<button type="button" class="btn btn-outline-secondary" data-period="${p}">${app.utils.escapeHtml(p)}</button>`).join('')}
 		    </div>
-		    <button type="button" class="btn btn-sm btn-outline-secondary ov-refresh" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+		    <button type="button" class="btn btn-sm btn-outline-secondary ov-refresh" title="${app.utils.t('Refresh')}"><i class="bi bi-arrow-clockwise"></i></button>
 		    <span class="small text-muted ov-status"></span>
 		</div>
 		<div class="ov-body"></div>`;
@@ -131,13 +131,13 @@ window.app.Overview = (function() {
 	    try {
 		const res = await fetch(this.o.url + '?period=' + encodeURIComponent(this.period), { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } });
 		if (!res.ok)
-		    throw new Error('the server answered ' + res.status);
+		    throw new Error(app.utils.t('the server answered {:status}', { status: res.status }));
 		this.data = await res.json();
 		(this.data.recent || []).forEach((r) => this.seen.set(r.id, r.state));
 		this.render();
-		this.root.querySelector('.ov-status').textContent = 'Updated ' + app.formatter.shortTime(new Date());
+		this.root.querySelector('.ov-status').textContent = app.utils.t('Updated {:time}', { time: app.formatter.shortTime(new Date()) });
 	    } catch (err) {
-		this.root.querySelector('.ov-status').textContent = 'Could not load the figures (' + err.message + ')';
+		this.root.querySelector('.ov-status').textContent = app.utils.t('Could not load the figures ({:error})', { error: err.message });
 	    }
 	    body.style.opacity = '';
 	}
@@ -153,57 +153,57 @@ window.app.Overview = (function() {
 	    const body = this.root.querySelector('.ov-body');
 	    const span = PERIODS[d.period];
 	    if (!d.workflowsVisible) {
-		body.innerHTML = `<div class="row g-3">${this.tile('Open tasks', app.formatter.compact(d.tiles.tasks.open),
-		    d.tiles.tasks.overdue ? `<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>${d.tiles.tasks.overdue} overdue</span>` : 'none overdue', '/task/list')}</div>`;
+		body.innerHTML = `<div class="row g-3">${this.tile(app.utils.t('Open tasks'), app.formatter.compact(d.tiles.tasks.open),
+		    d.tiles.tasks.overdue ? `<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>${app.utils.t('{:n} overdue', { n: d.tiles.tasks.overdue })}</span>` : app.utils.t('none overdue'), '/task/list')}</div>`;
 		return;
 	    }
 	    const t = d.tiles;
 	    const delta = (now, prev) => {
 		if (!prev)
-		    return `<span class="text-muted">no runs the ${app.utils.escapeHtml(span)} before</span>`;
+		    return `<span class="text-muted">${app.utils.t('no runs the {:span} before', { span: app.utils.escapeHtml(span) })}</span>`;
 		const ch = Math.round((now - prev) / prev * 100);
-		return `<span class="text-muted"><i class="bi ${ch >= 0 ? 'bi-arrow-up-right' : 'bi-arrow-down-right'} me-1"></i>${ch >= 0 ? '+' : ''}${ch}% vs previous ${app.utils.escapeHtml(span)}</span>`;
+		return `<span class="text-muted"><i class="bi ${ch >= 0 ? 'bi-arrow-up-right' : 'bi-arrow-down-right'} me-1"></i>${app.utils.t('{:change}% vs previous {:span}', { change: (ch >= 0 ? '+' : '') + ch, span: app.utils.escapeHtml(span) })}</span>`;
 	    };
 	    const rateDelta = () => {
 		if (t.success.rate === null || t.success.previous === null)
-		    return `<span class="text-muted">${t.success.errors} errors${t.success.cancelled ? ', ' + t.success.cancelled + ' cancelled' : ''}</span>`;
+		    return `<span class="text-muted">${app.utils.tn('{:n} error', '{:n} errors', t.success.errors)}${t.success.cancelled ? ', ' + app.utils.t('{:n} cancelled', { n: t.success.cancelled }) : ''}</span>`;
 		const pp = Math.round((t.success.rate - t.success.previous) * 1000) / 10;
 		const cls = pp > 0 ? 'text-success' : (pp < 0 ? 'text-danger' : 'text-muted');
-		return `<span class="${cls}"><i class="bi ${pp >= 0 ? 'bi-arrow-up-right' : 'bi-arrow-down-right'} me-1"></i>${pp >= 0 ? '+' : ''}${pp} pts</span>`
-		    + `<span class="text-muted"> · ${t.success.errors} errors</span>`;
+		return `<span class="${cls}"><i class="bi ${pp >= 0 ? 'bi-arrow-up-right' : 'bi-arrow-down-right'} me-1"></i>${app.utils.t('{:change} pts', { change: (pp >= 0 ? '+' : '') + pp })}</span>`
+		    + `<span class="text-muted"> · ${app.utils.tn('{:n} error', '{:n} errors', t.success.errors)}</span>`;
 	    };
 	    body.innerHTML = `
 		<div class="row g-3 mb-3">
-		    ${this.tile('Executions', app.formatter.compact(t.executions.value), delta(t.executions.value, t.executions.previous))}
-		    ${this.tile('Success rate', percent(t.success.rate), rateDelta())}
-		    ${this.tile('Median run time', app.formatter.duration(t.duration.p50, '–'), `<span class="text-muted">95% within ${app.formatter.duration(t.duration.p95, '–')}</span>`)}
-		    ${this.tile('Running now', app.formatter.compact(t.running.value), `<span class="text-muted">${t.running.waiting} waiting for a person</span>`)}
-		    ${this.tile('Open tasks', app.formatter.compact(t.tasks.open), t.tasks.overdue ? `<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>${t.tasks.overdue} overdue</span>` : '<span class="text-muted">none overdue</span>', '/task/list')}
+		    ${this.tile(app.utils.t('Executions'), app.formatter.compact(t.executions.value), delta(t.executions.value, t.executions.previous))}
+		    ${this.tile(app.utils.t('Success rate'), percent(t.success.rate), rateDelta())}
+		    ${this.tile(app.utils.t('Median run time'), app.formatter.duration(t.duration.p50, '–'), `<span class="text-muted">${app.utils.t('95% within {:time}', { time: app.formatter.duration(t.duration.p95, '–') })}</span>`)}
+		    ${this.tile(app.utils.t('Running now'), app.formatter.compact(t.running.value), `<span class="text-muted">${app.utils.t('{:n} waiting for a person', { n: t.running.waiting })}</span>`)}
+		    ${this.tile(app.utils.t('Open tasks'), app.formatter.compact(t.tasks.open), t.tasks.overdue ? `<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>${app.utils.t('{:n} overdue', { n: t.tasks.overdue })}</span>` : `<span class="text-muted">${app.utils.t('none overdue')}</span>`, '/task/list')}
 		</div>
 		<div class="card bg-body mb-3"><div class="card-body">
-		    <h6 class="mb-0">Executions over time</h6>
-		    <div class="small text-muted mb-2">Per ${d.step === 3600 ? 'hour' : 'day'}, last ${app.utils.escapeHtml(span)}</div>
-		    <div class="ov-chart" style="height: 240px"><canvas class="ov-timeline" role="img" aria-label="Executions over time, completed and error"></canvas></div>
+		    <h6 class="mb-0">${app.utils.t('Executions over time')}</h6>
+		    <div class="small text-muted mb-2">${d.step === 3600 ? app.utils.t('Per hour, last {:span}', { span: app.utils.escapeHtml(span) }) : app.utils.t('Per day, last {:span}', { span: app.utils.escapeHtml(span) })}</div>
+		    <div class="ov-chart" style="height: 240px"><canvas class="ov-timeline" role="img" aria-label="${app.utils.t('Executions over time, completed and error')}"></canvas></div>
 		</div></div>
 		<div class="row g-3 mb-3">
 		    <div class="col-12 col-lg-5"><div class="card bg-body h-100"><div class="card-body">
-			<h6 class="mb-0">By trigger</h6>
-			<div class="small text-muted mb-2">What started the executions</div>
-			<div class="ov-chart" style="height: ${Math.max(120, d.triggers.length * 36 + 40)}px"><canvas class="ov-triggers" role="img" aria-label="Executions by trigger"></canvas></div>
+			<h6 class="mb-0">${app.utils.t('By trigger')}</h6>
+			<div class="small text-muted mb-2">${app.utils.t('What started the executions')}</div>
+			<div class="ov-chart" style="height: ${Math.max(120, d.triggers.length * 36 + 40)}px"><canvas class="ov-triggers" role="img" aria-label="${app.utils.t('Executions by trigger')}"></canvas></div>
 		    </div></div></div>
 		    <div class="col-12 col-lg-7"><div class="card bg-body h-100"><div class="card-body">
-			<h6 class="mb-0">Run time by workflow</h6>
-			<div class="small text-muted mb-2">Each bar spans the median to the 95th percentile of the completed runs</div>
-			<div class="ov-chart" style="height: ${Math.max(120, d.workflows.filter((w) => w.p50 !== null).length * 36 + 40)}px"><canvas class="ov-runtime" role="img" aria-label="Run time by workflow"></canvas></div>
+			<h6 class="mb-0">${app.utils.t('Run time by workflow')}</h6>
+			<div class="small text-muted mb-2">${app.utils.t('Each bar spans the median to the 95th percentile of the completed runs')}</div>
+			<div class="ov-chart" style="height: ${Math.max(120, d.workflows.filter((w) => w.p50 !== null).length * 36 + 40)}px"><canvas class="ov-runtime" role="img" aria-label="${app.utils.t('Run time by workflow')}"></canvas></div>
 		    </div></div></div>
 		</div>
 		<div class="card bg-body mb-3"><div class="card-body">
-		    <h6 class="mb-2">Workflows</h6>
+		    <h6 class="mb-2">${app.utils.t('Workflows')}</h6>
 		    <div class="table-responsive ov-workflows"></div>
 		</div></div>
 		<div class="ov-problems"></div>
 		<div class="card bg-body mb-3"><div class="card-body">
-		    <h6 class="mb-2">Recent executions</h6>
+		    <h6 class="mb-2">${app.utils.t('Recent executions')}</h6>
 		    <div class="table-responsive ov-recent"></div>
 		</div></div>`;
 	    this.timeline();
@@ -244,7 +244,7 @@ window.app.Overview = (function() {
 	    const canvas = this.root.querySelector('.ov-timeline');
 	    const total = d.series.completed.reduce((a, b) => a + b, 0) + d.series.error.reduce((a, b) => a + b, 0);
 	    if (!total)
-		return this.empty(canvas, 'No executions in this period');
+		return this.empty(canvas, app.utils.t('No executions in this period'));
 	    const labels = d.buckets.map((ms) => d.step === 3600
 		? app.formatter.shortTime(ms)
 		: app.formatter.shortDate(ms));
@@ -256,7 +256,7 @@ window.app.Overview = (function() {
 		footer: (items) => {
 		    const i = items[0].dataIndex;
 		    const cancelled = d.series.cancelled[i];
-		    return 'Total ' + (d.series.completed[i] + d.series.error[i] + cancelled) + (cancelled ? ' (' + cancelled + ' cancelled)' : '');
+		    return app.utils.t('Total {:n}', { n: d.series.completed[i] + d.series.error[i] + cancelled }) + (cancelled ? ' (' + app.utils.t('{:n} cancelled', { n: cancelled }) + ')' : '');
 		},
 	    };
 	    opts.scales.x.stacked = true;
@@ -274,8 +274,8 @@ window.app.Overview = (function() {
 		data: {
 		    labels: labels,
 		    datasets: [
-			{ label: 'Completed', data: d.series.completed, backgroundColor: this.color('completed'), maxBarThickness: 24, borderSkipped: false, borderRadius: top('completed') },
-			{ label: 'Error', data: d.series.error, backgroundColor: this.color('error'), maxBarThickness: 24, borderSkipped: false, borderRadius: top('error'),
+			{ label: app.utils.t('Completed'), data: d.series.completed, backgroundColor: this.color('completed'), maxBarThickness: 24, borderSkipped: false, borderRadius: top('completed') },
+			{ label: app.utils.t('Error'), data: d.series.error, backgroundColor: this.color('error'), maxBarThickness: 24, borderSkipped: false, borderRadius: top('error'),
 			    borderColor: surface, borderWidth: (ctx) => ({ bottom: d.series.completed[ctx.dataIndex] ? 2 : 0, top: 0, left: 0, right: 0 }) },
 		    ],
 		},
@@ -287,18 +287,18 @@ window.app.Overview = (function() {
 	    const d = this.data;
 	    const canvas = this.root.querySelector('.ov-triggers');
 	    if (!d.triggers.length)
-		return this.empty(canvas, 'No executions in this period');
+		return this.empty(canvas, app.utils.t('No executions in this period'));
 	    const opts = this.base();
 	    opts.indexAxis = 'y';
 	    opts.scales.x = { grid: { color: this.color('grid'), lineWidth: 1 }, border: { display: false }, beginAtZero: true, ticks: { color: this.color('muted'), precision: 0 } };
 	    opts.scales.y = { grid: { display: false }, border: { color: this.color('grid') }, ticks: { color: this.color('text') } };
 	    opts.plugins.tooltip.displayColors = false;
-	    opts.plugins.tooltip.callbacks = { label: (item) => item.raw + ' executions' };
+	    opts.plugins.tooltip.callbacks = { label: (item) => app.utils.tn('{:n} execution', '{:n} executions', item.raw) };
 	    this.charts.push(new window.Chart(canvas, {
 		type: 'bar',
 		data: {
 		    labels: d.triggers.map((x) => TRIGGERS[x.trigger] || x.trigger),
-		    datasets: [ { label: 'Executions', data: d.triggers.map((x) => x.count), backgroundColor: this.color('completed'), maxBarThickness: 24, borderRadius: 4, borderSkipped: 'start' } ],
+		    datasets: [ { label: app.utils.t('Executions'), data: d.triggers.map((x) => x.count), backgroundColor: this.color('completed'), maxBarThickness: 24, borderRadius: 4, borderSkipped: 'start' } ],
 		},
 		options: opts,
 	    }));
@@ -308,18 +308,18 @@ window.app.Overview = (function() {
 	    const rows = this.data.workflows.filter((w) => w.p50 !== null);
 	    const canvas = this.root.querySelector('.ov-runtime');
 	    if (!rows.length)
-		return this.empty(canvas, 'No completed runs in this period');
+		return this.empty(canvas, app.utils.t('No completed runs in this period'));
 	    const opts = this.base();
 	    opts.indexAxis = 'y';
 	    opts.scales.x = { grid: { color: this.color('grid'), lineWidth: 1 }, border: { display: false }, beginAtZero: true, ticks: { color: this.color('muted'), callback: (v) => app.formatter.duration(v, '–') } };
 	    opts.scales.y = { grid: { display: false }, border: { color: this.color('grid') }, ticks: { color: this.color('text') } };
 	    opts.plugins.tooltip.displayColors = false;
-	    opts.plugins.tooltip.callbacks = { label: (item) => 'median ' + app.formatter.duration(rows[item.dataIndex].p50, '–') + ' · 95% within ' + app.formatter.duration(rows[item.dataIndex].p95, '–') };
+	    opts.plugins.tooltip.callbacks = { label: (item) => app.utils.t('median {:time}', { time: app.formatter.duration(rows[item.dataIndex].p50, '–') }) + ' · ' + app.utils.t('95% within {:time}', { time: app.formatter.duration(rows[item.dataIndex].p95, '–') }) };
 	    this.charts.push(new window.Chart(canvas, {
 		type: 'bar',
 		data: {
 		    labels: rows.map((w) => w.name),
-		    datasets: [ { label: 'Run time', data: rows.map((w) => [ w.p50, w.p95 ]), backgroundColor: this.color('completed'), maxBarThickness: 16, borderRadius: 4, borderSkipped: false, minBarLength: 6 } ],
+		    datasets: [ { label: app.utils.t('Run time'), data: rows.map((w) => [ w.p50, w.p95 ]), backgroundColor: this.color('completed'), maxBarThickness: 16, borderRadius: 4, borderSkipped: false, minBarLength: 6 } ],
 		},
 		options: opts,
 	    }));
@@ -327,11 +327,11 @@ window.app.Overview = (function() {
 
 	workflows() {
 	    const el = this.root.querySelector('.ov-workflows');
-	    const cols = [ [ 'name', 'Workflow' ], [ 'runs', 'Runs' ], [ 'success', 'Success' ], [ 'p50', 'Median time' ], [ 'last', 'Last run' ] ];
+	    const cols = [ [ 'name', app.utils.t('Workflow') ], [ 'runs', app.utils.t('Runs') ], [ 'success', app.utils.t('Success') ], [ 'p50', app.utils.t('Median time') ], [ 'last', app.utils.t('Last run') ] ];
 	    const value = (w, k) => k === 'last' ? (w.last ? w.last.at : '') : (k === 'name' ? w.name.toLowerCase() : (w[k] ?? -1));
 	    const rows = this.data.workflows.slice().sort((a, b) => (value(a, this.sort.key) > value(b, this.sort.key) ? 1 : (value(a, this.sort.key) < value(b, this.sort.key) ? -1 : 0)) * this.sort.dir);
 	    if (!rows.length) {
-		el.innerHTML = '<div class="text-muted small">No workflows</div>';
+		el.innerHTML = `<div class="text-muted small">${app.utils.t('No workflows')}</div>`;
 		return;
 	    }
 	    el.innerHTML = `<table class="table table-sm table-hover align-middle mb-0">
@@ -342,7 +342,7 @@ window.app.Overview = (function() {
 		    <td class="text-end text-nowrap ov-num">${sparkline(w.spark)} <span class="ms-1">${w.runs}</span></td>
 		    <td class="text-end ov-num">${w.success !== null && w.success < 0.9 ? `<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>${percent(w.success)}</span>` : percent(w.success)}</td>
 		    <td class="text-end ov-num">${app.formatter.duration(w.p50, '–')}</td>
-		    <td class="text-end text-nowrap">${w.last ? window.app.formatter.timeAgoHtml(w.last.at, false) + ' · ' + stateBadge(w.last.state) : '<span class="text-muted">never</span>'}</td>
+		    <td class="text-end text-nowrap">${w.last ? window.app.formatter.timeAgoHtml(w.last.at, false) + ' · ' + stateBadge(w.last.state) : `<span class="text-muted">${app.utils.t('never')}</span>`}</td>
 		</tr>`).join('')}</tbody></table>`;
 	    el.querySelectorAll('[data-sort]').forEach((th) => th.addEventListener('click', () => {
 		const k = th.dataset.sort;
@@ -363,25 +363,25 @@ window.app.Overview = (function() {
 	    const stuck = (s) => {
 		const since = s.since ? window.app.formatter.timeAgoHtml(s.since, false) : '';
 		if (s.kind === 'task')
-		    return `<a href="/task/${app.utils.escapeHtml(s.task)}" class="text-reset"><i class="bi bi-person-check me-1 text-warning"></i>Task "${app.utils.escapeHtml(s.title)}" overdue</a> <span class="text-muted">· ${app.utils.escapeHtml(s.workflow)} · due ${since}</span>`;
+		    return `<a href="/task/${app.utils.escapeHtml(s.task)}" class="text-reset"><i class="bi bi-person-check me-1 text-warning"></i>${app.utils.t('Task "{:title}" overdue', { title: app.utils.escapeHtml(s.title) })}</a> <span class="text-muted">· ${app.utils.escapeHtml(s.workflow)} · ${app.utils.t('due {:date}', { date: since })}</span>`;
 		//Kill (when the user may change the workflow; asks Yes / No first, see kill())
 		if (s.kind === 'running')
-		    return `<div class="d-flex align-items-center gap-2"><span><i class="bi bi-play-circle me-1 text-warning"></i>Still running, started ${since} <span class="text-muted">· ${app.utils.escapeHtml(s.workflow)}</span></span>`
-			+ (s.canKill ? `<span class="ms-auto text-nowrap ov-kill" data-wf="${app.utils.escapeHtml(s.wf)}" data-id="${app.utils.escapeHtml(s.id)}"><button type="button" class="btn btn-sm btn-outline-danger py-0 ov-kill-ask" title="Stop this execution"><i class="bi bi-stop-circle me-1"></i>Kill</button></span>` : '')
+		    return `<div class="d-flex align-items-center gap-2"><span><i class="bi bi-play-circle me-1 text-warning"></i>${app.utils.t('Still running, started {:since}', { since })} <span class="text-muted">· ${app.utils.escapeHtml(s.workflow)}</span></span>`
+			+ (s.canKill ? `<span class="ms-auto text-nowrap ov-kill" data-wf="${app.utils.escapeHtml(s.wf)}" data-id="${app.utils.escapeHtml(s.id)}"><button type="button" class="btn btn-sm btn-outline-danger py-0 ov-kill-ask" title="${app.utils.t('Stop this execution')}"><i class="bi bi-stop-circle me-1"></i>${app.utils.t('Kill')}</button></span>` : '')
 			+ `</div>`;
-		return `<i class="bi bi-alarm me-1 text-warning"></i>Should have resumed ${since} <span class="text-muted">· ${app.utils.escapeHtml(s.workflow)}</span>`;
+		return `<i class="bi bi-alarm me-1 text-warning"></i>${app.utils.t('Should have resumed {:since}', { since })} <span class="text-muted">· ${app.utils.escapeHtml(s.workflow)}</span>`;
 	    };
 	    el.innerHTML = `<div class="row g-3 mb-3">
 		${d.failing.length ? `<div class="col-12 col-lg-7"><div class="card bg-body h-100"><div class="card-body">
-		    <h6 class="mb-0"><i class="bi bi-x-octagon text-danger me-1"></i>Failing steps</h6>
-		    <div class="small text-muted mb-2">The steps where executions failed, most often first</div>
-		    <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Step</th><th class="text-end">Failures</th><th>Last error</th></tr></thead><tbody>
+		    <h6 class="mb-0"><i class="bi bi-x-octagon text-danger me-1"></i>${app.utils.t('Failing steps')}</h6>
+		    <div class="small text-muted mb-2">${app.utils.t('The steps where executions failed, most often first')}</div>
+		    <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>${app.utils.t('Step')}</th><th class="text-end">${app.utils.t('Failures')}</th><th>${app.utils.t('Last error')}</th></tr></thead><tbody>
 		    ${d.failing.map((f) => `<tr><td><a href="/workflow/index?id=${app.utils.escapeHtml(f.wf)}" class="text-reset">${app.utils.escapeHtml(f.step)}</a><div class="small text-muted">${app.utils.escapeHtml(f.workflow)}</div></td>
 			<td class="text-end ov-num">${f.count}</td><td class="small"><span class="text-danger">${app.utils.escapeHtml(f.error)}</span><div class="text-muted">${window.app.formatter.timeAgoHtml(f.at, false)}</div></td></tr>`).join('')}
 		    </tbody></table></div></div></div></div>` : ''}
 		${d.stuck.length ? `<div class="col-12 col-lg-${d.failing.length ? 5 : 12}"><div class="card bg-body h-100"><div class="card-body">
-		    <h6 class="mb-0"><i class="bi bi-exclamation-triangle text-warning me-1"></i>Needs attention</h6>
-		    <div class="small text-muted mb-2">Long runs, late wake-ups and overdue tasks</div>
+		    <h6 class="mb-0"><i class="bi bi-exclamation-triangle text-warning me-1"></i>${app.utils.t('Needs attention')}</h6>
+		    <div class="small text-muted mb-2">${app.utils.t('Long runs, late wake-ups and overdue tasks')}</div>
 		    <ul class="list-unstyled mb-0 small">${d.stuck.map((s) => `<li class="py-1 border-bottom">${stuck(s)}</li>`).join('')}</ul>
 		</div></div></div>` : ''}
 	    </div>`;
@@ -391,7 +391,7 @@ window.app.Overview = (function() {
 	//Kill becomes `Kill? Yes / No`; Yes kills the execution (WorkflowController::execution_kill) and reloads the figures
 	killButton(box) {
 	    const ask = () => {
-		box.innerHTML = `<span class="me-1">Kill it?</span><button type="button" class="btn btn-sm btn-danger py-0 ov-kill-yes">Yes</button> <button type="button" class="btn btn-sm btn-outline-secondary py-0 ov-kill-no">No</button>`;
+		box.innerHTML = `<span class="me-1">${app.utils.t('Kill it?')}</span><button type="button" class="btn btn-sm btn-danger py-0 ov-kill-yes">${app.utils.t('Yes')}</button> <button type="button" class="btn btn-sm btn-outline-secondary py-0 ov-kill-no">${app.utils.t('No')}</button>`;
 		box.querySelector('.ov-kill-yes').addEventListener('click', () => this.kill(box));
 		box.querySelector('.ov-kill-no').addEventListener('click', () => this.problems());
 		box.querySelector('.ov-kill-yes').focus();
@@ -404,9 +404,9 @@ window.app.Overview = (function() {
 	    try {
 		const url = '/workflow/execution_kill?id=' + encodeURIComponent(box.dataset.wf) + '&execution=' + encodeURIComponent(box.dataset.id);
 		await app.utils.post(url);
-		app.utils.toastText('success', 'Killed', 'The execution was stopped');
+		app.utils.toastText('success', app.utils.t('Killed'), app.utils.t('The execution was stopped'));
 	    } catch (err) {
-		app.utils.toastText('error', 'Not killed', err.message);
+		app.utils.toastText('error', app.utils.t('Not killed'), err.message);
 	    }
 	    this.load();
 	}
@@ -415,11 +415,11 @@ window.app.Overview = (function() {
 	    const el = this.root.querySelector('.ov-recent');
 	    const rows = this.data.recent;
 	    if (!rows.length) {
-		el.innerHTML = '<div class="text-muted small">No executions yet</div>';
+		el.innerHTML = `<div class="text-muted small">${app.utils.t('No executions yet')}</div>`;
 		return;
 	    }
 	    el.innerHTML = `<table class="table table-sm table-hover align-middle mb-0">
-		<thead><tr><th>Workflow</th><th>Trigger</th><th>State</th><th class="text-end">Run time</th><th class="text-end">Started</th></tr></thead>
+		<thead><tr><th>${app.utils.t('Workflow')}</th><th>${app.utils.t('Trigger')}</th><th>${app.utils.t('State')}</th><th class="text-end">${app.utils.t('Run time')}</th><th class="text-end">${app.utils.t('Started')}</th></tr></thead>
 		<tbody>${rows.map((r) => `<tr role="button" data-href="/workflow/index?id=${app.utils.escapeHtml(r.wf)}">
 		    <td>${app.utils.escapeHtml(r.workflow)}</td><td>${app.utils.escapeHtml(TRIGGERS[r.trigger] || r.trigger)}</td><td>${stateBadge(r.state)}</td>
 		    <td class="text-end ov-num">${app.formatter.duration(r.duration, '–')}</td><td class="text-end text-nowrap">${window.app.formatter.timeAgoHtml(r.at, false)}</td>

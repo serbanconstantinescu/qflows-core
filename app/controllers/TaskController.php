@@ -36,8 +36,8 @@ class TaskController extends \sys\SignedInController {
 	$task = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne('WfTask', [ '_id' => $id, 'aid' => $this->account->_id ]) : null;
 	if (!$task || !$task->isFor(\V::app()->user)) {
 	    if ($post)
-		$resp->sendJSON([ 'ok' => false, 'error' => 'This task does not exist, or it is not yours.' ], true, 404);
-	    \V::app()->error(404, 'This task does not exist, or it is not yours.');
+		$resp->sendJSON([ 'ok' => false, 'error' => \V::t('This task does not exist, or it is not yours.') ], true, 404);
+	    \V::app()->error(404, \V::t('This task does not exist, or it is not yours.'));
 	}
 	$expired = $task->due_at instanceof \MongoDB\BSON\UTCDateTime && (int)(string)$task->due_at <= (int)(microtime(true) * 1000);
 	if (!$post) {
@@ -50,11 +50,11 @@ class TaskController extends \sys\SignedInController {
 	$form = \util\SmartForm::normalize($task->form ?? []);
 	[ $answers, $errors ] = \util\SmartForm::answers($form, is_array($req->data['answers'] ?? null) ? $req->data['answers'] : []);
 	if ($errors)
-	    $resp->sendJSON([ 'ok' => false, 'error' => 'Some fields need attention.', 'errors' => $errors ], true, 422);
+	    $resp->sendJSON([ 'ok' => false, 'error' => \V::t('Some fields need attention.'), 'errors' => $errors ], true, 422);
 
 	//only one person completes it
 	if (\V::app()->om->updateMany('WfTask', [ '_id' => $task->_id, 'state' => 'open' ], [ '$set' => [ 'state' => 'done' ] ]) < 1)
-	    $resp->sendJSON([ 'ok' => false, 'error' => 'This task was already completed.' ], true, 409);
+	    $resp->sendJSON([ 'ok' => false, 'error' => \V::t('This task was already completed.') ], true, 409);
 	$task = \V::app()->om->findById('WfTask', (string)$task->_id);
 	$task->answers = $answers;
 	$task->completed_by = \V::app()->user->_id;
@@ -76,6 +76,6 @@ class TaskController extends \sys\SignedInController {
 	if ($chat && !empty($chat[0]['user']))
 	    \util\Daemon::push('chat::changed', [ 'aid' => $chat[0]['aid'], 'user' => $chat[0]['user'] ], [ 'conversation' => (string)$chat[0]['_id'] ]);
 
-	$resp->sendJSON([ 'ok' => true, 'message' => 'Done, thank you.' ]);
+	$resp->sendJSON([ 'ok' => true, 'message' => \V::t('Done, thank you.') ]);
     }
 }

@@ -20,8 +20,8 @@ foreach($conversations as $c) {
 $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
     'expand' => (new \sys\html\BtnExpandSidebar())->render(),
     'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'Agents', 'href' => '/agent/list' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('Agents'), 'href' => '/agent/list' ],
 	[ 'label' => \V::app()->html->escape($title) ],
     ]]))->render(),
 ]);
@@ -31,7 +31,7 @@ $tpl = '
     <div class="d-flex align-items-center mb-2"><h5 class="mb-0 flex-fill">{:title}</h5></div>
     <div class="row g-3 flex-fill min-height-0">
 	<div class="col-md-3 d-none d-md-flex flex-column h-100 min-height-0">
-	    <a class="btn btn-sm btn-outline-primary mb-2" href="/agent/{:token}"><i class="bi bi-plus-lg me-1"></i>New conversation</a>
+	    <a class="btn btn-sm btn-outline-primary mb-2" href="/agent/{:token}"><i class="bi bi-plus-lg me-1"></i>' . \V::t('New conversation') . '</a>
 	    <div id="{:id}-list" class="list-group overflow-y-auto">{:rows}</div>
 	</div>
 	<div class="col-md-9 d-flex flex-column h-100 min-height-0">

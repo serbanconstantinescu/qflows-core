@@ -145,9 +145,23 @@ class Format {
     }
 
     //CLD: 2026-12-04T12:00:00+02:00: -> "2026-10-24": $format, else the signed-in user's account's (sys\Boot: rt.account), else (the daemon, commands) the app's
+    //CLD: 2026-12-21T10:00:00+02:00: the day and month names (D l M F) in the language in use, as app.formatter in the browser (D, M: the first 3 letters)
     public static function date($d, ?string $format = null): string {
 	$t = self::toDateTime($d);
-	return $t ? $t->format($format ?? \V::app()->config('rt.account')?->date_format ?? \V::app()->config('app.format.date')) : '';
+	if (!$t)
+	    return '';
+	$format ??= \V::app()->config('rt.account')?->date_format ?? \V::app()->config('app.format.date');
+	if (\V::app()->translate->lang === \sys\Translate::DEFAULT || !preg_match('/(?<!\\\\)[DlMF]/', $format))
+	    return $t->format($format);
+	$names = [ 'Sunday' => \V::t('Sunday'), 'Monday' => \V::t('Monday'), 'Tuesday' => \V::t('Tuesday'), 'Wednesday' => \V::t('Wednesday'),
+	    'Thursday' => \V::t('Thursday'), 'Friday' => \V::t('Friday'), 'Saturday' => \V::t('Saturday'), 'January' => \V::t('January'),
+	    'February' => \V::t('February'), 'March' => \V::t('March'), 'April' => \V::t('April'), 'May' => \V::t('May'), 'June' => \V::t('June'),
+	    'July' => \V::t('July'), 'August' => \V::t('August'), 'September' => \V::t('September'), 'October' => \V::t('October'),
+	    'November' => \V::t('November'), 'December' => \V::t('December') ];
+	foreach($names as $en => $tr)
+	    $names[substr($en, 0, 3)] = mb_substr($tr, 0, 3);
+	//whole words only: the names the format put there
+	return preg_replace_callback('/\b(' . implode('|', array_keys($names)) . ')\b/', fn($m) => $names[$m[1]], $t->format($format));
     }
 
     //-> "2026-10-24 14:05:00" (as date(), with the datetime format)
@@ -170,25 +184,31 @@ class Format {
 	if ($maxDays !== null && $days > $maxDays)
 	    return self::datetime($t, $format);
 
+	//CLD: 2026-12-21T10:00:00+02:00: in the language in use (whole texts by direction: Romanian says "acum 5 minute" / "peste 5 minute")
 	if ($s < 45)
-	    return 'just now';
+	    return \V::t('just now');
 	if ($s < 90)
-	    $text = '1 minute';
-	elseif ($s < 45 * 60)
-	    $text = round($s / 60) . ' minutes';
-	elseif ($s < 90 * 60)
-	    $text = 'about 1 hour';
-	elseif ($s < 24 * 3600 && ($days === 0 || $s < 6 * 3600))
-	    $text = min(23, round($s / 3600)) . ' hours';
-	elseif ($days <= 1)
-	    return $future ? 'tomorrow' : 'yesterday';
-	elseif ($days < 30)
-	    $text = $days . ' days';
-	elseif ($days < 365)
-	    $text = self::plural(max(1, min(11, round($days / 30))), 'month');
-	else
-	    $text = self::plural(intdiv($days, 365), 'year');
-	return $future ? "in {$text}" : "{$text} ago";
+	    return $future ? \V::tn('in {:n} minute', 'in {:n} minutes', 1) : \V::tn('{:n} minute ago', '{:n} minutes ago', 1);
+	if ($s < 45 * 60) {
+	    $n = (int)round($s / 60);
+	    return $future ? \V::tn('in {:n} minute', 'in {:n} minutes', $n) : \V::tn('{:n} minute ago', '{:n} minutes ago', $n);
+	}
+	if ($s < 90 * 60)
+	    return $future ? \V::t('in about 1 hour') : \V::t('about 1 hour ago');
+	if ($s < 24 * 3600 && ($days === 0 || $s < 6 * 3600)) {
+	    $n = (int)min(23, round($s / 3600));
+	    return $future ? \V::tn('in {:n} hour', 'in {:n} hours', $n) : \V::tn('{:n} hour ago', '{:n} hours ago', $n);
+	}
+	if ($days <= 1)
+	    return $future ? \V::t('tomorrow') : \V::t('yesterday');
+	if ($days < 30)
+	    return $future ? \V::tn('in {:n} day', 'in {:n} days', $days) : \V::tn('{:n} day ago', '{:n} days ago', $days);
+	if ($days < 365) {
+	    $n = (int)max(1, min(11, round($days / 30)));
+	    return $future ? \V::tn('in {:n} month', 'in {:n} months', $n) : \V::tn('{:n} month ago', '{:n} months ago', $n);
+	}
+	$n = intdiv($days, 365);
+	return $future ? \V::tn('in {:n} year', 'in {:n} years', $n) : \V::tn('{:n} year ago', '{:n} years ago', $n);
     }
 
     //<time datetime="ISO 8601" title="the datetime">timeago()</time>; '' when not a date

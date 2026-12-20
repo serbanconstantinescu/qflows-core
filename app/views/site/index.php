@@ -1,5 +1,5 @@
 <?php
-$this->pageTitle = 'Overview';
+$this->pageTitle = \V::t('Overview');
 
 //the placeholder figures ($dashboardCfg, all 0) are replaced by the dashboard (app.Overview, SiteController::overview)
 \V::app()->cs->addPageScript("new app.Overview(document.getElementById('qflows-overview'), { url: '/site/overview' });");
@@ -7,14 +7,14 @@ $this->pageTitle = 'Overview';
 
 <div class="main-header py-2 px-3">
     <?php //shown when the sidebar is kept collapsed (User prefs sidebar_collapsed) ?>
-    <a href="#" class="btn-expand-sidebar<?= empty(\V::app()->var('rt.prefs')['sidebar_collapsed']) ? ' d-none' : '' ?>" title="Expand sidebar">
+    <a href="#" class="btn-expand-sidebar<?= empty(\V::app()->var('rt.prefs')['sidebar_collapsed']) ? ' d-none' : '' ?>" title="<?= \V::app()->html->escape(\V::t('Expand sidebar')) ?>">
 	<i class="bi bi-layout-sidebar-inset"></i>
     </a>
 
     <!-- breadcrumbs -->
-    <nav aria-label="breadcrumb">
+    <nav aria-label="<?= \V::app()->html->escape(\V::t('breadcrumb')) ?>">
 	<ol class="breadcrumb mb-0">
-	    <li class="breadcrumb-item active" aria-current="page">Project Home</li>
+	    <li class="breadcrumb-item active" aria-current="page"><?= \V::t('Project Home') ?></li>
 	</ol>
     </nav>
     <div class="spacer"></div>
@@ -25,9 +25,9 @@ $this->pageTitle = 'Overview';
     <!-- page header -->
     <div class="d-flex align-items-center w-100 align-items-top mb-3">
 	<div>
-	    <h5>Overview</h5>
+	    <h5><?= \V::t('Overview') ?></h5>
 	    <?php //how the project's workflows run ?>
-	    <span class="text-muted">How this project's workflows run</span>
+	    <span class="text-muted"><?= \V::t('How this project\'s workflows run') ?></span>
 	</div>
 	<div class="flex-fill"></div>
     </div>

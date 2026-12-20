@@ -32,7 +32,7 @@ class BaseController extends \sys\BaseObject {
 
 	//constant-time, type-strict comparison in CSRF::validate
 	if (!\V::app()->csrf->validate($csrf_token))
-	    \V::app()->error(401, 'Unable to validate your request');
+	    \V::app()->error(401, \V::t('Unable to validate your request'));
     }
 
     public function run() {
@@ -119,7 +119,7 @@ class BaseController extends \sys\BaseObject {
 	$crt = \V::app()->user->crtProject ?? null;
 	$project = empty($crt) ? null : \V::app()->om->findOne('Project', [ '_id' => $crt, 'aid' => \V::app()->config('rt.account')->_id ?? null ]);
 	if (empty($project))
-	    \V::app()->error(404, 'No current project');
+	    \V::app()->error(404, \V::t('No current project'));
 	return $project;
     }
 
@@ -137,7 +137,7 @@ class BaseController extends \sys\BaseObject {
     protected function getAlphanumericParam($key, $default = null) {
 	$value = \V::app()->request->query[$key] ?? $default;
 	if (!empty($value) && !\util\Validator::rule('alphanumeric', $value))
-	    \V::app()->error(400, 'malformed request: not alphanumeric');
+	    \V::app()->error(400, \V::t('malformed request: not alphanumeric'));
 
 	return (string)$value;
     }
@@ -145,7 +145,7 @@ class BaseController extends \sys\BaseObject {
     protected function getOidParam($key, $default = null) {
 	$value = \V::app()->request->query[$key] ?? $default;
 	if (!empty($value) && !\util\Validator::rule('oid', $value))
-	    \V::app()->error(400, 'malformed request: not oid');
+	    \V::app()->error(400, \V::t('malformed request: not oid'));
 
 	return (string)$value;
     }

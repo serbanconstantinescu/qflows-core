@@ -5,7 +5,7 @@ $when = \util\Format::datetime($entry->created_at);
 
 //a logged value (models\AuditLog::valueText: text as is, other values as JSON), or empty
 $valueTpl = '<span style="white-space: pre-wrap; word-break: break-word">{:v}</span>';
-$emptyHtml = "<span class='text-muted'>empty</span>";
+$emptyHtml = "<span class='text-muted'>" . \V::t('empty') . "</span>";
 
 //an execution log entry shows what acted (source, workflow, execution, step, who clicked Run) instead of the user / IP / browser
 $isExec = $entry instanceof \models\ExecutionLog;
@@ -70,7 +70,7 @@ foreach($changes as $c) {
 }
 
 $rowTpl = '<tr><td class="text-nowrap">{:label}</td>{:cells}</tr>';
-$maskedTpl = '<td colspan="{:span}" class="text-muted"><i class="bi bi-lock me-1"></i>changed (not shown)</td>';
+$maskedTpl = '<td colspan="{:span}" class="text-muted"><i class="bi bi-lock me-1"></i>' . \V::t('changed (not shown)') . '</td>';
 $rows = '';
 foreach($changes as $c) {
     $cells = '';
@@ -82,7 +82,7 @@ foreach($changes as $c) {
 	if ($hasAfter)
 	    $cells .= \util\VString::insert('<td>{:value}{:inner}</td>', [
 		'value' => array_key_exists('after', $c) ? (($t = \models\AuditLog::valueText($c['after'])) === null ? $emptyHtml : \util\VString::insert($valueTpl, [ 'v' => \V::app()->html->escape($t) ])) : '',
-		'inner' => !empty($c['inner']) ? '<div class="small text-muted">contents changed</div>' : '',
+		'inner' => !empty($c['inner']) ? '<div class="small text-muted">' . \V::t('contents changed') . '</div>' : '',
 	    ]);
     }
     $rows .= \util\VString::insert($rowTpl, [ 'label' => \V::app()->html->escape($c['label'] ?? $c['key'] ?? ''), 'cells' => $cells ]);
@@ -93,21 +93,21 @@ if ($rows !== '') {
     //in .table-responsive (long before / after values scroll sideways on phones)
     $tableTpl = '
 <div class="table-responsive"><table class="table table-sm align-top small mb-0">
-    <thead><tr><th>Field</th>{:before}{:after}</tr></thead>
+    <thead><tr><th>' . \V::t('Field') . '</th>{:before}{:after}</tr></thead>
     <tbody>{:rows}</tbody>
 </table></div>
 ';
     $table = \util\VString::insert($tableTpl, [
-	'before' => $hasBefore ? '<th>Before</th>' : '',
-	'after' => $hasAfter ? '<th>After</th>' : '',
+	'before' => $hasBefore ? '<th>' . \V::t('Before') . '</th>' : '',
+	'after' => $hasAfter ? '<th>' . \V::t('After') . '</th>' : '',
 	'rows' => $rows,
     ]);
 }
 
 $modal = new \sys\html\Modal([
-    'title' => $isExec ? 'Execution log entry' : 'Audit log entry',
+    'title' => $isExec ? \V::t('Execution log entry') : \V::t('Audit log entry'),
     'body' => \util\VString::insert('<dl class="row mb-3">{:dl}</dl>{:table}', [ 'dl' => $dl, 'table' => $table ]),
-    'footer' => "<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>Close</button>",
+    'footer' => "<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>" . \V::t('Close') . "</button>",
     'size' => 'lg',
 ]);
 echo $modal->render();

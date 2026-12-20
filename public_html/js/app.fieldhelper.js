@@ -461,7 +461,7 @@ window.app.DatePicker = (function() {
 	    const todayBtn = document.createElement('button');
 	    todayBtn.type = 'button';
 	    todayBtn.className = 'btn btn-sm btn-outline-info';
-	    todayBtn.textContent = 'Today';
+	    todayBtn.textContent = app.utils.t('Today');
 	    todayBtn.addEventListener('click', () => {
     		const now = new Date();
     		if (this.mode === 'datetime') {
@@ -476,7 +476,7 @@ window.app.DatePicker = (function() {
 
 	    const clearBtn = document.createElement('button');
 	    clearBtn.type = 'button';
-	    clearBtn.textContent = 'Clear';
+	    clearBtn.textContent = app.utils.t('Clear');
 	    clearBtn.className = 'btn btn-sm btn-link text-info';
 	    clearBtn.addEventListener('click', () => {
     		this.value = null;
@@ -516,23 +516,23 @@ window.app.SelectPlus = (function() {
 	placeholder: null,          // falls back to data-placeholder or the text of an <option value="">
 	allowClear: false,          // show an × that clears the value
 	closeOnSelect: null,        // default: true for single, false for multiple
-	searchPlaceholder: 'Search…',
+	searchPlaceholder: app.utils.t('Search…'),
 	minimumInputLength: 0,
 	ajax: null,                 // see AJAX_DEFAULTS
 	create: false,              // true, or async (term, instance) => ({ id, text }) | null
-	createLabel: (term) => `Add "${term}"`,
+	createLabel: (term) => app.utils.t('Add "{:term}"', { term }),
 	//CLD: 2026-11-20T15:00:00+02:00: optional (term, instance) => true (the create row shown) | false (not shown) | 'text' (shown greyed out with that text, not choosable)
 	canCreate: null,
 	templateResult: null,       // (item) => HTML string, for dropdown rows (you escape it)
 	templateSelection: null,    // (item) => HTML string, for the selected value / tags
 	texts: {
-    	    noResults: 'No results found',
-    	    loading: 'Loading…',
-    	    loadingMore: 'Loading more…',
-    	    error: 'Could not load results. Try again.',
-    	    creating: 'Adding…',
-    	    createError: 'Could not add this item. Try again.',
-    	    inputTooShort: (n) => `Type ${n} more character${n === 1 ? '' : 's'}`,
+    	    noResults: app.utils.t('No results found'),
+    	    loading: app.utils.t('Loading…'),
+    	    loadingMore: app.utils.t('Loading more…'),
+    	    error: app.utils.t('Could not load results. Try again.'),
+    	    creating: app.utils.t('Adding…'),
+    	    createError: app.utils.t('Could not add this item. Try again.'),
+    	    inputTooShort: (n) => app.utils.tn('Type {:n} more character', 'Type {:n} more characters', n),
 	},
     };
 
@@ -862,7 +862,7 @@ window.app.SelectPlus = (function() {
         	    const tag = app.utils.el('span', 'badge text-bg-light border sp-tag');
         	    const txt = app.utils.el('span');
         	    this._fill(txt, item, this.o.templateSelection);
-        	    const x = app.utils.el('button', 'btn-close', { type: 'button', tabindex: '-1', 'aria-label': 'Remove ' + item.text });
+        	    const x = app.utils.el('button', 'btn-close', { type: 'button', tabindex: '-1', 'aria-label': app.utils.t('Remove {:item}', { item: item.text }) });
         	    x.addEventListener('click', (e) => { e.stopPropagation(); this._deselect(opt.value); });
         	    tag.append(txt, x);
         	    this.box.appendChild(tag);
@@ -874,7 +874,7 @@ window.app.SelectPlus = (function() {
     	    }
 
     	    if (this.o.allowClear && selected.length && !this.select.disabled) {
-    		const x = app.utils.el('button', 'btn-close sp-clear', { type: 'button', tabindex: '-1', 'aria-label': 'Clear' });
+    		const x = app.utils.el('button', 'btn-close sp-clear', { type: 'button', tabindex: '-1', 'aria-label': app.utils.t('Clear') });
     		x.addEventListener('click', (e) => { e.stopPropagation(); this.clear(); this.close(); });
     		this.box.appendChild(x);
     	    }
@@ -1326,10 +1326,10 @@ window.app.FileUpload = (function() {
 	    const validate = (file) => {
     		const o = this.opts;
     		if (o.maxFileSize && file.size > o.maxFileSize)
-    		    return { code: 'size', message: `File is larger than ${app.formatter.bytes(o.maxFileSize)}` };
+    		    return { code: 'size', message: app.utils.t('File is larger than {:size}', { size: app.formatter.bytes(o.maxFileSize) }) };
 
     		if (o.maxFiles && this.files.length >= o.maxFiles)
-    		    return { code: 'count', message: `You can add up to ${o.maxFiles} files` };
+    		    return { code: 'count', message: app.utils.tn('You can add up to {:n} file', 'You can add up to {:n} files', o.maxFiles) };
 
 		//validate file accept
 		if (this.input.accept) {
@@ -1348,7 +1348,7 @@ window.app.FileUpload = (function() {
     			    return type === rule;
     			});
 		    if (!accepted) {
-    			return { code: 'type', message: 'File type not allowed' };
+    			return { code: 'type', message: app.utils.t('File type not allowed') };
     		    }
 		}
     		return null;
@@ -1483,23 +1483,23 @@ window.app.FileUpload = (function() {
         	    item.status = 'error';
 		    //show the server's message when it sends { error }
         	    const serverMessage = (item.response && typeof item.response === 'object' && item.response.error) ? item.response.error : null;
-        	    item.error = { code: 'http', status: xhr.status, message: serverMessage || `Server responded with ${xhr.status}` };
+        	    item.error = { code: 'http', status: xhr.status, message: serverMessage || app.utils.t('Server responded with {:status}', { status: xhr.status }) };
     		}
     		finish(item);
     	    };
     	    xhr.onerror = () => {
     		item.status = 'error';
-    		item.error = { code: 'network', message: 'Network error' };
+    		item.error = { code: 'network', message: app.utils.t('Network error') };
     		finish(item);
     	    };
     	    xhr.ontimeout = () => {
     		item.status = 'error';
-    		item.error = { code: 'timeout', message: 'Upload timed out' };
+    		item.error = { code: 'timeout', message: app.utils.t('Upload timed out') };
     		finish(item);
     	    };
     	    xhr.onabort = () => {
     		item.status = 'error';
-    		item.error = { code: 'aborted', message: 'Upload aborted' };
+    		item.error = { code: 'aborted', message: app.utils.t('Upload aborted') };
     		finish(item);
     	    };
 

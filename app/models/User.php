@@ -63,6 +63,16 @@ class User extends \sys\BaseModel {
 		'perm:read' => 'everybody',
 		'perm:update' => 'permission',
 	    ],
+	    //CLD: 2026-12-20T14:00:00+02:00: the language of the user's pages (sys\Translate, set by sys\Boot::after_user_login); empty: the account's
+	    [
+		'key' => 'language',
+		'type' => 'select',
+		'label' => 'Language',
+		'help' => 'Empty: the account\'s language',
+		'choices' => \V::app()->config('app.languages'),
+		'perm:read' => 'everybody',
+		'perm:update' => 'permission',
+	    ],
 	    //state
 	    [
 		'key' => 'state',

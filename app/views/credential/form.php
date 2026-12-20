@@ -6,12 +6,12 @@ $class = get_class($cred);
 //also offers Create and test
 $inline = !empty($inline);
 if ($cred->exists()) {
-    $t_ok = 'Save';
-    $t_title = 'Update credential: ' . $class::$label;
+    $t_ok = \V::t('Save');
+    $t_title = \V::t('Update credential: {:type}', [ 'type' => \V::t($class::$label) ]);
     $actionUrl = \V::app()->createUrl('', [ 'id' => $cred->_id ]);
 } else {
-    $t_ok = 'Create';
-    $t_title = 'New credential: ' . $class::$label;
+    $t_ok = \V::t('Create');
+    $t_title = \V::t('New credential: {:type}', [ 'type' => \V::t($class::$label) ]);
     $actionUrl = \V::app()->createUrl('', [ 'type' => $cred->getObjectName() ] + ($inline ? [ 'inline' => 1 ] : []));
 }
 
@@ -42,7 +42,7 @@ $js = [
 $body = "<div id='{$containerId}'></div>";
 
 $footer = "
-<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>Cancel</button>
+<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>" . \V::t('Cancel') . "</button>
 " . ($inline && $class::$testable ? "<button type='submit' form='{$formId}' class='btn btn-outline-primary' data-then='test'>Create and test</button>
 " : '') . "<button type='submit' form='{$formId}' class='btn btn-primary'>{$t_ok}</button>
 ";

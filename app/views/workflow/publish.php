@@ -6,8 +6,8 @@ $actionUrl = \V::app()->createUrl('/workflow/publish', $params);
 
 $noteInput = '
 <div class="mt-3">
-    <label class="form-label" for="publish-note">Note <span class="text-muted">(optional)</span></label>
-    <textarea id="publish-note" name="note" class="form-control" rows="3" maxlength="1000" placeholder="What changed in this version"></textarea>
+    <label class="form-label" for="publish-note">Note <span class="text-muted">' . \V::t('(optional)') . '</span></label>
+    <textarea id="publish-note" name="note" class="form-control" rows="3" maxlength="1000" placeholder="' . \V::app()->html->escape(\V::t('What changed in this version')) . '"></textarea>
 </div>';
 
 //the latest test result, above what the dialog says
@@ -29,21 +29,21 @@ if ($callers)
     $testNote .= \util\VString::insert('<div class="alert alert-warning small py-2 mb-3"><i class="bi bi-exclamation-triangle me-1"></i>This changes the inputs or outputs of a shared workflow. These workflows of other projects call it: {:names}.</div>', [ 'names' => \V::app()->html->escape(implode(', ', $callers)) ]);
 
 if ($errors) {
-    $title = 'Cannot publish';
+    $title = \V::t('Cannot publish');
     $items = implode('', array_map(fn($i) => \util\VString::insert('<li>{:message}</li>', [ 'message' => \V::app()->html->escape($i['message']) ]), $errors));
     $body = \util\VString::insert('<div class="alert alert-danger mb-0">The {:what} has errors (steps\' settings or connections): fix them and save it first.<ul class="mb-0 mt-2">{:items}</ul></div>', [
 	'what' => $source ? \V::app()->html->escape($source) : 'saved draft',
 	'items' => $items,
     ]);
-    $footer = "<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>Close</button>";
+    $footer = "<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>" . \V::t('Close') . "</button>";
 } elseif ($reuse) {
-    $title = 'Publish ' . \V::app()->html->escape($active);
+    $title = \V::t('Publish {:version}', [ 'version' => \V::app()->html->escape($active) ]);
     $body = \util\VString::insert('<p class="mb-0">The draft has not changed since <b>{:active}</b>: it is published again (no new version). Its trigger starts runs of this version.</p>', [
 	'active' => \V::app()->html->escape($active),
     ]);
-    $footer = "<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>Cancel</button><button type='submit' class='btn btn-success'>Publish</button>";
+    $footer = "<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>" . \V::t('Cancel') . "</button><button type='submit' class='btn btn-success'>" . \V::t('Publish') . "</button>";
 } elseif ($source) {
-    $title = 'Publish ' . \V::app()->html->escape($source) . ' again';
+    $title = \V::t('Publish {:version} again', [ 'version' => \V::app()->html->escape($source) ]);
     $body = \util\VString::insert('<p class="mb-0">The steps of <b>{:source}</b> are published as <b>v{:next}</b>, and its trigger starts runs of that version. The draft is not changed.</p>{:note}', [
 	'source' => \V::app()->html->escape($source),
 	'next' => $next,

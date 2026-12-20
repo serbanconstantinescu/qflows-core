@@ -6,9 +6,9 @@ class ProjectController extends \sys\SignedInController {
 
     public function create($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	if (!\V::app()->user->can('Project::create'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$n = \V::app()->om->count('Project');
 
@@ -27,7 +27,7 @@ class ProjectController extends \sys\SignedInController {
 
 	$project->save();
 
-	$this->addToast('success', 'OK', 'Project created!');
+	$this->addToast('success', \V::t('OK'), \V::t('Project created!'));
 	$this->addEvent('sidebar::refresh');
 
 	$this->redirect(\V::app()->createUrl('/project/settings', [ 'id' => $project->_id ]));
@@ -38,19 +38,19 @@ class ProjectController extends \sys\SignedInController {
 	$id = $this->getOidParam('id', (string)\V::app()->user->crtProject);
 	$project = empty($id) ? null : \V::app()->om->findOne('Project', [ '_id' => $id ]);
 	if (empty($project))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	if (!\V::app()->user->can('Project::update', [ 'object' => $project ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	if ($req->is('post')) {
 	    $project->assign($req->data, true);
 	    if ($project->validates()) {
 		$project->save();
-		$this->addToast('success', 'OK', 'Project saved!');
+		$this->addToast('success', \V::t('OK'), \V::t('Project saved!'));
 		$this->addEvent('sidebar::refresh');
 	    } else {
-		$this->addToast('error', 'ERROR', 'Error saving project');
+		$this->addToast('error', \V::t('ERROR'), \V::t('Error saving project'));
 	    }
 	}
 	$this->render('settings', compact('project'));
@@ -64,25 +64,32 @@ class ProjectController extends \sys\SignedInController {
     //personal project at their next page (sys\Boot: a current project that is gone is chosen again)
     public function delete($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$project = \V::app()->om->findOne('Project', [ '_id' => $this->getOidOrError() ]);
 	if (empty($project))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can('Project::delete', [ 'object' => $project ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	if ($project->personal)
-	    $this->backTo($project, 'general', 'Not deleted', 'A personal project cannot be deleted');
+	    $this->backTo($project, 'general', \V::t('Not deleted'), \V::t('A personal project cannot be deleted'));
 	if (trim((string)($req->data['confirm'] ?? '')) !== (string)$project->name)
-	    $this->backTo($project, 'general', 'Not deleted', 'Type the project\'s name exactly to confirm');
+	    $this->backTo($project, 'general', \V::t('Not deleted'), \V::t('Type the project\'s name exactly to confirm'));
 
 	$om = \V::app()->om;
 	$inProject = [ 'aid' => $project->aid, 'project' => $project->_id ];
 	$left = [];
-	foreach([ 'Workflow' => 'workflows', 'Credential' => 'credentials', 'DataTableDef' => 'data tables', 'KnowledgeBase' => 'knowledge bases', 'File' => 'files' ] as $object => $label)
+	$labels = [
+	    'Workflow' => fn($n) => \V::tn('{:n} workflow', '{:n} workflows', $n),
+	    'Credential' => fn($n) => \V::tn('{:n} credential', '{:n} credentials', $n),
+	    'DataTableDef' => fn($n) => \V::tn('{:n} data table', '{:n} data tables', $n),
+	    'KnowledgeBase' => fn($n) => \V::tn('{:n} knowledge base', '{:n} knowledge bases', $n),
+	    'File' => fn($n) => \V::tn('{:n} file', '{:n} files', $n),
+	];
+	foreach($labels as $object => $label)
 	    if (($n = $om->count($object, $inProject)) > 0)
-		$left[] = $n . ' ' . $label;
+		$left[] = $label($n);
 	if ($left)
-	    $this->backTo($project, 'general', 'Not deleted', 'Only an empty project can be deleted; it still has ' . implode(', ', $left));
+	    $this->backTo($project, 'general', \V::t('Not deleted'), \V::t('Only an empty project can be deleted; it still has {:left}', [ 'left' => implode(', ', $left) ]));
 
 	foreach([ 'Workflow', 'Credential', 'DataTableDef' ] as $object)
 	    foreach($om->find($object, [ 'aid' => $project->aid, 'shares.project' => $project->_id ]) as $o)
@@ -91,8 +98,8 @@ class ProjectController extends \sys\SignedInController {
 	$om->deleteMany('ProjectInvite', $inProject);
 	$name = (string)$project->name;
 	if (!$project->delete())
-	    $this->backTo($project, 'general', 'Not deleted', 'The project could not be deleted');
-	$this->addToast('success', 'Deleted', 'Project `' . $name . '` deleted');
+	    $this->backTo($project, 'general', \V::t('Not deleted'), \V::t('The project could not be deleted'));
+	$this->addToast('success', \V::t('Deleted'), \V::t('Project `{:name}` deleted', [ 'name' => $name ]));
 	$this->addEvent('sidebar::refresh');
 	$this->redirect('/site/index');
     }
@@ -102,15 +109,15 @@ class ProjectController extends \sys\SignedInController {
     //a passphrase seals the file and puts the credentials' secrets in it. Sent as a download (the form is not pjax)
     public function export($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$project = $this->transferProject();
 	$data = is_array($req->data) ? $req->data : [];
 
 	$passphrase = (string)($data['passphrase'] ?? '');
 	if ($passphrase !== '' && $passphrase !== (string)($data['passphrase2'] ?? ''))
-	    $this->backTo($project, 'transfer', 'Not exported', 'The passphrases do not match');
+	    $this->backTo($project, 'transfer', \V::t('Not exported'), \V::t('The passphrases do not match'));
 	if ($passphrase !== '' && mb_strlen($passphrase) < 8)
-	    $this->backTo($project, 'transfer', 'Not exported', 'The passphrase needs at least 8 characters');
+	    $this->backTo($project, 'transfer', \V::t('Not exported'), \V::t('The passphrase needs at least 8 characters'));
 
 	$om = \V::app()->om;
 	$workflows = $this->readableOf($project, $data, 'Workflow', 'workflows', 'Workflow::read');
@@ -128,7 +135,7 @@ class ProjectController extends \sys\SignedInController {
 	    }
 	}
 	if (!$workflows && !$credentials && !$tables)
-	    $this->backTo($project, 'transfer', 'Not exported', 'Choose what to export');
+	    $this->backTo($project, 'transfer', \V::t('Not exported'), \V::t('Choose what to export'));
 	$rows = array_values(array_intersect(array_map('strval', (array)($data['rows'] ?? [])), array_keys($tables)));
 
 	$text = \util\Transfer::export($project, array_values($workflows), array_values($credentials), array_values($tables), $rows, $passphrase);
@@ -186,15 +193,15 @@ class ProjectController extends \sys\SignedInController {
 	if ($step === '') {
 	    $file = $req->files['file'] ?? null;
 	    if (empty($file) || ($file['error'] ?? 1) == UPLOAD_ERR_NO_FILE)
-		$this->backTo($project, 'transfer', 'Not imported', 'Choose an export file');
+		$this->backTo($project, 'transfer', \V::t('Not imported'), \V::t('Choose an export file'));
 	    if ($file['error'] > 0)
-		$this->backTo($project, 'transfer', 'Not imported', 'The file could not be uploaded');
+		$this->backTo($project, 'transfer', \V::t('Not imported'), \V::t('The file could not be uploaded'));
 	    if ($file['size'] > \util\Transfer::MAX_BYTES)
-		$this->backTo($project, 'transfer', 'Not imported', 'The file is larger than ' . \util\Format::bytes(\util\Transfer::MAX_BYTES));
+		$this->backTo($project, 'transfer', \V::t('Not imported'), \V::t('The file is larger than {:size}', [ 'size' => \util\Format::bytes(\util\Transfer::MAX_BYTES) ]));
 	    try {
 		$bundle = \util\Transfer::open((string)file_get_contents($file['tmp_name']), (string)($data['passphrase'] ?? ''));
 	    } catch (\RuntimeException $e) {
-		$this->backTo($project, 'transfer', 'Not imported', $e->getMessage());
+		$this->backTo($project, 'transfer', \V::t('Not imported'), $e->getMessage());
 	    }
 	    $token = bin2hex(random_bytes(16));
 	    $meta = $owner + [ 'name' => (string)$file['name'] ];
@@ -204,7 +211,7 @@ class ProjectController extends \sys\SignedInController {
 	    $token = (string)($data['token'] ?? '');
 	    $saved = \util\Validator::rule('hex', $token, 'any', [ 'length' => 32 ]) && is_file("{$dir}/{$token}") ? json_decode((string)\V::app()->security->decrypt((string)file_get_contents("{$dir}/{$token}")), true) : null;
 	    if (!is_array($saved) || array_intersect_key($saved, $owner) !== $owner)
-		$this->backTo($project, 'transfer', 'Not imported', 'The uploaded file is no longer available: upload it again');
+		$this->backTo($project, 'transfer', \V::t('Not imported'), \V::t('The uploaded file is no longer available: upload it again'));
 	    $bundle = $saved['bundle'];
 	    $meta = array_diff_key($saved, [ 'bundle' => 1 ]);
 	}
@@ -236,9 +243,9 @@ class ProjectController extends \sys\SignedInController {
 	$id = $this->getOidParam('id', (string)\V::app()->user->crtProject);
 	$project = empty($id) ? null : \V::app()->om->findOne('Project', [ '_id' => $id ]);
 	if (empty($project))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can('Project::transfer', [ 'object' => $project ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	return $project;
     }
 
@@ -270,7 +277,7 @@ class ProjectController extends \sys\SignedInController {
 	$user = \util\Validator::rule('oid', $value) ? \V::app()->om->findOne('User', [ '_id' => $value ])
 	    : (\util\Validator::rule('email', $email) ? \V::app()->om->findOne('User', [ 'email' => $email ]) : null);
 	if (!$role || (!$user && !\util\Validator::rule('email', $email)))
-	    $this->backTo($project, 'members', 'Not added', 'Choose a user or enter an email address, and a role');
+	    $this->backTo($project, 'members', \V::t('Not added'), \V::t('Choose a user or enter an email address, and a role'));
 
 	$inviter = \V::app()->om->findById('User', \V::app()->user->_id);
 	$vars = [ 'inviter' => (string)$inviter, 'project' => (string)$project->name, 'account' => (string)$this->account->name ?: (string)$this->account->hostname ];
@@ -279,7 +286,7 @@ class ProjectController extends \sys\SignedInController {
 	if ($user) {
 	    $members = (array)$project->members;
 	    if (isset($members[(string)$user->_id]))
-		$this->addToast('warning', 'Not added', (string)$user . ' is a member already');
+		$this->addToast('warning', \V::t('Not added'), \V::t('{:user} is a member already', [ 'user' => (string)$user ]));
 	    else {
 		$members[(string)$user->_id] = [ 'role' => $role->_id ];
 		$saved = $this->saveMembers($project, $members, 'project.member.add', (string)$user . ' added as ' . (string)$role);
@@ -293,7 +300,7 @@ class ProjectController extends \sys\SignedInController {
 	}
 
 	if (!\V::app()->user->can('User::create'))
-	    $this->backTo($project, 'members', 'Not invited', $email . ' is not a user of the account: only who may add users can invite new people');
+	    $this->backTo($project, 'members', \V::t('Not invited'), \V::t('{:email} is not a user of the account: only who may add users can invite new people', [ 'email' => $email ]));
 	[ , $token ] = \models\user\ProjectInvite::start($project, $email, $role->_id, $inviter);
 	$link = \V::app()->createAbsoluteUrl('/site/invite', [ 't' => $token ]);
 	\models\AuditLog::record('project.member.invite', $project, $email . ' invited as ' . (string)$role);
@@ -301,7 +308,7 @@ class ProjectController extends \sys\SignedInController {
 	if (\util\EmailSend::installationServer() === null)
 	    return $this->render('invite_link', [ 'project' => $project, 'email' => $email, 'link' => $link ]);
 	\util\EmailSend::system('project_invite', $email, $vars + [ 'link' => $link, 'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ]);
-	$this->addToast('success', 'OK', 'Invitation sent to ' . $email);
+	$this->addToast('success', \V::t('OK'), \V::t('Invitation sent to {:email}', [ 'email' => $email ]));
 	$this->backTo($project, 'members');
     }
 
@@ -312,7 +319,7 @@ class ProjectController extends \sys\SignedInController {
 	$role = \util\Validator::rule('oid', $roleId) ? \V::app()->om->findOne('Role', [ '_id' => $roleId ]) : null;
 	$members = (array)$project->members;
 	if (!isset($members[$uid]) || !$role)
-	    $this->addToast('error', 'Not changed', 'Unknown member or role');
+	    $this->addToast('error', \V::t('Not changed'), \V::t('Unknown member or role'));
 	else {
 	    $members[$uid] = [ 'role' => $role->_id ];
 	    $user = \V::app()->om->findById('User', $uid);
@@ -326,7 +333,7 @@ class ProjectController extends \sys\SignedInController {
 	$uid = (string)($req->query['user'] ?? '');
 	$members = (array)$project->members;
 	if (!isset($members[$uid]))
-	    $this->addToast('error', 'Not removed', 'Unknown member');
+	    $this->addToast('error', \V::t('Not removed'), \V::t('Unknown member'));
 	else {
 	    unset($members[$uid]);
 	    $user = \V::app()->om->findById('User', $uid);
@@ -356,7 +363,7 @@ class ProjectController extends \sys\SignedInController {
 		return $this->render('invite_link', [ 'project' => $project, 'email' => (string)$invite->email, 'link' => $link ]);
 	    \util\EmailSend::system('project_invite', (string)$invite->email, [ 'inviter' => (string)$inviter, 'project' => (string)$project->name,
 		'account' => (string)$this->account->name ?: (string)$this->account->hostname, 'link' => $link, 'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ]);
-	    $this->addToast('success', 'OK', 'Invitation sent again to ' . $invite->email);
+	    $this->addToast('success', \V::t('OK'), \V::t('Invitation sent again to {:email}', [ 'email' => $invite->email ]));
 	}
 	$this->redirect('/project/settings', [ 'id' => (string)$project->_id, '__tab' => 'members' ]);
     }
@@ -367,7 +374,7 @@ class ProjectController extends \sys\SignedInController {
 	if ($invite) {
 	    $invite->delete();
 	    \models\AuditLog::record('project.member.uninvite', $project, 'invitation of ' . $invite->email . ' cancelled');
-	    $this->addToast('success', 'OK', 'Invitation of ' . $invite->email . ' cancelled');
+	    $this->addToast('success', \V::t('OK'), \V::t('Invitation of {:email} cancelled', [ 'email' => $invite->email ]));
 	}
 	$this->redirect('/project/settings', [ 'id' => (string)$project->_id, '__tab' => 'members' ]);
     }
@@ -377,22 +384,22 @@ class ProjectController extends \sys\SignedInController {
 	$id = (string)(\V::app()->request->query['invite'] ?? '');
 	$invite = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne('ProjectInvite', [ '_id' => $id, 'project' => $project->_id, 'aid' => $project->aid ]) : null;
 	if (!$invite)
-	    $this->addToast('error', 'Not found', 'The invitation was used or cancelled meanwhile');
+	    $this->addToast('error', \V::t('Not found'), \V::t('The invitation was used or cancelled meanwhile'));
 	return $invite;
     }
 
     //the project of ?id (this account), POST, Project::update, not personal
     private function memberProject() {
 	if (!\V::app()->request->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$id = $this->getOidOrError();
 	$project = \V::app()->om->findOne('Project', [ '_id' => $id ]);
 	if (empty($project))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can('Project::update', [ 'object' => $project ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	if ($project->personal)
-	    \V::app()->error(400, 'A personal project has no other members');
+	    \V::app()->error(400, \V::t('A personal project has no other members'));
 	return $project;
     }
 
@@ -401,16 +408,16 @@ class ProjectController extends \sys\SignedInController {
     private function saveMembers($project, array $members, $action, $details) {
 	$owner = \V::app()->om->findOne('Role', [ 'aid' => $project->aid, 'iname' => 'owner' ]);
 	if (self::ownersIn((array)$project->members, $owner) > 0 && self::ownersIn($members, $owner) == 0) {
-	    $this->addToast('error', 'Not saved', 'A project needs at least one member with the Owner role');
+	    $this->addToast('error', \V::t('Not saved'), \V::t('A project needs at least one member with the Owner role'));
 	    return false;
 	}
 	$project->members = $members;
 	if (!$project->validates() || !$project->save()) {
-	    $this->addToast('error', 'Not saved', 'The project could not be saved');
+	    $this->addToast('error', \V::t('Not saved'), \V::t('The project could not be saved'));
 	    return false;
 	}
 	\models\AuditLog::record($action, $project, $details);
-	$this->addToast('success', 'OK', $details);
+	$this->addToast('success', \V::t('OK'), $details);
 	$this->addEvent('sidebar::refresh');
 	return true;
     }

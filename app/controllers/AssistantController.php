@@ -17,7 +17,7 @@ class AssistantController extends \sys\SignedInController {
     //linked from the Settings menu (layouts/main_aside.php)
     public function settings($req, $resp) {
 	if (!\V::app()->user->can('Account::update'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$settings = $this->findSettings();
 
@@ -29,13 +29,13 @@ class AssistantController extends \sys\SignedInController {
 	    if ($before !== [ (string)$settings->provider, trim((string)$settings->url) ] && (string)($req->data['api_key'] ?? '') === '')
 		$settings->api_key = '';
 	    if ($settings->validates() && $settings->save()) {
-		$this->addToast('success', 'OK', 'Assistant settings saved!');
+		$this->addToast('success', \V::t('OK'), \V::t('Assistant settings saved!'));
 		//a budget this model's spending is not counted in
 		if (AssistantSettings::budgetOf($settings) !== null && AssistantSettings::pricesOf($settings) === null)
-		    $this->addToast('warning', 'Budget', 'qflows does not know the price of this model: what it spends is not counted in the monthly budget');
+		    $this->addToast('warning', \V::t('Budget'), \V::t('qflows does not know the price of this model: what it spends is not counted in the monthly budget'));
 	    }
 	    else
-		$this->addToast('error', 'Not saved', 'Check the settings marked in the form');
+		$this->addToast('error', \V::t('Not saved'), \V::t('Check the settings marked in the form'));
 	}
 
 	//this month's spending, the installation's server (System; null: none)
@@ -55,22 +55,22 @@ class AssistantController extends \sys\SignedInController {
     //(ChatLoop::models), or { error }. An empty API key is the saved one, but only for the saved provider and Server URL: never sent to another server
     public function connect($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	if (!\V::app()->user->can('Account::update'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$data = is_array($req->data) ? $req->data : [];
 	$saved = $this->findSettings();
 	$provider = (string)($data['provider'] ?? '');
 	//AssistantSettings::providers
 	if (!array_key_exists($provider, \models\assistant\AssistantSettings::providers()))
-	    $resp->sendJSON([ 'error' => 'Choose a provider' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('Choose a provider') ], true, 400);
 	//System: the installation's model, nothing to connect to (its server and key are never used from here)
 	if ($provider === 'system')
-	    $resp->sendJSON([ 'error' => 'System uses the model of this installation: nothing to connect' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('System uses the model of this installation: nothing to connect') ], true, 400);
 	$url = trim((string)($data['url'] ?? ''));
 	if ($url !== '' && !\util\Validator::rule('httpUrl', $url, 'any', [ 'query' => false ]))
-	    $resp->sendJSON([ 'error' => 'Server URL: an http:// or https:// URL, without ? or #' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('Server URL: an http:// or https:// URL, without ? or #') ], true, 400);
 	$key = (string)($data['api_key'] ?? '');
 	if ($key === '' && $provider === ChatLoop::providerOf($saved) && $url === trim((string)$saved->url))
 	    $key = (string)$saved->api_key;
@@ -81,7 +81,7 @@ class AssistantController extends \sys\SignedInController {
 	    $resp->sendJSON([ 'error' => $e->getMessage() ], true, 502);
 	}
 	if (!$models)
-	    $resp->sendJSON([ 'error' => 'Connected, but the server lists no model' ], true, 502);
+	    $resp->sendJSON([ 'error' => \V::t('Connected, but the server lists no model') ], true, 502);
 	$resp->sendJSON([ 'models' => $models ]);
     }
 

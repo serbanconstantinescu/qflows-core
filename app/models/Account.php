@@ -176,6 +176,18 @@ class Account extends \sys\BaseModel {
 		'perm:update' => 'everybody',
 		'default' => false,
 	    ],
+	    //CLD: 2026-12-20T14:00:00+02:00: the language of the pages of the account's users who chose none (User language; sys\Translate)
+	    [
+		'key' => 'language',
+		'type' => 'select',
+		'label' => 'Language',
+		'help' => false,
+		'required' => true,
+		'perm:read' => 'everybody',
+		'perm:update' => 'everybody',
+		'default' => \sys\Translate::DEFAULT,
+		'choices' => \V::app()->config('app.languages'),
+	    ],
 	    //CLD: 2026-12-04T12:00:00+02:00: how dates are shown (util\Format::date / datetime, the date fields, the date pickers): date() tokens; new accounts get the app's
 	    //(app.format.date / app.format.datetime; util\Migrations accountDateFormats set them on the accounts that had none)
 	    [

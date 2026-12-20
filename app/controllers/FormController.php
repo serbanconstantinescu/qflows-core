@@ -93,7 +93,7 @@ class FormController extends \sys\BaseController {
 	$data = is_array($req->data['answers'] ?? null) ? $req->data['answers'] : [];
 	[ $answers, $errors ] = \util\SmartForm::answers($form, $data);
 	if ($errors)
-	    $resp->sendJSON([ 'ok' => false, 'error' => 'Some fields need attention.', 'errors' => $errors ], true, 422);
+	    $resp->sendJSON([ 'ok' => false, 'error' => \V::t('Some fields need attention.'), 'errors' => $errors ], true, 422);
 
 	$variable = \util\Validator::isIdentifier((string)($cfg['variable'] ?? '')) ? (string)$cfg['variable'] : 'form';
 	$user = $guest ? null : [ 'id' => (string)\V::app()->user->_id, 'name' => (string)\V::app()->user->name, 'email' => (string)\V::app()->user->email ];

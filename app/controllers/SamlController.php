@@ -23,7 +23,7 @@ class SamlController extends \sys\SignedInController {
 	parent::_init();
 
 	if (!\V::app()->user->can('Account::update'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
     }
 
     //saved, or made now (off) with its key pair
@@ -42,13 +42,13 @@ class SamlController extends \sys\SignedInController {
 	if ($req->is('post')) {
 	    $data = json_decode((string)($req->data['settings_json'] ?? ''), true);
 	    if (!is_array($data))
-		\V::app()->error(400, 'malformed request: settings_json');
+		\V::app()->error(400, \V::t('malformed request: settings_json'));
 	    $settings->assign($data, true);
 	    if ($settings->validates() && $settings->save()) {
 		Auth::reset();
-		$this->addToast('success', 'OK', 'SAML single sign-on settings saved!');
+		$this->addToast('success', \V::t('OK'), \V::t('SAML single sign-on settings saved!'));
 	    } else {
-		$this->addToast('error', 'Not saved', 'Check the settings marked in the form');
+		$this->addToast('error', \V::t('Not saved'), \V::t('Check the settings marked in the form'));
 	    }
 	}
 
@@ -65,7 +65,7 @@ class SamlController extends \sys\SignedInController {
 
     public function import($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$url = trim((string)($req->data['url'] ?? ''));
 	$xml = trim((string)($req->data['xml'] ?? ''));
 	try {
@@ -89,7 +89,7 @@ class SamlController extends \sys\SignedInController {
 	$s = $this->settingsOfAccount();
 	foreach([ 'idpEntityId', 'idpSsoUrl', 'idpCerts' ] as $key) {
 	    if (trim((string)$s->$key) === '')
-		\V::app()->error(400, 'Save the identity provider\'s settings first (entity ID, sign-on URL, certificates)');
+		\V::app()->error(400, \V::t('Save the identity provider\'s settings first (entity ID, sign-on URL, certificates)'));
 	}
 	\models\AuditLog::record('saml.test', $s, 'sign-in test started');
 	SsoController::begin($s, \V::app()->user->_id);
@@ -97,27 +97,27 @@ class SamlController extends \sys\SignedInController {
 
     public function renew($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$s = $this->settingsOfAccount();
 	$s->keys(true);
 	if (!$s->save())
 	    throw new \ErrorException('SAML: the settings were not saved: ' . json_encode($s->errors()));
 	\models\AuditLog::record('saml.renew', $s, 'new service provider certificate');
-	$this->addToast('success', 'OK', 'New certificate: give the IdP the new metadata (or certificate)');
+	$this->addToast('success', \V::t('OK'), \V::t('New certificate: give the IdP the new metadata (or certificate)'));
 	$this->redirect('/saml/settings');
     }
 
     public function unlink($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$oid = $this->getOidOrError();
 	$user = \V::app()->om->findOne('User', [ '_id' => $oid ]);
 	if (empty($user))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	foreach(\V::app()->om->find('SamlLink', [ 'user' => $user->_id ]) as $l)
 	    $l->delete();
 	\models\AuditLog::record('saml.unlink', $user, 'no longer an SSO user');
-	$this->addToast('success', 'OK', \V::app()->html->escape((string)$user) . ' is no longer an SSO user: "Forgot username or password?" sets a password');
+	$this->addToast('success', \V::t('OK'), \V::t('{:user} is no longer an SSO user: "Forgot username or password?" sets a password', [ 'user' => \V::app()->html->escape((string)$user) ]));
 	$this->redirect('/saml/settings');
     }
 }

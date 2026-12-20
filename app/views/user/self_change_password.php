@@ -1,5 +1,5 @@
 <?php
-$this->pageTitle = 'Change password';
+$this->pageTitle = \V::t('Change password');
 
 $form_begin = \V::app()->form->create($form, [ 'action' => \V::app()->createUrl('') ]);
 
@@ -10,12 +10,12 @@ foreach(['crt_password', 'new_password', 'cfm_password'] as $f)
 $form_end = \V::app()->form->end();
 
 $footer = '
-<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-<button type="submit" class="btn btn-primary">Change</button>
+<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">' . \V::t('Cancel') . '</button>
+<button type="submit" class="btn btn-primary">' . \V::t('Change') . '</button>
 ';
 
 $modal = new \sys\html\Modal([
-    'title' => 'Change password',
+    'title' => \V::t('Change password'),
     'body' => $body,
     'footer' => $footer,
     'beforeContent' => $form_begin,

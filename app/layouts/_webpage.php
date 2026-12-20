@@ -1,9 +1,10 @@
 <?php
     $icon = base64_encode(file_get_contents(BASE . '/public_html/img/app-logo-512.png'));
+    //CLD: 2026-12-20T14:00:00+02:00: <html lang> is the language the page is in (sys\Translate)
 ?>
 
 <!DOCTYPE html>
-<html lang="<?= \V::app()->config('app.language') ?>" data-date-format="<?= \V::app()->html->escape(\V::app()->config('rt.account')?->date_format ?? \V::app()->config('app.format.date')) ?>" data-datetime-format="<?= \V::app()->html->escape(\V::app()->config('rt.account')?->datetime_format ?? \V::app()->config('app.format.datetime')) ?>">
+<html lang="<?= \V::app()->translate->lang ?>" data-date-format="<?= \V::app()->html->escape(\V::app()->config('rt.account')?->date_format ?? \V::app()->config('app.format.date')) ?>" data-datetime-format="<?= \V::app()->html->escape(\V::app()->config('rt.account')?->datetime_format ?? \V::app()->config('app.format.datetime')) ?>">
     <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">

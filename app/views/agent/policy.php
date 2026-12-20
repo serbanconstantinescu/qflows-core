@@ -6,9 +6,9 @@
 	mcp (who may change the account, Account::update): the projects whose MCP server is on (switches mcp_projects[]: Account::mcpEnabled);
 	    $account, $projects (id => Project), $owners (id => User): the owners of the personal projects
 */
-$this->pageTitle = 'AI policy';
+$this->pageTitle = \V::t('AI policy');
 
-$labels = [ 'integrations' => 'Integrations', 'limits' => 'Limits', 'mcp' => 'MCP server' ];
+$labels = [ 'integrations' => \V::t('Integrations'), 'limits' => \V::t('Limits'), 'mcp' => \V::t('MCP server') ];
 $items = [];
 foreach($tabs as $t)
     $items[$t] = [ 'label' => $labels[$t], 'href' => \V::app()->createUrl('/agent/policy', [ '__tab' => $t ]) ];
@@ -60,41 +60,41 @@ if ($tab === 'mcp') {
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
     <?= (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'AI policy' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('AI policy') ],
     ]]))->render() ?>
 </div>
 
 <div class="main-body p-4">
-    <h5 class="mb-0"><i class="bi bi-shield-check"></i> AI policy</h5>
+    <h5 class="mb-0"><i class="bi bi-shield-check"></i> <?= \V::t('AI policy') ?></h5>
     <?= (new \sys\html\Nav([ 'items' => $items, 'active' => $tab ]))->render() ?>
     <?= \V::app()->form->create($policy ?? $account, [ 'action' => \V::app()->createUrl('/agent/policy', [ '__tab' => $tab ]) ]) ?>
 	<?php if ($tab === 'integrations'): ?>
 	<div class="pt-4">
 	    <div class="d-flex align-items-center gap-2 mb-2">
-		<h6 class="mb-0 flex-fill">Integrations agents may use</h6>
-		<button type="button" class="btn btn-sm btn-outline-secondary" data-families="on">All on</button>
-		<button type="button" class="btn btn-sm btn-outline-secondary" data-families="off">All off</button>
+		<h6 class="mb-0 flex-fill"><?= \V::t('Integrations agents may use') ?></h6>
+		<button type="button" class="btn btn-sm btn-outline-secondary" data-families="on"><?= \V::t('All on') ?></button>
+		<button type="button" class="btn btn-sm btn-outline-secondary" data-families="off"><?= \V::t('All off') ?></button>
 	    </div>
 	    <div class="row"><?= $families ?></div>
-	    <div class="form-text">The AI steps' agents only. A step that names one that is off is refused when saved, and does not get its tools when it runs. Workflow steps of these integrations are not affected.</div>
+	    <div class="form-text"><?= \V::t('The AI steps\' agents only. A step that names one that is off is refused when saved, and does not get its tools when it runs. Workflow steps of these integrations are not affected.') ?></div>
 	</div>
 	<?php elseif ($tab === 'limits'): ?>
 	<div class="row">
 	    <div class="col-xl-6">
 		<div class="pt-4">
-		    <h6>Tools that change something</h6>
+		    <h6><?= \V::t('Tools that change something') ?></h6>
 		    <?= $policy->schema['write_mode']->input([ 'cols' => '6,6' ]) ?>
 		    <div id="ai-chosen-writes"><?= $policy->schema['allowed_writes']->input([ 'cols' => '6,6' ]) ?></div>
 		    <?= $policy->schema['writes_need_approval']->input([ 'cols' => '0,12' ]) ?>
-		    <div class="form-text">Integration operations that change something, workflows run as tools, project tools and MCP tools not marked read-only.</div>
+		    <div class="form-text"><?= \V::t('Integration operations that change something, workflows run as tools, project tools and MCP tools not marked read-only.') ?></div>
 		</div>
 	    </div>
 	    <div class="col-xl-6">
 		<div class="pt-4">
-		    <h6>Monthly AI budget</h6>
+		    <h6><?= \V::t('Monthly AI budget') ?></h6>
 		    <?= $policy->schema['budget']->input([ 'cols' => '6,6' ]) ?>
-		    <div class="form-text">All AI steps with the account's own keys, per calendar month (UTC), estimated from the tokens: about <strong><?= \V::app()->html->escape(number_format($spent, 2)) ?> USD</strong> so far, at the providers' list prices. Empty: no limit. A model whose price qflows does not know still runs but is not counted: the designer warns about it. The System AI is paid in credits instead.</div>
+		    <div class="form-text"><?= \V::t('All AI steps with the account\'s own keys, per calendar month (UTC), estimated from the tokens: about {:spent} so far, at the providers\' list prices. Empty: no limit. A model whose price qflows does not know still runs but is not counted: the designer warns about it. The System AI is paid in credits instead.', [ 'spent' => '<strong>' . \V::app()->html->escape(number_format($spent, 2)) . ' USD</strong>' ]) ?></div>
 		</div>
 	    </div>
 	</div>
@@ -102,12 +102,12 @@ if ($tab === 'mcp') {
 	<div class="row">
 	    <div class="col-xl-6">
 		<div class="pt-4">
-		    <div class="form-text mt-0 mb-2">AI clients (Claude Desktop, Claude Code, Cursor, ...) can work with a project through its MCP server: its data tables, files and workflows, with the rights of the user who made the token. When it is on, the project's menu shows <strong>MCP server</strong>, where its members make their tokens. When it is off, the project's tokens stop working.</div>
+		    <div class="form-text mt-0 mb-2"><?= \V::t('AI clients (Claude Desktop, Claude Code, Cursor, ...) can work with a project through its MCP server: its data tables, files and workflows, with the rights of the user who made the token. When it is on, the project\'s menu shows <strong>MCP server</strong>, where its members make their tokens. When it is off, the project\'s tokens stop working.') ?></div>
 		    <?php if ($rows === ''): ?>
-			<div class="text-muted small">The account has no projects yet.</div>
+			<div class="text-muted small"><?= \V::t('The account has no projects yet.') ?></div>
 		    <?php else: ?>
 			<table class="table table-sm mb-0">
-			    <thead><tr><th class="fw-normal text-muted small">Project</th><th class="fw-normal text-muted small text-end">MCP server</th></tr></thead>
+			    <thead><tr><th class="fw-normal text-muted small"><?= \V::t('Project') ?></th><th class="fw-normal text-muted small text-end"><?= \V::t('MCP server') ?></th></tr></thead>
 			    <tbody><?= $rows ?></tbody>
 			</table>
 		    <?php endif; ?>
@@ -117,7 +117,7 @@ if ($tab === 'mcp') {
 	<?php endif; ?>
 
 	<div class="pt-4">
-	    <button type="submit" class="btn btn-primary">Save</button>
+	    <button type="submit" class="btn btn-primary"><?= \V::t('Save') ?></button>
 	</div>
     <?= \V::app()->form->end() ?>
 </div>

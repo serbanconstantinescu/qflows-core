@@ -3,7 +3,7 @@
 
 $body = \util\VString::insert('
 {:error}
-<label for="{:id}" class="form-label">Folder name</label>
+<label for="{:id}" class="form-label">' . \V::t('Folder name') . '</label>
 <input id="{:id}" type="text" name="name" value="{:name}" maxlength="{:max}" class="form-control" required autocomplete="off">
 ', [
     'id' => $id = 'f-' . uniqid(),
@@ -13,7 +13,7 @@ $body = \util\VString::insert('
 ]);
 
 $footer = \util\VString::insert('
-<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">' . \V::t('Cancel') . '</button>
 <button type="submit" class="btn btn-primary">{:button}</button>
 ', [ 'button' => \V::app()->html->escape($button) ]);
 

@@ -1,5 +1,5 @@
 <?php
-$this->pageTitle = 'Error: ' . $status;
+$this->pageTitle = \V::t('Error {:status}', [ 'status' => $status ]);
 ob_start();
 ?>
 <main class="position-relative d-flex flex-column align-items-center h-100">
@@ -8,7 +8,7 @@ ob_start();
 
 	    <h1 class="text-center text-danger pb-4">
 		<i class="bi bi-exclamation-triangle"></i>
-		Error <?=$status?>
+		<?= \V::t('Error {:status}', [ 'status' => $status ]) ?>
 	    </h1>
 
 	    <?= $message ?>

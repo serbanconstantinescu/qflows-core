@@ -200,7 +200,7 @@ class ConversationController extends \sys\SignedInController {
 		$error = 'At most ' . AssistantConversation::TITLE_MAX . ' characters.';
 	    else {
 		AssistantConversation::set($conv, [ 'title' => $title ]);
-		$this->addToast('success', 'OK', 'Conversation renamed');
+		$this->addToast('success', \V::t('OK'), \V::t('Conversation renamed'));
 		$this->addEvent('sidebar::refresh');
 		$this->addEvent('object::updated', [ 'object' => 'AssistantConversation', 'oid' => (string)$conv['_id'], 'title' => $title, 'label' => \V::app()->html->escape($title) ]);
 		$this->sendEvents();
@@ -224,7 +224,7 @@ class ConversationController extends \sys\SignedInController {
     //the body of a POST (JSON)
     private function post($req) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	return is_array($req->data) ? $req->data : [];
     }
 

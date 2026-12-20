@@ -30,10 +30,10 @@ app.live = (function() {
     //the stream's state for the status dots: off (no stream on this page, signed out), connecting, on, down (a new ticket asked later)
     let state = 'off';
     const STATES = {
-	off: [ 'text-secondary', 'Live updates: off' ],
-	connecting: [ 'text-warning', 'Live updates: connecting' ],
-	on: [ 'text-success', 'Live updates: on' ],
-	down: [ 'text-danger', 'Live updates: not connected, trying again (the pages update less often meanwhile)' ],
+	off: [ 'text-secondary', app.utils.t('Live updates: off') ],
+	connecting: [ 'text-warning', app.utils.t('Live updates: connecting') ],
+	on: [ 'text-success', app.utils.t('Live updates: on') ],
+	down: [ 'text-danger', app.utils.t('Live updates: not connected, trying again (the pages update less often meanwhile)') ],
     };
 
     function paint() {
@@ -249,7 +249,7 @@ app.live = (function() {
 	const here = new URL(window.location.href);
 	if (data.wf && here.pathname === '/workflow/index' && here.searchParams.get('id') === data.wf)
 	    return;
-	const link = data.url ? ' <a href="' + app.utils.escapeHtml(data.url) + '" class="ms-1"' + (data.full ? ' no-pjax' : '') + '>' + app.utils.escapeHtml(data.label || 'Open') + '</a>' : '';
+	const link = data.url ? ' <a href="' + app.utils.escapeHtml(data.url) + '" class="ms-1"' + (data.full ? ' no-pjax' : '') + '>' + app.utils.escapeHtml(data.label || app.utils.t('Open')) + '</a>' : '';
 	app.utils.toast({ type: data.level || 'info', title: app.utils.escapeHtml(data.title || ''), body: app.utils.escapeHtml(data.body || '') + link, delay: 8000 });
     });
 

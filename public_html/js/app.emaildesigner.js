@@ -52,9 +52,9 @@ window.app.EmailDesigner = (function() {
 
 	problem() {
 	    if (!this.blocks.length)
-		return 'Add at least one block to the email.';
+		return app.utils.t('Add at least one block to the email.');
 	    const i = this.blocks.findIndex((b) => b.type === 'image' && !b.file);
-	    return i >= 0 ? `Block ${i + 1}: choose an image.` : '';
+	    return i >= 0 ? app.utils.t('Block {:n}: choose an image.', { n: i + 1 }) : '';
 	}
 
 	setStepPanel(el) {
@@ -72,7 +72,7 @@ window.app.EmailDesigner = (function() {
 	}
 
 	add(type, at) {
-	    const b = type === 'image' ? { type: 'image', file: '', alt: '', width: WIDTH, align: 'center', href: '', _id: nid() } : { type: 'html', html: '<p>Text</p>', _id: nid() };
+	    const b = type === 'image' ? { type: 'image', file: '', alt: '', width: WIDTH, align: 'center', href: '', _id: nid() } : { type: 'html', html: '<p>' + app.utils.t('Text') + '</p>', _id: nid() };
 	    this.blocks.splice(at === undefined ? this.blocks.length : at, 0, b);
 	    this.selected = b._id;
 	    this.changed();
@@ -104,9 +104,9 @@ window.app.EmailDesigner = (function() {
 	    this.container.innerHTML = `
 		<div class="ed ${fill ? 'd-flex flex-column flex-grow-1' : 'border rounded'}" style="${fill ? 'min-height:0' : ''}">
 		    <div class="d-flex flex-wrap gap-1 align-items-center p-2 border-bottom bg-body-tertiary flex-shrink-0">
-			${ro ? '' : `<span class="small text-muted me-1">Add</span>
-			<button type="button" class="btn btn-sm btn-outline-primary ed-add" data-type="html"><i class="bi bi-text-paragraph me-1"></i>Text</button>
-			<button type="button" class="btn btn-sm btn-outline-primary ed-add" data-type="image"><i class="bi bi-image me-1"></i>Image</button>`}
+			${ro ? '' : `<span class="small text-muted me-1">${app.utils.t('Add')}</span>
+			<button type="button" class="btn btn-sm btn-outline-primary ed-add" data-type="html"><i class="bi bi-text-paragraph me-1"></i>${app.utils.t('Text')}</button>
+			<button type="button" class="btn btn-sm btn-outline-primary ed-add" data-type="image"><i class="bi bi-image me-1"></i>${app.utils.t('Image')}</button>`}
 			<div class="ms-auto ed-rte d-none"></div>
 		    </div>
 		    <div class="row g-0 ${fill ? 'flex-grow-1' : ''}" style="${fill ? 'min-height:0' : ''}">
@@ -135,14 +135,14 @@ window.app.EmailDesigner = (function() {
 	    col.style.cssText = `max-width:${WIDTH}px; margin:16px auto; background:#ffffff; box-shadow:0 1px 3px rgba(0,0,0,.08)`;
 	    //the preview text (the line after the subject in the inbox)
 	    const pre = app.utils.el('div', 'px-3 pt-2');
-	    pre.innerHTML = `<input type="text" class="form-control form-control-sm border-0 border-bottom rounded-0 text-muted ed-preheader" placeholder="Preview text (shown after the subject in the inbox)" ${ro ? 'disabled' : ''}>`;
+	    pre.innerHTML = `<input type="text" class="form-control form-control-sm border-0 border-bottom rounded-0 text-muted ed-preheader" placeholder="${app.utils.t('Preview text (shown after the subject in the inbox)')}" ${ro ? 'disabled' : ''}>`;
 	    const preInput = pre.querySelector('input');
 	    preInput.value = this.preheader;
 	    preInput.addEventListener('input', () => { this.preheader = preInput.value; this.changed(); });
 	    col.appendChild(pre);
 
 	    if (!this.blocks.length)
-		col.insertAdjacentHTML('beforeend', `<div class="text-muted small text-center py-5">${ro ? 'No blocks' : 'Add a text or an image block'}</div>`);
+		col.insertAdjacentHTML('beforeend', `<div class="text-muted small text-center py-5">${ro ? app.utils.t('No blocks') : app.utils.t('Add a text or an image block')}</div>`);
 	    this.blocks.forEach((b, i) => {
 		if (!ro)
 		    col.appendChild(this.insertLine(i));
@@ -163,9 +163,9 @@ window.app.EmailDesigner = (function() {
 	insertLine(at) {
 	    const el = app.utils.el('div', 'ed-insert d-flex align-items-center justify-content-center');
 	    el.style.cssText = 'height:14px; opacity:.35';
-	    el.innerHTML = `<div class="dropdown"><button type="button" class="btn btn-sm btn-light border rounded-circle p-0 lh-1" style="width:20px;height:20px" data-bs-toggle="dropdown" title="Insert a block here"><i class="bi bi-plus"></i></button>
-		<ul class="dropdown-menu dropdown-menu-sm"><li><button type="button" class="dropdown-item small" data-type="html"><i class="bi bi-text-paragraph me-1"></i>Text</button></li>
-		<li><button type="button" class="dropdown-item small" data-type="image"><i class="bi bi-image me-1"></i>Image</button></li></ul></div>`;
+	    el.innerHTML = `<div class="dropdown"><button type="button" class="btn btn-sm btn-light border rounded-circle p-0 lh-1" style="width:20px;height:20px" data-bs-toggle="dropdown" title="${app.utils.t('Insert a block here')}"><i class="bi bi-plus"></i></button>
+		<ul class="dropdown-menu dropdown-menu-sm"><li><button type="button" class="dropdown-item small" data-type="html"><i class="bi bi-text-paragraph me-1"></i>${app.utils.t('Text')}</button></li>
+		<li><button type="button" class="dropdown-item small" data-type="image"><i class="bi bi-image me-1"></i>${app.utils.t('Image')}</button></li></ul></div>`;
 	    el.addEventListener('mouseenter', () => { el.style.opacity = '1'; });
 	    el.addEventListener('mouseleave', () => { el.style.opacity = '.35'; });
 	    el.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => this.add(b.dataset.type, at)));
@@ -199,15 +199,15 @@ window.app.EmailDesigner = (function() {
 		const align = b.align === 'left' ? 'left' : (b.align === 'right' ? 'right' : 'center');
 		el.innerHTML = b.file
 		    ? `<div style="padding:${pad}; text-align:${align}"><img src="/file/content/${app.utils.escapeHtml(b.file)}" alt="${app.utils.escapeHtml(b.alt)}" style="display:inline-block; width:100%; max-width:${Math.min(b.width, WIDTH)}px; height:auto; border:0"></div>`
-		    : `<div style="padding:${pad}"><div class="border rounded text-muted small text-center py-4 bg-body-tertiary"><i class="bi bi-image fs-3 d-block"></i>Choose an image (on the right)</div></div>`;
+		    : `<div style="padding:${pad}"><div class="border rounded text-muted small text-center py-4 bg-body-tertiary"><i class="bi bi-image fs-3 d-block"></i>${app.utils.t('Choose an image (on the right)')}</div></div>`;
 		el.addEventListener('click', () => { if (this.selected !== b._id) this.select(b._id); });
 	    }
 	    if (!ro) {
 		const tools = app.utils.el('div', 'position-absolute top-0 end-0 m-1 btn-group btn-group-sm shadow-sm ed-tools');
 		tools.style.cssText = `z-index:2; ${sel ? '' : 'display:none'}`;
-		tools.innerHTML = `<button type="button" class="btn btn-light border" data-act="up" title="Move up" ${i === 0 ? 'disabled' : ''}><i class="bi bi-arrow-up"></i></button>
-		    <button type="button" class="btn btn-light border" data-act="down" title="Move down" ${i === this.blocks.length - 1 ? 'disabled' : ''}><i class="bi bi-arrow-down"></i></button>
-		    <button type="button" class="btn btn-light border text-danger" data-act="remove" title="Remove the block"><i class="bi bi-trash"></i></button>`;
+		tools.innerHTML = `<button type="button" class="btn btn-light border" data-act="up" title="${app.utils.t('Move up')}" ${i === 0 ? 'disabled' : ''}><i class="bi bi-arrow-up"></i></button>
+		    <button type="button" class="btn btn-light border" data-act="down" title="${app.utils.t('Move down')}" ${i === this.blocks.length - 1 ? 'disabled' : ''}><i class="bi bi-arrow-down"></i></button>
+		    <button type="button" class="btn btn-light border text-danger" data-act="remove" title="${app.utils.t('Remove the block')}"><i class="bi bi-trash"></i></button>`;
 		tools.querySelectorAll('[data-act]').forEach((t) => t.addEventListener('mousedown', (e) => {
 		    e.preventDefault();
 		    e.stopPropagation();
@@ -237,13 +237,13 @@ window.app.EmailDesigner = (function() {
 	    const bar = this.container.querySelector('.ed-rte');
 	    const btn = (cmd, icon, title, arg) => `<button type="button" class="btn btn-sm btn-light border" data-cmd="${cmd}" ${arg ? `data-arg="${arg}"` : ''} title="${title}"><i class="bi ${icon}"></i></button>`;
 	    bar.innerHTML = `<div class="d-flex flex-wrap gap-1 align-items-center">
-		<select class="form-select form-select-sm ed-format" style="width:auto" title="Paragraph / heading"><option value="p">Paragraph</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option></select>
-		<div class="btn-group">${btn('bold', 'bi-type-bold', 'Bold')}${btn('italic', 'bi-type-italic', 'Italic')}${btn('underline', 'bi-type-underline', 'Underline')}${btn('strikeThrough', 'bi-type-strikethrough', 'Strike through')}</div>
-		<div class="btn-group">${btn('insertUnorderedList', 'bi-list-ul', 'Bulleted list')}${btn('insertOrderedList', 'bi-list-ol', 'Numbered list')}</div>
-		<div class="btn-group">${btn('justifyLeft', 'bi-text-left', 'Align left')}${btn('justifyCenter', 'bi-text-center', 'Center')}${btn('justifyRight', 'bi-text-right', 'Align right')}</div>
-		<label class="btn btn-sm btn-light border mb-0" title="Text color"><i class="bi bi-palette"></i><input type="color" class="ed-color" value="#222222" style="width:0;height:0;opacity:0;position:absolute"></label>
-		<div class="btn-group">${btn('createLink', 'bi-link-45deg', 'Link')}${btn('unlink', 'bi-link', 'Remove the link')}${btn('removeFormat', 'bi-eraser', 'Clear formatting')}</div>
-		${this.o.expression ? `<div class="dropdown"><button type="button" class="btn btn-sm btn-light border dropdown-toggle ed-vars" data-bs-toggle="dropdown" title="Insert a variable">{{ }}</button><ul class="dropdown-menu dropdown-menu-end small" style="max-height:50vh; overflow:auto"><li class="dropdown-item-text text-muted">Loading…</li></ul></div>` : ''}
+		<select class="form-select form-select-sm ed-format" style="width:auto" title="${app.utils.t('Paragraph / heading')}"><option value="p">${app.utils.t('Paragraph')}</option><option value="h1">${app.utils.t('Heading {:n}', { n: 1 })}</option><option value="h2">${app.utils.t('Heading {:n}', { n: 2 })}</option><option value="h3">${app.utils.t('Heading {:n}', { n: 3 })}</option></select>
+		<div class="btn-group">${btn('bold', 'bi-type-bold', app.utils.t('Bold'))}${btn('italic', 'bi-type-italic', app.utils.t('Italic'))}${btn('underline', 'bi-type-underline', app.utils.t('Underline'))}${btn('strikeThrough', 'bi-type-strikethrough', app.utils.t('Strike through'))}</div>
+		<div class="btn-group">${btn('insertUnorderedList', 'bi-list-ul', app.utils.t('Bulleted list'))}${btn('insertOrderedList', 'bi-list-ol', app.utils.t('Numbered list'))}</div>
+		<div class="btn-group">${btn('justifyLeft', 'bi-text-left', app.utils.t('Align left'))}${btn('justifyCenter', 'bi-text-center', app.utils.t('Center'))}${btn('justifyRight', 'bi-text-right', app.utils.t('Align right'))}</div>
+		<label class="btn btn-sm btn-light border mb-0" title="${app.utils.t('Text color')}"><i class="bi bi-palette"></i><input type="color" class="ed-color" value="#222222" style="width:0;height:0;opacity:0;position:absolute"></label>
+		<div class="btn-group">${btn('createLink', 'bi-link-45deg', app.utils.t('Link'))}${btn('unlink', 'bi-link', app.utils.t('Remove the link'))}${btn('removeFormat', 'bi-eraser', app.utils.t('Clear formatting'))}</div>
+		${this.o.expression ? `<div class="dropdown"><button type="button" class="btn btn-sm btn-light border dropdown-toggle ed-vars" data-bs-toggle="dropdown" title="${app.utils.t('Insert a variable')}">{{ }}</button><ul class="dropdown-menu dropdown-menu-end small" style="max-height:50vh; overflow:auto"><li class="dropdown-item-text text-muted">${app.utils.t('Loading…')}</li></ul></div>` : ''}
 	    </div>`;
 	    bar.classList.remove('d-none');
 	    const exec = (cmd, arg) => {
@@ -256,7 +256,7 @@ window.app.EmailDesigner = (function() {
 	    bar.querySelectorAll('[data-cmd]').forEach((t) => t.addEventListener('mousedown', (e) => {
 		e.preventDefault();
 		if (t.dataset.cmd === 'createLink') {
-		    const url = prompt('Link address (https://…, mailto:…, or {{ variable }})', 'https://');
+		    const url = prompt(app.utils.t('Link address (https://…, mailto:…, or {{ variable }})'), 'https://');
 		    if (url)
 			exec('createLink', url);
 		    return;
@@ -276,7 +276,7 @@ window.app.EmailDesigner = (function() {
 	async loadVariables(menu, insert) {
 	    const e = this.o.expression;
 	    const v = await window.app.ExprInput.menuVariables(e.url, e.params ? e.params() : {});
-	    menu.innerHTML = v.step.length ? '' : '<li class="dropdown-item-text text-muted">No variables before this step</li>';
+	    menu.innerHTML = v.step.length ? '' : '<li class="dropdown-item-text text-muted">' + app.utils.t('No variables before this step') + '</li>';
 	    const add = (it) => {
 		const li = document.createElement('li');
 		li.innerHTML = `<button type="button" class="dropdown-item small"><code>${app.utils.escapeHtml(it.label)}</code> <span class="text-muted">${app.utils.escapeHtml(it.detail || '')}</span></button>`;
@@ -285,7 +285,7 @@ window.app.EmailDesigner = (function() {
 	    };
 	    v.step.forEach(add);
 	    if (v.project.length) {
-		menu.insertAdjacentHTML('beforeend', '<li><hr class="dropdown-divider"></li><li><h6 class="dropdown-header">Project variables</h6></li>');
+		menu.insertAdjacentHTML('beforeend', '<li><hr class="dropdown-divider"></li><li><h6 class="dropdown-header">' + app.utils.t('Project variables') + '</h6></li>');
 		v.project.forEach(add);
 	    }
 	}
@@ -297,10 +297,10 @@ window.app.EmailDesigner = (function() {
 	    const b = i >= 0 ? this.blocks[i] : null;
 	    if (!b || b.type !== 'image') {
 		if (this.stepPanel && !b) {
-		    panel.innerHTML = '<div class="small text-uppercase text-muted fw-semibold mb-2">Step settings</div>';
+		    panel.innerHTML = '<div class="small text-uppercase text-muted fw-semibold mb-2">' + app.utils.t('Step settings') + '</div>';
 		    panel.appendChild(this.stepPanel);
 		} else {
-		    panel.innerHTML = `<div class="text-muted small text-center py-4"><i class="bi bi-hand-index d-block fs-4 mb-1"></i>${b ? 'Type in the text block; the toolbar above formats it' : 'Select a block to change it'}</div>`;
+		    panel.innerHTML = `<div class="text-muted small text-center py-4"><i class="bi bi-hand-index d-block fs-4 mb-1"></i>${b ? app.utils.t('Type in the text block; the toolbar above formats it') : app.utils.t('Select a block to change it')}</div>`;
 		    if (b && this.stepPanel) {
 			const back = document.createElement('button');
 			back.type = 'button';
@@ -314,22 +314,22 @@ window.app.EmailDesigner = (function() {
 	    }
 	    const ro = !!this.o.readonly;
 	    panel.innerHTML = `
-		${this.stepPanel ? '<button type="button" class="btn btn-sm btn-link p-0 mb-2 text-decoration-none ed-back"><i class="bi bi-arrow-left me-1"></i>Step settings</button>' : ''}
-		<h6 class="mb-2">Image</h6>
+		${this.stepPanel ? `<button type="button" class="btn btn-sm btn-link p-0 mb-2 text-decoration-none ed-back"><i class="bi bi-arrow-left me-1"></i>${app.utils.t('Step settings')}</button>` : ''}
+		<h6 class="mb-2">${app.utils.t('Image')}</h6>
 		<div class="mb-2 d-flex gap-2">
-		    <button type="button" class="btn btn-sm btn-outline-primary ed-upload" ${ro ? 'disabled' : ''}><i class="bi bi-upload me-1"></i>Upload</button>
+		    <button type="button" class="btn btn-sm btn-outline-primary ed-upload" ${ro ? 'disabled' : ''}><i class="bi bi-upload me-1"></i>${app.utils.t('Upload')}</button>
 		    <span class="small text-muted align-self-center ed-upload-msg"></span>
 		    <input type="file" class="d-none ed-file" accept=".png,.jpg,.jpeg,.gif">
 		</div>
-		<div class="d-flex flex-wrap gap-2 mb-3 ed-gallery"><span class="small text-muted">Loading the project's images…</span></div>
-		<label class="form-label small mb-1">Alt text</label>
-		<input type="text" class="form-control form-control-sm mb-2" data-k="alt" placeholder="Shown when images are off" ${ro ? 'disabled' : ''}>
-		<label class="form-label small mb-1">Width: <span class="ed-w"></span> px</label>
+		<div class="d-flex flex-wrap gap-2 mb-3 ed-gallery"><span class="small text-muted">${app.utils.t('Loading the project\'s images…')}</span></div>
+		<label class="form-label small mb-1">${app.utils.t('Alt text')}</label>
+		<input type="text" class="form-control form-control-sm mb-2" data-k="alt" placeholder="${app.utils.t('Shown when images are off')}" ${ro ? 'disabled' : ''}>
+		<label class="form-label small mb-1">${app.utils.t('Width: {:n} px', { n: '<span class="ed-w"></span>' })}</label>
 		<input type="range" class="form-range mb-2" data-k="width" min="40" max="${WIDTH}" step="10" ${ro ? 'disabled' : ''}>
-		<label class="form-label small mb-1">Alignment</label>
-		<select class="form-select form-select-sm mb-2" data-k="align" ${ro ? 'disabled' : ''}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select>
-		<label class="form-label small mb-1">Link</label>
-		<input type="text" class="form-control form-control-sm" data-k="href" placeholder="https://… or {{ variable }} (optional)" ${ro ? 'disabled' : ''}>`;
+		<label class="form-label small mb-1">${app.utils.t('Alignment')}</label>
+		<select class="form-select form-select-sm mb-2" data-k="align" ${ro ? 'disabled' : ''}><option value="left">${app.utils.t('Left')}</option><option value="center">${app.utils.t('Center')}</option><option value="right">${app.utils.t('Right')}</option></select>
+		<label class="form-label small mb-1">${app.utils.t('Link')}</label>
+		<input type="text" class="form-control form-control-sm" data-k="href" placeholder="${app.utils.t('https://… or {{ variable }} (optional)')}" ${ro ? 'disabled' : ''}>`;
 	    const back = panel.querySelector('.ed-back');
 	    if (back)
 		back.addEventListener('click', () => this.select(null));
@@ -357,8 +357,8 @@ window.app.EmailDesigner = (function() {
 			const p = document.querySelector('meta[name=csrf-param]')?.content, t = app.utils.csrf();
 			return p && t ? { [p]: t } : {};
 		    },
-		    onUploadStart: () => { msg.textContent = 'Uploading…'; },
-		    onFileUploadError: (item) => { msg.textContent = (item.response && item.response.error) || 'The upload failed'; },
+		    onUploadStart: () => { msg.textContent = app.utils.t('Uploading…'); },
+		    onFileUploadError: (item) => { msg.textContent = (item.response && item.response.error) || app.utils.t('The upload failed'); },
 		    onFileUploadComplete: (item) => {
 			msg.textContent = '';
 			if (item.response && item.response.id) {
@@ -387,7 +387,7 @@ window.app.EmailDesigner = (function() {
 	    }
 	    if (!box.isConnected)
 		return;
-	    box.innerHTML = this.images.length ? '' : '<span class="small text-muted">No PNG, JPEG or GIF images in the project\'s Files: upload one</span>';
+	    box.innerHTML = this.images.length ? '' : '<span class="small text-muted">' + app.utils.t('No PNG, JPEG or GIF images in the project\'s Files: upload one') + '</span>';
 	    this.images.forEach((im) => {
 		const t = document.createElement('button');
 		t.type = 'button';

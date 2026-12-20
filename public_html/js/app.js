@@ -235,12 +235,12 @@ window.app.sidebar = (function() {
 	    sidebar.on('click', '.qf-chat-remove', async function(e) {
 		e.preventDefault();
 		const id = this.dataset.conversation;
-		if (!confirm('Delete this conversation?'))
+		if (!confirm(app.utils.t('Delete this conversation?')))
 		    return;
 		try {
 		    await app.utils.post('/conversation/remove', { conversation: id });
 		} catch (err) {
-		    app.utils.toastText('error', 'Not deleted', err.message);
+		    app.utils.toastText('error', app.utils.t('Not deleted'), err.message);
 		    return;
 		}
 		if (new URL(location.href).searchParams.get('conversation') === id)
@@ -329,7 +329,7 @@ window.app.sidebar = (function() {
 			return;
 		    app.utils.post(list.dataset.orderUrl, { order: order })
 			.catch((err) => {
-			    app.utils.toastText('error', 'Order not saved', err.message);
+			    app.utils.toastText('error', app.utils.t('Order not saved'), err.message);
 			    app.events.dispatch({ type: 'sidebar::refresh', data: {} });
 			});
 		};
@@ -467,7 +467,8 @@ app.events = (function() {
     return api;
 })();
 
-app.utils = (function() {
+//CLD: 2026-12-21T10:00:00+02:00: added to app.utils, not replacing it: t, tn and locale come from app.i18n.js, loaded first
+app.utils = Object.assign(app.utils || {}, (function() {
     var uidCounter = 0;
 
     return {
@@ -502,7 +503,7 @@ app.utils = (function() {
 		<div class="toast-row">
 		    <i class="bi ${icon} ${color} toast-icon" aria-hidden="true"></i>
 		    <div class="toast-text">${data.title ? `<strong>${data.title}</strong>` : ''}${data.title && data.body ? ' ' : ''}${data.body ? `<span class="toast-msg">${data.body}</span>` : ''}</div>
-		    <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+		    <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="${app.utils.t('Close')}"></button>
 		</div>
 	    </div>`);
 	    //removed once hidden: the stack keeps only the toasts on screen
@@ -540,7 +541,7 @@ app.utils = (function() {
 		answer = text ? JSON.parse(text) : {};
 	    } catch (e) {}
 	    if (!res.ok || answer === null || typeof answer !== 'object') {
-		const err = new Error((answer && answer.error) || (res.ok ? 'the server did not answer JSON' : 'the server answered ' + res.status));
+		const err = new Error((answer && answer.error) || (res.ok ? app.utils.t('the server did not answer JSON') : app.utils.t('the server answered {:status}', { status: res.status })));
 		err.status = res.status;
 		err.data = answer && typeof answer === 'object' ? answer : {};
 		throw err;
@@ -570,7 +571,7 @@ app.utils = (function() {
 	    return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 	},
     };
-})();
+})());
 
 // JavaScript micro-templating
 // Adapted from Underscore templating
@@ -650,7 +651,7 @@ app.theme = (function() {
     const KEY = 'qflows.theme';
     const CHOICES = [ 'light', 'dark', 'auto' ];
     const NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
-    const LABELS = { auto: 'Theme: automatic (the system\'s)', light: 'Theme: light', dark: 'Theme: dark' };
+    const LABELS = { auto: app.utils.t('Theme: automatic (the system\'s)'), light: app.utils.t('Theme: light'), dark: app.utils.t('Theme: dark') };
     const media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
     const choice = () => {
@@ -667,8 +668,8 @@ app.theme = (function() {
 	html.setAttribute('data-theme-choice', c);
 	html.setAttribute('data-bs-theme', theme);
 	document.querySelectorAll('[data-theme-cycle]').forEach((b) => {
-	    b.title = LABELS[c] + ', click to change';
-	    b.setAttribute('aria-label', LABELS[c] + ' (change)');
+	    b.title = app.utils.t('{:theme}, click to change', { theme: LABELS[c] });
+	    b.setAttribute('aria-label', app.utils.t('{:theme} (change)', { theme: LABELS[c] }));
 	});
 	if (before !== theme)
 	    document.dispatchEvent(new CustomEvent('app:themechange', { detail: { theme: theme } }));
@@ -730,11 +731,11 @@ app.session = (function() {
 	dialog.innerHTML = `
 	    <div class="modal-dialog modal-dialog-centered">
 		<div class="modal-content">
-		    <div class="modal-header"><h5 class="modal-title" id="qf-session-ended"><i class="bi bi-clock-history me-2"></i>Your session has ended</h5></div>
-		    <div class="modal-body">Sign in again to continue. What was not saved on this page is lost when you leave it.</div>
+		    <div class="modal-header"><h5 class="modal-title" id="qf-session-ended"><i class="bi bi-clock-history me-2"></i>${app.utils.t('Your session has ended')}</h5></div>
+		    <div class="modal-body">${app.utils.t('Sign in again to continue. What was not saved on this page is lost when you leave it.')}</div>
 		    <div class="modal-footer">
-			<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Stay on this page</button>
-			<a class="btn btn-primary" no-pjax>Sign in</a>
+			<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${app.utils.t('Stay on this page')}</button>
+			<a class="btn btn-primary" no-pjax>${app.utils.t('Sign in')}</a>
 		    </div>
 		</div>
 	    </div>`;

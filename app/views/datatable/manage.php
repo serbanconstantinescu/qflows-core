@@ -1,6 +1,6 @@
 <?php
 
-$this->pageTitle = 'Manage Data Table: ' . $dt->name;
+$this->pageTitle = \V::t('Manage Data Table: {:name}', [ 'name' => $dt->name ]);
 
 //schema and filtering
 $sf = \util\WidgetsUtil::getSchema($dt->iname);
@@ -34,7 +34,7 @@ $deleteRowUrl = str_replace('__ROW__', '{{item._id}}', \V::app()->createUrl('/da
 //row editing (Create: the row form in a modal, add-row button, edit / delete actions) only with DataTable::writeData
 //CLD: 2026-11-21T13:00:00+02:00: with DataTable::writeData also Import (rows from a file or pasted: DatatableController::import_rows) before Add row, and the rows can be
 //selected and deleted together (select: DatatableController::delete_rows)
-$createBtn = $canWrite ? \V::app()->html->link('<i class="bi bi-upload me-1"></i>Import', \V::app()->createUrl('/datatable/import_rows', [ 'id' => $dt->_id ]), [ 'class' => 'btn btn-outline-info btn-sm', 'escape' => false, 'title' => 'Import rows from a CSV or Excel file, or paste them from a spreadsheet' ])
+$createBtn = $canWrite ? \V::app()->html->link('<i class="bi bi-upload me-1"></i>Import', \V::app()->createUrl('/datatable/import_rows', [ 'id' => $dt->_id ]), [ 'class' => 'btn btn-outline-info btn-sm', 'escape' => false, 'title' => \V::t('Import rows from a CSV or Excel file, or paste them from a spreadsheet') ])
     . ' ' . \V::app()->html->link('<i class="bi bi-plus-lg me-1"></i>Add row', $createRowUrl, [ 'class' => 'btn btn-primary btn-sm', 'escape' => false ]) : '';
 $selectJs = $canWrite ? "{ deleteUrl: '" . \V::app()->createUrl('/datatable/delete_rows', [ 'id' => $dt->_id ]) . "' }" : 'null';
 $createRowJs = $canWrite ? "'{$createRowUrl}'" : 'false';
@@ -45,7 +45,7 @@ $rowActionsJs = $canWrite ? "{
 
 //CLD: 2026-11-21T11:00:00+02:00: no title (the name was put into the script unescaped; the breadcrumb has it); with no rows, how to start (what this user may do);
 //a click on a column's name sorts (sort); a rename (the breadcrumb's pencil) shows the new name there (object::updated with the label)
-$emptyHint = $canWrite ? ($canUpdate ? 'No rows. Add columns with + in the header, and rows with + below or Add row.' : 'No rows. Add one with + below or Add row.') : 'No rows.';
+$emptyHint = $canWrite ? ($canUpdate ? \V::t('No rows. Add columns with + in the header, and rows with + below or Add row.') : \V::t('No rows. Add one with + below or Add row.')) : \V::t('No rows.');
 $emptyHintJs = \util\JSON::encode(\V::app()->html->escape($emptyHint));
 $dtIdJs = (string)$dt->_id;
 $script = "
@@ -113,20 +113,21 @@ $script = "
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
     <?= (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'Data Tables', 'href' => '/datatable/list' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('Data Tables'), 'href' => '/datatable/list' ],
 	//Breadcrumbs prints labels as HTML; escape the user-editable name; with DataTable::update a link to rename it (the pencil on hover, as the designer's name)
 	[ 'label' => \util\VString::insert($canUpdate
-	    ? '<a href="{:href}" class="crumb-edit text-reset text-decoration-none" title="Rename the data table"><span class="dt-name">{:name}</span><i class="bi bi-pencil crumb-edit-pencil ms-2"></i></a>'
+	    ? '<a href="{:href}" class="crumb-edit text-reset text-decoration-none" title="{:rename}"><span class="dt-name">{:name}</span><i class="bi bi-pencil crumb-edit-pencil ms-2"></i></a>'
 	    : '<span class="dt-name">{:name}</span>', [
 	    'href' => \V::app()->createUrl('/datatable/update', [ 'id' => $dt->_id ]),
 	    'name' => \V::app()->html->escape((string)$dt->name),
+	    'rename' => \V::app()->html->escape(\V::t('Rename the data table')),
 	]) ],
     ]]))->render() ?>
     <?php //a table of another project, open through a share ?>
     <?php if (!$dt->isHome(\V::app()->user->crtProject)): ?>
     <div class="spacer"></div>
-    <span class="badge text-bg-info"><i class="bi bi-share me-1"></i>From project <?= \V::app()->html->escape((string)\V::app()->om->findById('Project', $dt->project)) ?><?= $canWrite ? '' : ' (read only)' ?></span>
+    <span class="badge text-bg-info"><i class="bi bi-share me-1"></i><?= \V::t($canWrite ? 'From project {:project}' : 'From project {:project} (read only)', [ 'project' => \V::app()->html->escape((string)\V::app()->om->findById('Project', $dt->project)) ]) ?></span>
     <?php endif; ?>
 </div>
 

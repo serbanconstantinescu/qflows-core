@@ -6,7 +6,7 @@ $formId = 'dt-import-' . uniqid();
 $bodyTpl = '
 {:error}
 <form id="{:formId}" method="post" action="{:action}" enctype="multipart/form-data">
-    <label class="form-label" for="{:formId}-file">File</label>
+    <label class="form-label" for="{:formId}-file">' . \V::t('File') . '</label>
     <input type="file" class="form-control" id="{:formId}-file" name="file" accept=".csv,.txt,.tsv,.xlsx" required>
     <div class="form-text">CSV or Excel (.xlsx), up to {:maxBytes} and {:maxRows}. The next step shows the columns found (names from the header row, if there is one; types from the values), to check before importing.</div>
 </form>
@@ -16,7 +16,7 @@ $body = \util\VString::insert($bodyTpl, [
     'formId' => $formId,
     'action' => $actionUrl,
     'maxBytes' => \util\Format::bytes(\util\SpreadsheetReader::MAX_BYTES),
-    'maxRows' => \util\Format::plural(\util\TableImport::MAX_ROWS, 'row'),
+    'maxRows' => \V::tn('{:n} row', '{:n} rows', \util\TableImport::MAX_ROWS, [ 'n' => \util\Format::number(\util\TableImport::MAX_ROWS) ]),
 ]);
 
 $footer = "
@@ -25,7 +25,7 @@ $footer = "
 ";
 
 $modal = new \sys\html\Modal([
-    'title' => 'Import a data table',
+    'title' => \V::t('Import a data table'),
     'body' => $body,
     'footer' => $footer,
 ]);

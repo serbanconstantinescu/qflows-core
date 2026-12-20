@@ -4,12 +4,12 @@
 use models\kb\KnowledgeBase;
 
 if ($kb->exists()) {
-    $t_ok = 'Save';
-    $t_title = 'Knowledge base settings';
+    $t_ok = \V::t('Save');
+    $t_title = \V::t('Knowledge base settings');
     $actionUrl = \V::app()->createUrl('', [ 'id' => $kb->_id ]);
 } else {
-    $t_ok = 'Create';
-    $t_title = 'Create a knowledge base';
+    $t_ok = \V::t('Create');
+    $t_title = \V::t('Create a knowledge base');
     $actionUrl = \V::app()->createUrl('');
 }
 $form_begin = \V::app()->form->create($kb, [ 'action' => $actionUrl ]);
@@ -26,7 +26,7 @@ $advancedTpl = '
 <style>.kb-advanced-toggle i { transition: transform .2s; } .kb-advanced-toggle[aria-expanded=true] i { transform: rotate(90deg); }</style>
 <div class="form-section mb-3">
     <button type="button" class="btn btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1 kb-advanced-toggle" data-bs-toggle="collapse" data-bs-target="#{:id}"
-	aria-controls="{:id}" aria-expanded="{:expanded}"><i class="bi bi-chevron-right small"></i><span>Advanced…</span></button>
+	aria-controls="{:id}" aria-expanded="{:expanded}"><i class="bi bi-chevron-right small"></i><span>' . \V::t('Advanced…') . '</span></button>
     <div class="collapse{:show}" id="{:id}"><div class="pt-3">
 	<div class="row">
 	    <div class="col-6">{:chunkSize}</div>
@@ -45,7 +45,7 @@ $body .= \util\VString::insert($advancedTpl, [
     'chunkSize' => $kb->schema['chunkSize']->input([ 'input' => [ 'inputmode' => 'numeric' ] ]),
     'overlap' => $kb->schema['overlap']->input([ 'input' => [ 'inputmode' => 'numeric' ] ]),
     'note' => $kb->exists() && (int)$kb->chunks > 0
-	? '<div class="form-text mb-2">A new chunk size or overlap applies to the documents added from now on; the others keep how they were cut until they are added again.</div>'
+	? '<div class="form-text mb-2">' . \V::t('A new chunk size or overlap applies to the documents added from now on; the others keep how they were cut until they are added again.') . '</div>'
 	: '',
     'model' => \V::app()->html->escape($model !== '' ? $model : 'none set'),
 ]);

@@ -30,7 +30,7 @@ class DocsController extends \sys\SignedInController {
 	    }
 	}
 	if (!$pages)
-	    \V::app()->error(404, 'No documentation');
+	    \V::app()->error(404, \V::t('No documentation'));
 
 	$at = 0;
 	if ($s !== '') {
@@ -42,7 +42,7 @@ class DocsController extends \sys\SignedInController {
 		}
 	    }
 	    if ($at === null)
-		\V::app()->error(404, 'Page not found');
+		\V::app()->error(404, \V::t('Page not found'));
 	}
 
 	$current = $pages[$at];
@@ -80,7 +80,7 @@ class DocsController extends \sys\SignedInController {
 
 	$doc = is_file(self::FILE) ? json_decode((string)file_get_contents(self::FILE), true) : null;
 	if (!is_array($doc) || !is_array($doc['sections'] ?? null))
-	    \V::app()->error(404, 'No documentation');
+	    \V::app()->error(404, \V::t('No documentation'));
 	return $doc;
     }
 

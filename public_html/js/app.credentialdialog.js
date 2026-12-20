@@ -21,7 +21,7 @@ window.app.credentialDialog = (function() {
     }
 
     function failed(xhr) {
-	app.utils.toast({ type: 'error', title: 'Credential', body: 'The request failed (' + ((xhr && xhr.status) || 'no connection') + ')', delay: 5000 });
+	app.utils.toast({ type: 'error', title: app.utils.t('Credential'), body: app.utils.t('The request failed ({:status})', { status: (xhr && xhr.status) || app.utils.t('no connection') }), delay: 5000 });
     }
 
     //the events of a page's answer (toasts, ...)
@@ -113,32 +113,32 @@ window.app.credentialDialog = (function() {
 	    footer.innerHTML = buttons;
 	};
 	const status = (ok, message) => `<div class="alert alert-${ok ? 'success' : 'danger'} mb-0"><i class="bi ${ok ? 'bi-check-circle' : 'bi-exclamation-triangle'} me-2"></i>${app.utils.escapeHtml(message)}</div>`;
-	const done = `<button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>`;
-	const later = `<p class="small text-body-secondary mt-3 mb-0">It is chosen in the step; you can test it, or fix it, later on the Credentials page.</p>`;
+	const done = `<button type="button" class="btn btn-primary" data-bs-dismiss="modal">${app.utils.t('Done')}</button>`;
+	const later = `<p class="small text-body-secondary mt-3 mb-0">${app.utils.t('It is chosen in the step; you can test it, or fix it, later on the Credentials page.')}</p>`;
 
 	const runTest = (before) => {
-	    show(before + `<div class="text-body-secondary"><span class="spinner-border spinner-border-sm me-2"></span>Testing the connection…</div>`, done);
+	    show(before + `<div class="text-body-secondary"><span class="spinner-border spinner-border-sm me-2"></span>${app.utils.t('Testing the connection…')}</div>`, done);
 	    request('/credential/test/' + encodeURIComponent(cred.id) + '?inline=1', new FormData())
-		.done((r) => show(before + status(!!(r && r.ok), (r && r.message) || (r && r.ok ? 'Test passed' : 'Test failed')) + (r && r.ok ? '' : later), done))
-		.fail((xhr) => show(before + status(false, 'The test could not run (' + (xhr.status || 'no connection') + ')') + later, done));
+		.done((r) => show(before + status(!!(r && r.ok), (r && r.message) || (r && r.ok ? app.utils.t('Test passed') : app.utils.t('Test failed'))) + (r && r.ok ? '' : later), done))
+		.fail((xhr) => show(before + status(false, app.utils.t('The test could not run ({:status})', { status: xhr.status || app.utils.t('no connection') })) + later, done));
 	};
 
 	if (!cred.oauth)
 	    return runTest('');
 
 	//a sign-in type: Connect in a popup (opened by the click: no popup blocker), the answer of its last page
-	const connectView = (note) => show(`<p>Credential created. Sign in at the provider to let the step use it.</p>${note || ''}`,
-	    `<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Later</button>
-	     <button type="button" class="btn btn-primary btn-connect"><i class="bi bi-box-arrow-in-right me-1"></i>Connect</button>`);
+	const connectView = (note) => show(`<p>${app.utils.t('Credential created. Sign in at the provider to let the step use it.')}</p>${note || ''}`,
+	    `<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">${app.utils.t('Later')}</button>
+	     <button type="button" class="btn btn-primary btn-connect"><i class="bi bi-box-arrow-in-right me-1"></i>${app.utils.t('Connect')}</button>`);
 	connectView('');
 	const onMessage = (e) => {
 	    if (!e.data || e.data.type !== 'credential::oauth' || (e.data.id && e.data.id !== cred.id))
 		return;
 	    if (!e.data.ok)
-		return connectView(status(false, e.data.message || 'Not connected'));
+		return connectView(status(false, e.data.message || app.utils.t('Not connected')));
 	    if (e.data.label)
 		onChoice({ value: cred.id, label: e.data.label });
-	    const connected = status(true, e.data.message || 'Connected');
+	    const connected = status(true, e.data.message || app.utils.t('Connected'));
 	    if (test && cred.testable)
 		return runTest(connected.replace('mb-0', 'mb-3'));
 	    show(connected, done);
@@ -150,7 +150,7 @@ window.app.credentialDialog = (function() {
 	$(footer).on('click', '.btn-connect', () => {
 	    const popup = window.open('/credential/connect/' + encodeURIComponent(cred.id) + '?popup=1', 'credential-connect', 'popup,width=640,height=760');
 	    if (!popup)
-		connectView(status(false, 'The browser blocked the sign-in window: allow popups for this site, then Connect again'));
+		connectView(status(false, app.utils.t('The browser blocked the sign-in window: allow popups for this site, then Connect again')));
 	});
     }
 

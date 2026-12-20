@@ -1,6 +1,6 @@
 <?php
 //Import, step 2 (DatatableController::import): the table's name, the sheet (Excel), whether the first row is a header, the
-//columns found (import or not, name, key, type; sample values) and the first rows (counts: util\Format::plural); changing the sheet or the header choice posts step=preview (the
+//columns found (import or not, name, key, type; sample values) and the first rows (counts: \V::tn); changing the sheet or the header choice posts step=preview (the
 //columns are guessed again); Import posts step=import. $errors: [ 'name' | column index => [ messages ] ]
 $actionUrl = \V::app()->createUrl('/datatable/import');
 $formId = 'dt-import-' . uniqid();
@@ -18,7 +18,7 @@ if (count($sheets) > 1) {
 	    'selected' => $s === $sheet ? ' selected' : '',
 	    'label' => \V::app()->html->escape($s),
 	]);
-    $sheetSelect = \util\VString::insert('<div class="col-md-4"><label class="form-label">Sheet</label><select name="sheet" class="form-select form-select-sm" onchange="{:refresh}">{:options}</select></div>', [
+    $sheetSelect = \util\VString::insert('<div class="col-md-4"><label class="form-label">' . \V::t('Sheet') . '</label><select name="sheet" class="form-select form-select-sm" onchange="{:refresh}">{:options}</select></div>', [
 	'refresh' => $refresh,
 	'options' => $options,
     ]);
@@ -78,27 +78,27 @@ $contentTpl = '
     <p class="small text-muted mb-3">{:file}: {:rows}, {:columns}. Types were guessed from the values: check them before importing.</p>
     <div class="row g-3 mb-3 align-items-end">
 	<div class="col-md-5">
-	    <label class="form-label">Table name</label>
+	    <label class="form-label">' . \V::t('Table name') . '</label>
 	    <input type="text" name="name" class="form-control form-control-sm{:nameInvalid}" value="{:name}" maxlength="100" required>
 	    {:nameErrors}
-	    <div class="form-text">Letters, digits and underscore</div>
+	    <div class="form-text">' . \V::t('Letters, digits and underscore') . '</div>
 	</div>
 	{:sheetSelect}
 	<div class="col-md-3">
 	    <div class="form-check form-switch mb-1">
 		<input class="form-check-input" type="checkbox" role="switch" id="{:formId}-header" name="header" value="1"{:headerChecked} onchange="{:refresh}">
-		<label class="form-check-label" for="{:formId}-header">First row is a header</label>
+		<label class="form-check-label" for="{:formId}-header">' . \V::t('First row is a header') . '</label>
 	    </div>
 	</div>
     </div>
-    <h6 class="mb-2">Columns</h6>
+    <h6 class="mb-2">' . \V::t('Columns') . '</h6>
     <div class="table-responsive mb-3">
 	<table class="table table-sm align-middle mb-0">
-	    <thead><tr><th style="width: 2rem"></th><th>Name</th><th>Key</th><th style="width: 9rem">Type</th><th>Values</th></tr></thead>
+	    <thead><tr><th style="width: 2rem"></th><th>' . \V::t('Name') . '</th><th>' . \V::t('Key') . '</th><th style="width: 9rem">' . \V::t('Type') . '</th><th>' . \V::t('Values') . '</th></tr></thead>
 	    <tbody>{:colRows}</tbody>
 	</table>
     </div>
-    <h6 class="mb-2">First rows</h6>
+    <h6 class="mb-2">' . \V::t('First rows') . '</h6>
     <div class="table-responsive">
 	<table class="table table-sm table-bordered small mb-0"><thead class="table-light"><tr>{:head}</tr></thead><tbody>{:body}</tbody></table>
     </div>
@@ -110,8 +110,8 @@ $content = \util\VString::insert($contentTpl, [
     'token' => $token,
     'sheet' => \V::app()->html->escape($sheet),
     'file' => \V::app()->html->escape($meta['name']),
-    'rows' => \util\Format::plural(count($dataRows), 'row'),
-    'columns' => \util\Format::plural(count($columns), 'column'),
+    'rows' => \V::tn('{:n} row', '{:n} rows', count($dataRows), [ 'n' => \util\Format::number(count($dataRows)) ]),
+    'columns' => \V::tn('{:n} column', '{:n} columns', count($columns), [ 'n' => \util\Format::number(count($columns)) ]),
     'nameInvalid' => !empty($errors['name']) ? ' is-invalid' : '',
     'name' => \V::app()->html->escape($name),
     'nameErrors' => !empty($errors['name']) ? \util\VString::insert($errorsTpl, [ 'messages' => implode('<br>', \V::app()->html->escape((array)$errors['name'])) ]) : '',
@@ -129,7 +129,7 @@ $footer = "
 ";
 
 $modal = new \sys\html\Modal([
-    'title' => 'Import a data table',
+    'title' => \V::t('Import a data table'),
     'body' => $content,
     'footer' => $footer,
     'size' => 'xl',

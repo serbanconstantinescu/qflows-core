@@ -21,7 +21,7 @@ class LdapController extends \sys\SignedInController {
 	parent::_init();
 
 	if (!\V::app()->user->can('Account::update'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
     }
 
     protected function settingsOfAccount() {
@@ -33,7 +33,7 @@ class LdapController extends \sys\SignedInController {
     protected static function assignPosted(LdapSettings $settings, $json) {
 	$data = json_decode((string)$json, true);
 	if (!is_array($data))
-	    \V::app()->error(400, 'malformed request: settings_json');
+	    \V::app()->error(400, \V::t('malformed request: settings_json'));
 	$settings->assign($data, true);
     }
 
@@ -43,9 +43,9 @@ class LdapController extends \sys\SignedInController {
 	    self::assignPosted($settings, $req->data['settings_json'] ?? null);
 	    if ($settings->validates() && $settings->save()) {
 		Auth::reset();
-		$this->addToast('success', 'OK', 'LDAP sign-in settings saved!');
+		$this->addToast('success', \V::t('OK'), \V::t('LDAP sign-in settings saved!'));
 	    } else {
-		$this->addToast('error', 'Not saved', 'Check the settings marked in the form');
+		$this->addToast('error', \V::t('Not saved'), \V::t('Check the settings marked in the form'));
 	    }
 	}
 
@@ -62,7 +62,7 @@ class LdapController extends \sys\SignedInController {
 
     public function test($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$settings = $this->settingsOfAccount();
 	self::assignPosted($settings, $req->data['settings_json'] ?? null);
 	$settings->enabled = true;
@@ -111,15 +111,15 @@ class LdapController extends \sys\SignedInController {
 
     public function unlink($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$oid = $this->getOidOrError();
 	$user = \V::app()->om->findOne('User', [ '_id' => $oid ]);
 	if (empty($user))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	foreach(\V::app()->om->find('LdapLink', [ 'user' => $user->_id ]) as $l)
 	    $l->delete();
 	\models\AuditLog::record('ldap.unlink', $user, 'no longer an LDAP user');
-	$this->addToast('success', 'OK', \V::app()->html->escape((string)$user) . ' is no longer an LDAP user: "Forgot username or password?" sets a password');
+	$this->addToast('success', \V::t('OK'), \V::t('{:user} is no longer an LDAP user: "Forgot username or password?" sets a password', [ 'user' => \V::app()->html->escape((string)$user) ]));
 	$this->redirect('/ldap/settings');
     }
 }

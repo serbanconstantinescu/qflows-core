@@ -19,9 +19,9 @@ $canCreateWf = $user->can('Workflow::create');
 
 //CLD: 2026-12-09T14:00:00Z: the New menu above Overview: a chat (a new conversation with the Assistant), a workflow, a project, each for who may create it
 $newMenu = array_filter([
-    [ 'icon' => 'bi-stars', 'label' => 'Chat', 'url' => '/conversation/index', 'post' => false ],
-    $canCreateWf ? [ 'icon' => 'bi-diagram-3', 'label' => 'Workflow', 'url' => '/workflow/create', 'post' => true ] : null,
-    $canCreateProject ? [ 'icon' => 'bi-folder2', 'label' => 'Project', 'url' => '/project/create', 'post' => true ] : null,
+    [ 'icon' => 'bi-stars', 'label' => \V::t('Chat'), 'url' => '/conversation/index', 'post' => false ],
+    $canCreateWf ? [ 'icon' => 'bi-diagram-3', 'label' => \V::t('Workflow'), 'url' => '/workflow/create', 'post' => true ] : null,
+    $canCreateProject ? [ 'icon' => 'bi-folder2', 'label' => \V::t('Project'), 'url' => '/project/create', 'post' => true ] : null,
 ]);
 
 //CLD: 2026-11-28T10:00:00Z: the My tasks badge (qf-tasks-badge) is kept up to date by app.live (tasks::changed)
@@ -30,18 +30,18 @@ $openTasks = count(\models\wf\WfTask::openFor($user, $crtProject->aid, null));
 //CLD: 2026-12-09T14:00:00Z: Agents with a robot icon (bi-chat-dots was the chats'); the Assistant is a heading of its own, with the person's conversations (below)
 $topMenu = [
     [ 'icon' => 'bi-speedometer', 'label' => \V::t('Overview'), 'url' => '/site/index' ],
-    [ 'icon' => 'bi-ui-checks', 'label' => 'Forms', 'url' => '/form/list' ],
-    [ 'icon' => 'bi-robot', 'label' => 'Agents', 'url' => '/agent/list' ],
-    [ 'icon' => 'bi-person-check', 'label' => 'My tasks', 'url' => '/task/list', 'badge' => $openTasks ],
+    [ 'icon' => 'bi-ui-checks', 'label' => \V::t('Forms'), 'url' => '/form/list' ],
+    [ 'icon' => 'bi-robot', 'label' => \V::t('Agents'), 'url' => '/agent/list' ],
+    [ 'icon' => 'bi-person-check', 'label' => \V::t('My tasks'), 'url' => '/task/list', 'badge' => $openTasks ],
 ];
 
 //the project's workspace; the MCP server link (its tokens) when the project's MCP server is on (Account::mcpEnabled)
 $workspaceMenu = array_filter([
-    $user->can('Credential::list') ? [ 'icon' => 'bi-key', 'label' => 'Credentials & variables', 'url' => '/credential/list' ] : null,
-    $user->can('DataTable::list') ? [ 'icon' => 'bi-table', 'label' => 'Data Tables', 'url' => '/datatable/list' ] : null,
-    $user->can('KnowledgeBase::list') ? [ 'icon' => 'bi-journal-bookmark', 'label' => 'Knowledge bases', 'url' => '/knowledge/list' ] : null,
-    $user->can('File::list') ? [ 'icon' => 'bi-files', 'label' => 'Files', 'url' => '/file/list' ] : null,
-    $crtAccount->mcpEnabled($crtProject->_id) && $user->can('McpToken::list') ? [ 'icon' => 'bi-plug', 'label' => 'MCP server', 'url' => '/token/list' ] : null,
+    $user->can('Credential::list') ? [ 'icon' => 'bi-key', 'label' => \V::t('Credentials & variables'), 'url' => '/credential/list' ] : null,
+    $user->can('DataTable::list') ? [ 'icon' => 'bi-table', 'label' => \V::t('Data Tables'), 'url' => '/datatable/list' ] : null,
+    $user->can('KnowledgeBase::list') ? [ 'icon' => 'bi-journal-bookmark', 'label' => \V::t('Knowledge bases'), 'url' => '/knowledge/list' ] : null,
+    $user->can('File::list') ? [ 'icon' => 'bi-files', 'label' => \V::t('Files'), 'url' => '/file/list' ] : null,
+    $crtAccount->mcpEnabled($crtProject->_id) && $user->can('McpToken::list') ? [ 'icon' => 'bi-plug', 'label' => \V::t('MCP server'), 'url' => '/token/list' ] : null,
 ]);
 
 //the project's workflows
@@ -66,13 +66,13 @@ foreach ($wfs as $w) {
     $active = $canPublish && $published ? $w->publishedVersion() : null;
     $canDelete = $user->can('Workflow::delete', [ 'object' => $w ]);
     $actions = [
-	$user->can('Workflow::update', [ 'object' => $w ]) ? [ 'icon' => 'bi-pencil', 'label' => 'Edit…', 'href' => '/workflow/update_name' ] : null,
-	$canPublish && (!$published || !$active || !$w->draftMatches($active)) ? [ 'icon' => 'bi-broadcast', 'label' => 'Publish…', 'href' => '/workflow/publish' ] : null,
-	$canPublish && $published ? [ 'icon' => 'bi-pause-circle', 'label' => 'Unpublish', 'href' => '/workflow/unpublish', 'post' => true, 'confirm' => 'Unpublish: its trigger stops starting runs?' ] : null,
-	!$crtProject->personal && $user->can('Workflow::share', [ 'object' => $w ]) ? [ 'icon' => 'bi-share', 'label' => 'Share…', 'href' => '/share/manage', 'object' => true ] : null,
-	$canDelete ? [ 'icon' => 'bi-folder-symlink', 'label' => 'Move to project…', 'href' => '/share/move', 'object' => true ] : null,
-	$canDuplicateWf ? [ 'icon' => 'bi-copy', 'label' => 'Duplicate', 'href' => '/workflow/duplicate', 'post' => true, 'confirm' => 'Create a new workflow from the saved draft?' ] : null,
-	$canDelete ? [ 'icon' => 'bi-trash', 'label' => 'Delete', 'href' => '/workflow/delete', 'post' => true, 'danger' => true, 'confirm' => 'Delete this workflow with all its versions and executions? This cannot be undone.' ] : null,
+	$user->can('Workflow::update', [ 'object' => $w ]) ? [ 'icon' => 'bi-pencil', 'label' => \V::t('Edit…'), 'href' => '/workflow/update_name' ] : null,
+	$canPublish && (!$published || !$active || !$w->draftMatches($active)) ? [ 'icon' => 'bi-broadcast', 'label' => \V::t('Publish…'), 'href' => '/workflow/publish' ] : null,
+	$canPublish && $published ? [ 'icon' => 'bi-pause-circle', 'label' => \V::t('Unpublish'), 'href' => '/workflow/unpublish', 'post' => true, 'confirm' => \V::t('Unpublish: its trigger stops starting runs?') ] : null,
+	!$crtProject->personal && $user->can('Workflow::share', [ 'object' => $w ]) ? [ 'icon' => 'bi-share', 'label' => \V::t('Share…'), 'href' => '/share/manage', 'object' => true ] : null,
+	$canDelete ? [ 'icon' => 'bi-folder-symlink', 'label' => \V::t('Move to project…'), 'href' => '/share/move', 'object' => true ] : null,
+	$canDuplicateWf ? [ 'icon' => 'bi-copy', 'label' => \V::t('Duplicate'), 'href' => '/workflow/duplicate', 'post' => true, 'confirm' => \V::t('Create a new workflow from the saved draft?') ] : null,
+	$canDelete ? [ 'icon' => 'bi-trash', 'label' => \V::t('Delete'), 'href' => '/workflow/delete', 'post' => true, 'danger' => true, 'confirm' => \V::t('Delete this workflow with all its versions and executions? This cannot be undone.') ] : null,
     ];
     $workflows[] = [
 	'id' => (string)$w->_id,
@@ -97,7 +97,7 @@ if ($sharedWfs)
 	$sourceProjects[(string)$p->_id] = (string)$p;
 $sharedWorkflows = array_map(fn($w) => [
     'url' => \V::app()->createUrl('/workflow/shared', [ 'id' => $w->_id ]),
-    'title' => 'From project ' . ($sourceProjects[(string)$w->project] ?? ''),
+    'title' => \V::t('From project {:project}', [ 'project' => $sourceProjects[(string)$w->project] ?? '' ]),
     'name' => (string)$w->name,
 ], array_values($sharedWfs));
 
@@ -110,33 +110,33 @@ foreach (\models\assistant\AssistantConversation::listFor($crtAccount->_id, $crt
 	'id' => (string)$c['_id'],
 	'url' => \V::app()->createUrl('/conversation/index', [ 'conversation' => $c['_id'] ]),
 	'renameUrl' => \V::app()->createUrl('/conversation/rename', [ 'conversation' => $c['_id'] ]),
-	'title' => (string)($c['title'] ?? '') !== '' ? (string)$c['title'] : 'A conversation',
+	'title' => (string)($c['title'] ?? '') !== '' ? (string)$c['title'] : \V::t('A conversation'),
 	'more' => $i >= $chatsShown,
     ];
 $chatsMore = max(0, count($chats) - $chatsShown);
 
 //the Settings view; the plugins add theirs (layout:settings-menu), the system logs after them
 $settingsMenu = array_filter([
-    [ 'icon' => 'bi-person-circle', 'label' => 'Personal', 'url' => '/user/profile' ],
-    \V::app()->auth->getUserRole()->getPermissionScope('User::read') === 'global' ? [ 'icon' => 'bi-person-vcard', 'label' => 'Users', 'url' => '/user/list' ] : null,
-    $user->can('Role::list') ? [ 'icon' => 'bi-person-lines-fill', 'label' => 'Roles', 'url' => '/role/list' ] : null,
-    $user->can('Account::update') || $user->can('Account::usage') ? [ 'icon' => 'bi-house-gear', 'label' => 'Account settings', 'url' => '/account/settings' ] : null,
-    \util\Services::ownerSignedIn() || $user->can('Account::update') ? [ 'icon' => 'bi-shield-check', 'label' => 'AI policy', 'url' => '/agent/policy' ] : null,
+    [ 'icon' => 'bi-person-circle', 'label' => \V::t('Personal'), 'url' => '/user/profile' ],
+    \V::app()->auth->getUserRole()->getPermissionScope('User::read') === 'global' ? [ 'icon' => 'bi-person-vcard', 'label' => \V::t('Users'), 'url' => '/user/list' ] : null,
+    $user->can('Role::list') ? [ 'icon' => 'bi-person-lines-fill', 'label' => \V::t('Roles'), 'url' => '/role/list' ] : null,
+    $user->can('Account::update') || $user->can('Account::usage') ? [ 'icon' => 'bi-house-gear', 'label' => \V::t('Account settings'), 'url' => '/account/settings' ] : null,
+    \util\Services::ownerSignedIn() || $user->can('Account::update') ? [ 'icon' => 'bi-shield-check', 'label' => \V::t('AI policy'), 'url' => '/agent/policy' ] : null,
     ...($user->can('Account::update') ? [
-	[ 'icon' => 'bi-stars', 'label' => 'Assistant', 'url' => '/assistant/settings' ],
-	[ 'icon' => 'bi-journal-bookmark', 'label' => 'Knowledge bases', 'url' => '/knowledge/settings' ],
-	[ 'icon' => 'bi-diagram-3', 'label' => 'LDAP sign-in', 'url' => '/ldap/settings' ],
-	[ 'icon' => 'bi-shield-lock', 'label' => 'SAML single sign-on', 'url' => '/saml/settings' ],
+	[ 'icon' => 'bi-stars', 'label' => \V::t('Assistant'), 'url' => '/assistant/settings' ],
+	[ 'icon' => 'bi-journal-bookmark', 'label' => \V::t('Knowledge bases'), 'url' => '/knowledge/settings' ],
+	[ 'icon' => 'bi-diagram-3', 'label' => \V::t('LDAP sign-in'), 'url' => '/ldap/settings' ],
+	[ 'icon' => 'bi-shield-lock', 'label' => \V::t('SAML single sign-on'), 'url' => '/saml/settings' ],
     ] : []),
     //the installation's services and MCP servers (util\mcp\Servers: mcp.json): only with the MultiTenant plugin, its super-admins' pages; without it tabs of the account's settings
     ...(\util\Services::adminPlugin() && \util\Services::allowed() ? [
-	[ 'icon' => 'bi-gear-wide-connected', 'label' => 'Services', 'url' => '/services/index' ],
-	[ 'icon' => 'bi-plug', 'label' => 'MCP servers', 'url' => '/mcpservers/index' ],
+	[ 'icon' => 'bi-gear-wide-connected', 'label' => \V::t('Services'), 'url' => '/services/index' ],
+	[ 'icon' => 'bi-plug', 'label' => \V::t('MCP servers'), 'url' => '/mcpservers/index' ],
     ] : []),
 ]);
 $logsMenu = array_filter([
-    $user->can('AuditLog::list', [ 'object' => \V::app()->om->create('AuditLog', [ 'aid' => $crtAccount->_id, 'project' => null ]) ]) ? [ 'icon' => 'bi-journal-text', 'label' => 'System audit log', 'url' => '/audit/list?scope=system' ] : null,
-    $user->can('ExecutionLog::list', [ 'object' => \V::app()->om->create('ExecutionLog', [ 'aid' => $crtAccount->_id, 'project' => null ]) ]) ? [ 'icon' => 'bi-activity', 'label' => 'System execution log', 'url' => '/audit/list?log=execution&scope=system' ] : null,
+    $user->can('AuditLog::list', [ 'object' => \V::app()->om->create('AuditLog', [ 'aid' => $crtAccount->_id, 'project' => null ]) ]) ? [ 'icon' => 'bi-journal-text', 'label' => \V::t('System audit log'), 'url' => '/audit/list?scope=system' ] : null,
+    $user->can('ExecutionLog::list', [ 'object' => \V::app()->om->create('ExecutionLog', [ 'aid' => $crtAccount->_id, 'project' => null ]) ]) ? [ 'icon' => 'bi-activity', 'label' => \V::t('System execution log'), 'url' => '/audit/list?log=execution&scope=system' ] : null,
 ]);
 
 $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
@@ -166,10 +166,10 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
     <div class="sidebar-header-actions">
 	<?php if ($canUpdateProject): ?>
 	<?php //CLD: 2026-11-20T16:00:00+02:00: a tooltip: the gear alone did not say what it opens ?>
-	<a href="<?= \V::app()->createUrl('/project/settings') ?>" class="p-1" title="Project settings"><i class="bi bi-gear"></i></a>
+	<a href="<?= \V::app()->createUrl('/project/settings') ?>" class="p-1" title="<?= \V::t('Project settings') ?>"><i class="bi bi-gear"></i></a>
 	<?php endif; ?>
 
-	<a href="#" class="btn-collapse-sidebar p-1" title="Collapse sidebar">
+	<a href="#" class="btn-collapse-sidebar p-1" title="<?= \V::t('Collapse sidebar') ?>">
 	    <i class="bi bi-layout-sidebar-inset"></i>
 	</a>
     </div>
@@ -185,7 +185,7 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 	    <nav class="nav flex-column d-flex min-height-0 overflow-hidden flex-fill">
 		<?php //CLD: 2026-12-09T18:00:00Z: the New menu: a link of the menu, its items as a workflow's menu (the menu opens fixed: the nav clips its overflow) ?>
 		<div class="dropdown">
-		    <a href="#" class="nav-link" id="newMenuBtn" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false"><i class="bi bi-plus-lg"></i> New</a>
+		    <a href="#" class="nav-link" id="newMenuBtn" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false"><i class="bi bi-plus-lg"></i> <?= \V::t('New') ?></a>
 		    <div class="dropdown-menu py-0 bg-white" aria-labelledby="newMenuBtn">
 			<?php foreach ($newMenu as $item): ?>
 			<a class="dropdown-item px-2" href="<?= \V::app()->html->escape($item['url']) ?>"<?php if ($item['post']): ?> data-method="post"<?php endif; ?>><i class="bi <?= $item['icon'] ?> me-2"></i><?= \V::app()->html->escape($item['label']) ?></a>
@@ -202,7 +202,7 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 	<div class="d-flex flex-column flex-fill min-height-0">
 	    <?php //CLD: 2026-11-16T16:00:00+02:00: as the docs' sidebar: each heading (.sidebar-heading, with an icon) over its links (.sidebar-group: indented, a line on their left) ?>
 	    <div class="overflow-y-auto min-height-0 px-2">
-		<div class="sidebar-heading"><i class="bi bi-briefcase"></i><span>Project workspace</span></div>
+		<div class="sidebar-heading"><i class="bi bi-briefcase"></i><span><?= \V::t('Project workspace') ?></span></div>
 		<ul class="nav flex-column sidebar-group">
 		    <?php foreach ($workspaceMenu as $item): ?>
 		    <li class="nav-item"><a href="<?= \V::app()->html->escape($item['url']) ?>" class="nav-link"><i class="bi <?= $item['icon'] ?>"></i> <?= \V::app()->html->escape($item['label']) ?></a></li>
@@ -212,9 +212,9 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 
 		<?php if ($canReadWf || $canCreateWf): ?>
 		<div class="sidebar-heading">
-		    <i class="bi bi-diagram-3"></i><span>Workflows</span>
+		    <i class="bi bi-diagram-3"></i><span><?= \V::t('Workflows') ?></span>
 		    <?php if ($canCreateWf): ?>
-		    <a href="/workflow/create" class="ms-auto" title="New workflow" data-method="post"><i class="bi bi-plus-lg"></i></a>
+		    <a href="/workflow/create" class="ms-auto" title="<?= \V::t('New workflow') ?>" data-method="post"><i class="bi bi-plus-lg"></i></a>
 		    <?php endif; ?>
 		</div>
 		<ul class="nav flex-column sidebar-group<?= $canOrderWf ? ' sidebar-sortable' : '' ?>"<?php if ($canOrderWf): ?> data-order-url="<?= \V::app()->createUrl('/workflow/order') ?>"<?php endif; ?>>
@@ -225,7 +225,7 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 		<?php endif; ?>
 
 		<?php if ($sharedWorkflows): ?>
-		<div class="sidebar-heading"><i class="bi bi-share"></i><span>Shared workflows</span></div>
+		<div class="sidebar-heading"><i class="bi bi-share"></i><span><?= \V::t('Shared workflows') ?></span></div>
 		<ul class="nav flex-column sidebar-group">
 		    <?php foreach ($sharedWorkflows as $item): ?>
 		    <li class="nav-item"><a href="<?= \V::app()->html->escape($item['url']) ?>" class="nav-link text-truncate" title="<?= \V::app()->html->escape($item['title']) ?>"><i class="bi bi-share me-1"></i><?= \V::app()->html->escape($item['name']) ?></a></li>
@@ -234,8 +234,8 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 		<?php endif; ?>
 
 		<div class="sidebar-heading">
-		    <i class="bi bi-stars"></i><span>Assistant</span>
-		    <a href="/conversation/index" class="ms-auto" title="New chat"><i class="bi bi-plus-lg"></i></a>
+		    <i class="bi bi-stars"></i><span><?= \V::t('Assistant') ?></span>
+		    <a href="/conversation/index" class="ms-auto" title="<?= \V::t('New chat') ?>"><i class="bi bi-plus-lg"></i></a>
 		</div>
 		<ul class="nav flex-column sidebar-group">
 		    <?php foreach ($chats as $chat): ?>
@@ -243,16 +243,16 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 		    <li class="nav-item<?= $chat['more'] ? ' collapse qf-chats-more' : '' ?>"><div class="d-flex align-items-center">
 			<a href="<?= \V::app()->html->escape($chat['url']) ?>" class="nav-link flex-fill text-truncate" title="<?= \V::app()->html->escape($chat['title']) ?>"><?= \V::app()->html->escape($chat['title']) ?></a>
 			<div class="dropdown flex-shrink-0 sidebar-item-menu">
-			    <a href="#" class="px-2 py-1 d-block text-body-secondary" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Actions"><i class="bi bi-three-dots-vertical small"></i></a>
+			    <a href="#" class="px-2 py-1 d-block text-body-secondary" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="<?= \V::t('Actions') ?>"><i class="bi bi-three-dots-vertical small"></i></a>
 			    <ul class="dropdown-menu dropdown-menu-end py-0 bg-white">
-				<a class="dropdown-item px-2" href="<?= \V::app()->html->escape($chat['renameUrl']) ?>"><i class="bi bi-pencil me-2"></i>Rename&hellip;</a>
-				<a class="dropdown-item text-danger px-2 qf-chat-remove" href="#" data-conversation="<?= \V::app()->html->escape($chat['id']) ?>"><i class="bi bi-trash me-2"></i>Delete</a>
+				<a class="dropdown-item px-2" href="<?= \V::app()->html->escape($chat['renameUrl']) ?>"><i class="bi bi-pencil me-2"></i><?= \V::t('Rename…') ?></a>
+				<a class="dropdown-item text-danger px-2 qf-chat-remove" href="#" data-conversation="<?= \V::app()->html->escape($chat['id']) ?>"><i class="bi bi-trash me-2"></i><?= \V::t('Delete') ?></a>
 			    </ul>
 			</div>
 		    </div></li>
 		    <?php endforeach; ?>
 		    <?php if ($chatsMore): ?>
-		    <li class="nav-item"><a href="#" class="nav-link text-body-secondary small qf-chats-toggle" data-bs-toggle="collapse" data-bs-target=".qf-chats-more" aria-expanded="false">Show all (<?= $chatsMore ?> more)</a></li>
+		    <li class="nav-item"><a href="#" class="nav-link text-body-secondary small qf-chats-toggle" data-bs-toggle="collapse" data-bs-target=".qf-chats-more" aria-expanded="false"><?= \V::t('Show all ({:n} more)', [ 'n' => $chatsMore ]) ?></a></li>
 		    <?php endif; ?>
 		</ul>
 	    </div>
@@ -262,10 +262,10 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 	<div class="sidebar-bottom-menu">
 	    <div class="d-flex align-items-center justify-content-between px-2 py-2">
 		<?php //CLD: 2026-11-28T10:00:00Z: beside the version, whether the live updates are connected (app.live paints [data-live-status]: on, connecting, down, off) ?>
-		<span class="small text-muted">v<?= \V::app()->html->escape(\data\Version::NUMBER) ?><span class="qf-live-status text-secondary ms-2" data-live-status title="Live updates: off" role="img" aria-label="Live updates: off"><i class="bi bi-circle-fill" style="font-size: .5rem; vertical-align: .15em" aria-hidden="true"></i></span></span>
+		<span class="small text-muted">v<?= \V::app()->html->escape(\data\Version::NUMBER) ?><span class="qf-live-status text-secondary ms-2" data-live-status title="<?= \V::app()->html->escape(\V::t('Live updates: off')) ?>" role="img" aria-label="<?= \V::app()->html->escape(\V::t('Live updates: off')) ?>"><i class="bi bi-circle-fill" style="font-size: .5rem; vertical-align: .15em" aria-hidden="true"></i></span></span>
 		<?php //CLD: 2026-11-21T10:00:00+02:00: the documentation (opens the sidebar's Documentation view, as Settings) and the theme, one button: auto > light > dark (app.theme; the icon follows the choice, theme _app.scss) ?>
-		<a href="/docs/index" class="btn btn-sm btn-outline-secondary py-0 ms-auto me-1 open-docs-menu" title="Documentation"><i class="bi bi-book" aria-hidden="true"></i><span class="visually-hidden">Documentation</span></a>
-		<button type="button" class="btn btn-sm btn-outline-secondary py-0" data-theme-cycle title="Theme: automatic, light or dark (click to change)" aria-label="Color theme (change)">
+		<a href="/docs/index" class="btn btn-sm btn-outline-secondary py-0 ms-auto me-1 open-docs-menu" title="<?= \V::t('Documentation') ?>"><i class="bi bi-book" aria-hidden="true"></i><span class="visually-hidden"><?= \V::t('Documentation') ?></span></a>
+		<button type="button" class="btn btn-sm btn-outline-secondary py-0" data-theme-cycle title="<?= \V::t('Theme: automatic, light or dark (click to change)') ?>" aria-label="<?= \V::t('Color theme (change)') ?>">
 		    <i class="bi bi-circle-half theme-icon-auto" aria-hidden="true"></i><i class="bi bi-sun theme-icon-light" aria-hidden="true"></i><i class="bi bi-moon-stars theme-icon-dark" aria-hidden="true"></i>
 		</button>
 	    </div>
@@ -277,7 +277,7 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
     <div class="sidebar-view sidebar-view-secondary d-none">
 	<nav class="nav flex-column px-2">
 	    <a href="#" class="nav-link close-secondary-menu" style="border-bottom: var(--bs-border-width) solid var(--bs-border-color)">
-		<i class="bi bi-arrow-left"></i> <b>Settings</b>
+		<i class="bi bi-arrow-left"></i> <b><?= \V::t('Settings') ?></b>
 	    </a>
 	    <?php foreach ($settingsMenu as $item): ?>
 	    <a href="<?= \V::app()->html->escape($item['url']) ?>" class="nav-link"><i class="bi <?= $item['icon'] ?>"></i> <?= \V::app()->html->escape($item['label']) ?></a>
@@ -289,7 +289,7 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 	    <form method="post" action="/site/logout" no-pjax class="m-0">
 		<input type="hidden" name="<?= \V::app()->csrf->csrf_key ?>" value="<?= \V::app()->html->escape(\V::app()->csrf->getToken(false)) ?>">
 		<button type="submit" class="nav-link w-100 text-start border-0 bg-transparent">
-		    <i class="bi bi-box-arrow-right"></i> Logout
+		    <i class="bi bi-box-arrow-right"></i> <?= \V::t('Logout') ?>
 		</button>
 	    </form>
 	</nav>
@@ -299,10 +299,10 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
     <div class="sidebar-view sidebar-view-docs d-none">
 	<nav class="nav flex-column px-2 flex-shrink-0">
 	    <a href="#" class="nav-link close-secondary-menu" style="border-bottom: var(--bs-border-width) solid var(--bs-border-color)">
-		<i class="bi bi-arrow-left"></i> <b>Documentation</b>
+		<i class="bi bi-arrow-left"></i> <b><?= \V::t('Documentation') ?></b>
 	    </a>
 	</nav>
-	<nav class="docs-nav overflow-y-auto flex-fill min-height-0 px-2 pb-3" aria-label="Documentation"></nav>
+	<nav class="docs-nav overflow-y-auto flex-fill min-height-0 px-2 pb-3" aria-label="<?= \V::t('Documentation') ?>"></nav>
     </div>
 </div>
 

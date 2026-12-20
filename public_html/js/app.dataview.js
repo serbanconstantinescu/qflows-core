@@ -55,7 +55,7 @@ window.app.BaseDataView = (function() {
 
 	    //grows up to 20rem, never under 8rem
 	    const defLayout = `
-	    <input type="text" class="form-control form-control-sm flex-grow-1 search-input" style="max-width: 20rem; min-width: 8rem; flex-basis: 12rem" placeholder="Search..." value="{{search}}">
+	    <input type="text" class="form-control form-control-sm flex-grow-1 search-input" style="max-width: 20rem; min-width: 8rem; flex-basis: 12rem" placeholder="${app.utils.t('Search…')}" value="{{search}}">
 	    `;
 	    this.renderer = app.template.compile(options.layout || defLayout);
 	}
@@ -105,7 +105,7 @@ window.app.BaseDataView = (function() {
 	    const defLayout = `
 	    <div class="dropdown sorter-container">
 		<button class="btn btn-sm btn-outline-info dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside">
-		    Sort {{crtSort}}
+		    ${app.utils.t('Sort {:by}', { by: '{{crtSort}}' })}
 		</button>
 		<ul class="dropdown-menu dropdown-menu-end bg-white">
 		    {{allSorts}}
@@ -166,8 +166,8 @@ window.app.BaseDataView = (function() {
 	constructor(parent, options) {
 	    this.parent = parent;
 	    this.url = options.url || '';
-	    this.label = options.label || 'Export';
-	    this.title = options.title || 'Download the rows found as an Excel file';
+	    this.label = options.label || app.utils.t('Export');
+	    this.title = options.title || app.utils.t('Download the rows found as an Excel file');
 	}
 
 	render() {
@@ -208,7 +208,7 @@ window.app.BaseDataView = (function() {
 	    const defLayout = `
 	    <div class="dropdown filter-wrap">
     		<button class="btn btn-sm btn-outline-info dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-    		    Filter <span class="filter-count d-none badge rounded-pill bg-warning">0</span>
+    		    ${app.utils.t('Filter')} <span class="filter-count d-none badge rounded-pill bg-warning">0</span>
     		</button>
     		<!--no wider than the window-->
     		<div class="dropdown-menu p-2" style="width:min(30rem, calc(100vw - 2rem)); z-index: 1030">
@@ -219,8 +219,8 @@ window.app.BaseDataView = (function() {
         		</button>
     		    </div>
     		    <div class="text-end border-top pt-2">
-        		<button class="btn btn-sm btn-link text-decoration-none btn-filter-clear">Clear</button>
-        		<button class="btn btn-sm btn-primary btn-filter-apply">Apply</button>
+        		<button class="btn btn-sm btn-link text-decoration-none btn-filter-clear">${app.utils.t('Clear')}</button>
+        		<button class="btn btn-sm btn-primary btn-filter-apply">${app.utils.t('Apply')}</button>
     		    </div>
     		</div>
 	    </div>
@@ -237,15 +237,15 @@ window.app.BaseDataView = (function() {
 		return this.renderer({});
 	    return `
 	    <div class="dropdown filter-views">
-		<button class="btn btn-sm btn-outline-info dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Saved views">
-		    <i class="bi bi-bookmark"></i> <span class="filter-view-name">View</span>
+		<button class="btn btn-sm btn-outline-info dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="${app.utils.t('Saved views')}">
+		    <i class="bi bi-bookmark"></i> <span class="filter-view-name">${app.utils.t('View')}</span>
 		</button>
 		<div class="dropdown-menu dropdown-menu-end p-0" style="width:min(18rem, calc(100vw - 2rem)); z-index: 1030">
 		    <div class="filter-views-list py-1"></div>
 		    <div class="border-top p-2 filter-views-save">
 			<div class="input-group input-group-sm">
-			    <input type="text" class="form-control filter-views-name" maxlength="64" placeholder="Save current filter as…">
-			    <button class="btn btn-primary btn-filter-views-save" type="button" title="Save view"><i class="bi bi-floppy"></i></button>
+			    <input type="text" class="form-control filter-views-name" maxlength="64" placeholder="${app.utils.t('Save current filter as…')}">
+			    <button class="btn btn-primary btn-filter-views-save" type="button" title="${app.utils.t('Save view')}"><i class="bi bi-floppy"></i></button>
 			</div>
 		    </div>
 		</div>
@@ -345,7 +345,7 @@ window.app.BaseDataView = (function() {
 		case "checkbox":
 		case "switch":
     		    const b_select = app.utils.el("select", "form-select form-select-sm filter-value-input");
-    		    [["true", "Yes"], ["false", "No"]].forEach(([val, label]) => {
+    		    [["true", app.utils.t('Yes')], ["false", app.utils.t('No')]].forEach(([val, label]) => {
 			const o = document.createElement("option");
     			o.value = val;
     			o.textContent = label;
@@ -374,7 +374,7 @@ window.app.BaseDataView = (function() {
 	    removeBtn.type = "button";
 	    removeBtn.className = "filter-row-remove btn btn-sm btn-link";
 	    removeBtn.innerHTML = "<i class='bi bi-x-lg'></i>";
-	    removeBtn.title = "Remove this filter";
+	    removeBtn.title = app.utils.t('Remove this filter');
 	    removeBtn.addEventListener("click", () => {
     		this.draftFilter = this.draftFilter.filter((r) => r.id !== row.id);
     		this.renderFilterRows();
@@ -388,7 +388,7 @@ window.app.BaseDataView = (function() {
 	    this.filterRows.innerHTML = "";
 	    if (!this.draftFilter.length) {
     		const hint = app.utils.el("div", "text-center p-2");
-    		hint.textContent = "No filters yet — add one below.";
+    		hint.textContent = app.utils.t('No filters yet — add one below.');
     		this.filterRows.appendChild(hint);
     		return;
 	    }
@@ -421,7 +421,7 @@ window.app.BaseDataView = (function() {
 	    this.filterCountBadge.classList.toggle("d-none", this.crtFilter.length === 0);
 
 	    if (this.viewsWrap)
-		this.viewsWrap.querySelector('.filter-view-name').textContent = this.crtView ? this.crtView.name : 'View';
+		this.viewsWrap.querySelector('.filter-view-name').textContent = this.crtView ? this.crtView.name : app.utils.t('View');
 	}
 
 	//a request to the views' URLs: the answer's JSON, or an Error with its `error`
@@ -431,7 +431,7 @@ window.app.BaseDataView = (function() {
 	    const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } });
 	    const data = await res.json().catch(() => ({}));
 	    if (!res.ok)
-		throw new Error(data.error || 'the server answered ' + res.status);
+		throw new Error(data.error || app.utils.t('the server answered {:status}', { status: res.status }));
 	    return data;
 	}
 
@@ -453,7 +453,7 @@ window.app.BaseDataView = (function() {
 	    const list = this.viewsWrap.querySelector('.filter-views-list');
 	    list.innerHTML = '';
 	    if (!this.viewList.length) {
-		list.innerHTML = `<div class="text-center small p-2">No saved views yet</div>`;
+		list.innerHTML = `<div class="text-center small p-2">${app.utils.t('No saved views yet')}</div>`;
 		return;
 	    }
 	    this.viewList.forEach((view) => {
@@ -473,7 +473,7 @@ window.app.BaseDataView = (function() {
 		const del = document.createElement('button');
 		del.type = 'button';
 		del.className = 'btn btn-sm btn-link px-2';
-		del.title = 'Delete this view';
+		del.title = app.utils.t('Delete this view');
 		del.innerHTML = `<i class="bi bi-trash"></i>`;
 		del.addEventListener('click', () => this.askDeleteView(row, view));
 		row.appendChild(del);
@@ -498,9 +498,9 @@ window.app.BaseDataView = (function() {
 
 	//delete: confirmed in the view's row (Yes / No)
 	askDeleteView(row, view) {
-	    row.innerHTML = `<span class="small flex-fill text-truncate px-3">Delete "${app.utils.escapeHtml(view.name)}"?</span>
-		<button type="button" class="btn btn-sm btn-danger py-0 me-1 filter-view-del-yes">Yes</button>
-		<button type="button" class="btn btn-sm btn-outline-secondary py-0 me-2 filter-view-del-no">No</button>`;
+	    row.innerHTML = `<span class="small flex-fill text-truncate px-3">${app.utils.t('Delete "{:name}"?', { name: app.utils.escapeHtml(view.name) })}</span>
+		<button type="button" class="btn btn-sm btn-danger py-0 me-1 filter-view-del-yes">${app.utils.t('Yes')}</button>
+		<button type="button" class="btn btn-sm btn-outline-secondary py-0 me-2 filter-view-del-no">${app.utils.t('No')}</button>`;
 	    row.querySelector('.filter-view-del-no').addEventListener('click', () => this.renderViews());
 	    row.querySelector('.filter-view-del-yes').addEventListener('click', async () => {
 		row.querySelectorAll('button').forEach((b) => { b.disabled = true; });
@@ -508,10 +508,10 @@ window.app.BaseDataView = (function() {
 		    await this.viewsRequest(this.views.deleteUrl.replace('__VIEW__', encodeURIComponent(view.id)), new URLSearchParams());
 		    if (this.crtView && this.crtView.id === view.id) {
 			this.crtView = null;
-			this.viewsWrap.querySelector('.filter-view-name').textContent = 'View';
+			this.viewsWrap.querySelector('.filter-view-name').textContent = app.utils.t('View');
 		    }
 		} catch (err) {
-		    app.utils.toastText('error', 'View not deleted', err.message);
+		    app.utils.toastText('error', app.utils.t('View not deleted'), err.message);
 		}
 		this.loadViews();
 	    });
@@ -526,7 +526,7 @@ window.app.BaseDataView = (function() {
 		return;
 	    }
 	    if (!this.crtFilter.length) {
-		app.utils.toastText('warning', 'Nothing to save', 'Apply a filter first, then save it as a view');
+		app.utils.toastText('warning', app.utils.t('Nothing to save'), app.utils.t('Apply a filter first, then save it as a view'));
 		return;
 	    }
 	    const body = new URLSearchParams();
@@ -537,9 +537,9 @@ window.app.BaseDataView = (function() {
 		input.value = '';
 		this.crtView = data.view;
 		this.viewsWrap.querySelector('.filter-view-name').textContent = data.view.name;
-		app.utils.toastText('success', 'OK', 'View saved!');
+		app.utils.toastText('success', app.utils.t('OK'), app.utils.t('View saved!'));
 	    } catch (err) {
-		app.utils.toastText('error', 'View not saved', err.message);
+		app.utils.toastText('error', app.utils.t('View not saved'), err.message);
 	    }
 	    this.loadViews();
 	}
@@ -622,7 +622,7 @@ window.app.BaseDataView = (function() {
 	    <!--the range text hidden on phones; no flex-wrap (the select, width 100% from .form-select, would take a line of its own); w-auto on the select-->
 	    <div class="flex-shrink-0 d-flex align-items-center gap-2 pager-container">
 		<!--the range: "1-10", or "0" when there are no records-->
-		<div class="d-none d-sm-block" style="white-space:pre">Showing {{range}} of {{nRecords}}</div>
+		<div class="d-none d-sm-block" style="white-space:pre">${app.utils.t('Showing {:range} of {:n}', { range: '{{range}}', n: '{{nRecords}}' })}</div>
     		<select class="form-select form-select-sm w-auto nav-page-size">
     		    <option value="5">5/pg</option>
     		    <option value="10">10/pg</option>
@@ -773,13 +773,13 @@ window.app.BaseDataView = (function() {
 	    //empty layout
 	    const defEmptyLayout = `
 	    <div class="p-4 text-center">
-		<h5 class="text-info">No data</h5>
+		<h5 class="text-info">${app.utils.t('No data')}</h5>
 	    </div>
 	    `;
 	    this.emptyLayout = options.emptyLayout || defEmptyLayout;
 
 	    //empty text
-	    this.emptyText = options.emptyText || 'No data';
+	    this.emptyText = options.emptyText || app.utils.t('No data');
 
 
 	    //check if schema is provided
@@ -916,7 +916,7 @@ window.app.BaseDataView = (function() {
 	    //add spinner, hidden
 	    this.spinner = app.utils.el('div', "spinner-border text-primary d-none");
 	    this.spinner.role = "status";
-	    this.spinner.innerHTML = `<span class="visually-hidden">Loading...</span>`;
+	    this.spinner.innerHTML = `<span class="visually-hidden">${app.utils.t('Loading…')}</span>`;
 
 	    const itemsContainer = this.container.getElementsByClassName('items-container')[0];
 	    itemsContainer.prepend(this.spinner);
@@ -1051,16 +1051,16 @@ window.app.GridView = (function() {
 
 	    const glue = (url) => url + (url.indexOf('?') == -1 ? '?' : '&');
 	    const url = this.allFound ? this.widgetsUrl(glue(this.select.deleteUrl) + 'all=1', [ 'pager' ]) : glue(this.select.deleteUrl) + 'rows=' + [...this.selected].join(',');
-	    const rows = (k) => k + (k === 1 ? ' row' : ' rows');
+	    const rows = (k) => app.utils.tn('{:n} row', '{:n} rows', k);
 	    bar.innerHTML = '';
 	    const count = document.createElement('span');
-	    count.textContent = this.allFound ? 'All ' + rows(n) + ' found are selected' : rows(n) + ' selected';
+	    count.textContent = this.allFound ? app.utils.t('All {:rows} found are selected', { rows: rows(n) }) : app.utils.t('{:rows} selected', { rows: rows(n) });
 	    bar.appendChild(count);
 	    if (pageAll && !this.allFound && this.nRecords > ids.length) {
 		const all = document.createElement('button');
 		all.type = 'button';
 		all.className = 'btn btn-link btn-sm p-0';
-		all.textContent = 'Select all ' + rows(this.nRecords) + ' found';
+		all.textContent = app.utils.t('Select all {:rows} found', { rows: rows(this.nRecords) });
 		all.addEventListener('click', () => { this.allFound = true; this.updateSelection(); });
 		bar.appendChild(all);
 	    }
@@ -1068,8 +1068,8 @@ window.app.GridView = (function() {
 	    del.href = url;
 	    del.className = 'btn btn-sm btn-outline-danger py-0';
 	    del.dataset.method = 'post';
-	    del.dataset.confirm = 'Delete ' + rows(n) + '? This cannot be undone.';
-	    del.innerHTML = '<i class="bi bi-trash me-1"></i>Delete';
+	    del.dataset.confirm = app.utils.t('Delete {:rows}? This cannot be undone.', { rows: rows(n) });
+	    del.innerHTML = '<i class="bi bi-trash me-1"></i>' + app.utils.t('Delete');
 	    bar.appendChild(del);
 	}
 
@@ -1118,7 +1118,7 @@ window.app.GridView = (function() {
 	    const box = document.createElement('input');
 	    box.type = 'checkbox';
 	    box.className = 'form-check-input m-0 grid-select-page';
-	    box.setAttribute('aria-label', 'Select the rows of this page');
+	    box.setAttribute('aria-label', app.utils.t('Select the rows of this page'));
 	    box.addEventListener('change', () => {
 		this.data.forEach((r) => box.checked ? this.selected.add(String(r._id)) : this.selected.delete(String(r._id)));
 		this.container.querySelectorAll('.grid-select-row').forEach((b) => b.checked = box.checked);
@@ -1173,16 +1173,16 @@ window.app.GridView = (function() {
         		    editLi = document.createElement("li");
         		    const editA = app.utils.el("a", "dropdown-item");
         		    editA.href = columnUrl(this.schema.updateColumnUrl);
-        		    editA.textContent = "Edit column";
+        		    editA.textContent = app.utils.t('Edit column');
         		    editLi.appendChild(editA);
     		}
     		if (col.delete && this.schema.deleteColumnUrl) {
         		    delLi = document.createElement("li");
         		    const delA = app.utils.el("a", "dropdown-item text-danger");
         		    delA.href = columnUrl(this.schema.deleteColumnUrl);
-        		    delA.dataset.confirm = 'Delete column "' + app.utils.escapeHtml(col.label || colName) + '" and its values in all rows?';
+        		    delA.dataset.confirm = app.utils.t('Delete column "{:name}" and its values in all rows?', { name: app.utils.escapeHtml(col.label || colName) });
         		    delA.dataset.method = 'post';
-        		    delA.textContent = "Delete column";
+        		    delA.textContent = app.utils.t('Delete column');
         		    delLi.appendChild(delA);
     		}
 
@@ -1249,7 +1249,7 @@ window.app.GridView = (function() {
         	if (!this.schema.readonly && this.schema.createColumnUrl) {
         	    const btn = app.utils.el('button', 'btn btn-sm btn-circle-xs btn-outline-primary mx-2 my-1');
         	    btn.innerHTML = '<i class="bi bi-plus-lg"></i>';
-        	    btn.title = 'Add column';
+        	    btn.title = app.utils.t('Add column');
     	    btn.addEventListener("click", () => {
     		app.pjax.fetch(this.schema.createColumnUrl, { push: false});
     	    });
@@ -1287,7 +1287,7 @@ window.app.GridView = (function() {
 		    const box = document.createElement('input');
 		    box.type = 'checkbox';
 		    box.className = 'form-check-input m-0 grid-select-row';
-		    box.setAttribute('aria-label', 'Select this row');
+		    box.setAttribute('aria-label', app.utils.t('Select this row'));
 		    box.addEventListener('change', () => {
 			box.checked ? this.selected.add(String(row._id)) : this.selected.delete(String(row._id));
 			this.updateSelection();
@@ -1379,7 +1379,7 @@ window.app.GridView = (function() {
 
         	    const btn = app.utils.el('button', 'btn btn-sm btn-circle-xs btn-outline-primary mx-2 my-1');
         	    btn.innerHTML = '<i class="bi bi-plus-lg"></i>';
-        	    btn.title = 'Add row';
+        	    btn.title = app.utils.t('Add row');
     	    //the button had no handler; open the add-row form (modal) like the add-column button
     	    btn.addEventListener("click", () => {
     		app.pjax.fetch(this.gridOptions.createRowUrl, { push: false });

@@ -1,5 +1,5 @@
 <?php
-$this->pageTitle = 'Update role: ' . $role->name;
+$this->pageTitle = \V::t('Update role: {:name}', [ 'name' => $role->name ]);
 
 //the permissions with a description, by group: [ group => [ [ name, description, scope choices, overridden ] ] ]
 $groups = [];
@@ -28,8 +28,8 @@ foreach(\data\SysPermissions::get() as $name => $permissions) {
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
     <?= (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'Roles', 'href' => '/role/list' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('Roles'), 'href' => '/role/list' ],
 	[ 'label' => \V::app()->html->escape($role->name) ],
     ]]))->render() ?>
 </div>
@@ -41,14 +41,14 @@ foreach(\data\SysPermissions::get() as $name => $permissions) {
 	<div class="d-flex align-items-center w-100 align-items-top">
 	    <div>
 		<?php if (empty($role->iname)): ?>
-		    <input type="text" name="name" class="form-control form-control-sm mb-1" style="max-width: 20rem" required value="<?= \V::app()->html->escape((string)$role->name) ?>" aria-label="Role name">
+		    <input type="text" name="name" class="form-control form-control-sm mb-1" style="max-width: 20rem" required value="<?= \V::app()->html->escape((string)$role->name) ?>" aria-label="<?= \V::app()->html->escape(\V::t('Role name')) ?>">
 		<?php else: ?>
 		<h5><?= \V::app()->html->escape($role->name) ?></h5>
 		<?php endif; ?>
-		<span class="text-muted">All permissions for this role</span>
+		<span class="text-muted"><?= \V::t('All permissions for this role') ?></span>
 	    </div>
 	    <div class="flex-fill"></div>
-	    <button type="submit" class="btn btn-primary">Save</button>
+	    <button type="submit" class="btn btn-primary"><?= \V::t('Save') ?></button>
 	</div>
 
 	<div class="pt-4"></div>

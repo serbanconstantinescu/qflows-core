@@ -19,13 +19,13 @@ foreach($services as $id => $s) {
 ?>
 <?php //in Docker (util\Services::docker): read-only, managed with docker compose on the host ?>
 <?php if (\util\Services::docker()): ?>
-    <p class="text-muted small mb-3">The background services of this installation run in Docker: their state is their check's. Start, stop and restart them on the host, with <code>docker compose</code> (e.g. <code>docker compose restart daemon</code>).</p>
+    <p class="text-muted small mb-3"><?= \V::t('The background services of this installation run in Docker: their state is their check\'s. Start, stop and restart them on the host, with <code>docker compose</code> (e.g. <code>docker compose restart daemon</code>).') ?></p>
 <?php else: ?>
-    <p class="text-muted small mb-3">The background services of this installation. Start, stop and restart need them installed as system services.</p>
+    <p class="text-muted small mb-3"><?= \V::t('The background services of this installation. Start, stop and restart need them installed as system services.') ?></p>
 <?php endif; ?>
     <div class="table-responsive mb-4">
 	<table class="table table-sm align-middle small">
-	    <thead><tr><th>Service</th><th>State</th><th>Check</th><th class="text-end">Actions</th></tr></thead>
+	    <thead><tr><th><?= \V::t('Service') ?></th><th><?= \V::t('State') ?></th><th><?= \V::t('Check') ?></th><th class="text-end"><?= \V::t('Actions') ?></th></tr></thead>
 	    <tbody>
 	    <?php foreach($rows as $id => $s): ?>
 		<tr>
@@ -33,7 +33,7 @@ foreach($services as $id => $s) {
 			<div class="fw-semibold"><?= \V::app()->html->escape($s['label']) ?></div>
 			<div class="text-muted"><?= \V::app()->html->escape($s['description'] ?? '') ?></div>
 			<?php if (empty($s['status']['docker'])): ?>
-			<div class="text-muted"><code><?= \V::app()->html->escape($s['unit'] ?? '') ?></code><?= $s['status']['unit'] ? '' : ' &middot; <span class="text-warning-emphasis">not a system service yet</span>' ?></div>
+			<div class="text-muted"><code><?= \V::app()->html->escape($s['unit'] ?? '') ?></code><?= $s['status']['unit'] ? '' : ' &middot; <span class="text-warning-emphasis">' . \V::t('not a system service yet') . '</span>' ?></div>
 			<?php endif; ?>
 		    </td>
 		    <td class="text-nowrap">
@@ -56,7 +56,7 @@ foreach($services as $id => $s) {
 			<?php elseif (!empty($s['status']['docker'])): ?>
 			<code class="text-muted"><?= \V::app()->html->escape(\util\VString::insert('docker compose restart {:id}', [ 'id' => $id ])) ?></code>
 			<?php else: ?>
-			<span class="text-muted" title="Install it as a system service to manage it here">not a system service</span>
+			<span class="text-muted" title="<?= \V::app()->html->escape(\V::t('Install it as a system service to manage it here')) ?>"><?= \V::t('not a system service') ?></span>
 			<?php endif; ?>
 		    </td>
 		</tr>

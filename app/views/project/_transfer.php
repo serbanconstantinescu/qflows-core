@@ -33,13 +33,13 @@ $typeTpl = '{:name} <span class="small text-body-secondary">{:type}</span>';
 $rowsTpl = '
 <div class="form-check form-check-inline small me-0 flex-shrink-0">
     <input class="form-check-input" type="checkbox" name="rows[]" value="{:value}" id="{:id}">
-    <label class="form-check-label" for="{:id}">with rows</label>
+    <label class="form-check-label" for="{:id}">' . \V::t('with rows') . '</label>
 </div>
 ';
 //the three groups: workflows (their icon), credentials (their type), data tables (+ with rows)
 $groups = '';
 foreach([ 'workflows' => [ 'Workflows', $workflows ], 'credentials' => [ 'Credentials & variables', $credentials ], 'datatables' => [ 'Data tables', $tables ] ] as $name => [ $title, $items ]) {
-    $html = $items ? '' : '<div class="small text-body-secondary">None in this project</div>';
+    $html = $items ? '' : '<div class="small text-body-secondary">' . \V::t('None in this project') . '</div>';
     foreach($items as $o)
 	$html .= \util\VString::insert($itemTpl, [
 	    'name' => $name,
@@ -64,8 +64,8 @@ foreach([ 'workflows' => [ 'Workflows', $workflows ], 'credentials' => [ 'Creden
 
 echo '<div class="w-100 mt-4"></div>';
 ?>
-<h6 class="mb-1"><i class="bi bi-box-arrow-up me-2"></i>Export</h6>
-<p class="small text-body-secondary mb-3">A file to import in a project of another qflows server, e.g. from development to pre-production. Workflows go as their drafts (the steps as saved in the designer).</p>
+<h6 class="mb-1"><i class="bi bi-box-arrow-up me-2"></i><?= \V::t('Export') ?></h6>
+<p class="small text-body-secondary mb-3"><?= \V::t('A file to import in a project of another qflows server, e.g. from development to pre-production. Workflows go as their drafts (the steps as saved in the designer).') ?></p>
 
 <form id="<?= $formId ?>" method="post" action="<?= \V::app()->createUrl('/project/export', [ 'id' => $project->_id ]) ?>" no-pjax>
     <input type="hidden" name="<?= \V::app()->html->escape(\V::app()->csrf->getKey()) ?>" value="<?= \V::app()->html->escape(\V::app()->csrf->getToken()) ?>">
@@ -74,37 +74,37 @@ echo '<div class="w-100 mt-4"></div>';
     </div>
     <div class="form-check mb-3">
 	<input class="form-check-input" type="checkbox" name="used" value="1" id="<?= $formId ?>-used" checked>
-	<label class="form-check-label" for="<?= $formId ?>-used">Also the credentials and data tables the chosen workflows use</label>
-	<div class="form-text mt-0">Data tables added this way go without their rows unless <i>with rows</i> is checked for them.</div>
+	<label class="form-check-label" for="<?= $formId ?>-used"><?= \V::t('Also the credentials and data tables the chosen workflows use') ?></label>
+	<div class="form-text mt-0"><?= \V::t('Data tables added this way go without their rows unless <i>with rows</i> is checked for them.') ?></div>
     </div>
     <div class="row g-2 mb-1" style="max-width: 40rem">
 	<div class="col-12 col-sm-6">
-	    <label class="form-label small mb-1" for="<?= $formId ?>-pass">Passphrase</label>
+	    <label class="form-label small mb-1" for="<?= $formId ?>-pass"><?= \V::t('Passphrase') ?></label>
 	    <input type="password" class="form-control form-control-sm" name="passphrase" id="<?= $formId ?>-pass" autocomplete="new-password" minlength="8">
 	</div>
 	<div class="col-12 col-sm-6">
-	    <label class="form-label small mb-1" for="<?= $formId ?>-pass2">Passphrase again</label>
+	    <label class="form-label small mb-1" for="<?= $formId ?>-pass2"><?= \V::t('Passphrase again') ?></label>
 	    <input type="password" class="form-control form-control-sm" name="passphrase2" id="<?= $formId ?>-pass2" autocomplete="new-password">
 	</div>
     </div>
-    <div class="form-text mb-3" style="max-width: 40rem">With a passphrase, the file is encrypted and holds the credentials' secrets (passwords, keys, tokens): the import asks for it. Without one, the secrets are left out and are entered again on the other server.</div>
-    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-download me-1"></i>Export</button>
+    <div class="form-text mb-3" style="max-width: 40rem"><?= \V::t('With a passphrase, the file is encrypted and holds the credentials\' secrets (passwords, keys, tokens): the import asks for it. Without one, the secrets are left out and are entered again on the other server.') ?></div>
+    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-download me-1"></i><?= \V::t('Export') ?></button>
 </form>
 
 <hr class="my-4">
 
-<h6 class="mb-1"><i class="bi bi-box-arrow-in-down me-2"></i>Import</h6>
-<p class="small text-body-secondary mb-3">An export file of this or another server. The next step lists what it holds and what is already in this project, to choose what to do with each before anything changes.</p>
+<h6 class="mb-1"><i class="bi bi-box-arrow-in-down me-2"></i><?= \V::t('Import') ?></h6>
+<p class="small text-body-secondary mb-3"><?= \V::t('An export file of this or another server. The next step lists what it holds and what is already in this project, to choose what to do with each before anything changes.') ?></p>
 <form method="post" action="<?= \V::app()->createUrl('/project/import', [ 'id' => $project->_id ]) ?>" enctype="multipart/form-data" class="row g-2 align-items-end" style="max-width: 40rem">
     <div class="col-12 col-sm-7">
-	<label class="form-label small mb-1" for="<?= $formId ?>-file">Export file</label>
+	<label class="form-label small mb-1" for="<?= $formId ?>-file"><?= \V::t('Export file') ?></label>
 	<input type="file" class="form-control form-control-sm" name="file" id="<?= $formId ?>-file" accept=".json,application/json" required>
     </div>
     <div class="col-12 col-sm-5">
-	<label class="form-label small mb-1" for="<?= $formId ?>-ipass">Passphrase <span class="text-body-secondary">(if it has one)</span></label>
+	<label class="form-label small mb-1" for="<?= $formId ?>-ipass"><?= \V::t('Passphrase') ?> <span class="text-body-secondary"><?= \V::t('(if it has one)') ?></span></label>
 	<input type="password" class="form-control form-control-sm" name="passphrase" id="<?= $formId ?>-ipass" autocomplete="off">
     </div>
     <div class="col-12 mt-3">
-	<button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-upload me-1"></i>Next</button>
+	<button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-upload me-1"></i><?= \V::t('Next') ?></button>
     </div>
 </form>

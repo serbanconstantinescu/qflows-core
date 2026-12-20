@@ -20,8 +20,8 @@ $canMail = \util\EmailSend::installationServer() !== null;
 		<a class="btn btn-primary" href="<?= \V::app()->user->getLoginUrl() ?>"><?= \V::t('Sign in') ?></a>
 	    </div>
 	<?php elseif ($existing): ?>
-	    <h5 class="mb-3 text-center"><?= \V::t('You joined') ?> <?= \V::app()->html->escape($project->name) ?></h5>
-	    <p class="mb-3"><?= \V::app()->html->escape($invite->email) ?> <?= \V::t('already has a user in') ?> <b><?= \V::app()->html->escape($account->name ?: $account->hostname) ?></b>: <?= \V::t('sign in with it and choose the project in the sidebar.') ?></p>
+	    <h5 class="mb-3 text-center"><?php //CLD: 2026-12-20T14:00:00+02:00: whole sentences with their values ({:key}), translated whole ?><?= \V::t('You joined {:project}', [ 'project' => \V::app()->html->escape($project->name) ]) ?></h5>
+	    <p class="mb-3"><?= \V::t('{:email} already has a user in {:account}: sign in with it and choose the project in the sidebar.', [ 'email' => \V::app()->html->escape($invite->email), 'account' => '<b>' . \V::app()->html->escape($account->name ?: $account->hostname) . '</b>' ]) ?></p>
 	    <div class="d-flex gap-2 justify-content-center">
 		<a class="btn btn-primary" href="<?= \V::app()->user->getLoginUrl() ?>"><?= \V::t('Sign in') ?></a>
 		<?php if ($canMail): ?>
@@ -30,7 +30,7 @@ $canMail = \util\EmailSend::installationServer() !== null;
 	    </div>
 	<?php else: ?>
 	    <?=\V::app()->form->create($form, [ 'action' => '/site/invite?t=' . rawurlencode($token) ])?>
-	    <h5 class="mb-1 text-center"><?= \V::t('Join') ?> <?= \V::app()->html->escape($project->name) ?></h5>
+	    <h5 class="mb-1 text-center"><?= \V::t('Join {:project}', [ 'project' => \V::app()->html->escape($project->name) ]) ?></h5>
 	    <p class="text-center text-muted small mb-3"><?= \V::app()->html->escape($account->name ?: $account->hostname) ?> &middot; <?= \V::app()->html->escape($invite->email) ?></p>
 	    <div class="row g-2">
 		<div class="col-sm-6">

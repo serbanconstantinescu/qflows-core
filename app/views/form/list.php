@@ -3,18 +3,18 @@
 
 //the published forms of the current project (FormController::list); the header: Expand sidebar (while it is collapsed), the breadcrumbs
 
-$this->pageTitle = 'Forms';
+$this->pageTitle = \V::t('Forms');
 $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
     'expand' => (new \sys\html\BtnExpandSidebar())->render(),
     'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'Forms' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('Forms') ],
     ]]))->render(),
 ]);
 echo $header;
-echo "<div class='main-body p-4'><h5 class='mb-3'>Forms</h5>";
+echo \util\VString::insert("<div class='main-body p-4'><h5 class='mb-3'>{:title}</h5>", [ 'title' => \V::t('Forms') ]);
 if (!$forms) {
-    echo "<div class='text-muted'>No published forms: add a Form trigger to a workflow and publish it.</div></div>";
+    echo \util\VString::insert("<div class='text-muted'>{:text}</div></div>", [ 'text' => \V::t('No published forms: add a Form trigger to a workflow and publish it.') ]);
     return;
 }
 $rowTpl = '
@@ -30,11 +30,11 @@ foreach($forms as $wf) {
     $public = ($wf->live_trigger['data']['access'] ?? 'members') === 'public';
     echo \util\VString::insert($rowTpl, [
 	'token' => \V::app()->html->escape($wf->live_trigger['token']),
-	'title' => \V::app()->html->escape($wf->live_trigger['title'] ?: 'Form'),
+	'title' => \V::app()->html->escape($wf->live_trigger['title'] ?: \V::t('Form')),
 	'where' => \V::app()->html->escape(trim(($projects[(string)$wf->project] ?? '') . ' / ' . $wf->name, ' /')),
-	'notPublished' => $wf->status !== \models\Workflow::PUBLISHED ? '<span class="badge text-bg-secondary">not published</span>' : '',
+	'notPublished' => $wf->status !== \models\Workflow::PUBLISHED ? '<span class="badge text-bg-secondary">' . \V::t('not published') . '</span>' : '',
 	'accessClass' => $public ? 'text-bg-warning' : 'text-bg-light border',
-	'access' => $public ? 'anyone with the link' : 'members',
+	'access' => $public ? \V::t('anyone with the link') : \V::t('members'),
     ]);
 }
 echo "</div></div>";

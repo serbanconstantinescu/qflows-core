@@ -3,7 +3,7 @@
 //(ProjectController::member_add / member_role / member_remove); read-only without the permission; a personal project says why it has no members
 if ($project->personal) {
     echo "<div class='alert alert-info mt-4 mb-0'><i class='bi bi-person-lock me-2'></i>This is your personal project: it has no other members. "
-	. "To work with others, create a project (<i class='bi bi-plus-lg'></i> at the top of the sidebar, <b>New project</b>) and add them in its Members tab.</div>";
+	. "To work with others, create a project (<i class='bi bi-plus-lg'></i> at the top of the sidebar, <b>" . \V::t('New project') . "</b>) and add them in its Members tab.</div>";
     return;
 }
 
@@ -54,16 +54,16 @@ if ($canManage) {
     $addTpl = '
 <form method="post" action="{:action}" class="d-flex flex-wrap gap-2 align-items-end mb-1">
     <div style="min-width: 22rem">
-	<label class="form-label small mb-1" for="member-add-user">Add people</label>
+	<label class="form-label small mb-1" for="member-add-user">' . \V::t('Add people') . '</label>
 	<select id="member-add-user" name="user" class="form-select form-select-sm"{:disabled}>{:options}</select>
     </div>
-    <div><label class="form-label small mb-1">Role</label>{:role}</div>
-    <button type="submit" class="btn btn-sm btn-primary member-add-btn"{:disabled}><i class="bi bi-person-plus me-1"></i>Add</button>
+    <div><label class="form-label small mb-1">' . \V::t('Role') . '</label>{:role}</div>
+    <button type="submit" class="btn btn-sm btn-primary member-add-btn"{:disabled}><i class="bi bi-person-plus me-1"></i>' . \V::t('Add') . '</button>
 </form>
 <div class="form-text mb-3">{:help}</div>
 ';
     $closed = !$candidates && !$canInvite;
-    $options = \util\VString::insert('<option value="">{:label}</option>', [ 'label' => $closed ? 'All the account\'s users are members' : 'Type a name or an email address&hellip;' ]);
+    $options = \util\VString::insert('<option value="">{:label}</option>', [ 'label' => $closed ? \V::t('All the account\'s users are members') : \V::t('Type a name or an email address&hellip;') ]);
     foreach($candidates as $id => $label)
 	$options .= \util\VString::insert('<option value="{:value}">{:label}</option>', [
 	    'value' => \V::app()->html->escape($id),
@@ -74,14 +74,14 @@ if ($canManage) {
 	'disabled' => $closed ? ' disabled' : '',
 	'options' => $options,
 	'role' => \util\VString::insert($roleSelectTpl, [ 'attrs' => '', 'options' => $roleOptions ]),
-	'help' => !$canInvite ? 'Users of the account are added now; only who may add users can invite new people.'
-	    : ($canMail ? 'Users of the account are added now; anyone else gets an email with a link to join, valid 7 days.'
-	    : 'Users of the account are added now; for anyone else you get a link to join, valid 7 days, to give them (this installation sends no email).'),
+	'help' => !$canInvite ? \V::t('Users of the account are added now; only who may add users can invite new people.')
+	    : ($canMail ? \V::t('Users of the account are added now; anyone else gets an email with a link to join, valid 7 days.')
+	    : \V::t('Users of the account are added now; for anyone else you get a link to join, valid 7 days, to give them (this installation sends no email).')),
     ]);
 
     $membersJs = json_encode($memberEmails);
     $canInviteJs = $canInvite ? 'true' : 'false';
-    $inviteHowJs = $canMail ? "' by email'" : "' (a link to give)'";
+    $inviteHowJs = $canMail ? "app.utils.t('Invite {:email} by email', { email: t })" : "app.utils.t('Invite {:email} (a link to give)', { email: t })";
     \V::app()->cs->addPageScript(<<<JS
 (function() {
     const select = document.getElementById('member-add-user');
@@ -91,9 +91,9 @@ if ($canManage) {
     const users = new Set([...select.options].map((o) => o.value).filter(Boolean));
     const isEmail = (t) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(t);
     new app.SelectPlus(select, {
-	searchPlaceholder: 'A name or an email address',
+	searchPlaceholder: app.utils.t('A name or an email address'),
 	create: true,
-	createLabel: (t) => 'Invite ' + t + {$inviteHowJs},
+	createLabel: (t) => {$inviteHowJs},
 	//an email address: not when it is a listed user's (pick them); a member's or (without User::create) a new one: greyed out, why
 	canCreate: (t, sp) => {
 	    t = t.toLowerCase();
@@ -101,7 +101,7 @@ if ($canManage) {
 		return false;
 	    if (members.includes(t))
 		return t + ' is a member already';
-	    return {$canInviteJs} || (t + ' is not a user of the account: only who may add users can invite new people');
+	    return {$canInviteJs} || app.utils.t('{:email} is not a user of the account: only who may add users can invite new people', { email: t });
 	},
     });
     //the button: disabled until someone is chosen (the select is hidden, so not required), Invite for a typed address
@@ -109,7 +109,7 @@ if ($canManage) {
     const follow = () => {
 	const invite = select.value !== '' && !users.has(select.value);
 	btn.disabled = select.value === '';
-	btn.innerHTML = invite ? '<i class="bi bi-envelope-plus me-1"></i>Invite' : '<i class="bi bi-person-plus me-1"></i>Add';
+	btn.innerHTML = invite ? '<i class="bi bi-envelope-plus me-1"></i>' + app.utils.t('Invite') : '<i class="bi bi-person-plus me-1"></i>' + app.utils.t('Add');
     };
     select.addEventListener('change', follow);
     follow();
@@ -118,13 +118,13 @@ JS);
 }
 
 //the members as a table, as the invitations below
-echo "<div class='table-responsive'><table class='table table-sm align-middle'><thead><tr><th>User</th><th style='width: 16rem'>Role</th><th style='width: 8rem'></th></tr></thead><tbody>";
+echo "<div class='table-responsive'><table class='table table-sm align-middle'><thead><tr><th>" . \V::t('User') . "</th><th style='width: 16rem'>" . \V::t('Role') . "</th><th style='width: 8rem'></th></tr></thead><tbody>";
 $memberTpl = '<tr><td>{:name}</td><td>{:role}</td><td class="text-end">{:remove}</td></tr>';
 $roleFormTpl = '<form method="post" action="{:action}" class="m-0" style="max-width: 14rem">{:select}</form>';
-$removeTpl = '<a class="btn btn-sm btn-outline-danger" href="{:href}" data-method="post" data-confirm="{:confirm}"><i class="bi bi-person-dash me-1"></i>Remove</a>';
+$removeTpl = '<a class="btn btn-sm btn-outline-danger" href="{:href}" data-method="post" data-confirm="{:confirm}"><i class="bi bi-person-dash me-1"></i>' . \V::t('Remove') . '</a>';
 //a disabled control shows no tooltip: the reason is on a wrapper
-$lockedTpl = '<span class="d-inline-block" title="A project needs at least one member with the Owner role" tabindex="0">{:control}</span>';
-$lockedRemove = '<button type="button" class="btn btn-sm btn-outline-danger" disabled><i class="bi bi-person-dash me-1"></i>Remove</button>';
+$lockedTpl = '<span class="d-inline-block" title="' . \V::app()->html->escape(\V::t('A project needs at least one member with the Owner role')) . '" tabindex="0">{:control}</span>';
+$lockedRemove = '<button type="button" class="btn btn-sm btn-outline-danger" disabled><i class="bi bi-person-dash me-1"></i>' . \V::t('Remove') . '</button>';
 foreach($members as $key => $item) {
     $name = (string)\V::app()->om->findById('User', $key);
     $q = [ 'id' => (string)$project->_id, 'user' => (string)$key ];
@@ -135,10 +135,10 @@ foreach($members as $key => $item) {
 	$roleOptions .= \util\VString::insert($roleOptionTpl, [ 'value' => \V::app()->html->escape($id), 'tip' => \V::app()->html->escape($roleTips[$id]), 'selected' => $id === $roleId ? ' selected' : '', 'label' => \V::app()->html->escape($label) ]);
     $roleSelect = \util\VString::insert($roleFormTpl, [
 	'action' => \V::app()->createUrl('/project/member_role', $q),
-	'select' => \util\VString::insert($roleSelectTpl, [ 'attrs' => "onchange='this.form.requestSubmit()' aria-label='Role'" . ($lastOwner ? ' disabled' : ''), 'options' => $roleOptions ]),
+	'select' => \util\VString::insert($roleSelectTpl, [ 'attrs' => "onchange='this.form.requestSubmit()' aria-label='" . \V::app()->html->escape(\V::t('Role')) . "'" . ($lastOwner ? ' disabled' : ''), 'options' => $roleOptions ]),
     ]);
     echo \util\VString::insert($memberTpl, [
-	'name' => \V::app()->html->escape($name) . ((string)$key === (string)\V::app()->user->_id ? ' <span class="badge text-bg-light border fw-normal ms-1">you</span>' : ''),
+	'name' => \V::app()->html->escape($name) . ((string)$key === (string)\V::app()->user->_id ? ' <span class="badge text-bg-light border fw-normal ms-1">' . \V::t('you') . '</span>' : ''),
 	'role' => !$canManage ? \V::app()->html->escape($roles[$roleId] ?? '')
 	    : ($lastOwner ? \util\VString::insert($lockedTpl, [ 'control' => $roleSelect ]) : $roleSelect),
 	'remove' => !$canManage ? ''
@@ -159,14 +159,14 @@ foreach($roles as $id => $label)
 if ($descs)
     echo \util\VString::insert('<p class="small text-body-secondary mb-0">{:descs}.{:others}</p>', [
 	'descs' => implode('. ', $descs),
-	'others' => count($descs) < count($roles) ? ' Other roles have their own permissions' . (\V::app()->user->can('Role::read') ? ' (<a href="/role/list">Roles</a>)' : '') . '.' : '',
+	'others' => count($descs) < count($roles) ? ' Other roles have their own permissions' . (\V::app()->user->can('Role::read') ? ' (<a href="/role/list">' . \V::t('Roles') . '</a>)' : '') . '.' : '',
     ]);
 
 //the pending invitations (not joined yet): send again / cancel
 $invites = $canManage ? iterator_to_array(\models\user\ProjectInvite::pending($project), false) : [];
 if ($invites) {
     //in .table-responsive (scrolls sideways on phones; its fixed-width columns did not fit)
-    echo "<h6 class='mt-4 mb-2'>Invited, not joined yet</h6><div class='table-responsive'><table class='table table-sm align-middle'><tbody>";
+    echo "<h6 class='mt-4 mb-2'>" . \V::t('Invited, not joined yet') . "</h6><div class='table-responsive'><table class='table table-sm align-middle'><tbody>";
     $inviteRowTpl = '
 <tr>
     <td><i class="bi bi-envelope me-2 text-body-secondary"></i>{:email}</td>
@@ -174,7 +174,7 @@ if ($invites) {
     <td class="small text-body-secondary">{:by}until {:until}</td>
     <td class="text-end text-nowrap" style="width: 14rem">
 	<a class="btn btn-sm btn-outline-secondary me-1" href="{:resend}" data-method="post"{:resendConfirm}><i class="bi bi-arrow-repeat me-1"></i>{:resendLabel}</a>
-	<a class="btn btn-sm btn-outline-danger" href="{:cancel}" data-method="post" data-confirm="{:confirm}"><i class="bi bi-x-lg me-1"></i>Cancel</a>
+	<a class="btn btn-sm btn-outline-danger" href="{:cancel}" data-method="post" data-confirm="{:confirm}"><i class="bi bi-x-lg me-1"></i>' . \V::t('Cancel') . '</a>
     </td>
 </tr>
 ';
@@ -188,7 +188,7 @@ if ($invites) {
 	    'by' => $by ? 'by ' . \V::app()->html->escape($by) . ', ' : '',
 	    'until' => \V::app()->html->escape(\util\Format::datetime($inv->expires_at)),
 	    'resend' => \V::app()->createUrl('/project/member_invite_resend', $q),
-	    'resendLabel' => $canMail ? 'Resend' : 'New link',
+	    'resendLabel' => $canMail ? \V::t('Resend') : \V::t('New link'),
 	    'resendConfirm' => $canMail ? '' : ' data-confirm="' . \V::app()->html->escape('A new link for ' . $inv->email . '? The one given before stops working.') . '"',
 	    'cancel' => \V::app()->createUrl('/project/member_invite_cancel', $q),
 	    'confirm' => \V::app()->html->escape('Cancel the invitation of ' . $inv->email . '?'),

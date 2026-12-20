@@ -2,6 +2,8 @@
 
 //register some js before hook-call
 $js_assets = [
+    //CLD: 2026-12-21T10:00:00+02:00: first: app.utils.t / tn, which the others may use as they load
+    'app.i18n.js',
     'app.formatter.js',
     'app.pjax.js',
     'app.fieldhelper.js',
@@ -28,6 +30,11 @@ $js_assets = [
     //last
     'app.js',
 ];
+
+//the browser's translations (window.app.i18n) before them; none in English
+$tr = \V::app()->translate;
+if ($tr->lang !== \sys\Translate::DEFAULT)
+    \V::app()->cs->addPageScriptFile(\V::app()->createUrl('/lang/js', [ 'l' => $tr->lang, 'v' => $tr->jsVersion($tr->lang) ]), []);
 
 foreach($js_assets as $asset) {
     $mtime = @filemtime(BASE . '/public_html/js/' . $asset);

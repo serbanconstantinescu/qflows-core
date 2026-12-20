@@ -1,6 +1,6 @@
 <?php
 
-$this->pageTitle = 'Workflow: ' . (string)$wf;
+$this->pageTitle = \V::t('Workflow: {:name}', [ 'name' => (string)$wf ]);
 
 //we need to build a list of available nodes for the builder
 //only their version here (WfNode::designerDefs, which builds them): the designer asks them when this tab does not have that version (nodeDefs below,
@@ -121,7 +121,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	},
 	//Save as test case: it opens in the Tests panel
 	onCaseSaved: (saved) => {
-	    toast('success', 'Saved', 'Test case saved: choose what it must check');
+	    toast('success', app.utils.t('Saved'), app.utils.t('Test case saved: choose what it must check'));
 	    tests.open();
 	    tests.refresh().done(() => tests.editCase(saved));
 	},
@@ -254,9 +254,9 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 			return;
 		    }
 		    const first = this.error === null;
-		    this.error = (xhr.responseJSON && xhr.responseJSON.error) || 'The changes could not be saved (' + (xhr.status || 'no connection') + ')';
+		    this.error = (xhr.responseJSON && xhr.responseJSON.error) || app.utils.t('The changes could not be saved ({:status})', { status: xhr.status || app.utils.t('no connection') });
 		    if (first)
-			toast('error', 'Not saved', this.error + '. Trying again.');
+			toast('error', app.utils.t('Not saved'), app.utils.t('{:error}. Trying again.', { error: this.error }));
 		    //the latest state is saved next
 		    if (this.queued === null)
 			this.queued = snapshot;
@@ -316,13 +316,13 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	    if (!el)
 		return;
 	    //the texts in .btn-label (only the icon on phones; the title says it)
-	    let html = '<i class=\"bi bi-cloud-check me-1\"></i><span class=\"btn-label\">Saved</span>', cls = 'text-muted', tip = 'All changes are saved';
+	    let html = '<i class=\"bi bi-cloud-check me-1\"></i><span class=\"btn-label\">' + app.utils.t('Saved') + '</span>', cls = 'text-muted', tip = app.utils.t('All changes are saved');
 	    if (this.conflict !== null) {
-		[ html, cls, tip ] = [ '<i class=\"bi bi-exclamation-triangle me-1\"></i><span class=\"btn-label\">Not saved</span>', 'text-warning', 'Someone else saved this workflow: choose Reload or Keep mine' ];
+		[ html, cls, tip ] = [ '<i class=\"bi bi-exclamation-triangle me-1\"></i><span class=\"btn-label\">' + app.utils.t('Not saved') + '</span>', 'text-warning', app.utils.t('Someone else saved this workflow: choose Reload or Keep mine') ];
 	    } else if (this.error !== null && this.sending === null) {
-		[ html, cls, tip ] = [ '<i class=\"bi bi-cloud-slash me-1\"></i><span class=\"btn-label\">Not saved</span>', 'text-danger', this.error + ' (click to try again now)' ];
+		[ html, cls, tip ] = [ '<i class=\"bi bi-cloud-slash me-1\"></i><span class=\"btn-label\">' + app.utils.t('Not saved') + '</span>', 'text-danger', this.error + ' (' + app.utils.t('click to try again now') + ')' ];
 	    } else if (this.sending !== null || this.queued !== null) {
-		[ html, cls, tip ] = [ '<span class=\"spinner-border spinner-border-sm me-1\" style=\"width: .7rem; height: .7rem\"></span><span class=\"btn-label\">Saving&hellip;</span>', 'text-muted', 'Saving the changes' ];
+		[ html, cls, tip ] = [ '<span class=\"spinner-border spinner-border-sm me-1\" style=\"width: .7rem; height: .7rem\"></span><span class=\"btn-label\">' + app.utils.t('Saving…') + '</span>', 'text-muted', app.utils.t('Saving the changes') ];
 	    }
 	    el.innerHTML = html;
 	    el.className = 'wf-save-status small px-1 text-nowrap ' + cls;
@@ -338,19 +338,19 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	    if (!wrap)
 		return;
 	    this.hide();
-	    const who = state.by ? app.utils.escapeHtml(state.by) : 'Someone';
+	    const who = state.by ? app.utils.escapeHtml(state.by) : app.utils.t('Someone');
 	    const when = state.at ? ' ' + app.formatter.timeAgoHtml(state.at, false) : '';
 	    const el = this.el = app.utils.el('div', 'wf-draft-banner alert ' + (conflict ? 'alert-warning' : 'alert-info') + ' position-absolute start-50 translate-middle-x d-flex align-items-center gap-2 py-1 px-2 small shadow-sm mb-0', { role: 'alert' });
 	    el.style.top = '3.25rem';
 	    el.style.zIndex = 25;
 	    el.style.maxWidth = 'calc(100% - 2rem)';
 	    el.innerHTML = conflict
-		? '<i class=\'bi bi-exclamation-triangle\'></i><span>' + who + ' saved this workflow' + when + ', after you opened it: your last change is not saved.</span>'
-		    + '<button type=\'button\' class=\'btn btn-sm btn-outline-secondary py-0 text-nowrap wf-draft-reload\' title=\'Your change is lost\'>Reload theirs</button>'
-		    + '<button type=\'button\' class=\'btn btn-sm btn-warning py-0 text-nowrap wf-draft-keep\' title=\'Their change is overwritten\'>Keep mine</button>'
-		: '<i class=\'bi bi-people\'></i><span>' + who + ' changed this workflow' + when + '.</span>'
-		    + '<button type=\'button\' class=\'btn btn-sm btn-primary py-0 text-nowrap wf-draft-reload\'>Reload</button>'
-		    + '<button type=\'button\' class=\'btn-close ms-1 wf-draft-close\' aria-label=\'Close\'></button>';
+		? '<i class=\'bi bi-exclamation-triangle\'></i><span>' + app.utils.t('{:who} saved this workflow{:when}, after you opened it: your last change is not saved.', { who, when }) + '</span>'
+		    + '<button type=\'button\' class=\'btn btn-sm btn-outline-secondary py-0 text-nowrap wf-draft-reload\' title=\'' + app.utils.t('Your change is lost') + '\'>' + app.utils.t('Reload theirs') + '</button>'
+		    + '<button type=\'button\' class=\'btn btn-sm btn-warning py-0 text-nowrap wf-draft-keep\' title=\'' + app.utils.t('Their change is overwritten') + '\'>' + app.utils.t('Keep mine') + '</button>'
+		: '<i class=\'bi bi-people\'></i><span>' + app.utils.t('{:who} changed this workflow{:when}.', { who, when }) + '</span>'
+		    + '<button type=\'button\' class=\'btn btn-sm btn-primary py-0 text-nowrap wf-draft-reload\'>' + app.utils.t('Reload') + '</button>'
+		    + '<button type=\'button\' class=\'btn-close ms-1 wf-draft-close\' aria-label=\'' + app.utils.t('Close') + '\'></button>';
 	    //not a pan of the canvas
 	    el.addEventListener('pointerdown', (ev) => ev.stopPropagation());
 	    el.addEventListener('click', (ev) => {
@@ -676,11 +676,11 @@ if ($viewVersion) {
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
     <?= (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
 	//CLD: 2026-11-20T14:00:00+02:00: the workflow's icon and name (escaped by display()); who can update it, on the draft: a link with a pencil (on hover, theme _app.scss) to the icon and name
 	//dialog (update_name, as the sidebar's Edit), kept current after a save (object::updated, below)
 	[ 'label' => \util\VString::insert($canUpdate && !$viewVersion
-	    ? '<a href="{:href}" class="crumb-edit text-reset text-decoration-none" title="Edit the name and icon"><span class="wf-name">{:name}</span><i class="bi bi-pencil crumb-edit-pencil ms-2"></i></a>'
+	    ? '<a href="{:href}" class="crumb-edit text-reset text-decoration-none" title="' . \V::app()->html->escape(\V::t('Edit the name and icon')) . '"><span class="wf-name">{:name}</span><i class="bi bi-pencil crumb-edit-pencil ms-2"></i></a>'
 	    : '<span class="wf-name">{:name}</span>', [
 	    'href' => \V::app()->createUrl('/workflow/update_name', [ 'id' => $wf->_id ]),
 	    'name' => $wf->schema['icon']->display() . ' ' . $wf->schema['name']->display(),
@@ -692,83 +692,83 @@ if ($viewVersion) {
     <span id="wf-issues"><?php foreach($issueBadges as [ $color, $issueLabel, $issueTip ]): ?><span class="badge text-bg-<?= $color ?> me-1" title="<?= \V::app()->html->escape($issueTip) ?>"><i class="bi bi-exclamation-triangle me-1"></i><?= $issueLabel ?></span><?php endforeach; ?></span>
     <div>
 	<?php if ($viewVersion): ?>
-	<span class="badge text-bg-warning me-2"><i class="bi bi-eye me-1"></i>Viewing <?= \V::app()->html->escape($viewVersion) ?><?= $isActive ? ' (published)' : '' ?>, read-only</span>
-	<a href="<?= \V::app()->createUrl('/workflow/index', [ 'id' => $id ]) ?>" class="btn btn-sm btn-outline-secondary py-0 me-1">Back to the draft</a>
+	<span class="badge text-bg-warning me-2"><i class="bi bi-eye me-1"></i><?= \V::t($isActive ? \V::t('Viewing {:version} (published), read-only') : \V::t('Viewing {:version}, read-only'), [ 'version' => \V::app()->html->escape($viewVersion) ]) ?></span>
+	<a href="<?= \V::app()->createUrl('/workflow/index', [ 'id' => $id ]) ?>" class="btn btn-sm btn-outline-secondary py-0 me-1"><?= \V::t('Back to the draft') ?></a>
 	<?php //Publish again: $canPublish, Copy into the draft: $canUpdate ?>
 	<?php if ($canPublish && !$isActive): ?>
-	<a href="<?= \V::app()->createUrl('/workflow/publish', $q) ?>" class="btn btn-sm btn-outline-success py-0 me-1">Publish again</a>
+	<a href="<?= \V::app()->createUrl('/workflow/publish', $q) ?>" class="btn btn-sm btn-outline-success py-0 me-1"><?= \V::t('Publish again') ?></a>
 	<?php endif; ?>
 	<?php if ($canUpdate): ?>
-	<a href="<?= \V::app()->createUrl('/workflow/restore', $q) ?>" class="btn btn-sm btn-outline-primary py-0 me-1" data-method="post" data-confirm="Replace the draft with the steps of <?= \V::app()->html->escape($viewVersion) ?>?">Copy into the draft</a>
+	<a href="<?= \V::app()->createUrl('/workflow/restore', $q) ?>" class="btn btn-sm btn-outline-primary py-0 me-1" data-method="post" data-confirm="<?= \V::app()->html->escape(\V::t('Replace the draft with the steps of {:version}?', [ 'version' => $viewVersion ])) ?>"><?= \V::t('Copy into the draft') ?></a>
 	<?php endif; ?>
 	<?php if ($canDuplicate): ?>
-	<a href="<?= \V::app()->createUrl('/workflow/duplicate', $q) ?>" class="btn btn-sm btn-outline-secondary py-0 me-1" data-method="post" data-confirm="Create a new workflow from <?= \V::app()->html->escape($viewVersion) ?>?">Duplicate</a>
+	<a href="<?= \V::app()->createUrl('/workflow/duplicate', $q) ?>" class="btn btn-sm btn-outline-secondary py-0 me-1" data-method="post" data-confirm="<?= \V::app()->html->escape(\V::t('Create a new workflow from {:version}?', [ 'version' => $viewVersion ])) ?>"><?= \V::t('Duplicate') ?></a>
 	<?php endif; ?>
-	<a href="<?= $versionsUrl ?>" class="btn btn-sm btn-outline-secondary py-0 me-1">Versions</a>
+	<a href="<?= $versionsUrl ?>" class="btn btn-sm btn-outline-secondary py-0 me-1"><?= \V::t('Versions') ?></a>
 	<?php else: ?>
 	<div class="dropdown d-inline-block me-1">
-	    <button type="button" class="btn btn-sm py-0 px-2 dropdown-toggle wf-versions-btn <?= $btnClass ?>" style="<?= $btnStyle ?>" data-bs-toggle="dropdown" aria-expanded="false" title="<?= \V::app()->html->escape($versionTip) ?>" data-tip="<?= \V::app()->html->escape($versionBaseTip) ?>" data-has-version="<?= $activeVersion ? '1' : '0' ?>"><i class="bi <?= $btnIcon ?> me-1"></i><?= \V::app()->html->escape($btnText) ?><?php if ($activeVersion): ?> <span class="wf-draft-changed<?= $draftChanged ? '' : ' d-none' ?>"><i class="bi bi-dot"></i><span class="btn-label">draft changed</span></span><?php endif; ?></button>
+	    <button type="button" class="btn btn-sm py-0 px-2 dropdown-toggle wf-versions-btn <?= $btnClass ?>" style="<?= $btnStyle ?>" data-bs-toggle="dropdown" aria-expanded="false" title="<?= \V::app()->html->escape($versionTip) ?>" data-tip="<?= \V::app()->html->escape($versionBaseTip) ?>" data-has-version="<?= $activeVersion ? '1' : '0' ?>"><i class="bi <?= $btnIcon ?> me-1"></i><?= \V::app()->html->escape($btnText) ?><?php if ($activeVersion): ?> <span class="wf-draft-changed<?= $draftChanged ? '' : ' d-none' ?>"><i class="bi bi-dot"></i><span class="btn-label"><?= \V::t('draft changed') ?></span></span><?php endif; ?></button>
 	    <ul class="dropdown-menu dropdown-menu-end">
 		<?php //CLD: 2026-11-20T13:30:00+02:00: Edit (the icon and name dialog) first, as in the sidebar's menu ?>
 		<?php if ($canUpdate): ?>
-		<li><a class="dropdown-item" href="<?= \V::app()->createUrl('/workflow/update_name', [ 'id' => $id ]) ?>"><i class="bi bi-pencil me-2"></i>Edit&hellip;</a></li>
+		<li><a class="dropdown-item" href="<?= \V::app()->createUrl('/workflow/update_name', [ 'id' => $id ]) ?>"><i class="bi bi-pencil me-2"></i><?= \V::t('Edit…') ?></a></li>
 		<li><hr class="dropdown-divider"></li>
 		<?php endif; ?>
 		<?php if ($canPublish): ?>
 		<?php //both items: the draft differs from the version (wf-if-changed) or not (wf-if-same); the one not shown is hidden, the autosave switches them (versions.update) ?>
-		<li class="wf-if-changed<?= $differs ? '' : ' d-none' ?>"><a class="dropdown-item btn-publish-draft" href="<?= $publishUrl ?>"><i class="bi bi-broadcast me-2"></i>Publish the draft as v<?= (int)$wf->version_count + 1 ?>&hellip;</a></li>
+		<li class="wf-if-changed<?= $differs ? '' : ' d-none' ?>"><a class="dropdown-item btn-publish-draft" href="<?= $publishUrl ?>"><i class="bi bi-broadcast me-2"></i><?= \V::t('Publish the draft as v{:n}…', [ 'n' => (int)$wf->version_count + 1 ]) ?></a></li>
 		<?php if ($activeVersion && $isPublished): ?>
-		<li class="wf-if-same<?= $differs ? ' d-none' : '' ?>"><span class="dropdown-item-text text-muted small">The draft is published</span></li>
+		<li class="wf-if-same<?= $differs ? ' d-none' : '' ?>"><span class="dropdown-item-text text-muted small"><?= \V::t('The draft is published') ?></span></li>
 		<?php elseif ($activeVersion): ?>
-		<li class="wf-if-same<?= $differs ? ' d-none' : '' ?>"><a class="dropdown-item btn-publish-draft" href="<?= $publishUrl ?>"><i class="bi bi-broadcast me-2"></i>Publish <?= \V::app()->html->escape($activeVersion) ?> again</a></li>
+		<li class="wf-if-same<?= $differs ? ' d-none' : '' ?>"><a class="dropdown-item btn-publish-draft" href="<?= $publishUrl ?>"><i class="bi bi-broadcast me-2"></i><?= \V::t('Publish {:version} again', [ 'version' => \V::app()->html->escape($activeVersion) ]) ?></a></li>
 		<?php endif; ?>
 		<?php if ($isPublished): ?>
-		<li><a class="dropdown-item" href="<?= \V::app()->createUrl('/workflow/unpublish', [ 'id' => $id ]) ?>" data-method="post" data-confirm="Unpublish: its trigger stops starting runs?"><i class="bi bi-pause-circle me-2"></i>Unpublish</a></li>
+		<li><a class="dropdown-item" href="<?= \V::app()->createUrl('/workflow/unpublish', [ 'id' => $id ]) ?>" data-method="post" data-confirm="<?= \V::app()->html->escape(\V::t('Unpublish: its trigger stops starting runs?')) ?>"><i class="bi bi-pause-circle me-2"></i><?= \V::t('Unpublish') ?></a></li>
 		<?php endif; ?>
 		<li><hr class="dropdown-divider"></li>
 		<?php endif; ?>
-		<li><a class="dropdown-item" href="<?= $versionsUrl ?>"><i class="bi bi-clock me-2"></i>Versions</a></li>
+		<li><a class="dropdown-item" href="<?= $versionsUrl ?>"><i class="bi bi-clock me-2"></i><?= \V::t('Versions') ?></a></li>
 		<?php if ($canShare): ?>
-		<li><a class="dropdown-item" href="<?= \V::app()->createUrl('/share/manage', [ 'object' => 'Workflow', 'id' => $id ]) ?>"><i class="bi bi-share me-2"></i>Share&hellip;</a></li>
+		<li><a class="dropdown-item" href="<?= \V::app()->createUrl('/share/manage', [ 'object' => 'Workflow', 'id' => $id ]) ?>"><i class="bi bi-share me-2"></i><?= \V::t('Share…') ?></a></li>
 		<?php endif; ?>
 		<?php //Move (ShareController::move), as Delete: it leaves this project ?>
 		<?php if ($canDelete): ?>
-		<li><a class="dropdown-item" href="<?= \V::app()->createUrl('/share/move', [ 'object' => 'Workflow', 'id' => $id ]) ?>"><i class="bi bi-folder-symlink me-2"></i>Move to project&hellip;</a></li>
+		<li><a class="dropdown-item" href="<?= \V::app()->createUrl('/share/move', [ 'object' => 'Workflow', 'id' => $id ]) ?>"><i class="bi bi-folder-symlink me-2"></i><?= \V::t('Move to project…') ?></a></li>
 		<?php endif; ?>
 		<?php if ($canDuplicate): ?>
-		<li><a class="dropdown-item btn-duplicate-wf" href="<?= \V::app()->createUrl('/workflow/duplicate', [ 'id' => $id ]) ?>" data-method="post" data-confirm="Create a new workflow from the saved draft?"><i class="bi bi-copy me-2"></i>Duplicate</a></li>
+		<li><a class="dropdown-item btn-duplicate-wf" href="<?= \V::app()->createUrl('/workflow/duplicate', [ 'id' => $id ]) ?>" data-method="post" data-confirm="<?= \V::app()->html->escape(\V::t('Create a new workflow from the saved draft?')) ?>"><i class="bi bi-copy me-2"></i><?= \V::t('Duplicate') ?></a></li>
 		<?php endif; ?>
 		<?php if ($canDelete): ?>
 		<li><hr class="dropdown-divider"></li>
-		<li><a class="dropdown-item text-danger" href="<?= \V::app()->createUrl('/workflow/delete', [ 'id' => $id ]) ?>" data-method="post" data-confirm="Delete this workflow with all its versions and executions? This cannot be undone."><i class="bi bi-trash me-2"></i>Delete</a></li>
+		<li><a class="dropdown-item text-danger" href="<?= \V::app()->createUrl('/workflow/delete', [ 'id' => $id ]) ?>" data-method="post" data-confirm="<?= \V::app()->html->escape(\V::t('Delete this workflow with all its versions and executions? This cannot be undone.')) ?>"><i class="bi bi-trash me-2"></i><?= \V::t('Delete') ?></a></li>
 		<?php endif; ?>
 	    </ul>
 	</div>
 	<?php endif; ?>
-	<a href="#" class="px-1 btn btn-sm btn-icon btn-zoom-out d-inline" title="Zoom out"><i class="bi bi-zoom-out"></i></a>
-	<a href="#" class="px-1 btn btn-sm btn-icon btn-zoom-fit d-inline" title="Fit the workflow to the view"><i class="bi bi-aspect-ratio"></i></a>
-	<a href="#" class="px-1 btn btn-sm btn-icon btn-zoom-in d-inline" title="Zoom in"><i class="bi bi-zoom-in"></i></a>
+	<a href="#" class="px-1 btn btn-sm btn-icon btn-zoom-out d-inline" title="<?= \V::app()->html->escape(\V::t('Zoom out')) ?>"><i class="bi bi-zoom-out"></i></a>
+	<a href="#" class="px-1 btn btn-sm btn-icon btn-zoom-fit d-inline" title="<?= \V::app()->html->escape(\V::t('Fit the workflow to the view')) ?>"><i class="bi bi-aspect-ratio"></i></a>
+	<a href="#" class="px-1 btn btn-sm btn-icon btn-zoom-in d-inline" title="<?= \V::app()->html->escape(\V::t('Zoom in')) ?>"><i class="bi bi-zoom-in"></i></a>
 	<?php if (!$viewVersion):  ?>
 	<?php //CLD: 2026-11-20T13:00:00+02:00: Run stands out: a larger icon (fs-5, lh-1 keeps the toolbar's height), in the success green ?>
-	<a href="#" class="px-1 btn btn-sm btn-icon btn-run-wf text-success d-inline" title="Run"><i class="bi bi-play-fill fs-5 lh-1 text-success"></i></a>
-	<a href="#" class="px-1 btn btn-sm btn-icon btn-exec-toggle d-inline" title="Executions"><i class="bi bi-clock-history"></i></a>
-	<a href="#" class="px-1 btn btn-sm btn-icon btn-debug-toggle d-inline" title="Debug: errors and warnings"><i class="bi bi-bug"></i></a>
+	<a href="#" class="px-1 btn btn-sm btn-icon btn-run-wf text-success d-inline" title="<?= \V::app()->html->escape(\V::t('Run')) ?>"><i class="bi bi-play-fill fs-5 lh-1 text-success"></i></a>
+	<a href="#" class="px-1 btn btn-sm btn-icon btn-exec-toggle d-inline" title="<?= \V::app()->html->escape(\V::t('Executions')) ?>"><i class="bi bi-clock-history"></i></a>
+	<a href="#" class="px-1 btn btn-sm btn-icon btn-debug-toggle d-inline" title="<?= \V::app()->html->escape(\V::t('Debug: errors and warnings')) ?>"><i class="bi bi-bug"></i></a>
 	<?php //the Tests panel ?>
-	<a href="#" class="px-1 btn btn-sm btn-icon btn-tests-toggle d-inline" title="Tests: check the AI steps before publishing"><i class="bi bi-clipboard-check"></i></a>
+	<a href="#" class="px-1 btn btn-sm btn-icon btn-tests-toggle d-inline" title="<?= \V::app()->html->escape(\V::t('Tests: check the AI steps before publishing')) ?>"><i class="bi bi-clipboard-check"></i></a>
 	<?php /* <a href="<?= \V::app()->createUrl('/workflow/variables', [ 'id' => $wf->_id ]) ?>" class="px-1 btn btn-sm btn-icon d-inline"><i class="bi bi-code-slash"></i></a> */ ?>
-	<a href="#" class="px-1 btn btn-sm btn-icon btn-undo-wf d-inline disabled opacity-50" title="Undo (Ctrl+Z)" aria-disabled="true"><i class="bi bi-arrow-counterclockwise"></i></a>
-	<a href="#" class="px-1 btn btn-sm btn-icon btn-redo-wf d-inline disabled opacity-50" title="Redo (Ctrl+Shift+Z)" aria-disabled="true"><i class="bi bi-arrow-clockwise"></i></a>
-	<a href="#" class="wf-save-status small px-1 text-nowrap text-muted text-decoration-none" title="All changes are saved"><i class="bi bi-cloud-check me-1"></i><span class="btn-label">Saved</span></a>
+	<a href="#" class="px-1 btn btn-sm btn-icon btn-undo-wf d-inline disabled opacity-50" title="<?= \V::app()->html->escape(\V::t('Undo (Ctrl+Z)')) ?>" aria-disabled="true"><i class="bi bi-arrow-counterclockwise"></i></a>
+	<a href="#" class="px-1 btn btn-sm btn-icon btn-redo-wf d-inline disabled opacity-50" title="<?= \V::app()->html->escape(\V::t('Redo (Ctrl+Shift+Z)')) ?>" aria-disabled="true"><i class="bi bi-arrow-clockwise"></i></a>
+	<a href="#" class="wf-save-status small px-1 text-nowrap text-muted text-decoration-none" title="<?= \V::app()->html->escape(\V::t('All changes are saved')) ?>"><i class="bi bi-cloud-check me-1"></i><span class="btn-label"><?= \V::t('Saved') ?></span></a>
 	<?php endif; ?>
 	<?php //the Assistant's button: opens / closes its panel (app.assistant.panel) ?>
-	<a href="#" class="px-1 btn btn-sm btn-icon btn-assistant-toggle d-inline" title="Assistant: describe the workflow or a change" aria-pressed="false"><i class="bi bi-stars"></i></a>
+	<a href="#" class="px-1 btn btn-sm btn-icon btn-assistant-toggle d-inline" title="<?= \V::app()->html->escape(\V::t('Assistant: describe the workflow or a change')) ?>" aria-pressed="false"><i class="bi bi-stars"></i></a>
 	<?php \V::app()->hooks->applyHook('workflow:designer-toolbar', [ $wf, $viewVersion ]); ?>
     </div>
 </div>
 <?php //on phones (below md), a note that the designer is made for larger screens; once closed, not shown again in this browser ?>
 <div class="alert alert-info alert-dismissible small d-md-none m-2 mb-0 py-2 wf-small-screen-note">
-    <i class="bi bi-display me-1"></i>The designer works best on a larger screen. You can still view and run this workflow here.
-    <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+    <i class="bi bi-display me-1"></i><?= \V::t('The designer works best on a larger screen. You can still view and run this workflow here.') ?>
+    <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="<?= \V::app()->html->escape(\V::t('Close')) ?>"></button>
 </div>
 <div class="main-body">
     <!-- ---------- Canvas ---------- -->
@@ -792,13 +792,13 @@ if ($viewVersion) {
 <div class="debug-panel wf-debug-panel d-none" style="background: var(--qflows-debug-bg)">
     <div class="debug-resize-handle"></div>
     <div class="debug-panel-header">
-	<div class="debug-panel-title"><i class="bi bi-bug"></i> Debug</div>
+	<div class="debug-panel-title"><i class="bi bi-bug"></i> <?= \V::t('Debug') ?></div>
 	<div class="debug-panel-actions">
-	    <button class="debug-icon-btn btn-debug-close" title="Close panel"><i class="bi bi-x-lg"></i></button>
+	    <button class="debug-icon-btn btn-debug-close" title="<?= \V::app()->html->escape(\V::t('Close panel')) ?>"><i class="bi bi-x-lg"></i></button>
 	</div>
     </div>
     <div class="debug-panel-body overflow-auto py-2 px-3">
-	<div class="debug-panel-title mb-1">Errors and warnings</div>
+	<div class="debug-panel-title mb-1"><?= \V::t('Errors and warnings') ?></div>
 	<div class="debug-issues"></div>
     </div>
 </div>
@@ -806,11 +806,11 @@ if ($viewVersion) {
 <div class="debug-panel tests-panel d-none" style="background: var(--qflows-debug-bg)">
     <div class="debug-resize-handle"></div>
     <div class="debug-panel-header">
-	<div class="debug-panel-title"><i class="bi bi-clipboard-check"></i> Tests</div>
+	<div class="debug-panel-title"><i class="bi bi-clipboard-check"></i> <?= \V::t('Tests') ?></div>
 	<div class="debug-panel-actions d-flex align-items-center gap-1">
 	    <span class="tests-actions d-inline-flex align-items-center gap-1"></span>
-	    <button class="debug-icon-btn btn-tests-refresh" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
-	    <button class="debug-icon-btn btn-tests-close" title="Close panel"><i class="bi bi-x-lg"></i></button>
+	    <button class="debug-icon-btn btn-tests-refresh" title="<?= \V::app()->html->escape(\V::t('Refresh')) ?>"><i class="bi bi-arrow-clockwise"></i></button>
+	    <button class="debug-icon-btn btn-tests-close" title="<?= \V::app()->html->escape(\V::t('Close panel')) ?>"><i class="bi bi-x-lg"></i></button>
 	</div>
     </div>
     <div class="debug-panel-body d-flex flex-column flex-md-row gap-3 p-0">
@@ -821,18 +821,18 @@ if ($viewVersion) {
 <div class="debug-panel exec-panel d-none" style="background: var(--qflows-debug-bg)">
     <div class="debug-resize-handle"></div>
     <div class="debug-panel-header">
-	<div class="debug-panel-title"><i class="bi bi-clock-history"></i> Executions</div>
+	<div class="debug-panel-title"><i class="bi bi-clock-history"></i> <?= \V::t('Executions') ?></div>
 	<div class="debug-panel-actions">
 	    <?php if (!$viewVersion && \V::app()->user->can('Workflow::update', [ 'object' => $wf ])): ?>
-	    <span class="exec-delete-all d-inline-flex align-items-center"><button type="button" class="debug-icon-btn btn-exec-delete-all" title="Delete all executions of the draft (running / sleeping ones and those of published versions are kept)"><i class="bi bi-trash"></i></button></span>
+	    <span class="exec-delete-all d-inline-flex align-items-center"><button type="button" class="debug-icon-btn btn-exec-delete-all" title="<?= \V::app()->html->escape(\V::t('Delete all executions of the draft (running / sleeping ones and those of published versions are kept)')) ?>"><i class="bi bi-trash"></i></button></span>
 	    <?php endif; ?>
-	    <button class="debug-icon-btn btn-exec-refresh" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
-	    <button class="debug-icon-btn btn-exec-close" title="Close panel"><i class="bi bi-x-lg"></i></button>
+	    <button class="debug-icon-btn btn-exec-refresh" title="<?= \V::app()->html->escape(\V::t('Refresh')) ?>"><i class="bi bi-arrow-clockwise"></i></button>
+	    <button class="debug-icon-btn btn-exec-close" title="<?= \V::app()->html->escape(\V::t('Close panel')) ?>"><i class="bi bi-x-lg"></i></button>
 	</div>
     </div>
     <?php //the list's width is in the theme (local/_workflow.scss: .exec-panel .exec-list): the list goes above the details on phones ?>
     <div class="debug-panel-body d-flex gap-3 p-0">
 	<div class="exec-list overflow-auto py-2 ps-3 pe-2 border-end border-secondary"></div>
-	<div class="exec-detail overflow-auto flex-grow-1 py-2 pe-3"><span style="color: var(--qflows-debug-muted)">Select an execution</span></div>
+	<div class="exec-detail overflow-auto flex-grow-1 py-2 pe-3"><span style="color: var(--qflows-debug-muted)"><?= \V::t('Select an execution') ?></span></div>
     </div>
 </div>

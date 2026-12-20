@@ -1,12 +1,12 @@
 <?php
 
 $tpl = '
-<p> Scan the QRCode with your authenticator app then enter the code below</p>
+<p> ' . \V::t('Scan the QRCode with your authenticator app then enter the code below') . '</p>
 <div class="text-center">
     <div class="w-50" style="margin:0 auto">
 	<div id="{:qrId}" class="bg-white" data-uri="{:uri}" role="img" aria-label="QR Code"></div>
 	<p class="small mt-2 mb-1">Or type this key: <code class="user-select-all">{:secret}</code></p>
-	<input id="{:id}" type="text" name="code" class="form-control form-control-lg mt-2" placeholder="Enter code">
+	<input id="{:id}" type="text" name="code" class="form-control form-control-lg mt-2" placeholder="' . \V::app()->html->escape(\V::t('Enter code')) . '">
     </div>
 </div>
 ';
@@ -19,12 +19,12 @@ $body = \util\VString::insert($tpl, [
 ]);
 
 $footer = '
-<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-<button type="submit" class="btn btn-primary">Activate</button>
+<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">' . \V::t('Cancel') . '</button>
+<button type="submit" class="btn btn-primary">' . \V::t('Activate') . '</button>
 ';
 
 $modal = new \sys\html\Modal([
-    'title' => 'Activate 2FA',
+    'title' => \V::t('Activate 2FA'),
     'body' => $body,
     'footer' => $footer,
     'beforeContent' => \V::app()->form->create(null, [ 'action' => \V::app()->createUrl('') ]),

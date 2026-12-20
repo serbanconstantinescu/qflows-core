@@ -7,8 +7,8 @@ use models\assistant\AssistantSettings;
 
 $provider = (string)($settings->provider ?? '');
 ?>
-<h6>Assistant</h6>
+<h6><?= \V::t('Assistant') ?></h6>
 <div class="small text-muted mb-4">
-    Provider: <?= \V::app()->html->escape($provider !== '' ? (AssistantSettings::providers()[$provider] ?? $provider) : 'not set up') ?>
-    <?php if ($provider !== '' && $provider !== 'system'): ?> &middot; this month <?= sprintf('%.2f USD', $usage->cost) ?>, <?= \util\Format::number((int)$usage->requests) ?> request(s) on its own key<?php endif; ?>
+    <?= \V::t('Provider: {:provider}', [ 'provider' => \V::app()->html->escape($provider !== '' ? (AssistantSettings::providers()[$provider] ?? $provider) : \V::t('not set up')) ]) ?>
+    <?php if ($provider !== '' && $provider !== 'system'): ?> &middot; <?= \V::t('this month {:cost}, {:n} request(s) on its own key', [ 'cost' => sprintf('%.2f USD', $usage->cost), 'n' => \util\Format::number((int)$usage->requests) ]) ?><?php endif; ?>
 </div>

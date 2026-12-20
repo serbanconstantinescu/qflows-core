@@ -97,7 +97,7 @@ class SetupController extends \sys\BaseController {
     //only while app.env is missing; the steps' page
     private function begin() {
 	if (!\V::app()->config('app.setup'))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	$this->layout = 'bare';
     }
 }

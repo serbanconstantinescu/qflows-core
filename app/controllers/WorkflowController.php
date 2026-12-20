@@ -11,7 +11,7 @@ class WorkflowController extends \sys\SignedInController {
 
     public function create($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$n = \V::app()->om->count('Workflow');
 
 	$wf = \V::app()->om->create('Workflow', [
@@ -22,13 +22,13 @@ class WorkflowController extends \sys\SignedInController {
 	]);
 
 	if (!\V::app()->user->can('Workflow::create', [ 'object' => $wf ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	if (!$wf->validates())
 	    \V::app()->error(400, 'Error creating workflow:' . print_r($wf->errors(), true));
 
 	$wf->save();
 
-	$this->addToast('success', 'OK', 'Workflow created!');
+	$this->addToast('success', \V::t('OK'), \V::t('Workflow created!'));
 	$this->addEvent('sidebar::refresh');
 
 	$this->redirect(\V::app()->createUrl('/workflow/index', [ 'id' => $wf->_id ]));
@@ -38,14 +38,14 @@ class WorkflowController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$wf = \V::app()->om->findOne('Workflow', [ '_id' => $oid ]);
 	if (empty($wf))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	if (!\V::app()->user->can('Workflow::read', [ 'object' => $wf ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//the designer only (GET): the canvas is saved by the autosave (save())
 	if ($req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 
 	//?version=<id>: that published version, read-only
 	$viewVersion = isset($req->query['version']) ? $this->findVersion($wf) : null;
@@ -59,7 +59,7 @@ class WorkflowController extends \sys\SignedInController {
     //draftChanged (differs from the published version) }, or { error } when the workflow's own rules refuse it. Workflow::update
     public function save($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 
 	$wf->assign([ 'nodes' => $req->data['nodes'] ?? [] ]);
@@ -78,12 +78,12 @@ class WorkflowController extends \sys\SignedInController {
 	    $taken = $rev === $current && \V::app()->om->updateOne('Workflow', [ '_id' => $wf->_id, 'aid' => $wf->aid, 'draft_rev' => $current ?: [ '$in' => [ null, 0 ] ] ], [ '$set' => [ 'draft_rev' => $current + 1 ] ]) > 0;
 	    if (!$taken) {
 		$now = \V::app()->om->findOne('Workflow', [ '_id' => $wf->_id, 'aid' => $wf->aid ]);
-		$resp->sendJSON([ 'conflict' => true, 'error' => 'Someone else saved this workflow after you opened it' ] + ($now ?? $wf)->draftState(), true, 409);
+		$resp->sendJSON([ 'conflict' => true, 'error' => \V::t('Someone else saved this workflow after you opened it') ] + ($now ?? $wf)->draftState(), true, 409);
 	    }
 	    $wf->draft_rev = $current + 1;
 	}
 	if (!$wf->save())
-	    $resp->sendJSON([ 'error' => 'The workflow could not be saved' ], true, 500);
+	    $resp->sendJSON([ 'error' => \V::t('The workflow could not be saved') ], true, 500);
 
 	$active = $wf->publishedVersion();
 	//CLD: 2026-11-30T12:00:00Z: steps only moved or resized: their places go into the published version too (Workflow::layoutToVersion)
@@ -126,7 +126,7 @@ class WorkflowController extends \sys\SignedInController {
 	$this->findWorkflow('Workflow::read');
 	$def = \models\wf\WfNode::getAll()[(string)($req->query['fqname'] ?? '')] ?? null;
 	if (empty($def))
-	    \V::app()->error(404, 'Unknown step type');
+	    \V::app()->error(404, \V::t('Unknown step type'));
 	//CLD: 2026-11-19T12:00:00+02:00: the step's credential field gets `createTypes`, the types of the credential it asks for (the first capability asked while the
 	//form is built: Credential::$asked) the user can create on the spot (app.smartform: "+" next to the select, app.credentialDialog)
 	\models\Credential::$asked = [];
@@ -147,11 +147,11 @@ class WorkflowController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$wf = \V::app()->om->findOne('Workflow', [ '_id' => $oid ]);
 	if (empty($wf))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can('Workflow::read', [ 'object' => $wf ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	if ($req->is('post') && !\V::app()->user->can('Workflow::update', [ 'object' => $wf ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$renderEmpty = false;
 	if ($req->is('post')) {
@@ -159,14 +159,14 @@ class WorkflowController extends \sys\SignedInController {
 	    $wf->name = $req->data['name'] ?? null;
 	    if ($wf->validates()) {
 		$wf->save();
-		$this->addToast('success', 'OK', 'Name updated!');
+		$this->addToast('success', \V::t('OK'), \V::t('Name updated!'));
 		$this->addEvent('sidebar::refresh');
 		//CLD: 2026-11-20T13:30:00+02:00: the designer's breadcrumb shows the new icon and name (label: HTML, escaped by display())
 		$this->addEvent('object::updated', [ 'object' => 'Workflow', 'oid' => (string)$wf->_id, 'label' => $wf->schema['icon']->display() . ' ' . $wf->schema['name']->display() ]);
 		$this->sendEvents();
 		//$renderEmpty = true;
 	    } else {
-		$this->addToast('error', 'ERROR', 'Error saving workflow');
+		$this->addToast('error', \V::t('ERROR'), \V::t('Error saving workflow'));
 	    }
 	}
 
@@ -177,13 +177,13 @@ class WorkflowController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$wf = \V::app()->om->findOne('Workflow', [ '_id' => $oid ]);
 	if (empty($wf))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	//pass the object, so its checkAccess applies (project scope: membership of its project)
 	if (!\V::app()->user->can('Workflow::read', [ 'object' => $wf ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	if ($req->is('post') && !\V::app()->user->can('Workflow::update', [ 'object' => $wf ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$renderEmpty = false;
 
@@ -197,13 +197,13 @@ class WorkflowController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$wf = \V::app()->om->findOne('Workflow', [ '_id' => $oid ]);
 	if (empty($wf))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can('Workflow::update', [ 'object' => $wf ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$def = \models\wf\WfNode::getAll()[(string)($req->query['fqname'] ?? '')] ?? null;
 	if (empty($def))
-	    \V::app()->error(404, 'Unknown step type');
+	    \V::app()->error(404, \V::t('Unknown step type'));
 
 	$class = \V::app()->om->getObjectClass($def['objectName']);
 	$resp->sendJSON([ 'config' => (object)$class::initConfig() ]);
@@ -214,7 +214,7 @@ class WorkflowController extends \sys\SignedInController {
     //the daemon runs it (queued), the designer follows it through executions / execution. Named `start`: BaseController::run() is the request dispatcher
     public function start($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 
 	//the draft's trigger (Workflow.trigger), when its class has its own startNow(): Manual / Schedule start one execution, Email (IMAP)
@@ -229,11 +229,11 @@ class WorkflowController extends \sys\SignedInController {
 	    $class = \V::app()->om->getObjectClass($def['objectName']);
 	}
 	if ($start === null)
-	    $resp->sendJSON([ 'error' => 'Run cannot start this workflow: its trigger is not started from here' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('Run cannot start this workflow: its trigger is not started from here') ], true, 409);
 
 	//issues(): a draft can be saved with errors in the steps' settings, it is not run with them
 	if (array_filter($wf->issues(), fn($i) => $i['level'] == 'error'))
-	    $resp->sendJSON([ 'error' => 'The workflow has errors (steps\' settings or connections): fix them and save it first' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('The workflow has errors (steps\' settings or connections): fix them and save it first') ], true, 409);
 
 	try {
 	    $started = $class::startNow($wf, $start);
@@ -279,11 +279,11 @@ class WorkflowController extends \sys\SignedInController {
 	if ($req->is('post')) {
 	    $params = [ 'id' => (string)$wf->_id ];
 	    if ($errors) {
-		$this->addToast('error', 'Not published', 'The workflow has errors (steps\' settings or connections): fix them and save it first');
+		$this->addToast('error', \V::t('Not published'), \V::t('The workflow has errors (steps\' settings or connections): fix them and save it first'));
 		$this->redirect('/workflow/index', $params);
 	    }
 	    if ($blocked) {
-		$this->addToast('error', 'Not published', 'Tests must pass to publish: ' . $gate['message']);
+		$this->addToast('error', \V::t('Not published'), \V::t('Tests must pass to publish: {:reason}', [ 'reason' => $gate['message'] ]));
 		$this->redirect('/workflow/index', $params);
 	    }
 
@@ -304,7 +304,7 @@ class WorkflowController extends \sys\SignedInController {
 		    'published_by' => \V::app()->user->_id,
 		]);
 		if (!$version->validates() || !$version->save()) {
-		    $this->addToast('error', 'Not published', 'The version could not be saved');
+		    $this->addToast('error', \V::t('Not published'), \V::t('The version could not be saved'));
 		    $this->redirect('/workflow/index', $params);
 		}
 	    }
@@ -313,14 +313,14 @@ class WorkflowController extends \sys\SignedInController {
 	    $wf->version = $version->_id;
 	    $wf->status = \models\Workflow::PUBLISHED;
 	    if (!$wf->save()) {
-		$this->addToast('error', 'Not published', 'The workflow could not be saved');
+		$this->addToast('error', \V::t('Not published'), \V::t('The workflow could not be saved'));
 		$this->redirect('/workflow/index', $params);
 	    }
-	    $this->addToast('success', 'Published', (string)$version . ' is published: its trigger starts runs of this version');
+	    $this->addToast('success', \V::t('Published'), \V::t('{:version} is published: its trigger starts runs of this version', [ 'version' => (string)$version ]));
 	    //the steps' own publishing work (e.g. GravityZone event: its push service), their messages as toasts; the triggers of the version replaced that the new
 	    //one does not have: their unpublishing work
 	    foreach(self::publishHooks($wf, $version, $active) as $message)
-		$this->addToast('info', 'Published', $message);
+		$this->addToast('info', \V::t('Published'), $message);
 	    $this->addEvent('sidebar::refresh');
 	    $this->redirect('/workflow/index', $params);
 	}
@@ -338,20 +338,20 @@ class WorkflowController extends \sys\SignedInController {
     //stop the triggers (POST): the workflow goes back to draft; its versions and `version` are kept. Workflow::update
     public function unpublish($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::publish');
 	$wf->status = \models\Workflow::DRAFT;
 	if ($wf->save()) {
-	    $this->addToast('success', 'Unpublished', 'The trigger of this workflow no longer starts runs');
+	    $this->addToast('success', \V::t('Unpublished'), \V::t('The trigger of this workflow no longer starts runs'));
 	    //shared: calls from the other projects fail from now on
 	    if (!empty((array)$wf->shares))
-		$this->addToast('warning', 'Shared workflow', 'Other projects can no longer call it until it is published again');
+		$this->addToast('warning', \V::t('Shared workflow'), \V::t('Other projects can no longer call it until it is published again'));
 	    //the steps' own unpublishing work (e.g. GravityZone event: its push service off)
 	    foreach(self::publishHooks($wf, null, $wf->publishedVersion()) as $message)
-		$this->addToast('info', 'Unpublished', $message);
+		$this->addToast('info', \V::t('Unpublished'), $message);
 	}
 	else
-	    $this->addToast('error', 'Not changed', 'The workflow could not be saved');
+	    $this->addToast('error', \V::t('Not changed'), \V::t('The workflow could not be saved'));
 	$this->addEvent('sidebar::refresh');
 	$this->redirect('/workflow/index', [ 'id' => (string)$wf->_id ]);
     }
@@ -406,10 +406,10 @@ class WorkflowController extends \sys\SignedInController {
     //project's workflow_order (the same for every member; the ones not in it, e.g. new, after them). Who can change workflows of the project (Workflow::update) can reorder
     public function order($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$project = $this->currentProjectOrError();
 	if (!\V::app()->user->can('Workflow::update', [ 'object' => \V::app()->om->create('Workflow', [ 'aid' => $project->aid, 'project' => $project->_id ]) ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//only the project's own workflows, each once
 	$ids = array_values(array_unique(array_filter(array_map('trim', explode(',', (string)($req->data['order'] ?? ''))), fn($id) => \util\Validator::rule('oid', $id))));
@@ -427,7 +427,7 @@ class WorkflowController extends \sys\SignedInController {
 
     public function duplicate($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::read');
 	$source = isset($req->query['version']) ? $this->findVersion($wf) : null;
 
@@ -450,17 +450,17 @@ class WorkflowController extends \sys\SignedInController {
 	    'nodes' => $nodes,
 	]);
 	if (!\V::app()->user->can('Workflow::create', [ 'object' => $copy ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	if (!$copy->validates() || !$copy->save()) {
 	    $messages = [];
 	    foreach((array)$copy->errors() as $list)
 		foreach((array)$list as $message)
 		    $messages[] = $message;
-	    $this->addToast('error', 'Not duplicated', implode("\n", $messages ?: [ 'The copy could not be saved' ]));
+	    $this->addToast('error', \V::t('Not duplicated'), implode("\n", $messages ?: [ \V::t('The copy could not be saved') ]));
 	    $this->redirect('/workflow/index', [ 'id' => (string)$wf->_id ]);
 	}
 
-	$this->addToast('success', 'Duplicated', 'This is the copy: a draft, not published');
+	$this->addToast('success', \V::t('Duplicated'), \V::t('This is the copy: a draft, not published'));
 	$this->addEvent('sidebar::refresh');
 	$this->redirect('/workflow/index', [ 'id' => (string)$copy->_id ]);
     }
@@ -482,19 +482,19 @@ class WorkflowController extends \sys\SignedInController {
     //delete (POST): the workflow, its executions and versions (Workflow::beforeDelete; plugins: webhook index, IMAP state). Workflow::delete
     public function delete($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::delete');
 	$name = (string)$wf->name;
 	//not while it is shared: ending each share (the Share dialog) shows which workflows of the other project call it
 	if (!empty((array)$wf->shares)) {
-	    $this->addToast('error', 'Not deleted', 'This workflow is shared with other projects: stop sharing it first');
+	    $this->addToast('error', \V::t('Not deleted'), \V::t('This workflow is shared with other projects: stop sharing it first'));
 	    $this->redirect('/workflow/index', [ 'id' => (string)$wf->_id ]);
 	}
 	if (!$wf->delete()) {
-	    $this->addToast('error', 'Not deleted', 'The workflow could not be deleted');
+	    $this->addToast('error', \V::t('Not deleted'), \V::t('The workflow could not be deleted'));
 	    $this->redirect('/workflow/index', [ 'id' => (string)$wf->_id ]);
 	}
-	$this->addToast('success', 'Deleted', 'Workflow `' . $name . '` deleted');
+	$this->addToast('success', \V::t('Deleted'), \V::t('Workflow `{:name}` deleted', [ 'name' => $name ]));
 	$this->addEvent('sidebar::refresh');
 	$this->redirect('/site/index');
     }
@@ -502,19 +502,19 @@ class WorkflowController extends \sys\SignedInController {
     //copy a version's steps into the draft (POST ?version=<id>); the published version is not changed. Workflow::update
     public function restore($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	$version = $this->findVersion($wf);
 
 	$wf->nodes = is_array($version->nodes) ? $version->nodes : [];
 	if ($wf->validates() && $wf->save()) {
-	    $this->addToast('success', 'Draft replaced', 'The draft now has the steps of ' . (string)$version);
+	    $this->addToast('success', \V::t('Draft replaced'), \V::t('The draft now has the steps of {:version}', [ 'version' => (string)$version ]));
 	} else {
 	    $messages = [];
 	    foreach((array)$wf->errors() as $list)
 		foreach((array)$list as $message)
 		    $messages[] = $message;
-	    $this->addToast('error', 'Draft not replaced', implode("\n", $messages ?: [ 'The workflow could not be saved' ]));
+	    $this->addToast('error', \V::t('Draft not replaced'), implode("\n", $messages ?: [ \V::t('The workflow could not be saved') ]));
 	}
 	$this->addEvent('sidebar::refresh');
 	$this->redirect('/workflow/index', [ 'id' => (string)$wf->_id ]);
@@ -537,10 +537,10 @@ class WorkflowController extends \sys\SignedInController {
 	$wf = $this->findWorkflow('Workflow::read');
 	$eid = (string)($req->query['execution'] ?? '');
 	if (!\util\Validator::rule('oid', $eid))
-	    \V::app()->error(400, 'malformed request: not oid');
+	    \V::app()->error(400, \V::t('malformed request: not oid'));
 	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ]);
 	if (empty($exe))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	$titles = [];
 	foreach((is_array($exe->nodes) ? $exe->nodes : []) as $wfid => $n) {
@@ -621,10 +621,10 @@ class WorkflowController extends \sys\SignedInController {
 	$wf = $this->findWorkflow('Workflow::read');
 	$eid = (string)($req->query['execution'] ?? '');
 	if (!\util\Validator::rule('oid', $eid))
-	    \V::app()->error(400, 'malformed request: not oid');
+	    \V::app()->error(400, \V::t('malformed request: not oid'));
 	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ], [ 'projection' => [ 'variables' => 0 ] ]);
 	if (empty($exe))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	$titles = [];
 	foreach((is_array($exe->nodes) ? $exe->nodes : []) as $wfid => $n) {
 	    if (!empty($n['isNode']))
@@ -648,11 +648,11 @@ class WorkflowController extends \sys\SignedInController {
 	$wf = $this->findWorkflow('Workflow::read');
 	$eid = (string)($req->query['execution'] ?? '');
 	if (!\util\Validator::rule('oid', $eid))
-	    \V::app()->error(400, 'malformed request: not oid');
+	    \V::app()->error(400, \V::t('malformed request: not oid'));
 	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ], [ 'projection' => [ '_id' => 1, 'aid' => 1, 'state' => 1 ] ]);
 	$trace = $exe ? \models\agent\AgentTrace::read((string)($req->query['trace'] ?? ''), $wf->aid, $exe) : null;
 	if (!$trace)
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	$rounds = array_map(function($round) {
 	    $round['calls'] = array_map(function($call) {
 		if (isset($call['approval']['at']))
@@ -668,12 +668,12 @@ class WorkflowController extends \sys\SignedInController {
     public function trace($req, $resp) {
 	$trace = \models\agent\AgentTrace::read((string)($req->query['id'] ?? ''), $this->account->_id);
 	if (!$trace)
-	    \V::app()->error(404, 'This agent trace is no longer kept');
+	    \V::app()->error(404, \V::t('This agent trace is no longer kept'));
 	$wf = \V::app()->om->findOne('Workflow', [ '_id' => $trace['wf'], 'aid' => $trace['aid'] ]);
 	if (empty($wf))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can('Workflow::read', [ 'object' => $wf ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	$resp->redirect(\V::app()->createUrl('/workflow/index', [ 'id' => $wf->_id, 'execution' => $trace['execution'], 'trace' => $trace['_id'] ]));
     }
 
@@ -709,16 +709,16 @@ class WorkflowController extends \sys\SignedInController {
     //{ execution }. Workflow::update (as Run)
     public function execution_again($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	$eid = (string)($req->query['execution'] ?? '');
 	if (!\util\Validator::rule('oid', $eid))
-	    \V::app()->error(400, 'malformed request: not oid');
+	    \V::app()->error(400, \V::t('malformed request: not oid'));
 	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ]);
 	if (empty($exe))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (array_filter($wf->issues(), fn($i) => $i['level'] == 'error'))
-	    $resp->sendJSON([ 'error' => 'The workflow has errors (steps\' settings or connections): fix them and save it first' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('The workflow has errors (steps\' settings or connections): fix them and save it first') ], true, 409);
 	try {
 	    $again = $exe->again($wf);
 	} catch (\ErrorException $e) {
@@ -802,20 +802,20 @@ class WorkflowController extends \sys\SignedInController {
     //published version, and not one still running or sleeping (canRun). Its entries in the execution log are kept. Answers { deleted }. Workflow::update (as Run)
     public function execution_delete($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	$eid = (string)($req->query['execution'] ?? '');
 	if (!\util\Validator::rule('oid', $eid))
-	    \V::app()->error(400, 'malformed request: not oid');
+	    \V::app()->error(400, \V::t('malformed request: not oid'));
 	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ], [ 'projection' => [ '_id' => 1, 'aid' => 1, 'version' => 1, 'state' => 1 ] ]);
 	if (empty($exe))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (is_numeric($exe->version))
-	    $resp->sendJSON([ 'error' => 'Only executions of the draft can be deleted' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('Only executions of the draft can be deleted') ], true, 409);
 	if ($exe->canRun())
-	    $resp->sendJSON([ 'error' => 'The execution has not finished' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('The execution has not finished') ], true, 409);
 	if (!$exe->delete())
-	    $resp->sendJSON([ 'error' => 'The execution could not be deleted' ], true, 500);
+	    $resp->sendJSON([ 'error' => \V::t('The execution could not be deleted') ], true, 500);
 	//audit log (executions are not recorded by themselves; SOC2.md gap 4)
 	\models\AuditLog::record('workflow.execution.delete', $wf, 'execution ' . $eid);
 	$resp->sendJSON([ 'deleted' => $eid ]);
@@ -825,16 +825,16 @@ class WorkflowController extends \sys\SignedInController {
     //409 when it no longer runs. Workflow::update (as Run)
     public function execution_kill($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	$eid = (string)($req->query['execution'] ?? '');
 	if (!\util\Validator::rule('oid', $eid))
-	    \V::app()->error(400, 'malformed request: not oid');
+	    \V::app()->error(400, \V::t('malformed request: not oid'));
 	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ], [ 'projection' => [ '_id' => 1, 'aid' => 1, 'state' => 1 ] ]);
 	if (empty($exe))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!$exe->kill((string)\V::app()->user->name))
-	    $resp->sendJSON([ 'error' => 'The execution is no longer running' ], true, 409);
+	    $resp->sendJSON([ 'error' => \V::t('The execution is no longer running') ], true, 409);
 	\models\AuditLog::record('workflow.execution.kill', $wf, 'execution ' . $eid);
 	$resp->sendJSON([ 'killed' => $eid ]);
     }
@@ -843,7 +843,7 @@ class WorkflowController extends \sys\SignedInController {
     //version and those still running or sleeping are kept. Answers { deleted: <count>, kept: <count> }. Workflow::update (as Run)
     public function executions_delete($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	$deleted = 0;
 	$failed = 0;
@@ -861,7 +861,7 @@ class WorkflowController extends \sys\SignedInController {
 	    \models\AuditLog::record('workflow.executions.delete', $wf, \util\Format::plural($deleted, 'execution') . ' of the draft' . ($failed ? ", {$failed} not deleted" : ''));
 	$kept = \V::app()->om->count('WfExecution', [ 'wf' => $wf->_id, 'aid' => $wf->aid ]);
 	if ($failed && !$deleted)
-	    $resp->sendJSON([ 'error' => 'The executions could not be deleted' ], true, 500);
+	    $resp->sendJSON([ 'error' => \V::t('The executions could not be deleted') ], true, 500);
 	$resp->sendJSON([ 'deleted' => $deleted, 'kept' => $kept ]);
     }
 
@@ -870,7 +870,7 @@ class WorkflowController extends \sys\SignedInController {
     //current steps, JSON; else the saved ones). Workflow::read
     public function expression($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::read');
 	$data = is_array($req->data) ? $req->data : [];
 	$text = (string)($data['text'] ?? '');
@@ -904,18 +904,18 @@ class WorkflowController extends \sys\SignedInController {
     //(util\PdfDocument; the images: the workflow's project's files), application/pdf; else { error }. Workflow::read (nothing is saved)
     public function pdf_preview($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::read');
 	$raw = (string)($req->data['design'] ?? '');
 	$design = strlen($raw) <= 2 * \models\PdfDesign::MAX_HTML ? json_decode($raw, true) : null;
 	if (!is_array($design))
-	    $resp->sendJSON([ 'error' => 'No document received' ], true, 400);
+	    $resp->sendJSON([ 'error' => \V::t('No document received') ], true, 400);
 	$design = \models\PdfDesign::normalize($design);
 	[ $vars, $error ] = \models\PdfDesign::sample($design);
 	if ($error !== null)
 	    $resp->sendJSON([ 'error' => $error ], true, 422);
 	if (!\util\PdfDocument::available())
-	    $resp->sendJSON([ 'error' => 'tc-lib-pdf is not installed on the server (scripts/tc-lib-pdf.sh install)' ], true, 503);
+	    $resp->sendJSON([ 'error' => \V::t('tc-lib-pdf is not installed on the server (scripts/tc-lib-pdf.sh install)') ], true, 503);
 	try {
 	    $r = \util\PdfDocument::render($design, $vars, [ 'aid' => $wf->aid, 'project' => $wf->project, 'title' => (string)$wf->name ]);
 	} catch (\Exception $e) {
@@ -934,10 +934,10 @@ class WorkflowController extends \sys\SignedInController {
     private function findVersion($wf) {
 	$vid = (string)(\V::app()->request->query['version'] ?? '');
 	if (!\util\Validator::rule('oid', $vid))
-	    \V::app()->error(400, 'malformed request: not oid');
+	    \V::app()->error(400, \V::t('malformed request: not oid'));
 	$version = \V::app()->om->findOne('WfVersion', [ '_id' => $vid, 'wf' => $wf->_id, 'aid' => $wf->aid ]);
 	if (empty($version))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	return $version;
     }
 
@@ -946,9 +946,9 @@ class WorkflowController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$wf = \V::app()->om->findOne('Workflow', [ '_id' => $oid ]);
 	if (empty($wf))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can($permName, [ 'object' => $wf ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	return $wf;
     }
 

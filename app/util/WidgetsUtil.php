@@ -21,7 +21,8 @@ class WidgetsUtil {
 	    if (!$f->checkAccess(\V::app()->user->_id, 'read', $f))
 		continue;
 	    $schema[$f->key] = [
-		'label' => $f->label,
+		//CLD: 2026-12-20T20:00:00+02:00: the column's label in the language in use (not a data table's columns: translate false)
+		'label' => (string)$f->getLabel(),
 		'type' => $f->type,
 		//a list of choice values (the grid filter does choices.forEach); select choices may be a newline
 		//string or a [ value => label ] map, both normalized by Field_select::choicesToArray
@@ -37,7 +38,7 @@ class WidgetsUtil {
 	    if (empty($filter[$f->type])) {
 		$filter[$f->type] = [];
 		foreach($f->ops['eval'] as $op => $label)
-		    $filter[$f->type][] = [ 'key' => $op, 'label' => $label ];
+		    $filter[$f->type][] = [ 'key' => $op, 'label' => \V::t($label) ];
 	    }
 	}
 

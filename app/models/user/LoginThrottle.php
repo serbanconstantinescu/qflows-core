@@ -133,8 +133,9 @@ class LoginThrottle extends \sys\BaseModel {
     }
 
     //"Try again in N minutes" for $seconds
+    //CLD: 2026-12-20T14:00:00+02:00: one text with its plural (\V::tn), translated whole
     public static function message($seconds) {
 	$minutes = max(1, (int)ceil($seconds / 60));
-	return \V::t('Too many failed attempts. Try again in') . ' ' . $minutes . ' ' . \V::t($minutes == 1 ? 'minute' : 'minutes') . '.';
+	return \V::tn('Too many failed attempts. Try again in {:n} minute.', 'Too many failed attempts. Try again in {:n} minutes.', $minutes);
     }
 }

@@ -320,10 +320,12 @@ class Credential extends \sys\BaseModel {
 
     //the credential as a choice of the steps of project $projectId: name (type, signed-in account), or (type, shared from <its project>)
     public function choiceLabel($projectId) {
+	//CLD: 2026-12-20T20:00:00+02:00: the type and "shared from" in the language in use
+	$type = \V::t(static::$label);
 	if (!$this->isHome($projectId))
-	    return (string)$this->name . ' (' . static::$label . ', shared from ' . \V::app()->om->findById('Project', $this->project) . ')';
+	    return \V::t('{:name} ({:type}, shared from {:project})', [ 'name' => (string)$this->name, 'type' => $type, 'project' => (string)\V::app()->om->findById('Project', $this->project) ]);
 	$account = (string)($this->email ?? '');
-	return (string)$this->name . ' (' . static::$label . ($account !== '' ? ', ' . $account : '') . ')';
+	return (string)$this->name . ' (' . $type . ($account !== '' ? ', ' . $account : '') . ')';
     }
 
     //CLD: 2026-11-19T12:00:00+02:00: the types providing $capability that the user can create on the spot (the "+" of a step's credential field): of the
@@ -334,7 +336,7 @@ class Credential extends \sys\BaseModel {
 	$types = [];
 	foreach(\V::app()->om->getVariants('Credential') as $name => $class)
 	    if (in_array($capability, $class::$provides, true) && \util\Tiers::allows($account, $name) && $class::available())
-		$types[] = [ 'type' => $name, 'label' => $class::$label, 'icon' => $class::$icon, 'group' => $class::$group ];
+		$types[] = [ 'type' => $name, 'label' => \V::t($class::$label), 'icon' => $class::$icon, 'group' => \V::t($class::$group) ];
 	usort($types, fn($a, $b) => [ $a['group'], $a['label'] ] <=> [ $b['group'], $b['label'] ]);
 	return $types;
     }

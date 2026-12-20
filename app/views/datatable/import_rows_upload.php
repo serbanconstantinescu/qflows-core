@@ -7,11 +7,11 @@ $formId = 'dt-import-rows-' . uniqid();
 $bodyTpl = '
 {:error}
 <form id="{:formId}" method="post" action="{:action}" enctype="multipart/form-data">
-    <label class="form-label" for="{:formId}-file">A file</label>
+    <label class="form-label" for="{:formId}-file">' . \V::t('A file') . '</label>
     <input type="file" class="form-control" id="{:formId}-file" name="file" accept=".csv,.txt,.tsv,.xlsx">
     <div class="form-text mb-3">CSV or Excel (.xlsx), up to {:maxBytes} and {:maxRows}.</div>
-    <label class="form-label" for="{:formId}-paste">Or rows pasted from a spreadsheet</label>
-    <textarea class="form-control font-monospace small" id="{:formId}-paste" name="paste" rows="6" placeholder="Copy the cells in Excel, Google Sheets or LibreOffice (with their header row, if you like) and paste them here"></textarea>
+    <label class="form-label" for="{:formId}-paste">' . \V::t('Or rows pasted from a spreadsheet') . '</label>
+    <textarea class="form-control font-monospace small" id="{:formId}-paste" name="paste" rows="6" placeholder="' . \V::app()->html->escape(\V::t('Copy the cells in Excel, Google Sheets or LibreOffice (with their header row, if you like) and paste them here')) . '"></textarea>
     <div class="form-text">The next step pairs the columns found with the table&#039;s columns, to check before importing.</div>
 </form>
 ';
@@ -20,7 +20,7 @@ $body = \util\VString::insert($bodyTpl, [
     'formId' => $formId,
     'action' => $actionUrl,
     'maxBytes' => \util\Format::bytes(\util\SpreadsheetReader::MAX_BYTES),
-    'maxRows' => \util\Format::plural(\util\TableImport::MAX_ROWS, 'row'),
+    'maxRows' => \V::tn('{:n} row', '{:n} rows', \util\TableImport::MAX_ROWS, [ 'n' => \util\Format::number(\util\TableImport::MAX_ROWS) ]),
 ]);
 
 $footer = "

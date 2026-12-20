@@ -317,7 +317,10 @@ class SmartForm {
 		continue;
 
 	    $type = $f->type;
-	    $sf = [ 'key' => $f->key, 'label' => (string)$f->label ];
+	    //CLD: 2026-12-20T20:00:00+02:00: the texts in the language in use (\V::t; not a field's with translate false: a data table's columns): label, help, the choices'
+	    //labels (Field_select::choiceLabels), placeholder, addLabel, emptyText, group, title (from ui), the rules' messages
+	    $tr = $f->{'translate'} !== false;
+	    $sf = [ 'key' => $f->key, 'label' => (string)$f->getLabel() ];
 	    //app.smartform `password` field (show/hide button, no autofill); also for any write-only
 	    //encrypted field (its value is never shown)
 	    //an encrypted textarea stays a (write-only) textarea: multi-line secrets, e.g. PEM / PGP keys, keep their lines (a password input drops them)
@@ -363,11 +366,11 @@ class SmartForm {
 		switch($rule[0] ?? null) {
 		    case 'identifier':
 			$sf['pattern'] = '^[A-Za-z_][A-Za-z0-9_]*$';
-			$sf['patternMessage'] = (string)($rule['message'] ?? '');
+			$sf['patternMessage'] = $tr && !empty($rule['message']) ? \V::t($rule['message']) : (string)($rule['message'] ?? '');
 			break;
 		    case 'regex':
 			$sf['pattern'] = (string)($rule['pattern'] ?? '');
-			$sf['patternMessage'] = (string)($rule['message'] ?? '');
+			$sf['patternMessage'] = $tr && !empty($rule['message']) ? \V::t($rule['message']) : (string)($rule['message'] ?? '');
 			break;
 		    case 'inRange':
 			if (isset($rule['lower']))
@@ -388,7 +391,7 @@ class SmartForm {
 			$sf['rules'][] = [
 			    'rule' => $rule[0],
 			    'when' => (object)($rule['when'] ?? []),
-			    'message' => (string)($rule['message'] ?? ''),
+			    'message' => $tr && !empty($rule['message']) ? \V::t($rule['message']) : (string)($rule['message'] ?? ''),
 			    'multiple' => $rule['multiple'] ?? null,
 			];
 			break;
@@ -398,7 +401,7 @@ class SmartForm {
 		$sf['default'] = $f->default;
 	    if ($type === 'select') {
 		$sf['choices'] = [];
-		foreach($f->choicesToArray() as $value => $label)
+		foreach($f->choiceLabels() as $value => $label)
 		    $sf['choices'][] = [ 'value' => (string)$value, 'label' => (string)$label ];
 		//a `multiple` select field is a multiple select in the form
 		if (!empty($f->multiple))
@@ -415,15 +418,26 @@ class SmartForm {
 	    if ($f->{'perm:update'} === 'nobody')
 		$sf['editable'] = false;
 	    if (is_string($f->help) && $f->help !== '')
-		$sf['helpText'] = $f->help;
-	    if (is_array($f->ui))
+		$sf['helpText'] = (string)$f->getHelp();
+	    if (is_array($f->ui)) {
 		$sf = array_merge($sf, $f->ui);
+		//CLD: 2026-12-21T10:00:00+02:00: and section (the dialog's named sections, e.g. the AI step's Guardrails)
+		if ($tr)
+		    foreach([ 'label', 'placeholder', 'addLabel', 'emptyText', 'group', 'title', 'section' ] as $k)
+			if (isset($f->ui[$k]) && is_string($f->ui[$k]) && $f->ui[$k] !== '')
+			    $sf[$k] = \V::t($f->ui[$k]);
+		//the AI step's Tools picker (ui.tools): its label and group
+		if ($tr && is_array($f->ui['tools'] ?? null))
+		    foreach([ 'label', 'group' ] as $k)
+			if (is_string($f->ui['tools'][$k] ?? null))
+			    $sf['tools'][$k] = \V::t($f->ui['tools'][$k]);
+	    }
 	    //the form designer offers, for a condition, the operators of the field it reads: [ type => [ { value, label } ] ] of the input types
 	    if (($sf['type'] ?? '') === 'formdesigner') {
 		$sf['operators'] = [];
 		foreach(self::INPUTS as $t)
 		    foreach(\util\Conditions::operators($t) as $op => $label)
-			$sf['operators'][$t][] = [ 'value' => $op, 'label' => $label ];
+			$sf['operators'][$t][] = [ 'value' => $op, 'label' => \V::t($label) ];
 	    }
 	    //a stored encrypted value is kept when its input stays empty (BaseModel::assign skips it): not required then
 	    //`stored` makes the password field say so (its placeholder)

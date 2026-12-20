@@ -3,11 +3,11 @@
 $navCfg = [
     'items' => [
 	'general' => [
-	    'label' => 'General',
+	    'label' => \V::t('General'),
 	    'href' => \V::app()->createUrl('/project/settings', [ 'id' => $project->_id, '__tab' => 'general' ]),
 	],
 	'members' => [
-	    'label' => \util\VString::insert('Members <span class="badge rounded-pill text-bg-secondary ms-1">{:n}</span>', [ 'n' => count((array)$project->members) ]),
+	    'label' => \util\VString::insert('{:label} <span class="badge rounded-pill text-bg-secondary ms-1">{:n}</span>', [ 'label' => \V::t('Members'), 'n' => count((array)$project->members) ]),
 	    'href' => \V::app()->createUrl('/project/settings', [ 'id' => $project->_id, '__tab' => 'members' ]),
 	],
     ],
@@ -16,7 +16,7 @@ $navCfg = [
 //Export / import (Project::transfer)
 if (\V::app()->user->can('Project::transfer', [ 'object' => $project ]))
     $navCfg['items']['transfer'] = [
-	'label' => 'Export / import',
+	'label' => \V::t('Export / import'),
 	'href' => \V::app()->createUrl('/project/settings', [ 'id' => $project->_id, '__tab' => 'transfer' ]),
     ];
 

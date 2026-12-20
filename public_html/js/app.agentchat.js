@@ -37,14 +37,14 @@ window.AgentChat = (function() {
 	const state = { conversation: embed ? (saved && saved.conversation) || null : o.conversation, key: saved ? saved.key : null, messages: o.messages || [], status: o.status || 'idle', error: '', timer: null, since: 0 };
 
 	root.innerHTML = `
-	    ${embed ? `<div class="d-flex align-items-center border-bottom px-3 py-2"><strong class="flex-fill text-truncate">${app.utils.escapeHtml(o.title)}</strong><button type="button" class="btn btn-sm btn-link ac-new">New conversation</button></div>` : ''}
+	    ${embed ? `<div class="d-flex align-items-center border-bottom px-3 py-2"><strong class="flex-fill text-truncate">${app.utils.escapeHtml(o.title)}</strong><button type="button" class="btn btn-sm btn-link ac-new">${app.utils.t('New conversation')}</button></div>` : ''}
 	    <div class="ac-list wf-assistant flex-fill overflow-y-auto p-3" style="min-height: 0" aria-live="polite"></div>
 	    <div class="border-top p-2 wf-assistant">
 		<div class="small text-danger ac-error px-1"></div>
 		<div class="d-flex gap-2 align-items-end">
-		    <textarea class="form-control wfa-input ac-input" rows="2" maxlength="8000" placeholder="Write a message" aria-label="Your message"></textarea>
-		    <button type="button" class="btn btn-primary ac-send" title="Send"><i class="bi bi-send"></i></button>
-		    ${!embed && o.canRemove ? '<button type="button" class="btn btn-outline-secondary ac-remove" title="Delete this conversation"><i class="bi bi-trash"></i></button>' : ''}
+		    <textarea class="form-control wfa-input ac-input" rows="2" maxlength="8000" placeholder="${app.utils.t('Write a message')}" aria-label="${app.utils.t('Your message')}"></textarea>
+		    <button type="button" class="btn btn-primary ac-send" title="${app.utils.t('Send')}"><i class="bi bi-send"></i></button>
+		    ${!embed && o.canRemove ? `<button type="button" class="btn btn-outline-secondary ac-remove" title="${app.utils.t('Delete this conversation')}"><i class="bi bi-trash"></i></button>` : ''}
 		</div>
 	    </div>`;
 	const list = root.querySelector('.ac-list');
@@ -72,9 +72,9 @@ window.AgentChat = (function() {
 		}
 	    }
 	    if (state.status === 'working' || state.sending)
-		html += `<div class="mb-2 small text-muted"><span class="spinner-border spinner-border-sm me-2"></span>The agent is working on it&hellip;</div>`;
+		html += `<div class="mb-2 small text-muted"><span class="spinner-border spinner-border-sm me-2"></span>${app.utils.t('The agent is working on it…')}</div>`;
 	    else if (state.status === 'approval')
-		html += `<div class="mb-2 small text-muted"><i class="bi bi-hourglass-split me-2"></i>Waiting for a person to approve what the agent wants to do&hellip;</div>`;
+		html += `<div class="mb-2 small text-muted"><i class="bi bi-hourglass-split me-2"></i>${app.utils.t('Waiting for a person to approve what the agent wants to do…')}</div>`;
 	    list.innerHTML = html;
 	    list.scrollTop = list.scrollHeight;
 	    errorEl.textContent = state.error;
@@ -85,9 +85,9 @@ window.AgentChat = (function() {
 
 	async function call(url, options) {
 	    const r = await fetch(url, Object.assign({ credentials: embed ? 'omit' : 'same-origin', headers: headers() }, options));
-	    const data = await r.json().catch(() => ({ ok: false, error: 'The server did not answer.' }));
+	    const data = await r.json().catch(() => ({ ok: false, error: app.utils.t('The server did not answer.') }));
 	    if (!r.ok || !data.ok) {
-		const e = new Error(data.error || 'The message was not sent.');
+		const e = new Error(data.error || app.utils.t('The message was not sent.'));
 		e.status = r.status;
 		throw e;
 	    }
@@ -211,7 +211,7 @@ window.AgentChat = (function() {
 	    render();
 	});
 	root.querySelector('.ac-remove')?.addEventListener('click', async () => {
-	    if (!window.confirm('Delete this conversation?'))
+	    if (!window.confirm(app.utils.t('Delete this conversation?')))
 		return;
 	    try {
 		await call('/agent/remove', { method: 'POST', body: JSON.stringify({ conversation: state.conversation }) });

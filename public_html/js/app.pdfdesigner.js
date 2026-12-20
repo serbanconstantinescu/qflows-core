@@ -36,9 +36,9 @@ window.app.PdfDesigner = (function() {
     const PAGE = { format: 'A4', orient: 'P', mt: 96.38, mb: 68.03, ml: 45.35, mr: 45.35, mh: 28.35, mf: 51.02, font: 'dejavusans', size: 10, indent: 28.35, headerOn: true, footerOn: true };
     //a new document
     const STARTER = {
-	header: '<table width="100%" cellpadding="0"><tr><td width="60%"><b>Document title</b></td><td width="40%" align="right">{{ now() }}</td></tr></table><hr>',
-	body: '<h2>Heading</h2><p>Start writing here. Insert the values of the workflow with <b>{{ }}</b>.</p>',
-	footer: '<hr><p align="right">Page {PAGE} of {PAGES}</p>',
+	header: '<table width="100%" cellpadding="0"><tr><td width="60%"><b>' + app.utils.t('Document title') + '</b></td><td width="40%" align="right">{{ now() }}</td></tr></table><hr>',
+	body: '<h2>' + app.utils.t('Heading') + '</h2><p>' + app.utils.t('Start writing here. Insert the values of the workflow with {:expr}.', { expr: '<b>{{ }}</b>' }) + '</p>',
+	footer: '<hr><p align="right">' + app.utils.t('Page {:page} of {:pages}', { page: '{PAGE}', pages: '{PAGES}' }) + '</p>',
 	sample: '{\n}',
     };
     //Page setup: "Replace with the sample invoice"
@@ -92,7 +92,7 @@ window.app.PdfDesigner = (function() {
     const COND_RE = /\{\{#if\s+((?:(?!\}\})[\s\S])*)\}\}((?:(?!\{\{#if\s)[\s\S])*?)(?:\{\{else\s*\}\}((?:(?!\{\{#if\s)[\s\S])*?))?\{\{\/if\s*\}\}/;
     //expressions (not the condition markers) and the page numbers, shown as chips
     const PH_RE = /\{\{(?!\s*(?:#if\s|else\s*\}\}|\/if\s*\}\}))(?:(?!\}\})[\s\S])+?\}\}|\{(?:PAGE|PAGES)\}/g;
-    const PH_LABEL = { '{PAGE}': 'Page no.', '{PAGES}': 'Page count' };
+    const PH_LABEL = { '{PAGE}': app.utils.t('Page no.'), '{PAGES}': app.utils.t('Page count') };
     const BLOCK_TAG_RE = /<(p|div|table|h[1-6]|ul|ol|hr|blockquote|pre)\b/i;
 
     const decodeEnt = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
@@ -249,10 +249,10 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
     function markup(P, ro, fill) {
 	const A = (n) => `data-pd="${n}" id="${P}${n}"`;
 	const D = (n) => `data-pd="${n}"`;
-	const pageBtn = `<button class="btn btn-light border" type="button" ${D('pageBtn')} title="Page setup: size, orientation, margins, font" aria-label="Page setup"><i class="bi bi-file-earmark-ruled"></i></button>`;
+	const pageBtn = `<button class="btn btn-light border" type="button" ${D('pageBtn')} title="${app.utils.t('Page setup: size, orientation, margins, font')}" aria-label="${app.utils.t('Page setup')}"><i class="bi bi-file-earmark-ruled"></i></button>`;
 	const lenField = (n, label, col) => `<div class="${col}"><label class="form-label small mb-1" for="${P}${n}">${label}</label><div class="input-group input-group-sm"><input class="form-control" ${A(n)} type="number" min="0"><span class="input-group-text u-label">mm</span></div></div>`;
 	const overlay = (n, title, body, footer, wide) => `<div class="pd-overlay${wide ? ' wide' : ''}" ${D(n)} hidden role="dialog" aria-modal="true" aria-label="${title}"><div class="card shadow">
-	    <div class="card-header d-flex align-items-center"><span class="fw-semibold" ${D(n + 'Title')}>${title}</span><button type="button" class="btn-close ms-auto" data-close aria-label="Close"></button></div>
+	    <div class="card-header d-flex align-items-center"><span class="fw-semibold" ${D(n + 'Title')}>${title}</span><button type="button" class="btn-close ms-auto" data-close aria-label="${app.utils.t('Close')}"></button></div>
 	    <div class="card-body vstack gap-3">${body}</div>
 	    <div class="card-footer d-flex justify-content-end gap-2">${footer}</div></div></div>`;
 	const fonts = Object.entries(FONTS).map(([k, f]) => `<option value="${k}">${app.utils.escapeHtml(f[0])}</option>`).join('');
@@ -260,144 +260,144 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 <div class="pd ${fill ? 'd-flex flex-column flex-grow-1' : 'border rounded'}" style="${fill ? 'min-height:0' : ''}">
   <div class="p-2 border-bottom bg-body-tertiary flex-shrink-0 vstack gap-2 position-relative" ${D('editPanel')}>
     <div class="d-flex flex-wrap gap-2 align-items-center">
-      <div class="btn-toolbar gap-2 pd-toolbar" ${D('toolbar')} role="toolbar" aria-label="Formatting" ${ro ? 'hidden' : ''}>
-	<select class="form-select form-select-sm" ${D('blockSel')} aria-label="Paragraph style"><option value="">Style</option><option value="p">Paragraph</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option><option value="h4">Heading 4</option></select>
-	<select class="form-select form-select-sm" ${D('sizeSel')} aria-label="Font size"><option value="">Size</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>14</option><option>16</option><option>18</option><option>22</option><option>28</option></select>
-	<div class="btn-group btn-group-sm" role="group" aria-label="Text style">
-	  <button class="btn btn-light border" type="button" data-cmd="bold" title="Bold"><b>B</b></button>
-	  <button class="btn btn-light border" type="button" data-cmd="italic" title="Italic"><i>I</i></button>
-	  <button class="btn btn-light border" type="button" data-cmd="underline" title="Underline"><u>U</u></button>
-	  <button class="btn btn-light border" type="button" data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+      <div class="btn-toolbar gap-2 pd-toolbar" ${D('toolbar')} role="toolbar" aria-label="${app.utils.t('Formatting')}" ${ro ? 'hidden' : ''}>
+	<select class="form-select form-select-sm" ${D('blockSel')} aria-label="${app.utils.t('Paragraph style')}"><option value="">${app.utils.t('Style')}</option><option value="p">${app.utils.t('Paragraph')}</option><option value="h1">${app.utils.t('Heading 1')}</option><option value="h2">${app.utils.t('Heading 2')}</option><option value="h3">${app.utils.t('Heading 3')}</option><option value="h4">${app.utils.t('Heading 4')}</option></select>
+	<select class="form-select form-select-sm" ${D('sizeSel')} aria-label="${app.utils.t('Font size')}"><option value="">${app.utils.t('Size')}</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>14</option><option>16</option><option>18</option><option>22</option><option>28</option></select>
+	<div class="btn-group btn-group-sm" role="group" aria-label="${app.utils.t('Text style')}">
+	  <button class="btn btn-light border" type="button" data-cmd="bold" title="${app.utils.t('Bold')}"><b>B</b></button>
+	  <button class="btn btn-light border" type="button" data-cmd="italic" title="${app.utils.t('Italic')}"><i>I</i></button>
+	  <button class="btn btn-light border" type="button" data-cmd="underline" title="${app.utils.t('Underline')}"><u>U</u></button>
+	  <button class="btn btn-light border" type="button" data-cmd="strikeThrough" title="${app.utils.t('Strikethrough')}"><s>S</s></button>
 	</div>
-	<input type="color" class="form-control form-control-color" ${D('colorIn')} value="#0f6e6a" title="Text color" aria-label="Text color">
-	<div class="btn-group btn-group-sm" role="group" aria-label="Lists">
-	  <button class="btn btn-light border" type="button" data-cmd="insertUnorderedList" title="Bulleted list">${SVG('<path d="M6 4h8M6 8h8M6 12h8"/><circle cx="2.8" cy="4" r=".8"/><circle cx="2.8" cy="8" r=".8"/><circle cx="2.8" cy="12" r=".8"/>')}</button>
-	  <button class="btn btn-light border" type="button" data-cmd="insertOrderedList" title="Numbered list">${SVG('<path d="M6 4h8M6 8h8M6 12h8M2.3 2.8v2.6M1.8 7.2h1.5l-1.5 2h1.5"/>')}</button>
+	<input type="color" class="form-control form-control-color" ${D('colorIn')} value="#0f6e6a" title="${app.utils.t('Text color')}" aria-label="${app.utils.t('Text color')}">
+	<div class="btn-group btn-group-sm" role="group" aria-label="${app.utils.t('Lists')}">
+	  <button class="btn btn-light border" type="button" data-cmd="insertUnorderedList" title="${app.utils.t('Bulleted list')}">${SVG('<path d="M6 4h8M6 8h8M6 12h8"/><circle cx="2.8" cy="4" r=".8"/><circle cx="2.8" cy="8" r=".8"/><circle cx="2.8" cy="12" r=".8"/>')}</button>
+	  <button class="btn btn-light border" type="button" data-cmd="insertOrderedList" title="${app.utils.t('Numbered list')}">${SVG('<path d="M6 4h8M6 8h8M6 12h8M2.3 2.8v2.6M1.8 7.2h1.5l-1.5 2h1.5"/>')}</button>
 	</div>
 	<div class="btn-group btn-group-sm" ${D('alignDd')}>
-	  <button class="btn btn-light border dropdown-toggle" type="button" data-dd aria-haspopup="menu" aria-expanded="false" title="Alignment" aria-label="Alignment"><span class="dd-icon" ${D('alignIcon')}>${SVG('<path d="M2 3h12M2 6.5h8M2 10h12M2 13.5h8"/>')}</span></button>
-	  <ul class="dropdown-menu shadow-sm" data-bs-popper="static" role="menu" aria-label="Alignment">
-	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="justifyLeft" data-align="left">${SVG('<path d="M2 3h12M2 6.5h8M2 10h12M2 13.5h8"/>')}<span class="flex-grow-1">Align left</span></button></li>
-	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="justifyCenter" data-align="center">${SVG('<path d="M2 3h12M4 6.5h8M2 10h12M4 13.5h8"/>')}<span class="flex-grow-1">Center</span></button></li>
-	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="justifyRight" data-align="right">${SVG('<path d="M2 3h12M6 6.5h8M2 10h12M6 13.5h8"/>')}<span class="flex-grow-1">Align right</span></button></li>
-	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="justifyFull" data-align="justify">${SVG('<path d="M2 3h12M2 6.5h12M2 10h12M2 13.5h12"/>')}<span class="flex-grow-1">Justify</span></button></li>
+	  <button class="btn btn-light border dropdown-toggle" type="button" data-dd aria-haspopup="menu" aria-expanded="false" title="${app.utils.t('Alignment')}" aria-label="${app.utils.t('Alignment')}"><span class="dd-icon" ${D('alignIcon')}>${SVG('<path d="M2 3h12M2 6.5h8M2 10h12M2 13.5h8"/>')}</span></button>
+	  <ul class="dropdown-menu shadow-sm" data-bs-popper="static" role="menu" aria-label="${app.utils.t('Alignment')}">
+	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="justifyLeft" data-align="left">${SVG('<path d="M2 3h12M2 6.5h8M2 10h12M2 13.5h8"/>')}<span class="flex-grow-1">${app.utils.t('Align left')}</span></button></li>
+	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="justifyCenter" data-align="center">${SVG('<path d="M2 3h12M4 6.5h8M2 10h12M4 13.5h8"/>')}<span class="flex-grow-1">${app.utils.t('Center')}</span></button></li>
+	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="justifyRight" data-align="right">${SVG('<path d="M2 3h12M6 6.5h8M2 10h12M6 13.5h8"/>')}<span class="flex-grow-1">${app.utils.t('Align right')}</span></button></li>
+	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="justifyFull" data-align="justify">${SVG('<path d="M2 3h12M2 6.5h12M2 10h12M2 13.5h12"/>')}<span class="flex-grow-1">${app.utils.t('Justify')}</span></button></li>
 	  </ul>
 	</div>
 	<div class="btn-group btn-group-sm">
-	  <button class="btn btn-light border dropdown-toggle" type="button" data-dd aria-haspopup="menu" aria-expanded="false" title="Indentation" aria-label="Indentation"><span class="dd-icon">${SVG('<path d="M2 3h12M7 6.5h7M7 10h7M2 13.5h12M2 6l2.5 2.25L2 10.5"/>')}</span></button>
-	  <ul class="dropdown-menu shadow-sm" data-bs-popper="static" role="menu" aria-label="Indentation">
-	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="indent">${SVG('<path d="M2 3h12M7 6.5h7M7 10h7M2 13.5h12M2 6l2.5 2.25L2 10.5"/>')}<span class="flex-grow-1">Indent</span><span class="dd-hint">Tab</span></button></li>
-	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="outdent">${SVG('<path d="M2 3h12M7 6.5h7M7 10h7M2 13.5h12M4.5 6L2 8.25l2.5 2.25"/>')}<span class="flex-grow-1">Outdent</span><span class="dd-hint">Shift+Tab</span></button></li>
+	  <button class="btn btn-light border dropdown-toggle" type="button" data-dd aria-haspopup="menu" aria-expanded="false" title="${app.utils.t('Indentation')}" aria-label="${app.utils.t('Indentation')}"><span class="dd-icon">${SVG('<path d="M2 3h12M7 6.5h7M7 10h7M2 13.5h12M2 6l2.5 2.25L2 10.5"/>')}</span></button>
+	  <ul class="dropdown-menu shadow-sm" data-bs-popper="static" role="menu" aria-label="${app.utils.t('Indentation')}">
+	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="indent">${SVG('<path d="M2 3h12M7 6.5h7M7 10h7M2 13.5h12M2 6l2.5 2.25L2 10.5"/>')}<span class="flex-grow-1">${app.utils.t('Indent')}</span><span class="dd-hint">Tab</span></button></li>
+	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="outdent">${SVG('<path d="M2 3h12M7 6.5h7M7 10h7M2 13.5h12M4.5 6L2 8.25l2.5 2.25"/>')}<span class="flex-grow-1">${app.utils.t('Outdent')}</span><span class="dd-hint">Shift+Tab</span></button></li>
 	    <li><hr class="dropdown-divider"></li>
-	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="firstLine" ${D('firstLineBtn')} aria-pressed="false">${SVG('<path d="M6 3h8M2 6.5h12M2 10h12M2 13.5h9M2 1.5v3"/>')}<span class="flex-grow-1">First-line indent</span></button></li>
+	    <li><button class="dropdown-item" type="button" role="menuitem" data-cmd="firstLine" ${D('firstLineBtn')} aria-pressed="false">${SVG('<path d="M6 3h8M2 6.5h12M2 10h12M2 13.5h9M2 1.5v3"/>')}<span class="flex-grow-1">${app.utils.t('First-line indent')}</span></button></li>
 	  </ul>
 	</div>
-	<div class="btn-group btn-group-sm" role="group" aria-label="Insert">
-	  <button class="btn btn-light border" type="button" data-cmd="table" title="Insert table">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M2 10h12M7 3v10"/>')}</button>
-	  <button class="btn btn-light border" type="button" data-cmd="rtable" title="Insert a table with a row repeated for each item of a list">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12"/><path d="M5 10.2h6M9.6 8.8l1.4 1.4-1.4 1.4"/>')}</button>
-	  <button class="btn btn-light border font-monospace fw-semibold" type="button" data-cmd="cond" title="Conditional block: wrap the selection, the selected image, or insert a new block">if</button>
-	  <button class="btn btn-light border" type="button" data-cmd="hr" title="Horizontal line">${SVG('<path d="M2 8h12"/>')}</button>
-	  <button class="btn btn-light border" type="button" data-cmd="image" title="Insert an image of the project's Files">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2.5 11.5l3.5-3.5 3 3 2-2 2.5 2.5"/><circle cx="10.5" cy="6" r="1"/>')}</button>
-	  <button class="btn btn-light border" type="button" data-cmd="link" title="Link">${SVG('<path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.8-.8"/>')}</button>
+	<div class="btn-group btn-group-sm" role="group" aria-label="${app.utils.t('Insert')}">
+	  <button class="btn btn-light border" type="button" data-cmd="table" title="${app.utils.t('Insert table')}">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M2 10h12M7 3v10"/>')}</button>
+	  <button class="btn btn-light border" type="button" data-cmd="rtable" title="${app.utils.t('Insert a table with a row repeated for each item of a list')}">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12"/><path d="M5 10.2h6M9.6 8.8l1.4 1.4-1.4 1.4"/>')}</button>
+	  <button class="btn btn-light border font-monospace fw-semibold" type="button" data-cmd="cond" title="${app.utils.t('Conditional block: wrap the selection, the selected image, or insert a new block')}">if</button>
+	  <button class="btn btn-light border" type="button" data-cmd="hr" title="${app.utils.t('Horizontal line')}">${SVG('<path d="M2 8h12"/>')}</button>
+	  <button class="btn btn-light border" type="button" data-cmd="image" title="${app.utils.t('Insert an image of the project\'s Files')}">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2.5 11.5l3.5-3.5 3 3 2-2 2.5 2.5"/><circle cx="10.5" cy="6" r="1"/>')}</button>
+	  <button class="btn btn-light border" type="button" data-cmd="link" title="${app.utils.t('Link')}">${SVG('<path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.8-.8"/>')}</button>
 	</div>
 	<div class="btn-group btn-group-sm">
-	  <button class="btn btn-light border dropdown-toggle font-monospace" type="button" data-dd="vars" aria-haspopup="menu" aria-expanded="false" title="Insert a variable or the page number">{{ }}</button>
-	  <ul class="dropdown-menu shadow-sm pd-vars small" data-bs-popper="static" role="menu" aria-label="Insert a variable" ${D('varsMenu')}></ul>
+	  <button class="btn btn-light border dropdown-toggle font-monospace" type="button" data-dd="vars" aria-haspopup="menu" aria-expanded="false" title="${app.utils.t('Insert a variable or the page number')}">{{ }}</button>
+	  <ul class="dropdown-menu shadow-sm pd-vars small" data-bs-popper="static" role="menu" aria-label="${app.utils.t('Insert a variable')}" ${D('varsMenu')}></ul>
 	</div>
-	<div class="btn-group btn-group-sm" role="group" aria-label="Source">
-	  <button class="btn btn-light border" type="button" data-cmd="removeFormat" title="Clear formatting">${SVG('<path d="M4 3h8M8 3l-2 10M3 13l10-10"/>')}</button>
-	  <button class="btn btn-light border font-monospace" type="button" data-cmd="source" title="Edit the HTML of the section you are in">&lt;/&gt;</button>
+	<div class="btn-group btn-group-sm" role="group" aria-label="${app.utils.t('Source')}">
+	  <button class="btn btn-light border" type="button" data-cmd="removeFormat" title="${app.utils.t('Clear formatting')}">${SVG('<path d="M4 3h8M8 3l-2 10M3 13l10-10"/>')}</button>
+	  <button class="btn btn-light border font-monospace" type="button" data-cmd="source" title="${app.utils.t('Edit the HTML of the section you are in')}">&lt;/&gt;</button>
 	</div>
-	<div class="btn-group btn-group-sm" role="group" aria-label="Page">
+	<div class="btn-group btn-group-sm" role="group" aria-label="${app.utils.t('Page')}">
 	  ${ro ? '' : pageBtn}
-	  <button class="btn btn-light border" type="button" ${D('headerTgl')} aria-pressed="true" title="Header: show or hide it on every page" aria-label="Header">${SVG('<rect x="3" y="1.5" width="10" height="13" rx="1"/><path d="M3.5 2h9v3.5h-9z" fill="currentColor" stroke="none" opacity=".5"/><path d="M5.5 8.5h5M5.5 11h5"/>')}</button>
-	  <button class="btn btn-light border" type="button" ${D('footerTgl')} aria-pressed="true" title="Footer: show or hide it on every page" aria-label="Footer">${SVG('<rect x="3" y="1.5" width="10" height="13" rx="1"/><path d="M3.5 10.5h9V14h-9z" fill="currentColor" stroke="none" opacity=".5"/><path d="M5.5 5h5M5.5 7.5h5"/>')}</button>
+	  <button class="btn btn-light border" type="button" ${D('headerTgl')} aria-pressed="true" title="${app.utils.t('Header: show or hide it on every page')}" aria-label="${app.utils.t('Header')}">${SVG('<rect x="3" y="1.5" width="10" height="13" rx="1"/><path d="M3.5 2h9v3.5h-9z" fill="currentColor" stroke="none" opacity=".5"/><path d="M5.5 8.5h5M5.5 11h5"/>')}</button>
+	  <button class="btn btn-light border" type="button" ${D('footerTgl')} aria-pressed="true" title="${app.utils.t('Footer: show or hide it on every page')}" aria-label="${app.utils.t('Footer')}">${SVG('<rect x="3" y="1.5" width="10" height="13" rx="1"/><path d="M3.5 10.5h9V14h-9z" fill="currentColor" stroke="none" opacity=".5"/><path d="M5.5 5h5M5.5 7.5h5"/>')}</button>
 	</div>
       </div>
       <div class="d-flex flex-wrap gap-2 ms-auto">
-	<select class="form-select form-select-sm w-auto" ${D('zoomSel')} aria-label="Zoom" title="Zoom"><option value="fit">Fit width</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select>
-	<div class="btn-group btn-group-sm" role="group" aria-label="Document">
+	<select class="form-select form-select-sm w-auto" ${D('zoomSel')} aria-label="${app.utils.t('Zoom')}" title="${app.utils.t('Zoom')}"><option value="fit">${app.utils.t('Fit width')}</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select>
+	<div class="btn-group btn-group-sm" role="group" aria-label="${app.utils.t('Document')}">
 	  ${ro ? pageBtn : ''}
-	  <button class="btn btn-light border" type="button" ${D('dataBtn')} title="Sample data: the variables of the preview, as JSON" aria-label="Sample data"><i class="bi bi-braces"></i></button>
-	  <button class="btn btn-light border" type="button" ${D('checksBtn')} title="Layout checks" aria-label="Layout checks"><i class="bi bi-clipboard-check"></i></button>
+	  <button class="btn btn-light border" type="button" ${D('dataBtn')} title="${app.utils.t('Sample data: the variables of the preview, as JSON')}" aria-label="${app.utils.t('Sample data')}"><i class="bi bi-braces"></i></button>
+	  <button class="btn btn-light border" type="button" ${D('checksBtn')} title="${app.utils.t('Layout checks')}" aria-label="${app.utils.t('Layout checks')}"><i class="bi bi-clipboard-check"></i></button>
 	</div>
-	<button class="btn btn-primary btn-sm" type="button" ${D('pdfBtn')} title="Make the PDF with the sample data, in a new tab"><i class="bi bi-file-earmark-pdf me-1"></i>Preview</button>
+	<button class="btn btn-primary btn-sm" type="button" ${D('pdfBtn')} title="${app.utils.t('Make the PDF with the sample data, in a new tab')}"><i class="bi bi-file-earmark-pdf me-1"></i>${app.utils.t('Preview')}</button>
       </div>
     </div>
 
-    <div class="card shadow tpicker" ${D('tablePicker')} hidden role="dialog" aria-label="Insert table">
+    <div class="card shadow tpicker" ${D('tablePicker')} hidden role="dialog" aria-label="${app.utils.t('Insert table')}">
       <div class="card-body vstack gap-2 p-3">
 	<div class="tp-grid" ${D('tpGrid')} aria-hidden="true"></div>
 	<div class="small text-body-secondary" ${D('tpLabel')}></div>
 	<div class="row g-2">
-	  <div class="col-6"><label class="form-label small mb-1" for="${P}tpCols">Columns</label><input class="form-control form-control-sm" ${A('tpCols')} type="number" min="1" max="20" value="3"></div>
-	  <div class="col-6"><label class="form-label small mb-1" for="${P}tpRows">Rows</label><input class="form-control form-control-sm" ${A('tpRows')} type="number" min="1" max="200" value="3"></div>
+	  <div class="col-6"><label class="form-label small mb-1" for="${P}tpCols">${app.utils.t('Columns')}</label><input class="form-control form-control-sm" ${A('tpCols')} type="number" min="1" max="20" value="3"></div>
+	  <div class="col-6"><label class="form-label small mb-1" for="${P}tpRows">${app.utils.t('Rows')}</label><input class="form-control form-control-sm" ${A('tpRows')} type="number" min="1" max="200" value="3"></div>
 	</div>
-	<div class="form-check mb-0" title="An extra first row that repeats at the top of every page"><input class="form-check-input" type="checkbox" ${A('tpHead')}><label class="form-check-label small" for="${P}tpHead">Add header row</label></div>
-	<div class="form-check mb-0"><input class="form-check-input" type="checkbox" ${A('tpBorder')} checked><label class="form-check-label small" for="${P}tpBorder">Borders</label></div>
-	<button class="btn btn-primary btn-sm" ${D('tpInsert')} type="button">Insert table</button>
+	<div class="form-check mb-0" title="${app.utils.t('An extra first row that repeats at the top of every page')}"><input class="form-check-input" type="checkbox" ${A('tpHead')}><label class="form-check-label small" for="${P}tpHead">${app.utils.t('Add header row')}</label></div>
+	<div class="form-check mb-0"><input class="form-check-input" type="checkbox" ${A('tpBorder')} checked><label class="form-check-label small" for="${P}tpBorder">${app.utils.t('Borders')}</label></div>
+	<button class="btn btn-primary btn-sm" ${D('tpInsert')} type="button">${app.utils.t('Insert table')}</button>
       </div>
     </div>
 
     <div class="input-group input-group-sm" ${D('linkRow')} hidden>
-      <input class="form-control" ${D('linkUrl')} type="text" placeholder="https://example.com, mailto:… or {{ variable }}" aria-label="Link address">
-      <button class="btn btn-primary" ${D('linkApply')} type="button">Add link</button>
-      <button class="btn btn-light border" ${D('linkCancel')} type="button">Cancel</button>
+      <input class="form-control" ${D('linkUrl')} type="text" placeholder="https://example.com, mailto:… or {{ variable }}" aria-label="${app.utils.t('Link address')}">
+      <button class="btn btn-primary" ${D('linkApply')} type="button">${app.utils.t('Add link')}</button>
+      <button class="btn btn-light border" ${D('linkCancel')} type="button">${app.utils.t('Cancel')}</button>
     </div>
 
     <div class="ctx-bar d-flex flex-wrap align-items-end gap-2 p-2 border rounded bg-body" ${D('imgRow')} hidden>
-      <span class="ctx-label text-uppercase fw-semibold text-body-secondary">Image</span>
-      <div class="field-sm"><label class="form-label small mb-1" for="${P}imgW">Width</label><div class="input-group input-group-sm"><input class="form-control" ${A('imgW')} type="number" min="0" step="0.5"><span class="input-group-text u-label">mm</span></div></div>
-      <div class="field-sm"><label class="form-label small mb-1" for="${P}imgH">Height</label><div class="input-group input-group-sm"><input class="form-control" ${A('imgH')} type="number" min="0" step="0.5"><span class="input-group-text u-label">mm</span></div></div>
-      <button class="btn btn-light border btn-sm" ${D('imgFull')} type="button">Full width</button>
-      <button class="btn btn-light border btn-sm" ${D('imgOrig')} type="button">Original size</button>
-      <button class="btn btn-outline-danger btn-sm" ${D('imgDel')} type="button">Remove</button>
+      <span class="ctx-label text-uppercase fw-semibold text-body-secondary">${app.utils.t('Image')}</span>
+      <div class="field-sm"><label class="form-label small mb-1" for="${P}imgW">${app.utils.t('Width')}</label><div class="input-group input-group-sm"><input class="form-control" ${A('imgW')} type="number" min="0" step="0.5"><span class="input-group-text u-label">mm</span></div></div>
+      <div class="field-sm"><label class="form-label small mb-1" for="${P}imgH">${app.utils.t('Height')}</label><div class="input-group input-group-sm"><input class="form-control" ${A('imgH')} type="number" min="0" step="0.5"><span class="input-group-text u-label">mm</span></div></div>
+      <button class="btn btn-light border btn-sm" ${D('imgFull')} type="button">${app.utils.t('Full width')}</button>
+      <button class="btn btn-light border btn-sm" ${D('imgOrig')} type="button">${app.utils.t('Original size')}</button>
+      <button class="btn btn-outline-danger btn-sm" ${D('imgDel')} type="button">${app.utils.t('Remove')}</button>
     </div>
 
     <div class="ctx-bar cond-row d-flex flex-wrap align-items-center gap-2 p-2 border rounded bg-body" ${D('condRow')} hidden>
-      <label class="ctx-label text-uppercase fw-semibold text-body-secondary mb-0" for="${P}condExpr">Show when</label>
-      <input class="form-control form-control-sm font-monospace flex-grow-1" style="min-width:16rem;max-width:36rem" ${A('condExpr')} type="text" placeholder="{{ invoice.paid }}" title="Shown when the value is not empty, false or 0">
+      <label class="ctx-label text-uppercase fw-semibold text-body-secondary mb-0" for="${P}condExpr">${app.utils.t('Show when')}</label>
+      <input class="form-control form-control-sm font-monospace flex-grow-1" style="min-width:16rem;max-width:36rem" ${A('condExpr')} type="text" placeholder="{{ invoice.paid }}" title="${app.utils.t('Shown when the value is not empty, false or 0')}">
       <div class="cond-actions d-flex flex-wrap align-items-center gap-2 ms-auto">
-	<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" ${A('condElse')}><label class="form-check-label small" for="${P}condElse" title="Add a part that prints when the condition is false">Otherwise part</label></div>
-	<div class="btn-group btn-group-sm" role="group" aria-label="Block">
-	  <button class="btn btn-light border" ${D('condUnwrap')} type="button" title="Keep the content, always shown">Remove condition</button>
-	  <button class="btn btn-outline-danger" ${D('condDel')} type="button" title="Delete the block and its content">Delete block</button>
+	<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" ${A('condElse')}><label class="form-check-label small" for="${P}condElse" title="${app.utils.t('Add a part that prints when the condition is false')}">${app.utils.t('Otherwise part')}</label></div>
+	<div class="btn-group btn-group-sm" role="group" aria-label="${app.utils.t('Block')}">
+	  <button class="btn btn-light border" ${D('condUnwrap')} type="button" title="${app.utils.t('Keep the content, always shown')}">${app.utils.t('Remove condition')}</button>
+	  <button class="btn btn-outline-danger" ${D('condDel')} type="button" title="${app.utils.t('Delete the block and its content')}">${app.utils.t('Delete block')}</button>
 	</div>
       </div>
     </div>
 
     <div class="ctx-bar d-flex flex-wrap align-items-center gap-2 p-2 border rounded bg-body" ${D('rowBar')} hidden>
-      <label class="ctx-label text-uppercase fw-semibold text-body-secondary mb-0" for="${P}rowEach">Repeat this row for each item of</label>
+      <label class="ctx-label text-uppercase fw-semibold text-body-secondary mb-0" for="${P}rowEach">${app.utils.t('Repeat this row for each item of')}</label>
       <input class="form-control form-control-sm font-monospace" style="width:22rem" ${A('rowEach')} type="text" placeholder="{{ invoice.items }}">
-      <label class="ctx-label text-uppercase fw-semibold text-body-secondary mb-0" for="${P}rowAs">as</label>
+      <label class="ctx-label text-uppercase fw-semibold text-body-secondary mb-0" for="${P}rowAs">${app.utils.t('as')}</label>
       <input class="form-control form-control-sm font-monospace" style="width:8rem" ${A('rowAs')} type="text" placeholder="item">
-      <span class="small text-body-secondary">in its cells: <code>{{ <span ${D('rowAsHint')}>item</span>.field }}</code>, <code>{{ loop.number }}</code></span>
-      <button class="btn btn-light border btn-sm ms-auto" ${D('rowStop')} type="button">Stop repeating</button>
+      <span class="small text-body-secondary">${app.utils.t('in its cells:')} <code>{{ <span ${D('rowAsHint')}>item</span>.field }}</code>, <code>{{ loop.number }}</code></span>
+      <button class="btn btn-light border btn-sm ms-auto" ${D('rowStop')} type="button">${app.utils.t('Stop repeating')}</button>
     </div>
   </div>
 
   <div class="row g-0 ${fill ? 'flex-grow-1 flex-md-nowrap overflow-auto' : ''}" style="${fill ? 'min-height:0' : ''}">
     <div class="col-md-9 d-flex flex-column" style="${fill ? 'min-height:0' : ''}">
-      <div class="pd-desk flex-grow-1" ${D('desk')} aria-label="Page" style="${fill ? 'min-height:0' : 'max-height:70vh'}">
+      <div class="pd-desk flex-grow-1" ${D('desk')} aria-label="${app.utils.t('Page')}" style="${fill ? 'min-height:0' : 'max-height:70vh'}">
 	<div class="pd-tbllayer" ${D('tblLayer')}></div>
 	<div class="pd-imgframe" ${D('imgFrame')} hidden><span class="h nw" data-dir="nw"></span><span class="h ne" data-dir="ne"></span><span class="h sw" data-dir="sw"></span><span class="h se" data-dir="se"></span><span class="dim"></span></div>
 	<div class="pd-sheet" ${D('sheet')}>
-	  <section class="zone zone-h" ${D('zoneHeader')} aria-label="Header">
-	    <div class="editor pdf" ${D('ed-header')} contenteditable="${ro ? 'false' : 'true'}" spellcheck="false" data-empty="Header" aria-label="Header content"></div>
-	    <div class="zone-off-label" hidden>Header off</div>
+	  <section class="zone zone-h" ${D('zoneHeader')} aria-label="${app.utils.t('Header')}">
+	    <div class="editor pdf" ${D('ed-header')} contenteditable="${ro ? 'false' : 'true'}" spellcheck="false" data-empty="${app.utils.t('Header')}" aria-label="${app.utils.t('Header content')}"></div>
+	    <div class="zone-off-label" hidden>${app.utils.t('Header off')}</div>
 	  </section>
-	  <section class="zone-b" ${D('zoneBody')} aria-label="Body">
-	    <div class="editor pdf" ${D('ed-body')} contenteditable="${ro ? 'false' : 'true'}" spellcheck="false" aria-label="Body content"></div>
+	  <section class="zone-b" ${D('zoneBody')} aria-label="${app.utils.t('Body')}">
+	    <div class="editor pdf" ${D('ed-body')} contenteditable="${ro ? 'false' : 'true'}" spellcheck="false" aria-label="${app.utils.t('Body content')}"></div>
 	  </section>
-	  <section class="zone zone-f" ${D('zoneFooter')} aria-label="Footer">
-	    <div class="editor pdf" ${D('ed-footer')} contenteditable="${ro ? 'false' : 'true'}" spellcheck="false" data-empty="Footer" aria-label="Footer content"></div>
-	    <div class="zone-off-label" hidden>Footer off</div>
+	  <section class="zone zone-f" ${D('zoneFooter')} aria-label="${app.utils.t('Footer')}">
+	    <div class="editor pdf" ${D('ed-footer')} contenteditable="${ro ? 'false' : 'true'}" spellcheck="false" data-empty="${app.utils.t('Footer')}" aria-label="${app.utils.t('Footer content')}"></div>
+	    <div class="zone-off-label" hidden>${app.utils.t('Footer off')}</div>
 	  </section>
 	  <div class="content-box" ${D('boxHeader')}></div>
 	  <div class="content-box" ${D('boxFooter')}></div>
 	  <div ${D('breaks')}></div>
-	  <div class="zone-handle" ${D('handleHeader')} role="separator" aria-orientation="horizontal" tabindex="${ro ? '-1' : '0'}" aria-label="Header height: drag to resize"><span class="size-tag"></span></div>
-	  <div class="zone-handle below" ${D('handleFooter')} role="separator" aria-orientation="horizontal" tabindex="${ro ? '-1' : '0'}" aria-label="Footer height: drag to resize"><span class="size-tag"></span></div>
+	  <div class="zone-handle" ${D('handleHeader')} role="separator" aria-orientation="horizontal" tabindex="${ro ? '-1' : '0'}" aria-label="${app.utils.t('Header height: drag to resize')}"><span class="size-tag"></span></div>
+	  <div class="zone-handle below" ${D('handleFooter')} role="separator" aria-orientation="horizontal" tabindex="${ro ? '-1' : '0'}" aria-label="${app.utils.t('Footer height: drag to resize')}"><span class="size-tag"></span></div>
 	</div>
       </div>
       <div class="d-flex gap-3 px-3 py-1 border-top small text-body-secondary flex-shrink-0">
@@ -410,105 +410,105 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 
   <div class="pd-measure pdf" ${D('measure')} aria-hidden="true"></div>
 
-  <ul class="dropdown-menu shadow pd-tmenu" ${D('tableMenu')} role="menu" aria-label="Table" hidden>
-    <li class="sub"><button class="dropdown-item has-sub" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M8 5.5v5M5.5 8h5"/>')}<span>Insert</span></button>
-      <ul class="dropdown-menu sub-menu shadow" role="menu" aria-label="Insert">
-	<li><button class="dropdown-item" type="button" role="menuitem" data-top="rowAbove">${SVG('<rect x="2" y="8" width="12" height="6" rx="1"/><path d="M8 2v4M6 4h4"/>')}<span>Insert Rows Above</span></button></li>
-	<li><button class="dropdown-item" type="button" role="menuitem" data-top="rowBelow">${SVG('<rect x="2" y="2" width="12" height="6" rx="1"/><path d="M8 10v4M6 12h4"/>')}<span>Insert Rows Below</span></button></li>
+  <ul class="dropdown-menu shadow pd-tmenu" ${D('tableMenu')} role="menu" aria-label="${app.utils.t('Table')}" hidden>
+    <li class="sub"><button class="dropdown-item has-sub" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M8 5.5v5M5.5 8h5"/>')}<span>${app.utils.t('Insert')}</span></button>
+      <ul class="dropdown-menu sub-menu shadow" role="menu" aria-label="${app.utils.t('Insert')}">
+	<li><button class="dropdown-item" type="button" role="menuitem" data-top="rowAbove">${SVG('<rect x="2" y="8" width="12" height="6" rx="1"/><path d="M8 2v4M6 4h4"/>')}<span>${app.utils.t('Insert Rows Above')}</span></button></li>
+	<li><button class="dropdown-item" type="button" role="menuitem" data-top="rowBelow">${SVG('<rect x="2" y="2" width="12" height="6" rx="1"/><path d="M8 10v4M6 12h4"/>')}<span>${app.utils.t('Insert Rows Below')}</span></button></li>
 	<li><hr class="dropdown-divider"></li>
-	<li><button class="dropdown-item" type="button" role="menuitem" data-top="colLeft">${SVG('<rect x="8" y="2" width="6" height="12" rx="1"/><path d="M2 8h4M4 6v4"/>')}<span>Insert Columns to the Left</span></button></li>
-	<li><button class="dropdown-item" type="button" role="menuitem" data-top="colRight">${SVG('<rect x="2" y="2" width="6" height="12" rx="1"/><path d="M10 8h4M12 6v4"/>')}<span>Insert Columns to the Right</span></button></li>
+	<li><button class="dropdown-item" type="button" role="menuitem" data-top="colLeft">${SVG('<rect x="8" y="2" width="6" height="12" rx="1"/><path d="M2 8h4M4 6v4"/>')}<span>${app.utils.t('Insert Columns to the Left')}</span></button></li>
+	<li><button class="dropdown-item" type="button" role="menuitem" data-top="colRight">${SVG('<rect x="2" y="2" width="6" height="12" rx="1"/><path d="M10 8h4M12 6v4"/>')}<span>${app.utils.t('Insert Columns to the Right')}</span></button></li>
       </ul></li>
-    <li class="sub"><button class="dropdown-item has-sub" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M5.5 8h5"/>')}<span>Delete</span></button>
-      <ul class="dropdown-menu sub-menu shadow" role="menu" aria-label="Delete">
-	<li><button class="dropdown-item" type="button" role="menuitem" data-top="rowDel">${SVG('<rect x="2" y="5" width="12" height="6" rx="1"/><path d="M6 7l4 2M10 7l-4 2"/>')}<span>Delete Rows</span></button></li>
-	<li><button class="dropdown-item" type="button" role="menuitem" data-top="colDel">${SVG('<rect x="5" y="2" width="6" height="12" rx="1"/><path d="M7 6l2 4M9 6l-2 4"/>')}<span>Delete Columns</span></button></li>
+    <li class="sub"><button class="dropdown-item has-sub" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M5.5 8h5"/>')}<span>${app.utils.t('Delete')}</span></button>
+      <ul class="dropdown-menu sub-menu shadow" role="menu" aria-label="${app.utils.t('Delete')}">
+	<li><button class="dropdown-item" type="button" role="menuitem" data-top="rowDel">${SVG('<rect x="2" y="5" width="12" height="6" rx="1"/><path d="M6 7l4 2M10 7l-4 2"/>')}<span>${app.utils.t('Delete Rows')}</span></button></li>
+	<li><button class="dropdown-item" type="button" role="menuitem" data-top="colDel">${SVG('<rect x="5" y="2" width="6" height="12" rx="1"/><path d="M7 6l2 4M9 6l-2 4"/>')}<span>${app.utils.t('Delete Columns')}</span></button></li>
 	<li><hr class="dropdown-divider"></li>
-	<li><button class="dropdown-item text-danger" type="button" role="menuitem" data-top="del">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M7 3v10M5 9l6 3M11 9l-6 3"/>')}<span>Delete Table</span></button></li>
+	<li><button class="dropdown-item text-danger" type="button" role="menuitem" data-top="del">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M7 3v10M5 9l6 3M11 9l-6 3"/>')}<span>${app.utils.t('Delete Table')}</span></button></li>
       </ul></li>
     <li><hr class="dropdown-divider"></li>
-    <li><button class="dropdown-item" type="button" role="menuitemcheckbox" aria-checked="false" data-top="repeat">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M5 8.2h6M9.6 6.8l1.4 1.4-1.4 1.4"/>')}<span>Repeat Row for Each Item</span></button></li>
-    <li><button class="dropdown-item" type="button" role="menuitem" data-dlg="cell">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><rect x="5" y="6" width="6" height="4" fill="currentColor" stroke="none" opacity=".35"/>')}<span>Cell Properties…</span></button></li>
-    <li><button class="dropdown-item" type="button" role="menuitem" data-dlg="table">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M2 10h12M7 3v10"/>')}<span>Table Properties…</span></button></li>
+    <li><button class="dropdown-item" type="button" role="menuitemcheckbox" aria-checked="false" data-top="repeat">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M5 8.2h6M9.6 6.8l1.4 1.4-1.4 1.4"/>')}<span>${app.utils.t('Repeat Row for Each Item')}</span></button></li>
+    <li><button class="dropdown-item" type="button" role="menuitem" data-dlg="cell">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><rect x="5" y="6" width="6" height="4" fill="currentColor" stroke="none" opacity=".35"/>')}<span>${app.utils.t('Cell Properties…')}</span></button></li>
+    <li><button class="dropdown-item" type="button" role="menuitem" data-dlg="table">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M2 10h12M7 3v10"/>')}<span>${app.utils.t('Table Properties…')}</span></button></li>
     <li><hr class="dropdown-divider"></li>
-    <li><button class="dropdown-item" type="button" role="menuitemcheckbox" aria-checked="false" data-top="header">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12"/><path d="M2 3.5h12v3H2z" fill="currentColor" stroke="none" opacity=".35"/>')}<span>Header Row</span></button></li>
-    <li><button class="dropdown-item" type="button" role="menuitemcheckbox" aria-checked="false" data-top="border">${SVG('<rect x="2" y="3" width="12" height="10"/><path d="M2 8h12M8 3v10"/>')}<span>Borders</span></button></li>
-    <li><button class="dropdown-item" type="button" role="menuitem" data-top="distribute">${SVG('<path d="M2 3v10M14 3v10M6 3v10M10 3v10M3.5 8h1M11.5 8h1"/>')}<span>Distribute Columns Evenly</span></button></li>
+    <li><button class="dropdown-item" type="button" role="menuitemcheckbox" aria-checked="false" data-top="header">${SVG('<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12"/><path d="M2 3.5h12v3H2z" fill="currentColor" stroke="none" opacity=".35"/>')}<span>${app.utils.t('Header Row')}</span></button></li>
+    <li><button class="dropdown-item" type="button" role="menuitemcheckbox" aria-checked="false" data-top="border">${SVG('<rect x="2" y="3" width="12" height="10"/><path d="M2 8h12M8 3v10"/>')}<span>${app.utils.t('Borders')}</span></button></li>
+    <li><button class="dropdown-item" type="button" role="menuitem" data-top="distribute">${SVG('<path d="M2 3v10M14 3v10M6 3v10M10 3v10M3.5 8h1M11.5 8h1"/>')}<span>${app.utils.t('Distribute Columns Evenly')}</span></button></li>
   </ul>
 
   <div class="toast align-items-center text-bg-dark border-0 pd-toast" ${D('toast')} role="status" aria-live="polite" aria-atomic="true"><div class="toast-body" ${D('toastBody')}></div></div>
 
-  ${overlay('pageModal', 'Page setup', `
+  ${overlay('pageModal', app.utils.t('Page setup'), `
       <fieldset>
-	<legend class="fs-6 fw-semibold mb-2">Sheet</legend>
+	<legend class="fs-6 fw-semibold mb-2">${app.utils.t('Sheet')}</legend>
 	<div class="row g-2">
-	  <div class="col-6 col-md-3"><label class="form-label small mb-1" for="${P}f-format">Format</label><select class="form-select form-select-sm" ${A('f-format')}><option value="A4">A4</option><option value="A5">A5</option><option value="LETTER">Letter</option><option value="LEGAL">Legal</option></select></div>
-	  <div class="col-6 col-md-3"><label class="form-label small mb-1" for="${P}f-orient">Orientation</label><select class="form-select form-select-sm" ${A('f-orient')}><option value="P">Portrait</option><option value="L">Landscape</option></select></div>
-	  <div class="col-6 col-md-3"><label class="form-label small mb-1" for="${P}f-font">Font</label><select class="form-select form-select-sm" ${A('f-font')}>${fonts}</select></div>
-	  <div class="col-6 col-md-3"><label class="form-label small mb-1" for="${P}f-size">Base size</label><div class="input-group input-group-sm"><input class="form-control" ${A('f-size')} type="number" min="4" max="72" step="0.5"><span class="input-group-text">pt</span></div></div>
+	  <div class="col-6 col-md-3"><label class="form-label small mb-1" for="${P}f-format">${app.utils.t('Format')}</label><select class="form-select form-select-sm" ${A('f-format')}><option value="A4">A4</option><option value="A5">A5</option><option value="LETTER">Letter</option><option value="LEGAL">Legal</option></select></div>
+	  <div class="col-6 col-md-3"><label class="form-label small mb-1" for="${P}f-orient">${app.utils.t('Orientation')}</label><select class="form-select form-select-sm" ${A('f-orient')}><option value="P">${app.utils.t('Portrait')}</option><option value="L">${app.utils.t('Landscape')}</option></select></div>
+	  <div class="col-6 col-md-3"><label class="form-label small mb-1" for="${P}f-font">${app.utils.t('Font')}</label><select class="form-select form-select-sm" ${A('f-font')}>${fonts}</select></div>
+	  <div class="col-6 col-md-3"><label class="form-label small mb-1" for="${P}f-size">${app.utils.t('Base size')}</label><div class="input-group input-group-sm"><input class="form-control" ${A('f-size')} type="number" min="4" max="72" step="0.5"><span class="input-group-text">pt</span></div></div>
 	</div>
-	<div class="form-text">Core fonts print Western European text only (no ș, ț, Greek or Cyrillic); DejaVu and Free fonts print them.</div>
+	<div class="form-text">${app.utils.t('Core fonts print Western European text only (no ș, ț, Greek or Cyrillic); DejaVu and Free fonts print them.')}</div>
       </fieldset>
       <fieldset>
-	<legend class="fs-6 fw-semibold mb-2">Margins <span class="small fw-normal text-body-secondary">(you can also drag the header and footer edges on the page)</span></legend>
+	<legend class="fs-6 fw-semibold mb-2">${app.utils.t('Margins')} <span class="small fw-normal text-body-secondary">${app.utils.t('(you can also drag the header and footer edges on the page)')}</span></legend>
 	<div class="row g-2">
-	  ${lenField('f-mt', 'Top (body starts)', 'col-6 col-md-4')}${lenField('f-mb', 'Bottom (page break)', 'col-6 col-md-4')}${lenField('f-ml', 'Left', 'col-6 col-md-4')}
-	  ${lenField('f-mr', 'Right', 'col-6 col-md-4')}${lenField('f-mh', 'Header from top', 'col-6 col-md-4')}${lenField('f-mf', 'Footer from bottom', 'col-6 col-md-4')}
+	  ${lenField('f-mt', app.utils.t('Top (body starts)'), 'col-6 col-md-4')}${lenField('f-mb', app.utils.t('Bottom (page break)'), 'col-6 col-md-4')}${lenField('f-ml', app.utils.t('Left'), 'col-6 col-md-4')}
+	  ${lenField('f-mr', app.utils.t('Right'), 'col-6 col-md-4')}${lenField('f-mh', app.utils.t('Header from top'), 'col-6 col-md-4')}${lenField('f-mf', app.utils.t('Footer from bottom'), 'col-6 col-md-4')}
 	</div>
       </fieldset>
       <fieldset>
-	<legend class="fs-6 fw-semibold mb-2">Editing</legend>
+	<legend class="fs-6 fw-semibold mb-2">${app.utils.t('Editing')}</legend>
 	<div class="row g-2">
-	  <div class="col-6 col-md-4"><label class="form-label small mb-1" for="${P}f-unit">Units</label><select class="form-select form-select-sm" ${A('f-unit')}><option value="mm">Millimetres (mm)</option><option value="in">Inches (in)</option></select></div>
-	  ${lenField('f-indent', 'Indent step (Tab)', 'col-6 col-md-4')}
+	  <div class="col-6 col-md-4"><label class="form-label small mb-1" for="${P}f-unit">${app.utils.t('Units')}</label><select class="form-select form-select-sm" ${A('f-unit')}><option value="mm">${app.utils.t('Millimetres (mm)')}</option><option value="in">${app.utils.t('Inches (in)')}</option></select></div>
+	  ${lenField('f-indent', app.utils.t('Indent step (Tab)'), 'col-6 col-md-4')}
 	</div>
       </fieldset>`,
-      `<button type="button" class="btn btn-light border btn-sm me-auto" ${D('sampleBtn')} ${ro ? 'hidden' : ''}>Replace with the sample invoice</button><button type="button" class="btn btn-primary btn-sm" data-close>Done</button>`)}
+      `<button type="button" class="btn btn-light border btn-sm me-auto" ${D('sampleBtn')} ${ro ? 'hidden' : ''}>${app.utils.t('Replace with the sample invoice')}</button><button type="button" class="btn btn-primary btn-sm" data-close>${app.utils.t('Done')}</button>`)}
 
-  ${overlay('dataModal', 'Sample data', `
-      <textarea class="form-control form-control-sm font-monospace" ${D('dataSrc')} rows="18" spellcheck="false" aria-label="Sample data" ${ro ? 'readonly' : ''}></textarea>
-      <div class="form-text mt-0">The variables of <b>Preview PDF</b>, as a JSON object: <code>{ "invoice": { "number": "…", "items": [ … ] } }</code> fills <code>{{ invoice.number }}</code> and the rows repeated for each item of <code>{{ invoice.items }}</code>. When the workflow runs, the step uses the real variables.</div>`,
-      `<button type="button" class="btn btn-primary btn-sm" data-close>Done</button>`)}
+  ${overlay('dataModal', app.utils.t('Sample data'), `
+      <textarea class="form-control form-control-sm font-monospace" ${D('dataSrc')} rows="18" spellcheck="false" aria-label="${app.utils.t('Sample data')}" ${ro ? 'readonly' : ''}></textarea>
+      <div class="form-text mt-0">${app.utils.t('The variables of {:preview}, as a JSON object: {:example} fills {:number} and the rows repeated for each item of {:items}. When the workflow runs, the step uses the real variables.', { preview: '<b>' + app.utils.t('Preview PDF') + '</b>', example: '<code>{ "invoice": { "number": "…", "items": [ … ] } }</code>', number: '<code>{{ invoice.number }}</code>', items: '<code>{{ invoice.items }}</code>' })}</div>`,
+      `<button type="button" class="btn btn-primary btn-sm" data-close>${app.utils.t('Done')}</button>`)}
 
-  ${overlay('checksModal', 'Layout checks', `<ul class="list-group pd-checks" ${D('checks')} aria-live="polite"></ul>`, `<button type="button" class="btn btn-primary btn-sm" data-close>Close</button>`)}
+  ${overlay('checksModal', app.utils.t('Layout checks'), `<ul class="list-group pd-checks" ${D('checks')} aria-live="polite"></ul>`, `<button type="button" class="btn btn-primary btn-sm" data-close>${app.utils.t('Close')}</button>`)}
 
-  ${overlay('srcModal', 'HTML', `
-      <textarea class="form-control form-control-sm font-monospace" ${D('htmlSrc')} rows="20" spellcheck="false" aria-label="HTML source"></textarea>
-      <div class="form-text mt-0">Tags and styles tc-lib-pdf can't print are removed when saved; Checks lists what was removed.</div>`,
-      `<button type="button" class="btn btn-light border btn-sm" data-close>Cancel</button><button type="button" class="btn btn-primary btn-sm" ${D('srcApply')}>Apply</button>`, true)}
+  ${overlay('srcModal', app.utils.t('HTML'), `
+      <textarea class="form-control form-control-sm font-monospace" ${D('htmlSrc')} rows="20" spellcheck="false" aria-label="${app.utils.t('HTML source')}"></textarea>
+      <div class="form-text mt-0">${app.utils.t('Tags and styles tc-lib-pdf can\'t print are removed when saved; Checks lists what was removed.')}</div>`,
+      `<button type="button" class="btn btn-light border btn-sm" data-close>${app.utils.t('Cancel')}</button><button type="button" class="btn btn-primary btn-sm" ${D('srcApply')}>${app.utils.t('Apply')}</button>`, true)}
 
-  ${overlay('imageModal', 'Insert an image', `
-      <div class="d-flex gap-2 align-items-center"><button type="button" class="btn btn-sm btn-outline-primary" ${D('imgUpload')}><i class="bi bi-upload me-1"></i>Upload</button><span class="small text-muted" ${D('imgUploadMsg')}></span><input type="file" class="d-none" ${D('imgFile')} accept=".png,.jpg,.jpeg,.gif"></div>
+  ${overlay('imageModal', app.utils.t('Insert an image'), `
+      <div class="d-flex gap-2 align-items-center"><button type="button" class="btn btn-sm btn-outline-primary" ${D('imgUpload')}><i class="bi bi-upload me-1"></i>${app.utils.t('Upload')}</button><span class="small text-muted" ${D('imgUploadMsg')}></span><input type="file" class="d-none" ${D('imgFile')} accept=".png,.jpg,.jpeg,.gif"></div>
       <div class="d-flex flex-wrap gap-2" ${D('gallery')}></div>
-      <div class="form-text mt-0">PNG, JPEG or GIF images of the project's Files; they are embedded in the PDF.</div>`,
-      `<button type="button" class="btn btn-light border btn-sm" data-close>Cancel</button>`)}
+      <div class="form-text mt-0">${app.utils.t('PNG, JPEG or GIF images of the project\'s Files; they are embedded in the PDF.')}</div>`,
+      `<button type="button" class="btn btn-light border btn-sm" data-close>${app.utils.t('Cancel')}</button>`)}
 
-  ${overlay('cellModal', 'Cell properties', `
-      <div><label class="form-label small mb-1" for="${P}cpScope">Apply to</label><select class="form-select form-select-sm" ${A('cpScope')}><option value="cell">This cell</option><option value="row">This row</option><option value="col">This column</option><option value="table">The whole table</option></select></div>
+  ${overlay('cellModal', app.utils.t('Cell properties'), `
+      <div><label class="form-label small mb-1" for="${P}cpScope">${app.utils.t('Apply to')}</label><select class="form-select form-select-sm" ${A('cpScope')}><option value="cell">${app.utils.t('This cell')}</option><option value="row">${app.utils.t('This row')}</option><option value="col">${app.utils.t('This column')}</option><option value="table">${app.utils.t('The whole table')}</option></select></div>
       <fieldset>
-	<legend class="fs-6 fw-semibold mb-2">Background</legend>
+	<legend class="fs-6 fw-semibold mb-2">${app.utils.t('Background')}</legend>
 	<div class="d-flex flex-wrap align-items-center gap-2">
-	  <input type="color" class="form-control form-control-color" ${D('cpBg')} value="#e6eeed" aria-label="Background colour">
-	  <div class="d-flex flex-wrap gap-1 pd-swatches" ${D('cpSwatches')} role="group" aria-label="Colour presets"></div>
-	  <div class="form-check mb-0 ms-sm-2"><input class="form-check-input" type="checkbox" ${A('cpBgNone')}><label class="form-check-label small" for="${P}cpBgNone">No background</label></div>
+	  <input type="color" class="form-control form-control-color" ${D('cpBg')} value="#e6eeed" aria-label="${app.utils.t('Background colour')}">
+	  <div class="d-flex flex-wrap gap-1 pd-swatches" ${D('cpSwatches')} role="group" aria-label="${app.utils.t('Colour presets')}"></div>
+	  <div class="form-check mb-0 ms-sm-2"><input class="form-check-input" type="checkbox" ${A('cpBgNone')}><label class="form-check-label small" for="${P}cpBgNone">${app.utils.t('No background')}</label></div>
 	</div>
       </fieldset>
       <fieldset>
-	<legend class="fs-6 fw-semibold mb-2">Padding</legend>
-	<div class="form-check mb-1"><input class="form-check-input" type="checkbox" ${A('cpPadDefault')}><label class="form-check-label small" for="${P}cpPadDefault">Use the table's cell padding (<span ${D('cpTablePad')}></span>)</label></div>
-	<div class="form-check mb-2"><input class="form-check-input" type="checkbox" ${A('cpPadSame')}><label class="form-check-label small" for="${P}cpPadSame">Same on all sides</label></div>
-	<div class="row g-2">${lenField('cpPadTop', 'Top', 'col-6 col-sm-3')}${lenField('cpPadRight', 'Right', 'col-6 col-sm-3')}${lenField('cpPadBottom', 'Bottom', 'col-6 col-sm-3')}${lenField('cpPadLeft', 'Left', 'col-6 col-sm-3')}</div>
+	<legend class="fs-6 fw-semibold mb-2">${app.utils.t('Padding')}</legend>
+	<div class="form-check mb-1"><input class="form-check-input" type="checkbox" ${A('cpPadDefault')}><label class="form-check-label small" for="${P}cpPadDefault">${app.utils.t('Use the table\'s cell padding ({:n})', { n: `<span ${D('cpTablePad')}></span>` })}</label></div>
+	<div class="form-check mb-2"><input class="form-check-input" type="checkbox" ${A('cpPadSame')}><label class="form-check-label small" for="${P}cpPadSame">${app.utils.t('Same on all sides')}</label></div>
+	<div class="row g-2">${lenField('cpPadTop', app.utils.t('Top'), 'col-6 col-sm-3')}${lenField('cpPadRight', app.utils.t('Right'), 'col-6 col-sm-3')}${lenField('cpPadBottom', app.utils.t('Bottom'), 'col-6 col-sm-3')}${lenField('cpPadLeft', app.utils.t('Left'), 'col-6 col-sm-3')}</div>
       </fieldset>`,
-      `<button type="button" class="btn btn-light border btn-sm" data-close>Cancel</button><button type="button" class="btn btn-primary btn-sm" ${D('cpApply')}>Apply</button>`)}
+      `<button type="button" class="btn btn-light border btn-sm" data-close>${app.utils.t('Cancel')}</button><button type="button" class="btn btn-primary btn-sm" ${D('cpApply')}>${app.utils.t('Apply')}</button>`)}
 
-  ${overlay('tableModal', 'Table properties', `
+  ${overlay('tableModal', app.utils.t('Table properties'), `
       <div class="row g-2">
-	<div class="col-6"><label class="form-label small mb-1" for="${P}tpColW">Width of this column</label><div class="input-group input-group-sm"><input class="form-control" ${A('tpColW')} type="number" min="3" max="97" step="0.5"><span class="input-group-text">%</span></div><div class="form-text">The other columns adjust.</div></div>
-	<div class="col-6"><label class="form-label small mb-1" for="${P}tpPad">Cell padding, all cells</label><div class="input-group input-group-sm"><input class="form-control" ${A('tpPad')} type="number" min="0" max="40" step="1"><span class="input-group-text">px</span></div><div class="form-text" ${D('tpPadHint')}></div></div>
+	<div class="col-6"><label class="form-label small mb-1" for="${P}tpColW">${app.utils.t('Width of this column')}</label><div class="input-group input-group-sm"><input class="form-control" ${A('tpColW')} type="number" min="3" max="97" step="0.5"><span class="input-group-text">%</span></div><div class="form-text">${app.utils.t('The other columns adjust.')}</div></div>
+	<div class="col-6"><label class="form-label small mb-1" for="${P}tpPad">${app.utils.t('Cell padding, all cells')}</label><div class="input-group input-group-sm"><input class="form-control" ${A('tpPad')} type="number" min="0" max="40" step="1"><span class="input-group-text">px</span></div><div class="form-text" ${D('tpPadHint')}></div></div>
       </div>
-      <div class="form-check mb-0"><input class="form-check-input" type="checkbox" ${A('tpHeadChk')}><label class="form-check-label small" for="${P}tpHeadChk">Header row (repeats at the top of every page)</label></div>
-      <div class="form-check mb-0"><input class="form-check-input" type="checkbox" ${A('tpBorderChk')}><label class="form-check-label small" for="${P}tpBorderChk">Borders</label></div>`,
-      `<button type="button" class="btn btn-light border btn-sm" data-close>Cancel</button><button type="button" class="btn btn-primary btn-sm" ${D('tpApply')}>Apply</button>`)}
+      <div class="form-check mb-0"><input class="form-check-input" type="checkbox" ${A('tpHeadChk')}><label class="form-check-label small" for="${P}tpHeadChk">${app.utils.t('Header row (repeats at the top of every page)')}</label></div>
+      <div class="form-check mb-0"><input class="form-check-input" type="checkbox" ${A('tpBorderChk')}><label class="form-check-label small" for="${P}tpBorderChk">${app.utils.t('Borders')}</label></div>`,
+      `<button type="button" class="btn btn-light border btn-sm" data-close>${app.utils.t('Cancel')}</button><button type="button" class="btn btn-primary btn-sm" ${D('tpApply')}>${app.utils.t('Apply')}</button>`)}
 </div>`;
     }
 
@@ -590,8 +590,8 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		    walk(n);
 		    const tag = n.tagName.toLowerCase();
 		    if (!TAGS.has(tag)) {
-			if (DROP.has(tag)) { warn.add(`Removed <code>&lt;${tag}&gt;</code> and its content; tc-lib-pdf can't print it.`); n.remove(); return; }
-			if (!SILENT_UNWRAP.has(tag)) warn.add(`Replaced <code>&lt;${tag}&gt;</code> with its text; tc-lib-pdf doesn't print that tag.`);
+			if (DROP.has(tag)) { warn.add(app.utils.t('Removed {:tag} and its content; tc-lib-pdf can\'t print it.', { tag: `<code>&lt;${tag}&gt;</code>` })); n.remove(); return; }
+			if (!SILENT_UNWRAP.has(tag)) warn.add(app.utils.t('Replaced {:tag} with its text; tc-lib-pdf doesn\'t print that tag.', { tag: `<code>&lt;${tag}&gt;</code>` }));
 			n.replaceWith(...n.childNodes); return;
 		    }
 		    [ ...n.attributes ].forEach((a) => {
@@ -606,19 +606,19 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 				if (p === 'font-family' && !FONTS[v.replace(/["']/g, '').trim().toLowerCase()]) { dropped.push(p); return; }
 				(PROPS.has(p) && !/url\s*\(|[<>"\\]/i.test(v) ? kept : dropped).push(p + ':' + v);
 			    });
-			    dropped.forEach((d) => warn.add(`Dropped CSS <code>${app.utils.escapeHtml(d.split(':')[0])}</code>; tc-lib-pdf ignores it.`));
+			    dropped.forEach((d) => warn.add(app.utils.t('Dropped CSS {:property}; tc-lib-pdf ignores it.', { property: `<code>${app.utils.escapeHtml(d.split(':')[0])}</code>` })));
 			    if (kept.length) n.setAttribute('style', kept.join(';')); else n.removeAttribute('style');
 			} else if (!ATTRS.has(name)) {
-			    if (!NOISE_ATTRS.test(name)) warn.add(`Removed attribute <code>${app.utils.escapeHtml(name)}</code>.`);
+			    if (!NOISE_ATTRS.test(name)) warn.add(app.utils.t('Removed attribute {:name}.', { name: `<code>${app.utils.escapeHtml(name)}</code>` }));
 			    n.removeAttribute(a.name);
 			} else if (name === 'face' && !FONTS[a.value.trim().toLowerCase()]) {
 			    n.removeAttribute(a.name);
 			} else if (name === 'href' && !/^(https?:\/\/|mailto:|\{\{)/i.test(a.value.trim())) {
-			    warn.add('Removed a link that is not https://, http://, mailto: or an expression.');
+			    warn.add(app.utils.t('Removed a link that is not https://, http://, mailto: or an expression.'));
 			    n.removeAttribute(a.name);
 			}
 		    });
-		    if (tag === 'img' && !IMAGE_SRC.test(n.getAttribute('src') || '')) { warn.add('Removed an image that is not a file of the project (insert images with the image button).'); n.remove(); return; }
+		    if (tag === 'img' && !IMAGE_SRC.test(n.getAttribute('src') || '')) { warn.add(app.utils.t('Removed an image that is not a file of the project (insert images with the image button).')); n.remove(); return; }
 		    fixAlign(n);
 		    if (tag === 'span' && !n.attributes.length) n.replaceWith(...n.childNodes);
 		});
@@ -644,8 +644,8 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    try {
 		const d = JSON.parse(src);
 		if (d && typeof d === 'object' && !Array.isArray(d)) return d;
-		dataError = 'Sample data must be a JSON object, like <code>{"invoice": { … }}</code>.';
-	    } catch (e) { dataError = 'Sample data isn\'t valid JSON (' + app.utils.escapeHtml(e.message) + ').'; }
+		dataError = app.utils.t('Sample data must be a JSON object, like {:example}.', { example: '<code>{"invoice": { … }}</code>' });
+	    } catch (e) { dataError = app.utils.t('Sample data isn\'t valid JSON ({:error}).', { error: app.utils.escapeHtml(e.message) }); }
 	    return {};
 	}
 	//the lists in the sample data (paths, three levels deep at most): [ { path, fields } ]
@@ -693,9 +693,9 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		    const b = document.createElement(t); b.className = 'cond-bar'; b.contentEditable = 'false'; el.prepend(b);
 		}
 		const kids = [ ...el.children ];
-		kids[0].innerHTML = `<span class="cond-tag">IF</span><span class="cond-expr">${app.utils.escapeHtml(el.dataset.expr || '(no condition)')}</span>`;
-		kids[0].title = ro ? 'Shown when this is not empty' : 'Click to change the condition';
-		kids.slice(1).forEach((k) => { if (k.classList.contains('cond-bar')) k.innerHTML = '<span class="cond-tag">OTHERWISE</span>'; });
+		kids[0].innerHTML = `<span class="cond-tag">${app.utils.t('IF')}</span><span class="cond-expr">${app.utils.escapeHtml(el.dataset.expr || '(' + app.utils.t('no condition') + ')')}</span>`;
+		kids[0].title = ro ? app.utils.t('Shown when this is not empty') : app.utils.t('Click to change the condition');
+		kids.slice(1).forEach((k) => { if (k.classList.contains('cond-bar')) k.innerHTML = '<span class="cond-tag">' + app.utils.t('OTHERWISE') + '</span>'; });
 	    });
 	}
 
@@ -797,18 +797,18 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    const fh = c.footer.html ? measure(shown(c.footer.html), cw) : 0;
 
 	    const checks = [];
-	    if (cw <= 0) checks.push([ 'err', 'Left and right margins leave no room for content.' ]);
-	    if (bodyH <= 0) checks.push([ 'err', 'Top and bottom margins leave no room for the body.' ]);
+	    if (cw <= 0) checks.push([ 'err', app.utils.t('Left and right margins leave no room for content.') ]);
+	    if (bodyH <= 0) checks.push([ 'err', app.utils.t('Top and bottom margins leave no room for the body.') ]);
 	    if (c.header.html && mh + hh > mt + 0.5)
-		checks.push([ 'warn', `The header ends ${fmtU(mh + hh)} from the top, but the body starts at ${fmtU(mt)}. Drag the header's bottom edge down to at least ${fmtU(snapU(mh + hh + 8))}.` ]);
+		checks.push([ 'warn', app.utils.t('The header ends {:ends} from the top, but the body starts at {:starts}. Drag the header\'s bottom edge down to at least {:min}.', { ends: fmtU(mh + hh), starts: fmtU(mt), min: fmtU(snapU(mh + hh + 8)) }) ]);
 	    if (c.footer.html && mf > mb + 0.5)
-		checks.push([ 'warn', `The footer starts ${fmtU(mf)} from the bottom, above where the body stops (${fmtU(mb)}). Set "Footer from bottom" in Page setup to at most ${fmtU(mb)}.` ]);
+		checks.push([ 'warn', app.utils.t('The footer starts {:starts} from the bottom, above where the body stops ({:stops}). Set Footer from bottom in Page setup to at most {:stops}.', { starts: fmtU(mf), stops: fmtU(mb) }) ]);
 	    if (c.footer.html && fh > mf + 0.5)
-		checks.push([ 'warn', `The footer is ${fmtU(fh)} tall but starts only ${fmtU(mf)} from the bottom edge, so it gets cut off. Drag the footer's top edge up to at least ${fmtU(snapU(fh + 12 + (mb - mf)))}.` ]);
+		checks.push([ 'warn', app.utils.t('The footer is {:height} tall but starts only {:starts} from the bottom edge, so it gets cut off. Drag the footer\'s top edge up to at least {:min}.', { height: fmtU(fh), starts: fmtU(mf), min: fmtU(snapU(fh + 12 + (mb - mf))) }) ]);
 	    if (dataError) checks.push([ 'err', dataError ]);
 	    const all = c.header.html + c.body.html + c.footer.html;
 	    const opens = (all.match(/\{\{#if\s/g) || []).length, closes = (all.match(/\{\{\/if\s*\}\}/g) || []).length;
-	    if (opens !== closes) checks.push([ 'err', `Conditions don't match up: ${opens} <code>{{#if …}}</code> but ${closes} <code>{{/if}}</code>. Check the HTML source.` ]);
+	    if (opens !== closes) checks.push([ 'err', app.utils.t('Conditions don\'t match up: {:opens} {:if} but {:closes} {:endif}. Check the HTML source.', { opens, closes, if: '<code>{{#if …}}</code>', endif: '<code>{{/if}}</code>' }) ]);
 	    if ((all.match(/\{\{#if\s*\}\}/g) || []).length) checks.push([ 'err', 'A conditional block has no condition.' ]);
 	    const rows = [ ...all.matchAll(/<tr\b[^>]*\bdata-each="([^"]*)"[^>]*>/g) ];
 	    rows.forEach((m) => {
@@ -821,11 +821,11 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    if (CORE_FONTS.includes(p.font)) {
 		const tmp = document.createElement('div'); tmp.innerHTML = all.replace(PH_RE, '');
 		const odd = [ ...new Set((tmp.textContent.match(/[Ā-ɏͰ-ϿЀ-ӿ]/g) || []).filter((ch) => !'ŠšŽžŒœŸƒ'.includes(ch))) ];
-		if (odd.length) checks.push([ 'warn', `Core font "${app.utils.escapeHtml(FONTS[p.font][0])}" can't print ${app.utils.escapeHtml(odd.slice(0, 6).join(' '))}. Choose a DejaVu or Free font in Page setup.` ]);
-		else checks.push([ 'ok', `Core font "${app.utils.escapeHtml(FONTS[p.font][0])}": values with letters outside Western European ones (ș, ț, Greek, Cyrillic) won't print.` ]);
+		if (odd.length) checks.push([ 'warn', app.utils.t('Core font {:font} can\'t print {:chars}. Choose a DejaVu or Free font in Page setup.', { font: app.utils.escapeHtml(FONTS[p.font][0]), chars: app.utils.escapeHtml(odd.slice(0, 6).join(' ')) }) ]);
+		else checks.push([ 'ok', app.utils.t('Core font {:font}: values with letters outside Western European ones (ș, ț, Greek, Cyrillic) won\'t print.', { font: app.utils.escapeHtml(FONTS[p.font][0]) }) ]);
 	    }
 	    new Set([ ...c.header.warn, ...c.body.warn, ...c.footer.warn ]).forEach((w) => checks.push([ 'warn', w ]));
-	    if (!checks.some((x) => x[0] !== 'ok')) checks.unshift([ 'ok', 'Layout fits: the header, body and footer don\'t overlap.' ]);
+	    if (!checks.some((x) => x[0] !== 'ok')) checks.unshift([ 'ok', app.utils.t('Layout fits: the header, body and footer don\'t overlap.') ]);
 	    const LG = { ok: 'success', warn: 'warning', err: 'danger' };
 	    $('checks').innerHTML = checks.map(([k, txt]) => `<li class="list-group-item list-group-item-${LG[k]}"><span>${txt}</span></li>`).join('');
 
@@ -835,12 +835,12 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    cb.classList.remove('text-success', 'text-warning-emphasis', 'text-danger');
 	    cb.classList.add(errs ? 'text-danger' : warns ? 'text-warning-emphasis' : 'text-success');
 	    cb.innerHTML = '<i class="bi bi-clipboard-check"></i>' + (errs + warns ? `<span class="ms-1">${errs + warns}</span>` : '');
-	    cb.title = errs + warns ? `Layout checks: ${errs + warns} to look at` : 'Layout checks: everything fits';
+	    cb.title = errs + warns ? app.utils.t('Layout checks: {:n} to look at', { n: errs + warns }) : app.utils.t('Layout checks: everything fits');
 	    cb.setAttribute('aria-label', cb.title);
 
 	    layoutSheet();
 	    const fmtName = p.format === 'LETTER' ? 'Letter' : p.format === 'LEGAL' ? 'Legal' : p.format;
-	    $('metaText').textContent = `${fmtName} ${p.orient === 'L' ? 'landscape' : 'portrait'} · ${toU(W)} × ${toU(H)} ${unit().name} · ${bodyPages} page${bodyPages > 1 ? 's' : ''} as written`;
+	    $('metaText').textContent = `${fmtName} ${p.orient === 'L' ? app.utils.t('landscape') : app.utils.t('portrait')} · ${toU(W)} × ${toU(H)} ${unit().name} · ${app.utils.tn('{:n} page as written', '{:n} pages as written', bodyPages)}`;
 	    showProblem();
 	}
 
@@ -948,7 +948,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    el.setAttribute('align', v === 'start' ? 'left' : v === 'end' ? 'right' : v);
 	}
 	function exec(cmd, arg) {
-	    if (sourceMode) { toast('Switch off HTML source to use the toolbar.'); return false; }
+	    if (sourceMode) { toast(app.utils.t('Switch off HTML source to use the toolbar.')); return false; }
 	    restore();
 	    try { document.execCommand('styleWithCSS', false, false); } catch (e) { }
 	    document.execCommand(cmd, false, arg == null ? null : arg);
@@ -1044,10 +1044,10 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	//the image picker: the project's images (newest first), or a new upload; inserted at the cursor
 	let images = null;
 	async function openImagePicker() {
-	    if (sourceMode) { toast('Switch off HTML source to use the toolbar.'); return; }
+	    if (sourceMode) { toast(app.utils.t('Switch off HTML source to use the toolbar.')); return; }
 	    openModal('imageModal');
 	    const box = $('gallery');
-	    box.innerHTML = '<span class="small text-muted">Loading the project\'s images…</span>';
+	    box.innerHTML = '<span class="small text-muted">' + app.utils.t('Loading the project\'s images…') + '</span>';
 	    if (!images) {
 		try {
 		    const res = await fetch('/file/list?data=1&__limit=200&__sortField=_id&__sortDir=desc', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } });
@@ -1057,7 +1057,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		    images = [];
 		}
 	    }
-	    box.innerHTML = images.length ? '' : '<span class="small text-muted">No PNG, JPEG or GIF images in the project\'s Files: upload one</span>';
+	    box.innerHTML = images.length ? '' : '<span class="small text-muted">' + app.utils.t('No PNG, JPEG or GIF images in the project\'s Files: upload one') + '</span>';
 	    images.forEach((im) => {
 		const b = document.createElement('button');
 		b.type = 'button';
@@ -1076,7 +1076,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		const h = r2(w * img.naturalHeight / img.naturalWidth);
 		exec('insertHTML', `<img src="/file/content/${app.utils.escapeHtml(id)}" width="${w}pt" height="${h}pt" style="width:${w}pt;height:${h}pt" alt="">`);
 	    };
-	    img.onerror = () => toast('That image could not be loaded.');
+	    img.onerror = () => toast(app.utils.t('That image could not be loaded.'));
 	    img.src = '/file/content/' + id;
 	}
 	if (!ro && window.app.FileUpload) {
@@ -1088,8 +1088,8 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		    const p = document.querySelector('meta[name=csrf-param]')?.content, tk = app.utils.csrf();
 		    return p && tk ? { [p]: tk } : {};
 		},
-		onUploadStart: () => { msg.textContent = 'Uploading…'; },
-		onFileUploadError: (item) => { msg.textContent = (item.response && item.response.error) || 'The upload failed'; },
+		onUploadStart: () => { msg.textContent = app.utils.t('Uploading…'); },
+		onFileUploadError: (item) => { msg.textContent = (item.response && item.response.error) || app.utils.t('The upload failed'); },
 		onFileUploadComplete: (item) => {
 		    msg.textContent = '';
 		    if (item.response && item.response.id) {
@@ -1113,7 +1113,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    return null;
 	}
 	function insertCond() {
-	    if (sourceMode) { toast('Switch off HTML source to use the toolbar.'); return; }
+	    if (sourceMode) { toast(app.utils.t('Switch off HTML source to use the toolbar.')); return; }
 	    const ed = active(), expr = '';
 	    let node;
 	    if (selImg) {
@@ -1131,7 +1131,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		    node.querySelector('.cond-body').appendChild(content);
 		    r.insertNode(node);
 		} else {
-		    node = makeCond(expr, false, '<p>Shown only when the condition is true.</p>');
+		    node = makeCond(expr, false, '<p>' + app.utils.t('Shown only when the condition is true.') + '</p>');
 		    const b = blockOf(r.startContainer, ed);
 		    if (b) b.after(node); else r.insertNode(node);
 		}
@@ -1160,7 +1160,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    if (e.target.checked) {
 		const bar = document.createElement(tg); bar.className = 'cond-bar cond-else'; bar.contentEditable = 'false';
 		const body = document.createElement(tg); body.className = 'cond-body';
-		body.innerHTML = tg === 'span' ? 'otherwise text' : '<p>Shown when the condition is false.</p>';
+		body.innerHTML = tg === 'span' ? app.utils.t('otherwise text') : '<p>' + app.utils.t('Shown when the condition is false.') + '</p>';
 		selCond.append(bar, body);
 	    } else {
 		[ ...selCond.children ].slice(2).forEach((k) => k.remove());
@@ -1233,7 +1233,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		if (v > max) { v = Math.max(cur, Math.floor(max / step) * step); capped = true; }
 		setLen(b, 'marginLeft', Math.max(0, v));
 	    });
-	    if (capped) toast('That is as far as text can be indented within the page margins.');
+	    if (capped) toast(app.utils.t('That is as far as text can be indented within the page margins.'));
 	    changed(true); updateFirstLineBtn();
 	}
 	function indentItem(li) {
@@ -1307,7 +1307,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	function toggleFirstLine() {
 	    const ed = active(), s = getSelection(); if (!s.rangeCount) return;
 	    const blocks = selectedBlocks(ed, s.getRangeAt(0)).filter((b) => !/^H\d$/.test(b.tagName));
-	    if (!blocks.length) { toast('Put the cursor in a paragraph to give it a first-line indent.'); return; }
+	    if (!blocks.length) { toast(app.utils.t('Put the cursor in a paragraph to give it a first-line indent.')); return; }
 	    const on = blocks.every((b) => lenOf(b, 'textIndent') > 0);
 	    blocks.forEach((b) => setLen(b, 'textIndent', on ? 0 : indentStep()));
 	    changed(true); updateFirstLineBtn();
@@ -1554,7 +1554,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		const h = app.utils.el('div', 'colh'); h.dataset.i = i;
 		h.style.left = (x - ox) + 'px'; h.style.top = oy + 'px'; h.style.height = r.height + 'px';
 		h.innerHTML = `<span class="tip">${fmt(w[i])}% | ${fmt(w[i + 1])}%</span>`;
-		h.title = 'Drag to resize columns';
+		h.title = app.utils.t('Drag to resize columns');
 		tblLayer.appendChild(h);
 	    }
 	    tblLayer._table = table;
@@ -1590,7 +1590,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	const PAD_SIDES = [ 'Top', 'Right', 'Bottom', 'Left' ];
 	const SWATCHES = [ '#ffffff', '#f2f2f2', '#d9d9d9', '#e6eeed', '#dcecea', '#cfe8ff', '#e2f0d9', '#fff2cc', '#fde2e1' ];
 	let dlgCell = null;
-	$('cpSwatches').innerHTML = SWATCHES.map((c) => `<button type="button" style="background:${c}" data-c="${c}" title="${c}" aria-label="Background ${c}"></button>`).join('');
+	$('cpSwatches').innerHTML = SWATCHES.map((c) => `<button type="button" style="background:${c}" data-c="${c}" title="${c}" aria-label="${app.utils.t('Background {:color}', { color: c })}"></button>`).join('');
 	const toHex = (c) => {
 	    if (!c) return '';
 	    if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
@@ -1614,7 +1614,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    $('cpScope').value = 'cell';
 	    $('cpBgNone').checked = !bg; $('cpBg').value = bg || '#e6eeed';
 	    const pads = PAD_SIDES.map((s) => padPt(dlgCell, s)), own = pads.some((v) => v != null);
-	    $('cpTablePad').textContent = `${tablePx} px, about ${toU(tablePx * 0.75)} ${unit().name}`;
+	    $('cpTablePad').textContent = app.utils.t('{:px} px, about {:size}', { px: tablePx, size: toU(tablePx * 0.75) + ' ' + unit().name });
 	    $('cpPadDefault').checked = !own;
 	    $('cpPadSame').checked = !own || pads.every((v) => v === pads[0]);
 	    PAD_SIDES.forEach((s, i) => { const el = $('cpPad' + s); el.step = unit().step; el.value = toU(pads[i] != null ? pads[i] : tablePx * 0.75); });
@@ -1649,7 +1649,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		if (!c.getAttribute('style')) c.removeAttribute('style');
 	    });
 	    closeModal(); setCur(cell); changed(true); placeTableHandles();
-	    toast(`Cell properties applied to ${cells.length} cell${cells.length > 1 ? 's' : ''}.`);
+	    toast(app.utils.tn('Cell properties applied to {:n} cell.', 'Cell properties applied to {:n} cells.', cells.length));
 	});
 	function openTableDialog() {
 	    if (!curCell) return;
@@ -1665,7 +1665,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    padHint();
 	    openModal('tableModal', $('tpColW').disabled ? $('tpPad') : $('tpColW'));
 	}
-	function padHint() { $('tpPadHint').textContent = `About ${toU(num($('tpPad').value) * 0.75)} ${unit().name} in the PDF.`; }
+	function padHint() { $('tpPadHint').textContent = app.utils.t('About {:size} in the PDF.', { size: toU(num($('tpPad').value) * 0.75) + ' ' + unit().name }); }
 	$('tpPad').addEventListener('input', padHint);
 	$('tpApply').addEventListener('click', () => {
 	    const cell = dlgCell;
@@ -1678,7 +1678,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    if ($('tpBorderChk').checked !== (table.getAttribute('border') === '1')) tableOp('border');
 	    if ($('tpHeadChk').checked !== !!table.tHead) { if (!curCell || !curCell.isConnected) setCur(table.rows[0].cells[0]); tableOp('header'); }
 	    changed(true); placeTableHandles();
-	    toast('Table properties applied.');
+	    toast(app.utils.t('Table properties applied.'));
 	});
 
 	/* ---------- The table menu (right-click), as in Word ---------- */
@@ -1777,7 +1777,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	$('tpGrid').innerHTML = Array.from({ length: TP * TP }, (_, k) => `<span data-r="${Math.floor(k / TP) + 1}" data-c="${k % TP + 1}"></span>`).join('');
 	function tpShow(c, r) {
 	    $('tpGrid').querySelectorAll('span').forEach((s) => s.classList.toggle('on', +s.dataset.c <= c && +s.dataset.r <= r));
-	    $('tpLabel').textContent = `${c} column${c > 1 ? 's' : ''} × ${r} row${r > 1 ? 's' : ''}${$('tpHead').checked ? ' + header' : ''}`;
+	    $('tpLabel').textContent = app.utils.tn('{:n} column', '{:n} columns', c) + ' × ' + app.utils.tn('{:n} row', '{:n} rows', r) + ($('tpHead').checked ? ' + ' + app.utils.t('header') : '');
 	}
 	function tpSync() { tpShow(Math.max(1, Math.min(20, Math.round(num($('tpCols').value)) || 1)), Math.max(1, Math.min(200, Math.round(num($('tpRows').value)) || 1))); }
 	function togglePicker(btn) {
@@ -1817,7 +1817,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    const ed = active(), before = new Set(ed.querySelectorAll('table'));
 	    exec('insertHTML', html);
 	    const tb = [ ...ed.querySelectorAll('table') ].find((x) => !before.has(x));
-	    if (tb && tb.rows[0]) { caretIn(tb.rows[0].cells[0]); trackCell(); toast('Right-click a cell (or press Shift+F10) for rows, columns, cell and table properties.'); }
+	    if (tb && tb.rows[0]) { caretIn(tb.rows[0].cells[0]); trackCell(); toast(app.utils.t('Right-click a cell (or press Shift+F10) for rows, columns, cell and table properties.')); }
 	}
 	//a table whose row repeats for each item of a list (the first list of the sample data, its fields)
 	function insertRepeatTable() {
@@ -1834,7 +1834,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		+ '</tr></table><p><br></p>');
 	    const tb = [ ...ed.querySelectorAll('table') ].find((x) => !before.has(x));
 	    if (tb && tb.tBodies[0] && tb.tBodies[0].rows[0]) { caretIn(tb.tBodies[0].rows[0].cells[0]); trackCell(); }
-	    toast(found.length ? `The row repeats for each item of ${list}; set another list above the page.` : 'Set the list the row repeats for above the page (e.g. {{ invoice.items }}).');
+	    toast(found.length ? app.utils.t('The row repeats for each item of {:list}; set another list above the page.', { list }) : app.utils.t('Set the list the row repeats for above the page (e.g. {{ invoice.items }}).'));
 	}
 
 	/* ---------- Toolbar ---------- */
@@ -1886,16 +1886,16 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	}, true);
 	//"{{ }}": the page numbers, the variables of the step, the project variables (vars.<name>; app.ExprInput.menuVariables)
 	async function loadVariables(menu) {
-	    const page = '<li><h6 class="dropdown-header">Page</h6></li>'
-		+ '<li><button type="button" class="dropdown-item" data-ins="{PAGE}">Page number</button></li><li><button type="button" class="dropdown-item" data-ins="{PAGES}">Page count</button></li>';
+	    const page = '<li><h6 class="dropdown-header">' + app.utils.t('Page') + '</h6></li>'
+		+ '<li><button type="button" class="dropdown-item" data-ins="{PAGE}">' + app.utils.t('Page number') + '</button></li><li><button type="button" class="dropdown-item" data-ins="{PAGES}">' + app.utils.t('Page count') + '</button></li>';
 	    const e = o.expression;
 	    if (!e) { menu.innerHTML = page; return; }
-	    menu.innerHTML = page + '<li><hr class="dropdown-divider"></li><li class="dropdown-item-text text-muted">Loading the variables…</li>';
+	    menu.innerHTML = page + '<li><hr class="dropdown-divider"></li><li class="dropdown-item-text text-muted">' + app.utils.t('Loading the variables…') + '</li>';
 	    const v = await window.app.ExprInput.menuVariables(e.url, e.params ? e.params() : {});
 	    const list = (items) => items.map((it) => `<li><button type="button" class="dropdown-item" data-ins="{{ ${app.utils.escapeHtml(it.label)} }}"><code>${app.utils.escapeHtml(it.label)}</code><span class="text-muted ms-2 text-truncate">${app.utils.escapeHtml(it.detail || '')}</span></button></li>`).join('');
-	    menu.innerHTML = page + '<li><hr class="dropdown-divider"></li><li><h6 class="dropdown-header">Variables</h6></li>'
-		+ (v.step.length ? list(v.step) : '<li class="dropdown-item-text text-muted">No variables before this step</li>')
-		+ (v.project.length ? '<li><hr class="dropdown-divider"></li><li><h6 class="dropdown-header">Project variables</h6></li>' + list(v.project) : '');
+	    menu.innerHTML = page + '<li><hr class="dropdown-divider"></li><li><h6 class="dropdown-header">' + app.utils.t('Variables') + '</h6></li>'
+		+ (v.step.length ? list(v.step) : '<li class="dropdown-item-text text-muted">' + app.utils.t('No variables before this step') + '</li>')
+		+ (v.project.length ? '<li><hr class="dropdown-divider"></li><li><h6 class="dropdown-header">' + app.utils.t('Project variables') + '</h6></li>' + list(v.project) : '');
 	}
 	$('varsMenu').addEventListener('click', (e) => {
 	    const b = e.target.closest('[data-ins]'); if (!b) return;
@@ -1956,7 +1956,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    const b = e.target.closest('button[data-cmd]'); if (!b) return;
 	    if (b.closest('.dropdown-menu')) { closeMenus(); setTimeout(() => { updateAlignUI(); updateFirstLineBtn(); }, 0); }
 	    const cmd = b.dataset.cmd;
-	    const plain = () => { if (sourceMode) { toast('Switch off HTML source to use the toolbar.'); return false; } return true; };
+	    const plain = () => { if (sourceMode) { toast(app.utils.t('Switch off HTML source to use the toolbar.')); return false; } return true; };
 	    if (cmd === 'table') { if (plain()) togglePicker(b); }
 	    else if (cmd === 'rtable') { if (plain()) insertRepeatTable(); }
 	    else if (cmd === 'indent' || cmd === 'outdent') { if (plain()) { restore(); onTab(cmd === 'outdent', true); } }
@@ -1990,7 +1990,7 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	$('colorIn').addEventListener('change', (e) => exec('foreColor', e.target.value));
 
 	/* ---------- The HTML source ---------- */
-	const ZONE_NAMES = { header: 'Header', body: 'Body', footer: 'Footer' };
+	const ZONE_NAMES = { header: app.utils.t('Header'), body: app.utils.t('Body'), footer: app.utils.t('Footer') };
 	let srcZone = 'body';
 	function openSource() {
 	    selectImg(null); selectCond(null); setCur(null); closePicker();
@@ -2007,9 +2007,9 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 
 	/* ---------- The sections on the page ---------- */
 	const HINTS = {
-	    header: 'Header: printed at the top of every page. Drag its bottom edge to change where the body starts. Tables with widths place things left and right.',
-	    body: 'Body: flows over pages (red lines: where a new page starts, as written; the values make it longer or shorter). Tab / Shift+Tab indent and move between table cells.',
-	    footer: 'Footer: printed at the bottom of every page. Drag its top edge to change where the body stops. Page no. and Page count are filled in when the PDF is made.',
+	    header: app.utils.t('Header: printed at the top of every page. Drag its bottom edge to change where the body starts. Tables with widths place things left and right.'),
+	    body: app.utils.t('Body: flows over pages (red lines: where a new page starts, as written; the values make it longer or shorter). Tab / Shift+Tab indent and move between table cells.'),
+	    footer: app.utils.t('Footer: printed at the bottom of every page. Drag its top edge to change where the body stops. Page no. and Page count are filled in when the PDF is made.'),
 	};
 	function setHint() { $('editHint').textContent = ro ? '' : (HINTS[leftTab] || ''); }
 	const editorOf = (n) => Object.values(editors).find((ed) => ed.contains(n)) || null;
@@ -2064,8 +2064,8 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    for (let k = 1; k < bodyPages; k++) br += `<div class="page-break" style="top:${mt + k * bodyH}pt"><span>Page ${k + 1}</span></div>`;
 	    if ($('breaks').innerHTML !== br) $('breaks').innerHTML = br;
 	    Z_.hh.style.top = mt + 'pt'; Z_.hf.style.top = fTop + 'pt';
-	    Z_.hh.querySelector('.size-tag').textContent = (hOn ? 'Header ' : 'Top margin ') + fmtU(mt);
-	    Z_.hf.querySelector('.size-tag').textContent = (fOn ? 'Footer ' : 'Bottom margin ') + fmtU(mb);
+	    Z_.hh.querySelector('.size-tag').textContent = (hOn ? app.utils.t('Header') : app.utils.t('Top margin')) + ' ' + fmtU(mt);
+	    Z_.hf.querySelector('.size-tag').textContent = (fOn ? app.utils.t('Footer') : app.utils.t('Bottom margin')) + ' ' + fmtU(mb);
 	    Z_.hh.setAttribute('aria-valuetext', Z_.hh.querySelector('.size-tag').textContent);
 	    Z_.hf.setAttribute('aria-valuetext', Z_.hf.querySelector('.size-tag').textContent);
 	    placeFrame();
@@ -2197,20 +2197,20 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	$('sampleBtn').addEventListener('click', () => {
 	    const b = $('sampleBtn');
 	    if (!b.classList.contains('armed')) {
-		b.classList.add('armed', 'btn-danger'); b.classList.remove('btn-light', 'border'); b.textContent = 'Replace the document?';
-		setTimeout(() => { b.classList.remove('armed', 'btn-danger'); b.classList.add('btn-light', 'border'); b.textContent = 'Replace with the sample invoice'; }, 3200);
+		b.classList.add('armed', 'btn-danger'); b.classList.remove('btn-light', 'border'); b.textContent = app.utils.t('Replace the document?');
+		setTimeout(() => { b.classList.remove('armed', 'btn-danger'); b.classList.add('btn-light', 'border'); b.textContent = app.utils.t('Replace with the sample invoice'); }, 3200);
 		return;
 	    }
 	    closeModal();
 	    load(Object.assign({}, SAMPLE, { page: emitted ? emitted.page : null }));
 	    emit();
-	    toast('The sample invoice: Preview PDF fills it with the sample data.');
+	    toast(app.utils.t('The sample invoice: Preview PDF fills it with the sample data.'));
 	});
 
 	/* ---------- Preview: the PDF of the sample data, in a new tab ---------- */
 	$('pdfBtn').addEventListener('click', async () => {
 	    syncFromEditor(); const value = emit(); clearTimeout(t); render();
-	    if (!o.previewUrl) { toast('No preview here.'); return; }
+	    if (!o.previewUrl) { toast(app.utils.t('No preview here.')); return; }
 	    const tab = window.open('', '_blank');
 	    const btn = $('pdfBtn');
 	    btn.disabled = true;
@@ -2227,11 +2227,11 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 		} else {
 		    const data = type.includes('json') ? await res.json() : null;
 		    if (tab) tab.close();
-		    toast('Preview: ' + ((data && data.error) || ('the server answered ' + res.status)), 6000);
+		    toast(app.utils.t('Preview: {:error}', { error: (data && data.error) || app.utils.t('the server answered {:status}', { status: res.status }) }), 6000);
 		}
 	    } catch (err) {
 		if (tab) tab.close();
-		toast('Preview: the request failed.', 6000);
+		toast(app.utils.t('Preview: the request failed.'), 6000);
 	    } finally {
 		btn.disabled = false;
 	    }
@@ -2247,22 +2247,22 @@ body.pd-resizing,body.pd-resizing *{cursor:ns-resize!important;user-select:none!
 	    const panel = $('props');
 	    panel.innerHTML = '';
 	    if (stepPanel) {
-		panel.insertAdjacentHTML('beforeend', '<div class="small text-uppercase text-muted fw-semibold mb-2">Step settings</div>');
+		panel.insertAdjacentHTML('beforeend', '<div class="small text-uppercase text-muted fw-semibold mb-2">' + app.utils.t('Step settings') + '</div>');
 		panel.appendChild(stepPanel);
 	    } else {
-		panel.innerHTML = '<div class="text-muted small">Page setup, sample data and the preview are above the page.</div>';
+		panel.innerHTML = '<div class="text-muted small">' + app.utils.t('Page setup, sample data and the preview are above the page.') + '</div>';
 	    }
 	}
 
 	//the problem that keeps the step from being saved ('' when none)
 	function problem() {
 	    const v = emitted || {};
-	    if (!String(v.body || '').replace(/<(?!img|table|hr)[^>]*>|&nbsp;|\s/gi, '')) return 'Write the document\'s body.';
+	    if (!String(v.body || '').replace(/<(?!img|table|hr)[^>]*>|&nbsp;|\s/gi, '')) return app.utils.t('Write the document\'s body.');
 	    const all = String(v.header || '') + String(v.body || '') + String(v.footer || '');
 	    const opens = (all.match(/\{\{#if\s/g) || []).length, closes = (all.match(/\{\{\/if\s*\}\}/g) || []).length;
-	    if (opens !== closes) return 'The conditions don\'t match up: check the HTML source.';
-	    if (/\{\{#if\s*\}\}/.test(all)) return 'A conditional block has no condition.';
-	    if (/<tr\b[^>]*\bdata-each=""/.test(all)) return 'A repeating row has no list.';
+	    if (opens !== closes) return app.utils.t('The conditions don\'t match up: check the HTML source.');
+	    if (/\{\{#if\s*\}\}/.test(all)) return app.utils.t('A conditional block has no condition.');
+	    if (/<tr\b[^>]*\bdata-each=""/.test(all)) return app.utils.t('A repeating row has no list.');
 	    parseData();
 	    if (dataError) return dataError.replace(/<[^>]+>/g, '');
 	    return '';

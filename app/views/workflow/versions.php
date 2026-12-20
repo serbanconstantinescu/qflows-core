@@ -17,7 +17,7 @@ foreach($versions as $v) {
     $isCurrent = (string)$wf->version === $vid;
     $badge = '';
     if ($isCurrent)
-	$badge = $published ? ' <span class="badge text-bg-success">published</span>' : ' <span class="badge text-bg-secondary">unpublished</span>';
+	$badge = $published ? ' <span class="badge text-bg-success">' . \V::t('published') . '</span>' : ' <span class="badge text-bg-secondary">' . \V::t('unpublished') . '</span>';
     $when = \util\Format::datetime($v->created_at);
     $by = $names[(string)$v->published_by] ?? '';
     $note = \V::app()->html->escape($v->note);
@@ -30,7 +30,7 @@ foreach($versions as $v) {
     $q = [ 'id' => $id, 'version' => $vid ];
     $actions = [ \util\VString::insert($actionTpl, [
 	'class' => 'btn-outline-secondary',
-	'title' => 'View (read-only)',
+	'title' => \V::t('View (read-only)'),
 	'href' => \V::app()->createUrl('/workflow/index', $q),
 	'attrs' => '',
 	'icon' => 'bi-eye',
@@ -39,7 +39,7 @@ foreach($versions as $v) {
     if ($canPublish && !($isCurrent && $published))
 	$actions[] = \util\VString::insert($actionTpl, [
 	    'class' => 'btn-outline-success',
-	    'title' => 'Publish this version again',
+	    'title' => \V::t('Publish this version again'),
 	    'href' => \V::app()->createUrl('/workflow/publish', $q),
 	    'attrs' => '',
 	    'icon' => 'bi-broadcast',
@@ -47,7 +47,7 @@ foreach($versions as $v) {
     if ($canUpdate)
 	$actions[] = \util\VString::insert($actionTpl, [
 	    'class' => 'btn-outline-primary',
-	    'title' => 'Copy into the draft',
+	    'title' => \V::t('Copy into the draft'),
 	    'href' => \V::app()->createUrl('/workflow/restore', $q),
 	    'attrs' => \util\VString::insert(' data-method="post" data-confirm="Replace the draft with the steps of {:v}?"', [ 'v' => \V::app()->html->escape($v) ]),
 	    'icon' => 'bi-arrow-counterclockwise',
@@ -65,13 +65,13 @@ foreach($versions as $v) {
 
 //in .table-responsive (scrolls sideways on phones)
 $body = $rows === ''
-    ? "<p class='text-muted mb-0'>No versions yet: publishing the workflow creates v1.</p>"
-    : \util\VString::insert('<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Version</th><th>Published</th><th>Note</th><th></th></tr></thead><tbody>{:rows}</tbody></table></div>', [ 'rows' => $rows ]);
+    ? "<p class='text-muted mb-0'>" . \V::t('No versions yet: publishing the workflow creates v1.') . "</p>"
+    : \util\VString::insert('<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>' . \V::t('Version') . '</th><th>' . \V::t('Published') . '</th><th>' . \V::t('Note') . '</th><th></th></tr></thead><tbody>{:rows}</tbody></table></div>', [ 'rows' => $rows ]);
 
 $modal = new \sys\html\Modal([
-    'title' => 'Versions of ' . \V::app()->html->escape($wf->name),
+    'title' => \V::t('Versions of {:name}', [ 'name' => \V::app()->html->escape($wf->name) ]),
     'body' => $body,
-    'footer' => "<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>Close</button>",
+    'footer' => "<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>" . \V::t('Close') . "</button>",
     'size' => 'lg',
 ]);
 echo $modal->render();

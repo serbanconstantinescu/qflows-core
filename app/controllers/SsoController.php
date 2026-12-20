@@ -70,14 +70,14 @@ class SsoController extends \sys\BaseController {
 	    $url = Sp::requestUrl($s, $request->request_id);
 	} catch (SamlException $e) {
 	    \V::app()->log->error('SAML: account ' . $s->aid . ': ' . $e->getMessage());
-	    \V::app()->error(500, 'The sign-in request was not made: ' . $e->getMessage());
+	    \V::app()->error(500, \V::t('The sign-in request was not made: {:error}', [ 'error' => $e->getMessage() ]));
 	}
 	\V::app()->response->redirect($url);
     }
 
     public function acs($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$s = $this->settingsOf($this->getOidOrError(), false);
 	if (!$s)
 	    $this->failed(\V::t('Single sign-on is not set up for this account'), [], 404);
@@ -113,7 +113,7 @@ class SsoController extends \sys\BaseController {
 	$r = Auth::signIn($s, $claims, [ 'dry' => $test, 'trace' => &$lines ]);
 	if ($test) {
 	    $lines[] = $r['user'] !== null ? 'Result: signed in as ' . $r['user'] . ' <' . $r['user']->email . '>' : 'Result: refused: ' . $r['reason'];
-	    $this->render('result', [ 'ok' => $r['user'] !== null, 'message' => 'Test of the single sign-on settings: nobody was signed in, nothing was saved', 'lines' => $lines ]);
+	    $this->render('result', [ 'ok' => $r['user'] !== null, 'message' => \V::t('Test of the single sign-on settings: nobody was signed in, nothing was saved'), 'lines' => $lines ]);
 	    return;
 	}
 	if (!$r['user']) {
@@ -126,7 +126,7 @@ class SsoController extends \sys\BaseController {
     public function metadata($req, $resp) {
 	$s = $this->settingsOf($this->getOidOrError(), false);
 	if (!$s || trim((string)$s->spCert) === '')
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 	$resp->headers['Content-Type'] = 'application/samlmetadata+xml';
 	if (isset($req->query['download']))
 	    $resp->headers['Content-Disposition'] = 'attachment; filename="sp-metadata.xml"';

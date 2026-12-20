@@ -16,7 +16,7 @@ $this->pageTitle = \V::t('Forgot username or password');
 	    <p class="mb-0"><?= \V::t('This installation sends no email: ask an administrator of your account for a temporary password. You choose a new one when you sign in with it.') ?></p>
 	<?php elseif ($sent): ?>
 	    <h5 class="mb-3 text-center"><i class="bi bi-envelope-check text-success me-1"></i><?= \V::t('Check your inbox') ?></h5>
-	    <p class="mb-2"><?= \V::t('If an account uses') ?> <strong><?= \V::app()->html->escape((string)$form->email) ?></strong>, <?= \V::t('we sent it an email with the username and a link to set a new password.') ?></p>
+	    <p class="mb-2"><?php //CLD: 2026-12-20T14:00:00+02:00: whole sentences with their values ({:key}), translated whole ?><?= \V::t('If an account uses {:email}, we sent it an email with the username and a link to set a new password.', [ 'email' => '<strong>' . \V::app()->html->escape((string)$form->email) . '</strong>' ]) ?></p>
 	    <p class="text-muted small mb-0"><?= \V::t('The link works once, for 24 hours. No email? Look in the spam folder, or try again.') ?></p>
 	<?php else: ?>
 	    <?=\V::app()->form->create($form)?>

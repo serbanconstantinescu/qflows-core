@@ -311,7 +311,7 @@ window.app.smartform = (function() {
 		return;
     	    this.inputEl.classList.add('is-invalid');
     	    if (this.feedbackEl)
-    		this.feedbackEl.textContent = message || 'This field is invalid.';
+    		this.feedbackEl.textContent = message || app.utils.t('This field is invalid.');
 	}
 
 	clearInvalid() {
@@ -331,18 +331,18 @@ window.app.smartform = (function() {
 	    const value = this.getValue();
 	    const empty = value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
 	    if (this._required && empty) {
-		this.setInvalid('This field is required.');
+		this.setInvalid(app.utils.t('This field is required.'));
 		return false;
 	    }
 	    //the whole value must match (anchored, as the HTML pattern attribute and the server: util\FormSchema, the Validator's regex rule)
 	    if (this.schema.pattern && typeof value === 'string' && value !== '' && !new RegExp('^(?:' + this.schema.pattern + ')$').test(value)) {
-		this.setInvalid(this.schema.patternMessage || 'Invalid format.');
+		this.setInvalid(this.schema.patternMessage || app.utils.t('Invalid format.'));
 		return false;
 	    }
 	    //the server's key / certificate rules (`rules`, util\SmartForm::modelFields), in order: the first failing one is the error
 	    const failed = checkRules(this.schema.rules, value, context);
 	    if (failed) {
-		this.setInvalid(failed.message || 'Invalid format.');
+		this.setInvalid(failed.message || app.utils.t('Invalid format.'));
 		return false;
 	    }
 	    this.clearInvalid();
@@ -483,7 +483,7 @@ window.app.smartform = (function() {
     		return true;
     	    }
     	    if (this._required && !this.getValue()) {
-    		this.setInvalid('This must be checked.');
+    		this.setInvalid(app.utils.t('This must be checked.'));
     		return false;
     	    }
     	    this.clearInvalid();
@@ -528,7 +528,7 @@ window.app.smartform = (function() {
 		return false;
 	    const value = String(this.getValue() ?? '').trim();
 	    if (this.isVisible() && value !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-		this.setInvalid('Enter an e-mail address.');
+		this.setInvalid(app.utils.t('Enter an e-mail address.'));
 		return false;
 	    }
 	    return true;
@@ -550,7 +550,7 @@ window.app.smartform = (function() {
 	    const value = String(this.getValue() ?? '').trim();
 	    //a valid address, as the server's url rule (no http(s) restriction)
 	    if (this.isVisible() && value !== '' && !URL.canParse(value)) {
-		this.setInvalid('Enter a web address.');
+		this.setInvalid(app.utils.t('Enter a web address.'));
 		return false;
 	    }
 	    return true;
@@ -570,7 +570,7 @@ window.app.smartform = (function() {
 	    if (this.schema.placeholder)
 		input.placeholder = this.schema.placeholder;
 	    else if (this.schema.stored)
-		input.placeholder = 'Stored; leave empty to keep it';
+		input.placeholder = app.utils.t('Stored; leave empty to keep it');
 	    if (this.schema.maxLength)
 		input.maxLength = this.schema.maxLength;
 	    input.value = this.currentValue || '';
@@ -586,12 +586,12 @@ window.app.smartform = (function() {
 	    btn.type = 'button';
 	    btn.className = 'btn btn-outline-secondary';
 	    btn.tabIndex = -1;
-	    btn.title = 'Show';
+	    btn.title = app.utils.t('Show');
 	    btn.innerHTML = "<i class='bi bi-eye'></i>";
 	    btn.addEventListener('click', () => {
 		const show = input.type === 'password';
 		input.type = show ? 'text' : 'password';
-		btn.title = show ? 'Hide' : 'Show';
+		btn.title = show ? app.utils.t('Hide') : app.utils.t('Show');
 		btn.innerHTML = show ? "<i class='bi bi-eye-slash'></i>" : "<i class='bi bi-eye'></i>";
 	    });
 	    group.appendChild(input);
@@ -646,7 +646,7 @@ window.app.smartform = (function() {
     		input.placeholder = this.schema.placeholder;
 	    //a write-only encrypted textarea (e.g. a private key): `stored` says a value is kept (empty = keep it); no spell check
 	    else if (this.schema.stored)
-		input.placeholder = 'Stored; leave empty to keep it';
+		input.placeholder = app.utils.t('Stored; leave empty to keep it');
 	    if (this.schema.spellcheck === false)
 		input.spellcheck = false;
     	    input.value = this.currentValue || '';
@@ -716,11 +716,11 @@ window.app.smartform = (function() {
     	    if (value === null)
     		return true;
     	    if (this.schema.min !== undefined && value < this.schema.min) {
-    		this.setInvalid('Must be at least ' + this.schema.min + '.');
+    		this.setInvalid(app.utils.t('Must be at least {:n}.', { n: this.schema.min }));
     		return false;
     	    }
     	    if (this.schema.max !== undefined && value > this.schema.max) {
-    		this.setInvalid('Must be at most ' + this.schema.max + '.');
+    		this.setInvalid(app.utils.t('Must be at most {:n}.', { n: this.schema.max }));
     		return false;
     	    }
     	    return true;
@@ -829,7 +829,7 @@ window.app.smartform = (function() {
     	    if (!this.schema.multiple) {
     		const placeholderOpt = document.createElement('option');
     		placeholderOpt.value = '';
-    		placeholderOpt.textContent = this.schema.placeholder || 'Select...';
+    		placeholderOpt.textContent = this.schema.placeholder || app.utils.t('Select…');
     		placeholderOpt.disabled = !!this.schema.required;
     		select.appendChild(placeholderOpt);
     	    }
@@ -890,8 +890,8 @@ window.app.smartform = (function() {
 	    const btn = document.createElement('button');
 	    btn.type = 'button';
 	    btn.className = 'btn btn-link btn-sm p-0 text-decoration-none';
-	    btn.innerHTML = "<i class='bi bi-plus-lg me-1'></i>New";
-	    btn.title = types.length === 1 ? 'New credential: ' + types[0].label : 'New credential';
+	    btn.innerHTML = "<i class='bi bi-plus-lg me-1'></i>" + app.utils.t('New');
+	    btn.title = types.length === 1 ? app.utils.t('New credential: {:type}', { type: types[0].label }) : app.utils.t('New credential');
 	    holder.appendChild(btn);
 	    this._createBtn = btn;
 	    this._applyEditableState();
@@ -903,7 +903,7 @@ window.app.smartform = (function() {
 	    const menu = app.utils.el('ul', 'dropdown-menu dropdown-menu-end pt-0 overflow-y-auto');
 	    menu.style.maxHeight = '60vh';
 	    menu.style.minWidth = '16rem';
-	    let html = types.length > 8 ? `<li class="sticky-top bg-body px-2 pt-1 pb-2 border-bottom"><input type="search" class="form-control form-control-sm" placeholder="Search types..." autocomplete="off" aria-label="Search credential types"></li>` : '';
+	    let html = types.length > 8 ? `<li class="sticky-top bg-body px-2 pt-1 pb-2 border-bottom"><input type="search" class="form-control form-control-sm" placeholder="${app.utils.t('Search types…')}" autocomplete="off" aria-label="${app.utils.t('Search credential types')}"></li>` : '';
 	    let group = null;
 	    types.forEach((t) => {
 		if (t.group !== group) {
@@ -989,7 +989,7 @@ window.app.smartform = (function() {
     		select.remove(0);
     	    const placeholderOpt = document.createElement('option');
     	    placeholderOpt.value = '';
-    	    placeholderOpt.textContent = (list.length ? '' : by.empty) || this.schema.placeholder || 'Select...';
+    	    placeholderOpt.textContent = (list.length ? '' : by.empty) || this.schema.placeholder || app.utils.t('Select…');
     	    //SelectPlus shows its own placeholder (set when it was made)
     	    if (this.selectPlus && this.selectPlus.o)
     		this.selectPlus.o.placeholder = placeholderOpt.textContent;
@@ -1079,7 +1079,7 @@ window.app.smartform = (function() {
 	    toggle.className = 'btn btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1';
 	    toggle.setAttribute('aria-controls', id);
 	    toggle.innerHTML = '<i class="bi bi-chevron-right small"></i><span></span>';
-	    toggle.querySelector('span').textContent = this.schema.label || 'Advanced…';
+	    toggle.querySelector('span').textContent = this.schema.label || app.utils.t('Advanced…');
 	    const icon = toggle.querySelector('i');
 	    const expanded = (open) => {
 		toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -1224,7 +1224,7 @@ window.app.smartform = (function() {
     		const addBtn = document.createElement('button');
     		addBtn.type = 'button';
     		addBtn.className = 'btn btn-sm btn-outline-primary';
-    		addBtn.textContent = this.schema.addLabel || '+ Add row';
+    		addBtn.textContent = this.schema.addLabel || '+ ' + app.utils.t('Add row');
     		addBtn.addEventListener('click', () => this.addRow());
     		this.addBtnEl = addBtn;
     		header.appendChild(addBtn);
@@ -1283,7 +1283,7 @@ window.app.smartform = (function() {
     		const addBtn = document.createElement('button');
     		addBtn.type = 'button';
     		addBtn.className = 'btn btn-sm btn-success flex-shrink-0';
-    		addBtn.title = this.schema.addLabel || 'Add row';
+    		addBtn.title = this.schema.addLabel || app.utils.t('Add row');
     		addBtn.setAttribute('aria-label', addBtn.title);
     		addBtn.innerHTML = '<i class="bi bi-plus"></i>';
     		addBtn.addEventListener('click', () => this.addRow());
@@ -1319,7 +1319,7 @@ window.app.smartform = (function() {
 
     	    const actionsTh = app.utils.el('th', 'text-end small fw-normal');
     	    actionsTh.style.width = this.schema.compact ? '2.5rem' : '9rem';
-    	    actionsTh.textContent = this.schema.compact ? '' : 'Actions';
+    	    actionsTh.textContent = this.schema.compact ? '' : app.utils.t('Actions');
     	    tr.appendChild(actionsTh);
     	    return tr;
 	}
@@ -1331,7 +1331,7 @@ window.app.smartform = (function() {
     	    //layout `rows`: a line of text when there are none
     	    if (this.rows.length === 0 && this.schema.layout === 'rows') {
     		const hint = app.utils.el('div', 'text-muted small text-center p-2');
-    		hint.textContent = this.schema.emptyText || 'No entries yet.';
+    		hint.textContent = this.schema.emptyText || app.utils.t('No entries yet.');
     		tbody.appendChild(hint);
     		this._updateAddButtonState();
     		return;
@@ -1341,7 +1341,7 @@ window.app.smartform = (function() {
     		const td = document.createElement('td');
     		td.colSpan = (this.schema.components || []).length + 2;
     		td.className = 'text-muted small fst-italic text-center py-3';
-    		td.textContent = 'No entries yet.';
+    		td.textContent = app.utils.t('No entries yet.');
     		tr.appendChild(td);
     		tbody.appendChild(tr);
     		return;
@@ -1443,8 +1443,8 @@ window.app.smartform = (function() {
     		const removeBtn = document.createElement('button');
     		removeBtn.type = 'button';
     		removeBtn.className = 'btn btn-sm btn-link flex-shrink-0';
-    		removeBtn.title = 'Remove';
-    		removeBtn.setAttribute('aria-label', 'Remove');
+    		removeBtn.title = app.utils.t('Remove');
+    		removeBtn.setAttribute('aria-label', app.utils.t('Remove'));
     		removeBtn.innerHTML = '<i class="bi bi-x-lg"></i>';
     		removeBtn.disabled = !!(this.schema.minRows && this.rows.length <= this.schema.minRows);
     		removeBtn.addEventListener('click', () => this.removeRow(row.id));
@@ -1550,7 +1550,7 @@ window.app.smartform = (function() {
     	    let valid = true;
     	    if (this.schema.minRows && this.rows.length < this.schema.minRows) {
     		valid = false;
-    		this.feedbackEl.textContent = 'At least ' + this.schema.minRows + ' row(s) required.';
+    		this.feedbackEl.textContent = app.utils.tn('At least {:n} row required.', 'At least {:n} rows required.', this.schema.minRows);
     		this.feedbackEl.classList.remove('d-none');
     	    } else {
     		this.feedbackEl.classList.add('d-none');
@@ -1901,7 +1901,7 @@ window.app.smartform = (function() {
 	    }
     	    const list = this.currentValue && (this.isEmail ? this.currentValue.blocks : this.currentValue.fields);
     	    const empty = !(Array.isArray(list) && list.length);
-    	    const message = problem || (this._required && empty ? (this.isEmail ? 'Add at least one block to the email.' : 'Add at least one field to the form.') : '');
+    	    const message = problem || (this._required && empty ? (this.isEmail ? app.utils.t('Add at least one block to the email.') : app.utils.t('Add at least one field to the form.')) : '');
     	    this.feedbackEl.textContent = message;
     	    return !message;
 	}
@@ -1949,7 +1949,7 @@ window.app.smartform = (function() {
 	    });
 	    //a source without a use field (e.g. only an approval setting) is not shown
 	    this.order = this.order.filter((id) => this.sources[id].fields.use);
-	    const groups = [ 'This project', 'Integrations', 'Servers' ];
+	    const groups = [ app.utils.t('This project'), app.utils.t('Integrations'), app.utils.t('Servers') ];
 	    const rank = (s) => { const i = groups.indexOf(s.group); return i < 0 ? groups.length : i; };
 	    this.order.sort((a, b) => rank(this.sources[a]) - rank(this.sources[b]));
 	    this.current = this.order[0] || null;
@@ -2169,8 +2169,8 @@ window.app.smartform = (function() {
 	    //an integration: its credential (a public service has none: used while one of its tools is)
 	    if (s.fields.credential && !s.isPublic) {
 		const cf = s.fields.credential;
-		const sel = app.utils.el('select', 'form-select form-select-sm w-auto flex-shrink-0', { 'aria-label': 'Credential' });
-		[ { value: '', label: 'Not used' } ].concat(normalizeChoices(cf.choices)).forEach((c) => {
+		const sel = app.utils.el('select', 'form-select form-select-sm w-auto flex-shrink-0', { 'aria-label': app.utils.t('Credential') });
+		[ { value: '', label: app.utils.t('Not used') } ].concat(normalizeChoices(cf.choices)).forEach((c) => {
 		    const o = document.createElement('option');
 		    o.value = c.value;
 		    o.textContent = c.label;
@@ -2189,7 +2189,7 @@ window.app.smartform = (function() {
 		const f = this.serversMode;
 		const wrap = app.utils.el('label', 'd-flex align-items-center gap-2 small mb-0 flex-shrink-0');
 		wrap.title = f.helpText || '';
-		wrap.innerHTML = '<span class="text-nowrap">Ask for approval</span>';
+		wrap.innerHTML = '<span class="text-nowrap">' + app.utils.t('Ask for approval') + '</span>';
 		const sel = app.utils.el('select', 'form-select form-select-sm w-auto');
 		normalizeChoices(f.choices).forEach((c) => {
 		    const o = document.createElement('option');
@@ -2207,9 +2207,9 @@ window.app.smartform = (function() {
 	    const off = this._off(s);
 	    if (!off && items.length) {
 		const btns = app.utils.el('div', 'btn-group btn-group-sm flex-shrink-0');
-		const quick = [ [ 'All', () => items.map((i) => i.value) ], [ 'None', () => [] ] ];
+		const quick = [ [ app.utils.t('All'), () => items.map((i) => i.value) ], [ app.utils.t('None'), () => [] ] ];
 		if (s.writes.length && s.id !== 'workflows')
-		    quick.splice(0, 0, [ 'Read only', () => items.filter((i) => !i.writes).map((i) => i.value) ]);
+		    quick.splice(0, 0, [ app.utils.t('Read only'), () => items.filter((i) => !i.writes).map((i) => i.value) ]);
 		quick.forEach(([ text, pick ]) => {
 		    const b = document.createElement('button');
 		    b.type = 'button';
@@ -2230,7 +2230,7 @@ window.app.smartform = (function() {
 		q.type = 'search';
 		q.className = 'form-control form-control-sm flex-shrink-0';
 		q.style.width = '9rem';
-		q.placeholder = 'Filter';
+		q.placeholder = app.utils.t('Filter');
 		q.value = this.filter;
 		q.addEventListener('input', () => {
 		    this.filter = q.value;
@@ -2253,19 +2253,19 @@ window.app.smartform = (function() {
 		this.rowsEl.appendChild(p);
 	    };
 	    if (this._off(s))
-		return empty('Choose a credential to offer its operations.');
+		return empty(app.utils.t('Choose a credential to offer its operations.'));
 	    const items = this._items(s);
 	    if (!items.length)
-		return empty({ knowledge: 'No knowledge bases in this project.', workflows: 'No workflow of this project starts with Called by a workflow.',
-		    mcp: 'No MCP server credentials in this project.', servers: 'No qflows MCP servers enabled for this account.' }[s.id] || 'None.');
+		return empty({ knowledge: app.utils.t('No knowledge bases in this project.'), workflows: app.utils.t('No workflow of this project starts with Called by a workflow.'),
+		    mcp: app.utils.t('No MCP server credentials in this project.'), servers: app.utils.t('No qflows MCP servers enabled for this account.') }[s.id] || app.utils.t('None.'));
 	    const editable = this.isEditable();
 	    const hasAsk = this._hasAsk(s);
 	    const used = this._used(s);
 	    const asking = this._asking(s);
 	    const q = this.filter.trim().toLowerCase();
 	    const table = app.utils.el('table', 'table table-sm table-hover align-middle small mb-0');
-	    table.innerHTML = '<thead class="sticky-top"><tr><th class="ps-3" style="width:3.5rem">Use</th>' + (hasAsk ? '<th style="width:3.5rem" title="Ask a person for approval before it runs">Ask</th>' : '')
-		+ '<th>' + (s.fields.credential ? 'Operation' : (s.id === 'workflows' ? 'Workflow' : (s.id === 'project' ? 'Tool' : 'Name'))) + '</th><th style="width:6rem"></th></tr></thead><tbody></tbody>';
+	    table.innerHTML = '<thead class="sticky-top"><tr><th class="ps-3" style="width:3.5rem">' + app.utils.t('Use') + '</th>' + (hasAsk ? '<th style="width:3.5rem" title="' + app.utils.t('Ask a person for approval before it runs') + '">' + app.utils.t('Ask') + '</th>' : '')
+		+ '<th>' + (s.fields.credential ? app.utils.t('Operation') : (s.id === 'workflows' ? app.utils.t('Workflow') : (s.id === 'project' ? app.utils.t('Tool') : app.utils.t('Name')))) + '</th><th style="width:6rem"></th></tr></thead><tbody></tbody>';
 	    const body = table.querySelector('tbody');
 	    items.filter((i) => !q || i.label.toLowerCase().includes(q) || i.value.toLowerCase().includes(q)).forEach((i) => {
 		const tr = document.createElement('tr');
@@ -2282,7 +2282,7 @@ window.app.smartform = (function() {
 		    td.appendChild(input);
 		    return td;
 		};
-		const useTd = box(isUsed, !editable, 'Use', (on) => {
+		const useTd = box(isUsed, !editable, app.utils.t('Use'), (on) => {
 		    this._writeUsed(s, on ? used.concat([ i.value ]) : used.filter((v) => v !== i.value));
 		    this._renderList();
 		    this._renderRows(s);
@@ -2290,7 +2290,7 @@ window.app.smartform = (function() {
 		useTd.className = 'ps-3';
 		tr.appendChild(useTd);
 		if (hasAsk)
-		    tr.appendChild(box(isUsed && asking.includes(i.value), !editable || !isUsed, 'Ask for approval', (on) => {
+		    tr.appendChild(box(isUsed && asking.includes(i.value), !editable || !isUsed, app.utils.t('Ask for approval'), (on) => {
 			this._writeAsking(s, on ? asking.concat([ i.value ]) : asking.filter((v) => v !== i.value));
 			this._renderRows(s);
 		    }));
@@ -2298,7 +2298,7 @@ window.app.smartform = (function() {
 		name.textContent = i.label;
 		const kind = document.createElement('td');
 		if (s.fields.credential || s.id === 'project')
-		    kind.innerHTML = i.writes ? '<span class="badge bg-warning-subtle border border-warning-subtle text-warning-emphasis">changes</span>' : '<span class="badge text-bg-light border text-body-secondary">reads</span>';
+		    kind.innerHTML = i.writes ? '<span class="badge bg-warning-subtle border border-warning-subtle text-warning-emphasis">' + app.utils.t('changes') + '</span>' : '<span class="badge text-bg-light border text-body-secondary">' + app.utils.t('reads') + '</span>';
 		tr.append(name, kind);
 		body.appendChild(tr);
 	    });

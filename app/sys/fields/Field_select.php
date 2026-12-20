@@ -97,6 +97,18 @@ class Field_select extends Field {
 	return $choices;
     }
 
+    //CLD: 2026-12-20T20:00:00+02:00: the choices as shown, their labels in the language in use (\V::t): not those of a field with translate false, nor those
+    //whose value is an id (database objects: credentials, workflows, tables) nor a plain list's (its labels are its values: GET, json, ...)
+    public function choiceLabels() {
+	$choices = $this->choicesToArray();
+	if ($this->{'translate'} === false)
+	    return $choices;
+	foreach($choices as $value => &$label)
+	    if (is_string($label) && $label !== (string)$value && !preg_match('/^[0-9a-f]{24}$/', (string)$value))
+		$label = \V::t($label);
+	return $choices;
+    }
+
     public function getSchema() {
 	$schema = parent::getSchema();
 
@@ -121,11 +133,11 @@ class Field_select extends Field {
 
 	$fieldId = ($options['id'] ?? "field-{$this->key}-" . uniqid());
 	$inputOptions['id'] = $fieldId;
-	$inputOptions['placeholder'] = 'Search...';
+	$inputOptions['placeholder'] = \V::t('Search...');
 	$inputOptions['multiple'] = !empty($this->multiple) ? 'multiple' : null;
 
 	//choices
-	$choices = $this->choicesToArray();
+	$choices = $this->choiceLabels();
 
 	\V::app()->cs->addPageScript("new app.SelectPlus('#{$fieldId}');");
 
@@ -153,7 +165,7 @@ class Field_select extends Field {
 	if (empty($value))
 	    return '';
 
-	$choices = $this->choicesToArray();
+	$choices = $this->choiceLabels();
 
 	//escaped (display() is HTML, as Field_text's)
 	if (!$this->multiple)

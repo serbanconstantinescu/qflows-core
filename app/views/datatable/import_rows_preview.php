@@ -12,7 +12,7 @@ if (count($sheets) > 1) {
     $options = '';
     foreach($sheets as $s)
 	$options .= \util\VString::insert($optionTpl, [ 'value' => \V::app()->html->escape($s), 'selected' => $s === $sheet ? ' selected' : '', 'label' => \V::app()->html->escape($s) ]);
-    $sheetSelect = \util\VString::insert('<div class="col-md-4"><label class="form-label">Sheet</label><select name="sheet" class="form-select form-select-sm" onchange="{:refresh}">{:options}</select></div>', [
+    $sheetSelect = \util\VString::insert('<div class="col-md-4"><label class="form-label">' . \V::t('Sheet') . '</label><select name="sheet" class="form-select form-select-sm" onchange="{:refresh}">{:options}</select></div>', [
 	'refresh' => $refresh,
 	'options' => $options,
     ]);
@@ -32,7 +32,7 @@ $pairTpl = '
     </tr>';
 $pairRows = '';
 foreach($names as $c => $name) {
-    $options = \util\VString::insert($optionTpl, [ 'value' => '', 'selected' => $map[$c] === '' ? ' selected' : '', 'label' => '&mdash; skip &mdash;' ]);
+    $options = \util\VString::insert($optionTpl, [ 'value' => '', 'selected' => $map[$c] === '' ? ' selected' : '', 'label' => \V::t('&mdash; skip &mdash;') ]);
     foreach($columns as $key => $f)
 	$options .= \util\VString::insert($optionTpl, [ 'value' => \V::app()->html->escape($key), 'selected' => $map[$c] === $key ? ' selected' : '', 'label' => \V::app()->html->escape($columnLabel($key)) ]);
     $samples = [];
@@ -41,7 +41,7 @@ foreach($names as $c => $name) {
 	    $samples[] = mb_substr(\util\TableImport::text($row[$c]), 0, 40);
     }
     $pairRows .= \util\VString::insert($pairTpl, [
-	'name' => \V::app()->html->escape($name !== '' ? $name : 'Column ' . ($c + 1)),
+	'name' => \V::app()->html->escape($name !== '' ? $name : \V::t('Column {:n}', [ 'n' => $c + 1 ])),
 	'samples' => \V::app()->html->escape(implode(', ', $samples)),
 	'c' => $c,
 	'options' => $options,
@@ -67,25 +67,25 @@ $contentTpl = '
 	<div class="col-md-4">
 	    <div class="form-check form-switch mb-1">
 		<input class="form-check-input" type="checkbox" role="switch" id="{:formId}-header" name="header" value="1"{:headerChecked} onchange="{:refresh}">
-		<label class="form-check-label" for="{:formId}-header">First row is a header</label>
+		<label class="form-check-label" for="{:formId}-header">' . \V::t('First row is a header') . '</label>
 	    </div>
 	</div>
     </div>
     <div class="table-responsive mb-3">
 	<table class="table table-sm align-middle mb-0">
-	    <thead><tr><th>Column found</th><th>Values</th><th style="width: 18rem">Fills the table column</th></tr></thead>
+	    <thead><tr><th>' . \V::t('Column found') . '</th><th>' . \V::t('Values') . '</th><th style="width: 18rem">' . \V::t('Fills the table column') . '</th></tr></thead>
 	    <tbody>{:pairRows}</tbody>
 	</table>
     </div>
     <div class="form-check mb-1">
 	<input class="form-check-input" type="radio" name="mode" value="add" id="{:formId}-add"{:addChecked}>
-	<label class="form-check-label" for="{:formId}-add">Add all as new rows</label>
+	<label class="form-check-label" for="{:formId}-add">' . \V::t('Add all as new rows') . '</label>
     </div>
     <div class="form-check d-flex flex-wrap align-items-center gap-2">
 	<input class="form-check-input" type="radio" name="mode" value="update" id="{:formId}-update"{:updateChecked}>
-	<label class="form-check-label" for="{:formId}-update">Update the row with the same value in</label>
-	<select name="match" class="form-select form-select-sm w-auto" aria-label="The column rows are matched by" onchange="document.getElementById(\'{:formId}-update\').checked = true">{:matchOptions}</select>
-	<span class="small">and add the others</span>
+	<label class="form-check-label" for="{:formId}-update">' . \V::t('Update the row with the same value in') . '</label>
+	<select name="match" class="form-select form-select-sm w-auto" aria-label="' . \V::app()->html->escape(\V::t('The column rows are matched by')) . '" onchange="document.getElementById(\'{:formId}-update\').checked = true">{:matchOptions}</select>
+	<span class="small">' . \V::t('and add the others') . '</span>
     </div>
     <div class="form-text">Values a column cannot read are left empty; in an update they leave the row&#039;s value as it is. Rows the column rules refuse are skipped. Object columns cannot be filled from a file.</div>
 </form>
@@ -97,8 +97,8 @@ $content = \util\VString::insert($contentTpl, [
     'headerWas' => $header ? '1' : '0',
     'sheet' => \V::app()->html->escape($sheet),
     'errors' => $errors ? \util\VString::insert('<div class="alert alert-danger py-2">{:list}</div>', [ 'list' => implode('<br>', \V::app()->html->escape($errors)) ]) : '',
-    'file' => \V::app()->html->escape(!empty($meta['pasted']) ? 'The pasted rows' : $meta['name']),
-    'rows' => \util\Format::plural(count($dataRows), 'row'),
+    'file' => \V::app()->html->escape(!empty($meta['pasted']) ? \V::t('The pasted rows') : $meta['name']),
+    'rows' => \V::tn('{:n} row', '{:n} rows', count($dataRows), [ 'n' => \util\Format::number(count($dataRows)) ]),
     'sheetSelect' => $sheetSelect,
     'headerChecked' => $header ? ' checked' : '',
     'refresh' => $refresh,

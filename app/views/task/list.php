@@ -1,5 +1,5 @@
 <?php
-$this->pageTitle = 'My tasks';
+$this->pageTitle = \V::t('My tasks');
 //CLD: 2026-11-28T10:00:00Z: loaded again when a task is created, completed, expires or is cancelled (app.live: tasks::changed); the page's element stays (its handler with it)
 \V::app()->cs->addPageScript(<<<'JS'
 (() => {
@@ -20,15 +20,15 @@ JS);
 $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
     'expand' => (new \sys\html\BtnExpandSidebar())->render(),
     'crumbs' => (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'My tasks' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('My tasks') ],
     ]]))->render(),
 ]);
 //the header (Expand sidebar while it is collapsed, the breadcrumbs) stays outside the part loaded again
 echo $header;
-echo "<div class='main-body p-4' id='task-list-page'><h5 class='mb-3'>My tasks</h5>";
+echo \util\VString::insert("<div class='main-body p-4' id='task-list-page'><h5 class='mb-3'>{:title}</h5>", [ 'title' => \V::t('My tasks') ]);
 if (!$tasks) {
-    echo "<div class='text-muted'>No open tasks for you.</div></div>";
+    echo \util\VString::insert("<div class='text-muted'>{:text}</div></div>", [ 'text' => \V::t('No open tasks for you.') ]);
     return;
 }
 $rowTpl = '
@@ -46,7 +46,7 @@ foreach($tasks as $t) {
 	'id' => \V::app()->html->escape((string)$t->_id),
 	'title' => \V::app()->html->escape((string)$t->title),
 	'where' => \V::app()->html->escape(trim(($projects[(string)$t->project] ?? '') . ' / ' . ($names[(string)$t->wf] ?? ''), ' /')),
-	'due' => $due !== '' ? \util\VString::insert('<span class="badge text-bg-warning">due {:v}</span>', [ 'v' => \V::app()->html->escape($due) ]) : '',
+	'due' => $due !== '' ? '<span class="badge text-bg-warning">' . \V::t('due {:date}', [ 'date' => \V::app()->html->escape($due) ]) . '</span>' : '',
 	'created' => $created !== '' ? \util\VString::insert('<span class="text-muted small">{:v}</span>', [ 'v' => \V::app()->html->escape($created) ]) : '',
     ]);
 }

@@ -41,12 +41,12 @@ window.app.Workflow = (function() {
 
     //the badges of the steps in the execution shown (setRun), by status (WorkflowController::runStatus); not reached: none
     const RUN_STATUS = {
-	done: { icon: 'bi-check-lg', title: 'Done' },
-	current: { icon: 'bi-play-fill', title: 'Running' },
-	sleep: { icon: 'bi-pause-fill', title: 'Waiting (until its time comes)' },
-	wait: { icon: 'bi-hourglass-split', title: 'Waiting for its other inputs' },
-	fail: { icon: 'bi-x-lg', title: 'Failed' },
-	stopped: { icon: 'bi-stop-fill', title: 'Stopped (the execution was killed here)' },
+	done: { icon: 'bi-check-lg', title: app.utils.t('Done') },
+	current: { icon: 'bi-play-fill', title: app.utils.t('Running') },
+	sleep: { icon: 'bi-pause-fill', title: app.utils.t('Waiting (until its time comes)') },
+	wait: { icon: 'bi-hourglass-split', title: app.utils.t('Waiting for its other inputs') },
+	fail: { icon: 'bi-x-lg', title: app.utils.t('Failed') },
+	stopped: { icon: 'bi-stop-fill', title: app.utils.t('Stopped (the execution was killed here)') },
     };
 
     class Geometry {
@@ -147,7 +147,7 @@ window.app.Workflow = (function() {
 
 	renderNote(def) {
     	    const hasText = this.config.text && this.config.text.trim().length > 0;
-    	    const bodyText = hasText ? app.utils.escapeHtml(this.config.text) : 'Click to add a description…';
+    	    const bodyText = hasText ? app.utils.escapeHtml(this.config.text) : app.utils.t('Click to add a description…');
     	    return `
     	    <div class="node-box note-box" style="width:${this.geometry.w}px;height:${this.geometry.h}px;">
 		<i class="bi ${def.icon} note-icon"></i>
@@ -191,7 +191,7 @@ window.app.Workflow = (function() {
     		default:
     		    const title = window.app.utils.escapeHtml(this.title);
     		    const variable = d.variableOf(this);
-    		    const varHtml = variable ? `<span class="node-var" title="Sets the variable ${window.app.utils.escapeHtml(variable)}"><i class="bi bi-box-arrow-right"></i><span>${window.app.utils.escapeHtml(variable)}</span></span>` : '';
+    		    const varHtml = variable ? `<span class="node-var" title="${app.utils.t('Sets the variable {:name}', { name: window.app.utils.escapeHtml(variable) })}"><i class="bi bi-box-arrow-right"></i><span>${window.app.utils.escapeHtml(variable)}</span></span>` : '';
     		    //the step's label (its kind, e.g. Download File) in the body, above the variable
     		    const label = window.app.utils.escapeHtml(def.label || def.name || '');
     		    const labelHtml = label ? `<span class="node-label" title="${label}">${label}</span>` : '';
@@ -229,7 +229,7 @@ window.app.Workflow = (function() {
 	    //marker if any: the daemon starts them on their schedule (util\Scheduler)
 	    if (def.scheduled) {
 		const marker = app.utils.el('i', 'bi bi-alarm text-muted');
-		marker.title = 'Runs on its schedule while the workflow is published';
+		marker.title = app.utils.t('Runs on its schedule while the workflow is published');
 		Object.assign(marker.style, {
 		    position: 'absolute',
 		    right: issue ? '26px' : '8px',
@@ -248,7 +248,7 @@ window.app.Workflow = (function() {
 		el.classList.add('run-' + run.status);
 		const badge = app.utils.el('span', 'run-badge run-badge-' + run.status);
 		badge.innerHTML = `<i class="bi ${runDef.icon}"></i>`;
-		badge.title = runDef.title + (run.runs > 1 ? ` (${run.runs} runs)` : '');
+		badge.title = runDef.title + (run.runs > 1 ? ' (' + app.utils.tn('{:n} run', '{:n} runs', run.runs) + ')' : '');
 		(el.querySelector('.node-box') || el).appendChild(badge);
 	    }
 
@@ -257,8 +257,8 @@ window.app.Workflow = (function() {
     		//type="button": the canvas is inside a <form>, so a plain button also submitted it (app.pjax then posted the page and closed the dialogs)
     		toolbar.innerHTML = `
         	<div class="btn-group btn-group-sm shadow-sm bg-white border rounded-2">
-        	    <button type="button" class="btn btn-light tool-edit" title="Edit step"><i class="bi bi-pencil"></i></button>
-        	    <button type="button" class="btn btn-light text-danger tool-delete" title="Delete step"><i class="bi bi-trash"></i></button>
+        	    <button type="button" class="btn btn-light tool-edit" title="${app.utils.t('Edit step')}"><i class="bi bi-pencil"></i></button>
+        	    <button type="button" class="btn btn-light text-danger tool-delete" title="${app.utils.t('Delete step')}"><i class="bi bi-trash"></i></button>
         	</div>
     		`;
     		//opens the step's editor (a dialog)
@@ -399,7 +399,7 @@ window.app.Workflow = (function() {
     	    svg += `<path class="edge-path ${sel}${runCls}" data-edge="${this.wfid}" d="${d}" marker-end="url(#${run === 'passed' ? 'arrowhead-passed' : 'arrowhead'})"></path>`;
 	    if (run === 'passed' && !(isSelected && !this.d.options.readonly)) {
 		const mid = bezierPoint(p1.x,p1.y,p2.x,p2.y,0.5);
-		svg += `<g class="edge-run-tick" transform="translate(${mid.x},${mid.y})"><title>Passed</title><circle r="7"></circle><path d="M-3.2,0.2 L-0.9,2.5 L3.4,-2.3"></path></g>`;
+		svg += `<g class="edge-run-tick" transform="translate(${mid.x},${mid.y})"><title>${app.utils.t('Passed')}</title><circle r="7"></circle><path d="M-3.2,0.2 L-0.9,2.5 L3.4,-2.3"></path></g>`;
 	    }
 
     	    if(isSelected && !this.d.options.readonly) {
@@ -435,15 +435,15 @@ window.app.Workflow = (function() {
 	<div class="picker card bg-white p-2 position-fixed active-picker" style="z-index:20">
 	    <!-- the "Advanced" switch: the advanced steps listed or not (wired by showPicker) -->
 	    <div class="d-flex align-items-center justify-content-between gap-3 mb-2">
-		<h6 class="mb-0">Add node</h6>
-		<div class="form-check form-switch small mb-0" title="List the advanced (technical) steps too; the search finds them always">
+		<h6 class="mb-0">${app.utils.t('Add a step')}</h6>
+		<div class="form-check form-switch small mb-0" title="${app.utils.t('List the advanced (technical) steps too; the search finds them always')}">
 		    <input class="form-check-input picker-advanced-switch" type="checkbox" role="switch" id="picker-advanced-switch">
-		    <label class="form-check-label text-muted" for="picker-advanced-switch">Advanced</label>
+		    <label class="form-check-label text-muted" for="picker-advanced-switch">${app.utils.t('Advanced')}</label>
 		</div>
 	    </div>
-	    <input type="text" class="form-control form-control-sm picker-search" placeholder="Search..." autocomplete="off">
+	    <input type="text" class="form-control form-control-sm picker-search" placeholder="${app.utils.t('Search…')}" autocomplete="off">
 	    <div class="nodes-container mt-2" style="overflow-y: scroll; max-height: 50vh;"></div>
-	    <div class="picker-empty small text-muted px-1 d-none">No matching step</div>
+	    <div class="picker-empty small text-muted px-1 d-none">${app.utils.t('No matching step')}</div>
 	</div>
 	`);
     }
@@ -1379,7 +1379,7 @@ window.app.Workflow = (function() {
 	    Object.keys(nodes).forEach((id) => {
 		let d = this.nodeDefs[nodes[id].fqname];
 		if (!d) {
-		    add('error', id, 'Unknown step type');
+		    add('error', id, app.utils.t('Unknown step type'));
 		    return;
 		}
 		//the step's own outputs when they follow its config (as Workflow::validateFlow)
@@ -1399,8 +1399,8 @@ window.app.Workflow = (function() {
 	    //exactly one trigger
 	    const triggers = Object.keys(def).filter((id) => def[id].type === 'trigger');
 	    if (!triggers.length)
-		add('error', null, 'The workflow has no trigger');
-	    triggers.slice(1).forEach((id) => add('error', id, 'Only one trigger is allowed'));
+		add('error', null, app.utils.t('The workflow has no trigger'));
+	    triggers.slice(1).forEach((id) => add('error', id, app.utils.t('Only one trigger is allowed')));
 	    //a loop cannot be inside another loop (keep in sync with Workflow::validateFlow)
 	    Object.keys(def).filter((id) => def[id].isContainer && levelOf(id) !== null).forEach((id) => add('error', id, 'A loop cannot be inside another loop'));
 	    //a trigger cannot be inside a loop (keep in sync with Workflow::validateFlow)
@@ -1420,16 +1420,16 @@ window.app.Workflow = (function() {
 		    return;
 		}
 		if (fd.isNote || td.isNote) {
-		    add('error', fd.isNote ? from : to, 'Notes cannot be connected');
+		    add('error', fd.isNote ? from : to, app.utils.t('Notes cannot be connected'));
 		    return;
 		}
 		if (td.inputs == 0) {
-		    add('error', to, 'This step cannot have incoming connections');
+		    add('error', to, app.utils.t('This step cannot have incoming connections'));
 		    return;
 		}
 		//connections stay on their level (a loop's own input / output belong to the level around it)
 		if (levelOf(from) !== levelOf(to)) {
-		    add('error', from, "A connection cannot cross a loop's border");
+		    add('error', from, app.utils.t('A connection cannot cross a loop\'s border'));
 		    return;
 		}
 		const fromPort = Number(e.fromPort), toPort = Number(e.toPort);
@@ -1443,13 +1443,13 @@ window.app.Workflow = (function() {
 		}
 		const key = from + '|' + fromPort + '|' + to + '|' + toPort;
 		if (seen[key]) {
-		    add('error', from, 'Duplicate connection');
+		    add('error', from, app.utils.t('Duplicate connection'));
 		    return;
 		}
 		seen[key] = true;
 
 		if (from === to)
-		    add('warning', from, 'This step is connected to itself');
+		    add('warning', from, app.utils.t('This step is connected to itself'));
 
 		(adjacent[from] = adjacent[from] || []).push(to);
 		(inputsUsed[to] = inputsUsed[to] || {})[toPort] = true;
@@ -1493,7 +1493,7 @@ window.app.Workflow = (function() {
 		}
 		unreached.forEach((id) => {
 		    if (starts.includes(id) || !fromStarts[id])
-			add('error', id, 'Not connected to the trigger');
+			add('error', id, app.utils.t('Not connected to the trigger'));
 		});
 	    }
 
@@ -1502,16 +1502,16 @@ window.app.Workflow = (function() {
 	    Object.keys(def).filter((id) => def[id].isContainer).forEach((loopId) => {
 		const inner = Object.keys(def).filter((id) => !def[id].isNote && def[id].type !== 'trigger' && levelOf(id) === loopId);
 		if (!inner.length) {
-		    add('warning', loopId, 'The loop is empty');
+		    add('warning', loopId, app.utils.t('The loop is empty'));
 		    return;
 		}
 		const starts = inner.filter((id) => !hasIncoming[id]);
 		if (!starts.length) {
-		    add('error', loopId, 'The loop has no starting step: every step inside has an incoming connection');
+		    add('error', loopId, app.utils.t('The loop has no starting step: every step inside has an incoming connection'));
 		    return;
 		}
 		if (starts.length > 1) {
-		    starts.forEach((id) => add('error', id, 'Only one step inside a loop may have no incoming connection: each pass starts there'));
+		    starts.forEach((id) => add('error', id, app.utils.t('Only one step inside a loop may have no incoming connection: each pass starts there')));
 		    return;
 		}
 		const reached = { [starts[0]]: true };
@@ -1525,7 +1525,7 @@ window.app.Workflow = (function() {
 			}
 		    });
 		}
-		inner.filter((id) => !reached[id]).forEach((id) => add('error', id, "Not connected to the loop's starting step"));
+		inner.filter((id) => !reached[id]).forEach((id) => add('error', id, app.utils.t('Not connected to the loop\'s starting step')));
 	    });
 
 	    //several outputs (If): every output should lead somewhere; several inputs (Merge): every input should be fed
@@ -1536,13 +1536,13 @@ window.app.Workflow = (function() {
 		if (d.outputs > 1) {
 		    for (let p = 0; p < d.outputs; p++) {
 			if (!(outputsUsed[id] || {})[p])
-			    add('warning', id, 'Output `' + ((d.outLabels || [])[p] ?? (p + 1)) + '` is not connected');
+			    add('warning', id, app.utils.t('Output `{:output}` is not connected', { output: (d.outLabels || [])[p] ?? (p + 1) }));
 		    }
 		}
 		if (d.inputs > 1) {
 		    const used = Object.keys(inputsUsed[id] || {}).length;
 		    if (used < d.inputs)
-			add('warning', id, 'Only ' + used + ' of ' + d.inputs + ' inputs are connected');
+			add('warning', id, app.utils.t('Only {:used} of {:n} inputs are connected', { used, n: d.inputs }));
 		}
 	    });
 
@@ -1687,7 +1687,7 @@ window.app.Workflow = (function() {
 		return;
 	    //CLD: 2026-12-13T12:00:00+02:00: a step type the server does not have (addMissingDefs): no settings to show
 	    if (this.nodeDefs[node.fqname].missing) {
-		app.utils.toast({ type: 'warning', title: 'Step', body: 'Step type ' + node.fqname + ' is not on this server: its plugin is off or not installed', delay: 5000 });
+		app.utils.toast({ type: 'warning', title: app.utils.t('Step'), body: app.utils.t('Step type {:type} is not on this server: its plugin is off or not installed', { type: app.utils.escapeHtml(node.fqname) }), delay: 5000 });
 		return;
 	    }
 	    if (this.editor)
@@ -1702,7 +1702,7 @@ window.app.Workflow = (function() {
 		    if (this.editorAsked === asked && app.Workflow.current === this && this.workflow.includes(node))
 			this.showEditor(node, (resp && resp.configSchema) || []);
 		})
-		.fail((xhr) => app.utils.toast({ type: 'error', title: 'Step', body: 'The settings of this step could not be loaded (' + (xhr.status || 'no connection') + ')', delay: 5000 }))
+		.fail((xhr) => app.utils.toast({ type: 'error', title: app.utils.t('Step'), body: app.utils.t('The settings of this step could not be loaded ({:status})', { status: xhr.status || app.utils.t('no connection') }), delay: 5000 }))
 		.always(() => {
 		    if (this.editorAsked === asked)
 			document.body.style.cursor = '';
@@ -1727,8 +1727,8 @@ window.app.Workflow = (function() {
 	    const toolFields = own.filter((f) => f.tools);
 	    if (toolFields.length) {
 		const at = own.indexOf(toolFields[0]);
-		own.splice(at, 0, { type: 'tools', label: 'Tools', owns: toolFields, newRow: true,
-		    helpText: 'What the model may use; Ask: a person approves each call first (Approvals… says who)' });
+		own.splice(at, 0, { type: 'tools', label: app.utils.t('Tools'), owns: toolFields, newRow: true,
+		    helpText: app.utils.t('What the model may use; Ask: a person approves each call first (Approvals… says who)') });
 		toolFields.forEach((f) => own.splice(own.indexOf(f), 1));
 	    }
 	    const take = (test) => {
@@ -1746,7 +1746,7 @@ window.app.Workflow = (function() {
 	    //variable (On error was there)
 	    const fields = [];
 	    if (!def.isNote)
-		fields.push({ type: 'text', key: '__title', label: 'Step name', required: true, width: 12 - (output ? 3 : 0) });
+		fields.push({ type: 'text', key: '__title', label: app.utils.t('Step name'), required: true, width: 12 - (output ? 3 : 0) });
 	    if (output)
 		fields.push(Object.assign(output, { width: 3 }));
 	    if (credential)
@@ -1763,7 +1763,7 @@ window.app.Workflow = (function() {
 	    const last = [ onError, ...own.filter((f) => f.limit), timeout ].filter((f) => f).map((f) => Object.assign(f, { width: 3 }));
 	    last.forEach((f, i) => advanced.push(Object.assign(f, { newRow: i === 0 })));
 	    if (advanced.length)
-		fields.push({ type: 'section', label: 'Advanced…', collapsed: true, openIfChanged: true, fields: advanced });
+		fields.push({ type: 'section', label: app.utils.t('Advanced…'), collapsed: true, openIfChanged: true, fields: advanced });
 	    if (readonly)
 		//the named sections' fields
 		advanced.concat(fields, ...Object.values(sections)).forEach(f => f.editable = false);
@@ -1783,15 +1783,15 @@ window.app.Workflow = (function() {
 		    <div class="modal-content">
 			<div class="modal-header">
 			    <span class="badge d-inline-flex align-items-center gap-1 me-2" data-wf-type="${def.type}" data-wf-step="${def.type}::${def.name}" style="background:var(--type-color)"><i class="bi ${def.icon}"></i>${app.utils.escapeHtml(def.label)}</span>
-			    <h5 class="modal-title text-truncate">${app.utils.escapeHtml(def.isNote ? 'Note' : (node.title || def.label))}</h5>
-			    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+			    <h5 class="modal-title text-truncate">${app.utils.escapeHtml(def.isNote ? app.utils.t('Note') : (node.title || def.label))}</h5>
+			    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${app.utils.t('Close')}"></button>
 			</div>
 			<div class="modal-body"><div class="wf-editor-form"></div></div>
 			<div class="modal-footer">
-			    ${readonly ? `<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>` : `
-			    <button type="button" class="btn btn-outline-danger me-auto btn-editor-delete"><i class="bi bi-trash me-1"></i>Delete ${def.isNote ? 'note' : 'step'}</button>
-			    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-			    <button type="button" class="btn btn-primary btn-editor-ok"><i class="bi bi-check me-1"></i>OK</button>`}
+			    ${readonly ? `<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">${app.utils.t('Close')}</button>` : `
+			    <button type="button" class="btn btn-outline-danger me-auto btn-editor-delete"><i class="bi bi-trash me-1"></i>${def.isNote ? app.utils.t('Delete note') : app.utils.t('Delete step')}</button>
+			    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">${app.utils.t('Cancel')}</button>
+			    <button type="button" class="btn btn-primary btn-editor-ok"><i class="bi bi-check me-1"></i>${app.utils.t('OK')}</button>`}
 			</div>
 		    </div>
 		</div>`;
@@ -1931,7 +1931,8 @@ window.app.Workflow = (function() {
 		groups[key].items.forEach((fqname) => {
 		    const def = nodeDefs[fqname];
 		    const advanced = def.audience === 'advanced';
-		    const search = [ def.name, def.label, def.type, def.categoryLabel || '', advanced ? 'advanced' : '', fqname ].join(' ').toLowerCase();
+		    //CLD: 2026-12-20T20:00:00+02:00: the English name too (labelEn: the label translated, WfNode::designerDefs)
+		    const search = [ def.name, def.label, def.labelEn || '', def.type, def.categoryLabel || '', advanced ? 'advanced' : '', fqname ].join(' ').toLowerCase();
 		    //the step's label; the name when it has no label
 		    const item = $('<li>', { class: 'list-group-item list-group-item-action picker-item d-flex align-items-center gap-2' + (advanced ? ' picker-advanced' : ''), 'data-fqname': fqname, 'data-search': search, draggable: true })
 			.html(`<span class="d-inline-flex align-items-center justify-content-center rounded-2 text-white" data-wf-type="${def.type}" data-wf-step="${def.type}::${def.name}" style="width:20px;height:20px;background:var(--type-color);font-size:11px;"><i class="bi ${def.icon}"></i></span>`)
@@ -2188,7 +2189,7 @@ window.app.Workflow = (function() {
 		    <button type="button" class="btn btn-outline-success btn-lg rounded-circle mb-2" style="width: 64px; height: 64px">
 			<i class="bi bi-plus-lg"></i>
 		    </button>
-		    <div class="text-muted small">Add the first step: a trigger starts the workflow</div>
+		    <div class="text-muted small">${app.utils.t('Add the first step: a trigger starts the workflow')}</div>
 		</div>
 	    `);
 	    empty.find('button').on('click', (e) => {

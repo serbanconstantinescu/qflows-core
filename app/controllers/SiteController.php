@@ -338,7 +338,7 @@ class SiteController extends \sys\BaseController {
 	    \V::app()->response->redirect(\V::app()->user->getLoginUrl());
 
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 
 	//audit log (before: the user is still known)
 	\models\AuditLog::record('logout', \V::app()->om->findById('User', \V::app()->user->_id));
@@ -372,7 +372,7 @@ class SiteController extends \sys\BaseController {
 	$account = \V::app()->config('rt.account');
 	$project = $om->findOne('Project', [ '_id' => $user->crtProject, 'aid' => $account->_id ?? null ]);
 	if (!$project || !$user->can('Project::read', [ 'object' => $project ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$period = isset(self::OVERVIEW_PERIODS[$req->query['period'] ?? '']) ? (string)$req->query['period'] : '7d';
 	[ $length, $step ] = self::OVERVIEW_PERIODS[$period];
@@ -577,10 +577,10 @@ class SiteController extends \sys\BaseController {
 	$oid = $this->getOidOrError();
 	$project = \V::app()->om->findOne('Project', [ '_id' => $oid ]);
 	if (empty($project))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	if (!\V::app()->user->can('Project::read', [ 'object' => $project ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	\V::app()->user->crtProject = $project->_id;
 	//the next session starts on this project (Boot)
@@ -593,9 +593,9 @@ class SiteController extends \sys\BaseController {
     //hide_advanced_steps 0 / 1 by the designer's step picker); a key it does not have, or a value its field refuses: 400, with the errors
     public function prefs($req, $resp) {
 	if (\V::app()->user->isGuest)
-	    \V::app()->error(401, 'Unauthorized');
+	    \V::app()->error(401, \V::t('Unauthorized'));
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 
 	$errors = \V::app()->var('rt.user')->rememberPrefs(is_array($req->data) ? $req->data : []);
 	if ($errors)

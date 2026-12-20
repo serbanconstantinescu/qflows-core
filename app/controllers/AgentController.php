@@ -45,7 +45,7 @@ class AgentController extends \sys\SignedInController {
 	$agent = $this->agent($req->query['id'] ?? '');
 	$live = $agent ? NodeTriggerChat::live($agent) : null;
 	if (!$live)
-	    \V::app()->error(404, 'This agent does not exist, is not published, or is not for you.');
+	    \V::app()->error(404, \V::t('This agent does not exist, is not published, or is not for you.'));
 	[ $wf, , $node ] = $live;
 	$conversations = \V::app()->om->find('AgentConversation', [ 'aid' => $wf->aid, 'wf' => $wf->_id, 'user' => (string)\V::app()->user->_id ],
 	    [ 'arrays' => true, 'sort' => [ 'last_at' => -1 ], 'limit' => AgentConversation::LIST_LIMIT ]);
@@ -60,33 +60,33 @@ class AgentController extends \sys\SignedInController {
 
     public function send($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$body = is_array($req->data) ? $req->data : [];
 	$agent = $this->agent($body['agent'] ?? '');
 	$live = $agent ? NodeTriggerChat::live($agent) : null;
 	if (!$live)
-	    $resp->sendJSON([ 'ok' => false, 'error' => 'This agent is not available.' ], true, 404);
+	    $resp->sendJSON([ 'ok' => false, 'error' => \V::t('This agent is not available.') ], true, 404);
 	[ $wf, $copy, $node ] = $live;
 	$text = trim((string)($body['message'] ?? ''));
 	if ($text === '' || mb_strlen($text) > AgentConversation::MAX_MESSAGE)
 	    $resp->sendJSON([ 'ok' => false, 'error' => $text === '' ? 'Write a message first.' : 'The message is too long (at most ' . AgentConversation::MAX_MESSAGE . ' characters).' ], true, 422);
 	$key = 'chat_user:' . (string)\V::app()->user->_id;
 	if (\models\user\LoginThrottle::lockedFor($key) > 0)
-	    $resp->sendJSON([ 'ok' => false, 'error' => 'Too many messages: try again in a few minutes.' ], true, 429);
+	    $resp->sendJSON([ 'ok' => false, 'error' => \V::t('Too many messages: try again in a few minutes.') ], true, 429);
 	$user = \V::app()->user;
 	$conv = null;
 	if (!empty($body['conversation'])) {
 	    $conv = AgentConversation::read((string)$body['conversation'], $wf->aid);
 	    //user ?? '': a conversation of another channel has none
 	    if (!$conv || (string)$conv['wf'] !== (string)$wf->_id || (string)($conv['user'] ?? '') !== (string)$user->_id)
-		$resp->sendJSON([ 'ok' => false, 'error' => 'This conversation is not yours.' ], true, 404);
+		$resp->sendJSON([ 'ok' => false, 'error' => \V::t('This conversation is not yours.') ], true, 404);
 	}
 	//a new conversation made here, through save() (the defaults and last_at: AgentConversation)
 	if (!$conv) {
 	    $new = \V::app()->om->create('AgentConversation', [ 'aid' => $wf->aid, 'project' => $wf->project, 'wf' => $wf->_id, 'node' => (string)$node['wfid'], 'channel' => 'app',
 		'user' => (string)$user->_id, 'user_name' => (string)$user->name, 'user_email' => (string)$user->email, 'who' => 'u:' . (string)$user->_id ]);
 	    if (!$new->save())
-		$resp->sendJSON([ 'ok' => false, 'error' => 'The conversation could not be started.' ], true, 500);
+		$resp->sendJSON([ 'ok' => false, 'error' => \V::t('The conversation could not be started.') ], true, 500);
 	    $conv = $new->data();
 	}
 	$after = (int)$conv['seq'];
@@ -97,7 +97,7 @@ class AgentController extends \sys\SignedInController {
 	    $resp->sendJSON([ 'ok' => false, 'error' => $e->getMessage() ], true, 409);
 	}
 	if (!$exe)
-	    $resp->sendJSON([ 'ok' => false, 'error' => 'The agent is still answering your last message.' ], true, 409);
+	    $resp->sendJSON([ 'ok' => false, 'error' => \V::t('The agent is still answering your last message.') ], true, 409);
 	\models\user\LoginThrottle::fail($key);
 	$exe->queue();
 	$conv = AgentConversation::read($conv['_id'], $conv['aid']);
@@ -109,7 +109,7 @@ class AgentController extends \sys\SignedInController {
 	$conv = AgentConversation::read((string)$id, $this->account->_id);
 	//user ?? '': a conversation of another channel has none
 	if (!$conv || (string)($conv['user'] ?? '') !== (string)\V::app()->user->_id)
-	    $resp->sendJSON([ 'ok' => false, 'error' => 'This conversation is not yours.' ], true, 404);
+	    $resp->sendJSON([ 'ok' => false, 'error' => \V::t('This conversation is not yours.') ], true, 404);
 	return $conv;
     }
 
@@ -120,10 +120,10 @@ class AgentController extends \sys\SignedInController {
 
     public function remove($req, $resp) {
 	if (!$req->is('post'))
-	    \V::app()->error(405, 'Method not allowed');
+	    \V::app()->error(405, \V::t('Method not allowed'));
 	$conv = $this->own(is_array($req->data) ? ($req->data['conversation'] ?? '') : '', $resp);
 	if (AgentConversation::busy($conv))
-	    $resp->sendJSON([ 'ok' => false, 'error' => 'The agent is still answering: try again when it has finished.' ], true, 409);
+	    $resp->sendJSON([ 'ok' => false, 'error' => \V::t('The agent is still answering: try again when it has finished.') ], true, 409);
 	AgentConversation::remove($conv);
 	$resp->sendJSON([ 'ok' => true ]);
     }
@@ -135,7 +135,7 @@ class AgentController extends \sys\SignedInController {
 	$canPolicy = \util\Services::ownerSignedIn();
 	$tabs = array_keys(array_filter([ 'integrations' => $canPolicy, 'limits' => $canPolicy, 'mcp' => \V::app()->user->can('Account::update') ]));
 	if (!$tabs)
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	$tab = (string)($req->query['__tab'] ?? '');
 	if (!in_array($tab, $tabs, true))
 	    $tab = $tabs[0];
@@ -149,9 +149,9 @@ class AgentController extends \sys\SignedInController {
 		$this->account->mcp_projects = array_values(array_intersect(array_map('strval', (array)($req->data['mcp_projects'] ?? [])), array_keys($projects)));
 		if ($this->account->validates() && $this->account->save()) {
 		    $this->addEvent('sidebar::refresh');
-		    $this->addToast('success', 'OK', 'AI policy saved');
+		    $this->addToast('success', \V::t('OK'), \V::t('AI policy saved'));
 		} else
-		    $this->addToast('error', 'Not saved', 'Check the settings marked in the form');
+		    $this->addToast('error', \V::t('Not saved'), \V::t('Check the settings marked in the form'));
 	    }
 	    $owners = [];
 	    $ownerIds = array_values(array_filter(array_map(fn($p) => $p->personal ? $p->owner : null, $projects)));
@@ -173,9 +173,9 @@ class AgentController extends \sys\SignedInController {
 	    $policy->assign($data, true);
 	    $policy->aid = $this->account->_id;
 	    if ($policy->validates() && $policy->save())
-		$this->addToast('success', 'OK', 'AI policy saved');
+		$this->addToast('success', \V::t('OK'), \V::t('AI policy saved'));
 	    else
-		$this->addToast('error', 'Not saved', 'Check the settings marked in the form');
+		$this->addToast('error', \V::t('Not saved'), \V::t('Check the settings marked in the form'));
 	}
 	$spent = $tab === 'limits' ? \models\agent\AgentUsage::spent($this->account->_id) : 0;
 	$this->render('policy', [ 'account' => $this->account ] + compact('tab', 'tabs', 'policy', 'spent'));
@@ -184,15 +184,15 @@ class AgentController extends \sys\SignedInController {
     //the owners' view
     public function conversations($req, $resp) {
 	if (!\V::app()->user->can('Account::update'))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 	if (isset($req->query['id'])) {
 	    $conv = AgentConversation::read((string)$req->query['id'], $this->account->_id);
 	    if (!$conv)
-		\V::app()->error(404, 'Not found');
+		\V::app()->error(404, \V::t('Not found'));
 	    if ($req->is('post')) {
 		AgentConversation::remove($conv);
 		\models\AuditLog::record('agent.conversation.delete', null, 'a conversation with ' . $this->workflowName($conv) . ' of ' . ($conv['user_name'] ?: $conv['user_email'] ?: 'a guest') . ' (' . (string)$conv['_id'] . ')');
-		$this->addToast('success', 'Deleted', 'The conversation was deleted');
+		$this->addToast('success', \V::t('Deleted'), \V::t('The conversation was deleted'));
 		$this->redirect('/agent/conversations');
 	    }
 	    $this->render('conversation', [ 'conv' => $conv, 'agent' => $this->workflowName($conv), 'turns' => AgentConversation::messagesAfter($conv), 'tools' => AgentConversation::turns($conv) ]);

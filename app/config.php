@@ -42,6 +42,8 @@ function get_config($mode = 'web') {
 	'app.timezone' => 'Europe/Bucharest',
 
 	'app.language' => 'en_US',
+	//CLD: 2026-12-20T14:00:00+02:00: the languages offered to the users and accounts (sys\Translate; code => its name in that language); their catalogs in data/lang/<code>.php
+	'app.languages' => [ 'en' => 'English', 'ro' => 'Română' ],
 	'app.color-scheme' => 'auto',
 
 	//proxies in front of nginx whose X-Forwarded-For is believed (addresses or CIDR ranges; sys\http\Request::userIP); none: the
@@ -145,6 +147,11 @@ function get_config($mode = 'web') {
 	    ],
 	    'om' => [
 		'class' => '\sys\ObjectManager',
+		'preload' => true,
+	    ],
+	    //the translations (\V::t), after the request (the browser's language)
+	    'translate' => [
+		'class' => '\sys\Translate',
 		'preload' => true,
 	    ],
 	    'boot' => [

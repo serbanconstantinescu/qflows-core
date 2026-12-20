@@ -2,12 +2,12 @@
 //util\FormSchema and WidgetsUtil::smartFormFields / formValues are util\SmartForm (::showIf, ::modelFields, ::modelValues, ...)
 //form through app.pjax's submit handler, same pattern as column_form.php; server errors shown on the fields
 if ($row->exists()) {
-    $t_ok = 'Save';
-    $t_title = 'Edit row';
+    $t_ok = \V::t('Save');
+    $t_title = \V::t('Edit row');
     $actionUrl = \V::app()->createUrl('', [ 'id' => $dt->_id, 'row' => $row->_id ]);
 } else {
-    $t_ok = 'Add';
-    $t_title = 'Add row';
+    $t_ok = \V::t('Add');
+    $t_title = \V::t('Add row');
     $actionUrl = \V::app()->createUrl('', [ 'id' => $dt->_id ]);
 }
 
@@ -30,7 +30,7 @@ $js = [
 ];
 
 if (empty($fields)) {
-    $body = "<p class='text-muted mb-0'>This table has no columns you can edit.</p>";
+    $body = "<p class='text-muted mb-0'>" . \V::t('This table has no columns you can edit.') . "</p>";
     $okBtn = '';
 } else {
     $body = "<div id='{$containerId}'></div>";

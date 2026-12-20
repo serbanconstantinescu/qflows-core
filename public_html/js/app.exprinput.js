@@ -228,7 +228,7 @@ window.app.ExprInput = (function() {
 	    this.panel.innerHTML = problems.map((p) => {
 		const icon = p.severity === 'error' ? 'bi-x-circle text-danger' : 'bi-exclamation-triangle text-warning';
 		//a name field: no position (the whole value)
-		const where = this.mode === 'name' ? '' : (this.input.tagName === 'TEXTAREA' ? `${p.line}:${p.column}` : `col ${p.column}`);
+		const where = this.mode === 'name' ? '' : (this.input.tagName === 'TEXTAREA' ? `${p.line}:${p.column}` : app.utils.t('col {:n}', { n: p.column }));
 		if (compact)
 		    return `<i class='bi ${icon} me-1' role='button' title="${app.utils.escapeHtml(where + ': ' + p.message)}" data-start='${p.start}' data-end='${p.end}'></i>`;
 		return `<div class='d-flex gap-1 align-items-baseline' role='button' data-start='${p.start}' data-end='${p.end}'><i class='bi ${icon}'></i><span class='text-muted text-nowrap'>${app.utils.escapeHtml(where)}</span><span>${app.utils.escapeHtml(p.message)}</span></div>`;

@@ -23,24 +23,24 @@ if (!window.app)
 window.app.FormDesigner = (function() {
 
     const TYPES = {
-	text:      { label: 'Text', icon: 'bi-fonts', input: true },
-	email:     { label: 'E-mail', icon: 'bi-at', input: true },
-	url:       { label: 'Web address', icon: 'bi-link-45deg', input: true },
-	textarea:  { label: 'Long text', icon: 'bi-text-paragraph', input: true },
-	number:    { label: 'Number', icon: 'bi-123', input: true },
-	date:      { label: 'Date', icon: 'bi-calendar3', input: true },
-	datetime:  { label: 'Date & time', icon: 'bi-calendar-event', input: true },
-	select:    { label: 'Choice', icon: 'bi-ui-radios', input: true },
-	checkbox:  { label: 'Checkbox', icon: 'bi-check-square', input: true },
-	switch:    { label: 'Switch', icon: 'bi-toggle-on', input: true },
-	hidden:    { label: 'Hidden value', icon: 'bi-eye-slash', input: true },
-	title:     { label: 'Title', icon: 'bi-type-h1' },
-	paragraph: { label: 'Paragraph', icon: 'bi-text-left' },
-	divider:   { label: 'Divider', icon: 'bi-hr' },
-	columns:   { label: 'Columns', icon: 'bi-layout-split' },
+	text:      { label: app.utils.t('Text'), icon: 'bi-fonts', input: true },
+	email:     { label: app.utils.t('E-mail'), icon: 'bi-at', input: true },
+	url:       { label: app.utils.t('Web address'), icon: 'bi-link-45deg', input: true },
+	textarea:  { label: app.utils.t('Long text'), icon: 'bi-text-paragraph', input: true },
+	number:    { label: app.utils.t('Number'), icon: 'bi-123', input: true },
+	date:      { label: app.utils.t('Date'), icon: 'bi-calendar3', input: true },
+	datetime:  { label: app.utils.t('Date & time'), icon: 'bi-calendar-event', input: true },
+	select:    { label: app.utils.t('Choice'), icon: 'bi-ui-radios', input: true },
+	checkbox:  { label: app.utils.t('Checkbox'), icon: 'bi-check-square', input: true },
+	switch:    { label: app.utils.t('Switch'), icon: 'bi-toggle-on', input: true },
+	hidden:    { label: app.utils.t('Hidden value'), icon: 'bi-eye-slash', input: true },
+	title:     { label: app.utils.t('Title'), icon: 'bi-type-h1' },
+	paragraph: { label: app.utils.t('Paragraph'), icon: 'bi-text-left' },
+	divider:   { label: app.utils.t('Divider'), icon: 'bi-hr' },
+	columns:   { label: app.utils.t('Columns'), icon: 'bi-layout-split' },
     };
     const WIDTHS = [
-	{ value: '12', label: 'Full' },
+	{ value: '12', label: app.utils.t('Full') },
 	{ value: '9', label: '3/4' },
 	{ value: '8', label: '2/3' },
 	{ value: '6', label: '1/2' },
@@ -176,22 +176,22 @@ window.app.FormDesigner = (function() {
 	    const n = { _id: nid(), type: type };
 	    const t = TYPES[type];
 	    if (t.input) {
-		n.label = { hidden: 'Hidden value', select: 'Choice', checkbox: 'Checkbox', switch: 'Switch' }[type] || t.label;
+		n.label = { hidden: app.utils.t('Hidden value'), select: app.utils.t('Choice'), checkbox: app.utils.t('Checkbox'), switch: app.utils.t('Switch') }[type] || t.label;
 		n.key = this.uniqueKey(n.label);
 		n._autoKey = true;
 	    }
 	    if (type === 'select')
-		n.choices = [ { value: 'option_1', label: 'Option 1' }, { value: 'option_2', label: 'Option 2' } ];
+		n.choices = [ { value: 'option_1', label: app.utils.t('Option {:n}', { n: 1 }) }, { value: 'option_2', label: app.utils.t('Option {:n}', { n: 2 }) } ];
 	    if (type === 'textarea')
 		n.rows = 3;
 	    if (type === 'hidden')
 		n.default = '';
 	    if (type === 'title') {
-		n.label = 'Section title';
+		n.label = app.utils.t('Section title');
 		n.level = 'h5';
 	    }
 	    if (type === 'paragraph')
-		n.text = 'Some text to guide people through the form.';
+		n.text = app.utils.t('Some text to guide people through the form.');
 	    if (type === 'columns')
 		n.columns = [ { width: 6, fields: [] }, { width: 6, fields: [] } ];
 	    return n;
@@ -285,11 +285,11 @@ window.app.FormDesigner = (function() {
 	    const hadFocus = this.container.contains(document.activeElement);
 	    //the palette is a column on the left (the step dialog is full screen), grouped Fields / Design, buttons
 	    //with their label (btn-light + border: the theme's outline-secondary looked disabled)
-	    const button = (type) => `<button type="button" class="btn btn-sm btn-light border w-100 text-start mb-1 fd-add" draggable="true" data-type="${type}" title="Click to add at the end, or drag onto the form">
+	    const button = (type) => `<button type="button" class="btn btn-sm btn-light border w-100 text-start mb-1 fd-add" draggable="true" data-type="${type}" title="${app.utils.t('Click to add at the end, or drag onto the form')}">
 		<i class="bi ${TYPES[type].icon} me-2 text-primary"></i>${app.utils.escapeHtml(TYPES[type].label)}</button>`;
-	    const palette = ro ? '' : '<div class="small text-uppercase text-muted fw-semibold mb-2">Fields</div>'
+	    const palette = ro ? '' : '<div class="small text-uppercase text-muted fw-semibold mb-2">' + app.utils.t('Fields') + '</div>'
 		+ Object.keys(TYPES).filter((t) => TYPES[t].input).map(button).join('')
-		+ '<div class="small text-uppercase text-muted fw-semibold mt-3 mb-2">Design</div>'
+		+ '<div class="small text-uppercase text-muted fw-semibold mt-3 mb-2">' + app.utils.t('Design') + '</div>'
 		+ Object.keys(TYPES).filter((t) => !TYPES[t].input).map(button).join('');
 	    //fill: the columns take the height left, each scrolling
 	    //CLD: 2026-11-28T17:45:00+02:00: no border in the step's dialog (fill: the designer is the dialog's body, as other steps' fields), else bordered
@@ -299,12 +299,12 @@ window.app.FormDesigner = (function() {
 		<div class="fd ${fill ? 'd-flex flex-column flex-grow-1' : 'border rounded'}" style="${fill ? 'min-height:0' : ''}">
 		    <div class="d-flex flex-wrap gap-1 align-items-center p-2 border-bottom bg-body-tertiary flex-shrink-0">
 			<div class="btn-group btn-group-sm me-2" role="group">
-			    <button type="button" class="btn ${this.mode === 'build' ? 'btn-primary' : 'btn-outline-primary'} fd-mode" data-mode="build"><i class="bi bi-tools me-1"></i>Build</button>
-			    <button type="button" class="btn ${this.mode === 'preview' ? 'btn-primary' : 'btn-outline-primary'} fd-mode" data-mode="preview"><i class="bi bi-play-fill me-1"></i>Preview</button>
+			    <button type="button" class="btn ${this.mode === 'build' ? 'btn-primary' : 'btn-outline-primary'} fd-mode" data-mode="build"><i class="bi bi-tools me-1"></i>${app.utils.t('Build')}</button>
+			    <button type="button" class="btn ${this.mode === 'preview' ? 'btn-primary' : 'btn-outline-primary'} fd-mode" data-mode="preview"><i class="bi bi-play-fill me-1"></i>${app.utils.t('Preview')}</button>
 			</div>
-			<select class="form-select form-select-sm ms-auto fd-direction" style="width:auto" ${ro ? 'disabled' : ''} title="Where the labels are">
-			    <option value="vertical" ${this.direction === 'vertical' ? 'selected' : ''}>Labels above</option>
-			    <option value="horizontal" ${this.direction === 'horizontal' ? 'selected' : ''}>Labels beside</option>
+			<select class="form-select form-select-sm ms-auto fd-direction" style="width:auto" ${ro ? 'disabled' : ''} title="${app.utils.t('Where the labels are')}">
+			    <option value="vertical" ${this.direction === 'vertical' ? 'selected' : ''}>${app.utils.t('Labels above')}</option>
+			    <option value="horizontal" ${this.direction === 'horizontal' ? 'selected' : ''}>${app.utils.t('Labels beside')}</option>
 			</select>
 		    </div>
 		    <div class="row g-0 ${this.mode === 'build' ? '' : 'd-none'} ${fill ? 'flex-grow-1' : ''}" style="${fill ? 'min-height:0' : ''}">
@@ -354,7 +354,7 @@ window.app.FormDesigner = (function() {
 		const empty = app.utils.el('div', 'col-12 fd-empty text-center text-muted small rounded p-4');
 		empty.style.border = '2px dashed var(--bs-border-color)';
 		//the palette is on the left
-		empty.innerHTML = zone === 'root' ? '<i class="bi bi-ui-checks-grid d-block fs-4 mb-1"></i>The form is empty: click or drag a field from the list on the left' : 'Drop fields here';
+		empty.innerHTML = zone === 'root' ? '<i class="bi bi-ui-checks-grid d-block fs-4 mb-1"></i>' + app.utils.t('The form is empty: click or drag a field from the list on the left') : app.utils.t('Drop fields here');
 		row.appendChild(empty);
 	    }
 	    list.forEach((n) => row.appendChild(this.renderCard(n)));
@@ -374,11 +374,11 @@ window.app.FormDesigner = (function() {
 		    ${this.o.readonly ? '' : '<i class="bi bi-grip-vertical text-muted" style="cursor:grab"></i>'}
 		    <span class="badge text-bg-light border"><i class="bi ${t.icon} me-1"></i>${app.utils.escapeHtml(t.label)}</span>
 		    ${t.input ? `<code class="small text-truncate">${app.utils.escapeHtml(n.key)}</code>` : ''}
-		    ${n.required ? '<span class="badge text-bg-danger-subtle text-danger-emphasis border-0">required</span>' : ''}
-		    ${n.showIf ? '<span class="badge text-bg-info-subtle text-info-emphasis" title="Shown only when a condition holds"><i class="bi bi-eye-slash"></i></span>' : ''}
+		    ${n.required ? `<span class="badge text-bg-danger-subtle text-danger-emphasis border-0">${app.utils.t('required')}</span>` : ''}
+		    ${n.showIf ? `<span class="badge text-bg-info-subtle text-info-emphasis" title="${app.utils.t('Shown only when a condition holds')}"><i class="bi bi-eye-slash"></i></span>` : ''}
 		    ${this.o.readonly ? '' : `<span class="ms-auto text-nowrap">
-			<button type="button" class="btn btn-sm btn-link p-0 px-1 text-muted fd-dup" title="Duplicate"><i class="bi bi-copy"></i></button>
-			<button type="button" class="btn btn-sm btn-link p-0 px-1 text-danger fd-del" title="Delete"><i class="bi bi-trash"></i></button></span>`}
+			<button type="button" class="btn btn-sm btn-link p-0 px-1 text-muted fd-dup" title="${app.utils.t('Duplicate')}"><i class="bi bi-copy"></i></button>
+			<button type="button" class="btn btn-sm btn-link p-0 px-1 text-danger fd-del" title="${app.utils.t('Delete')}"><i class="bi bi-trash"></i></button></span>`}
 		</div>`;
 	    const body = document.createElement('div');
 	    if (n.type === 'columns') {
@@ -393,7 +393,7 @@ window.app.FormDesigner = (function() {
 		body.appendChild(inner);
 	    } else if (n.type === 'hidden') {
 		body.className = 'small text-muted';
-		body.textContent = 'Not shown; value: ' + (n.default === '' || n.default === undefined ? '(empty)' : n.default);
+		body.textContent = app.utils.t('Not shown; value: {:value}', { value: n.default === '' || n.default === undefined ? app.utils.t('(empty)') : n.default });
 	    } else {
 		//the node as the form will show it (not editable, no condition)
 		body.style.pointerEvents = 'none';
@@ -520,12 +520,12 @@ window.app.FormDesigner = (function() {
 	renderProps(panel) {
 	    const hit = this.selected ? this.find(this.selected) : null;
 	    if (!hit && this.stepPanel) {
-		panel.innerHTML = '<div class="small text-uppercase text-muted fw-semibold mb-2">Step settings</div>';
+		panel.innerHTML = '<div class="small text-uppercase text-muted fw-semibold mb-2">' + app.utils.t('Step settings') + '</div>';
 		panel.appendChild(this.stepPanel);
 		return;
 	    }
 	    if (!hit) {
-		panel.innerHTML = `<div class="text-muted small text-center py-4"><i class="bi bi-hand-index d-block fs-4 mb-1"></i>${this.o.readonly ? 'Read-only' : 'Select a field to change it'}</div>`;
+		panel.innerHTML = `<div class="text-muted small text-center py-4"><i class="bi bi-hand-index d-block fs-4 mb-1"></i>${this.o.readonly ? app.utils.t('Read-only') : app.utils.t('Select a field to change it')}</div>`;
 		return;
 	    }
 	    if (this.stepPanel) {
@@ -540,49 +540,49 @@ window.app.FormDesigner = (function() {
 	    const t = TYPES[n.type];
 	    const fields = [ { type: 'title', label: t.label, level: 'h6', className: 'mb-0' } ];
 	    if (t.input) {
-		fields.push({ key: 'key', type: 'text', label: 'Key', required: true, pattern: KEY_RE.source, patternMessage: 'Letters, digits or underscore, not starting with a digit',
-		    helpText: 'Its name in the answers' });
+		fields.push({ key: 'key', type: 'text', label: app.utils.t('Key'), required: true, pattern: KEY_RE.source, patternMessage: app.utils.t('Letters, digits or underscore, not starting with a digit'),
+		    helpText: app.utils.t('Its name in the answers') });
 		if (n.type !== 'hidden')
-		    fields.push({ key: 'label', type: 'text', label: 'Label' });
+		    fields.push({ key: 'label', type: 'text', label: app.utils.t('Label') });
 	    }
 	    if (n.type === 'title')
-		fields.push({ key: 'label', type: 'text', label: 'Text' }, { key: 'subtitle', type: 'text', label: 'Subtitle' },
-		    { key: 'level', type: 'select', label: 'Size', choices: { h4: 'Large', h5: 'Medium', h6: 'Small' } }, { key: 'divider', type: 'switch', label: 'Line under it' });
+		fields.push({ key: 'label', type: 'text', label: app.utils.t('Text') }, { key: 'subtitle', type: 'text', label: app.utils.t('Subtitle') },
+		    { key: 'level', type: 'select', label: app.utils.t('Size'), choices: { h4: app.utils.t('Large'), h5: app.utils.t('Medium'), h6: app.utils.t('Small') } }, { key: 'divider', type: 'switch', label: app.utils.t('Line under it') });
 	    if (n.type === 'paragraph')
-		fields.push({ key: 'text', type: 'textarea', label: 'Text', rows: 4 });
+		fields.push({ key: 'text', type: 'textarea', label: app.utils.t('Text'), rows: 4 });
 	    if (n.type === 'columns')
-		fields.push({ key: 'ratio', type: 'select', label: 'Columns', choices: { '6-6': '1/2 + 1/2', '4-8': '1/3 + 2/3', '8-4': '2/3 + 1/3', '3-9': '1/4 + 3/4', '9-3': '3/4 + 1/4', '4-4-4': '1/3 + 1/3 + 1/3' } });
+		fields.push({ key: 'ratio', type: 'select', label: app.utils.t('Columns'), choices: { '6-6': '1/2 + 1/2', '4-8': '1/3 + 2/3', '8-4': '2/3 + 1/3', '3-9': '1/4 + 3/4', '9-3': '3/4 + 1/4', '4-4-4': '1/3 + 1/3 + 1/3' } });
 	    //url
 	    if ([ 'text', 'email', 'url', 'textarea', 'number' ].includes(n.type))
-		fields.push({ key: 'placeholder', type: 'text', label: 'Placeholder' });
+		fields.push({ key: 'placeholder', type: 'text', label: app.utils.t('Placeholder') });
 	    if (n.type === 'text')
-		fields.push({ key: 'maxLength', type: 'number', label: 'At most (characters)', min: 1 },
-		    { key: 'pattern', type: 'text', label: 'Pattern (regular expression)' }, { key: 'patternMessage', type: 'text', label: 'Message when it does not match', showIf: '!!data.pattern' });
+		fields.push({ key: 'maxLength', type: 'number', label: app.utils.t('At most (characters)'), min: 1 },
+		    { key: 'pattern', type: 'text', label: app.utils.t('Pattern (regular expression)') }, { key: 'patternMessage', type: 'text', label: app.utils.t('Message when it does not match'), showIf: '!!data.pattern' });
 	    if (n.type === 'textarea')
-		fields.push({ key: 'rows', type: 'number', label: 'Rows', min: 1, max: 30 });
+		fields.push({ key: 'rows', type: 'number', label: app.utils.t('Rows'), min: 1, max: 30 });
 	    if (n.type === 'number')
-		fields.push({ key: 'min', type: 'number', label: 'Minimum', width: 4 }, { key: 'max', type: 'number', label: 'Maximum', width: 4 }, { key: 'step', type: 'number', label: 'Step', width: 4 });
+		fields.push({ key: 'min', type: 'number', label: app.utils.t('Minimum'), width: 4 }, { key: 'max', type: 'number', label: app.utils.t('Maximum'), width: 4 }, { key: 'step', type: 'number', label: app.utils.t('Step'), width: 4 });
 	    if (n.type === 'select')
-		fields.push({ key: 'choices', type: 'editgrid', label: 'Choices', layout: 'rows', addLabel: 'Add choice', emptyText: 'No choices yet', minRows: 1, maxRows: 200,
-		    components: [ { key: 'label', type: 'text', placeholder: 'shown', width: 7 }, { key: 'value', type: 'text', placeholder: 'value', width: 5 } ] },
-		    { key: 'multiple', type: 'switch', label: 'Several can be chosen' });
+		fields.push({ key: 'choices', type: 'editgrid', label: app.utils.t('Choices'), layout: 'rows', addLabel: app.utils.t('Add choice'), emptyText: app.utils.t('No choices yet'), minRows: 1, maxRows: 200,
+		    components: [ { key: 'label', type: 'text', placeholder: app.utils.t('shown'), width: 7 }, { key: 'value', type: 'text', placeholder: app.utils.t('value'), width: 5 } ] },
+		    { key: 'multiple', type: 'switch', label: app.utils.t('Several can be chosen') });
 	    if (n.type === 'hidden')
-		fields.push({ key: 'default', type: 'text', label: 'Value' });
+		fields.push({ key: 'default', type: 'text', label: app.utils.t('Value') });
 	    if (t.input && n.type !== 'hidden')
-		fields.push({ key: 'required', type: 'switch', label: 'Required' }, { key: 'helpText', type: 'text', label: 'Help text' });
+		fields.push({ key: 'required', type: 'switch', label: app.utils.t('Required') }, { key: 'helpText', type: 'text', label: app.utils.t('Help text') });
 	    if (n.type !== 'hidden')
-		fields.push({ key: 'width', type: 'select', label: 'Width', choices: WIDTHS });
+		fields.push({ key: 'width', type: 'select', label: app.utils.t('Width'), choices: WIDTHS });
 	    //condition: shown only when another field matches
 	    const others = this.inputs().filter((f) => f !== n).map((f) => ({ value: f.key, label: (f.label || f.key) + ' (' + f.key + ')' }));
 	    if (n.type !== 'columns' && n.type !== 'hidden' && others.length) {
-		fields.push({ type: 'title', label: 'Show only when', level: 'h6', className: 'mt-2 mb-0' },
-		    { key: 'condOn', type: 'switch', label: 'A condition decides' },
-		    { key: 'condKey', type: 'select', label: 'Field', choices: others, showIf: 'data.condOn' },
+		fields.push({ type: 'title', label: app.utils.t('Show only when'), level: 'h6', className: 'mt-2 mb-0' },
+		    { key: 'condOn', type: 'switch', label: app.utils.t('A condition decides') },
+		    { key: 'condKey', type: 'select', label: app.utils.t('Field'), choices: others, showIf: 'data.condOn' },
 		    //the operators of the field the condition reads (option `operators`, by its type)
-		    { key: 'condOperator', type: 'select', label: 'Operator', choices: this.operatorsOf(n.showIf ? n.showIf.key : (others[0] || {}).value), showIf: 'data.condOn' },
+		    { key: 'condOperator', type: 'select', label: app.utils.t('Operator'), choices: this.operatorsOf(n.showIf ? n.showIf.key : (others[0] || {}).value), showIf: 'data.condOn' },
 		    //`in`: the values one per line
-		    { key: 'condValue', type: 'text', label: 'Value', showIf: "data.condOn && !['empty', 'notEmpty', 'in'].includes(data.condOperator)" },
-		    { key: 'condValues', type: 'textarea', label: 'Values (one per line)', rows: 3, showIf: "data.condOn && data.condOperator === 'in'" });
+		    { key: 'condValue', type: 'text', label: app.utils.t('Value'), showIf: "data.condOn && !['empty', 'notEmpty', 'in'].includes(data.condOperator)" },
+		    { key: 'condValues', type: 'textarea', label: app.utils.t('Values (one per line)'), rows: 3, showIf: "data.condOn && data.condOperator === 'in'" });
 	    }
 	    if (this.o.readonly)
 		fields.forEach((f) => { f.editable = false; });
@@ -677,17 +677,17 @@ window.app.FormDesigner = (function() {
 	renderPreview(el) {
 	    const value = this.getValue();
 	    if (!value.fields.length) {
-		el.innerHTML = '<div class="text-muted text-center py-4">The form is empty.</div>';
+		el.innerHTML = '<div class="text-muted text-center py-4">' + app.utils.t('The form is empty.') + '</div>';
 		return;
 	    }
-	    el.innerHTML = '<div class="fd-preview-form"></div><div class="d-flex gap-2 align-items-center border-top pt-3"><button type="button" class="btn btn-sm btn-primary fd-check"><i class="bi bi-check2-square me-1"></i>Check</button><span class="small fd-check-result"></span></div>';
+	    el.innerHTML = '<div class="fd-preview-form"></div><div class="d-flex gap-2 align-items-center border-top pt-3"><button type="button" class="btn btn-sm btn-primary fd-check"><i class="bi bi-check2-square me-1"></i>' + app.utils.t('Check') + '</button><span class="small fd-check-result"></span></div>';
 	    const form = new window.app.smartform(el.querySelector('.fd-preview-form'), value);
 	    form.render();
 	    el.querySelector('.fd-check').addEventListener('click', () => {
 		const ok = form.validate();
 		const r = el.querySelector('.fd-check-result');
 		r.className = 'small fd-check-result ' + (ok ? 'text-success' : 'text-danger');
-		r.textContent = ok ? 'Valid. Answers: ' + JSON.stringify(form.getData()) : 'Some fields need attention.';
+		r.textContent = ok ? app.utils.t('Valid. Answers: {:answers}', { answers: JSON.stringify(form.getData()) }) : app.utils.t('Some fields need attention.');
 	    });
 	}
     }

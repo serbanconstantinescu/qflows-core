@@ -46,7 +46,7 @@ class AuditController extends \sys\SignedInController {
 	//the object for the list check: an unsaved entry of the current project (project scope = membership); the system log's has no project (only global scope may list it)
 	$entry = \V::app()->om->create($this->log, [ 'aid' => $this->account->_id, 'project' => $this->project?->_id ]);
 	if (!\V::app()->user->can($this->log . '::list', [ 'object' => $entry ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	if (!empty($req->query['data']))
 	    //the system log: the whole account; the project log: only the current project's entries
@@ -66,10 +66,10 @@ class AuditController extends \sys\SignedInController {
 	$oid = $this->getOidOrError();
 	$entry = \V::app()->om->findOne($this->log, [ '_id' => $oid ]);
 	if (empty($entry))
-	    \V::app()->error(404, 'Not found');
+	    \V::app()->error(404, \V::t('Not found'));
 
 	if (!\V::app()->user->can($this->log . '::read', [ 'object' => $entry ]))
-	    \V::app()->error(403, 'Unauthorized');
+	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	$this->render('view', compact('entry'));
     }

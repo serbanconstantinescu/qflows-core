@@ -35,31 +35,31 @@ window.app.WfExecutions = (function() {
     const NS = '.wfexecutions';
 
     //the published version an execution ran, or the draft
-    const versionLabel = (e) => e.version === null || e.version === undefined ? '(draft)' : '(v' + e.version + ')';
+    const versionLabel = (e) => e.version === null || e.version === undefined ? '(' + app.utils.t('draft') + ')' : '(v' + e.version + ')';
 
     function badge(state) {
 	const colors = { end: 'success', error: 'danger', run: 'primary', new: 'info', sleep: 'warning', cancel: 'secondary' };
-	const labels = { end: 'completed', run: 'running', sleep: 'sleeping' };
+	const labels = { end: app.utils.t('completed'), run: app.utils.t('running'), sleep: app.utils.t('sleeping'), error: app.utils.t('error'), new: app.utils.t('new'), cancel: app.utils.t('cancelled') };
 	return app.utils.badge(colors[state] || 'secondary', labels[state] || state);
     }
 
     //the trace: its state; an estimated cost or credits; a text cut; a tool call's approval
     function traceBadge(state) {
 	const colors = { running: 'primary', waiting: 'warning', done: 'success', error: 'danger', stopped: 'secondary' };
-	const labels = { running: 'running', waiting: 'waiting for approval', done: 'done', error: 'failed', stopped: 'stopped' };
+	const labels = { running: app.utils.t('running'), waiting: app.utils.t('waiting for approval'), done: app.utils.t('done'), error: app.utils.t('failed'), stopped: app.utils.t('stopped') };
 	return app.utils.badge(colors[state] || 'secondary', labels[state] || state);
     }
 
     const muted = (html) => `<span style='color: var(--qflows-debug-muted)'>${html}</span>`;
-    const cutNote = (shown, full) => full ? `<div class='small' style='color: var(--qflows-debug-muted)'>Cut: the first ${app.utils.escapeHtml(app.formatter.number(String(shown || '').length))} of ${app.utils.escapeHtml(app.formatter.number(full))} characters</div>` : '';
+    const cutNote = (shown, full) => full ? `<div class='small' style='color: var(--qflows-debug-muted)'>${app.utils.t('Cut: the first {:shown} of {:n} characters', { shown: app.utils.escapeHtml(app.formatter.number(String(shown || '').length)), n: app.utils.escapeHtml(app.formatter.number(full)) })}</div>` : '';
     const block = (text) => `<pre class='mb-1 small' style='color: inherit; white-space: pre-wrap'>${app.utils.escapeHtml(text)}</pre>`;
 
     function approvalBadge(a, waiting) {
 	if (!a)
 	    return '';
-	const by = a.by ? ' by ' + a.by : '';
-	const shown = { asked: waiting ? [ 'warning', 'waiting for approval' ] : [ 'secondary', 'not decided' ], approved: [ 'success', 'approved' + by ], rejected: [ 'danger', 'rejected' + by ],
-	    expired: [ 'secondary', 'not approved in time' ], 'not asked': [ 'secondary', 'not asked: a limit stopped the agent' ] }[a.state] || [ 'secondary', a.state ];
+	const by = a.by ? ' ' + app.utils.t('by {:name}', { name: a.by }) : '';
+	const shown = { asked: waiting ? [ 'warning', app.utils.t('waiting for approval') ] : [ 'secondary', app.utils.t('not decided') ], approved: [ 'success', app.utils.t('approved') + by ], rejected: [ 'danger', app.utils.t('rejected') + by ],
+	    expired: [ 'secondary', app.utils.t('not approved in time') ], 'not asked': [ 'secondary', app.utils.t('not asked: a limit stopped the agent') ] }[a.state] || [ 'secondary', a.state ];
 	return app.utils.badge(shown[0], shown[1]);
     }
 
@@ -250,13 +250,13 @@ window.app.WfExecutions = (function() {
 	    this.current = serialized;
 	    this.dirty = serialized !== this.baseline;
 	    this.hasTrigger = workflow.some((n) => n.isNode && this.o.runTriggers.includes(n.fqname));
-	    let tip = 'Run (from the trigger; an Email trigger checks the mailbox now)';
+	    let tip = app.utils.t('Run (from the trigger; an Email trigger checks the mailbox now)');
 	    if (!this.o.canRun)
-		tip = 'You may not run this workflow';
+		tip = app.utils.t('You may not run this workflow');
 	    else if (!this.hasTrigger)
-		tip = 'This trigger cannot be run from here (it starts when its event happens)';
+		tip = app.utils.t('This trigger cannot be run from here (it starts when its event happens)');
 	    else if (this.dirty)
-		tip = 'Run (after the changes are saved)';
+		tip = app.utils.t('Run (after the changes are saved)');
 	    $('.btn-run-wf').attr('title', tip).toggleClass('opacity-50', !this.o.canRun || !this.hasTrigger);
 	}
 
@@ -279,15 +279,15 @@ window.app.WfExecutions = (function() {
 		.then((resp) => {
 		    //nothing started (e.g. no new mail) -> the reason; several executions (one per message) -> the first is shown
 		    if (!resp.execution) {
-			app.utils.toastText('info', 'Nothing started', resp.message || 'Nothing was started');
+			app.utils.toastText('info', app.utils.t('Nothing started'), resp.message || app.utils.t('Nothing was started'));
 			return;
 		    }
 		    const n = (resp.executions || []).length;
-		    app.utils.toastText('success', 'Started', n > 1 ? n + ' executions started (one per message)' : 'Execution started');
+		    app.utils.toastText('success', app.utils.t('Started'), n > 1 ? app.utils.tn('{:n} execution started (one per message)', '{:n} executions started (one per message)', n) : app.utils.t('Execution started'));
 		    this.open();
 		    this.select(resp.execution);
 		})
-		.catch((err) => app.utils.toastText('error', 'Not started', err.data?.error || 'The workflow could not be started'));
+		.catch((err) => app.utils.toastText('error', app.utils.t('Not started'), err.data?.error || app.utils.t('The workflow could not be started')));
 	}
 
 	/* ---------------- the panel ---------------- */
@@ -469,8 +469,8 @@ window.app.WfExecutions = (function() {
 		});
 		wrap.appendChild(el);
 	    }
-	    this.chipEl.innerHTML = `${badge(e.state)}<span role='button' title='Show it in the Executions panel'>Run of ${app.utils.escapeHtml(e.started || e.created || '-')} <span class='text-body-secondary'>${app.utils.escapeHtml(versionLabel(e))}</span></span>`
-		+ `<button type='button' class='btn btn-sm btn-link text-body-secondary p-0 lh-1 btn-run-chip-hide' title='Hide the marks of this run' aria-label='Hide'><i class='bi bi-x-lg'></i></button>`;
+	    this.chipEl.innerHTML = `${badge(e.state)}<span role='button' title='${app.utils.t('Show it in the Executions panel')}'>${app.utils.t('Run of {:time}', { time: app.utils.escapeHtml(e.started || e.created || '-') })} <span class='text-body-secondary'>${app.utils.escapeHtml(versionLabel(e))}</span></span>`
+		+ `<button type='button' class='btn btn-sm btn-link text-body-secondary p-0 lh-1 btn-run-chip-hide' title='${app.utils.t('Hide the marks of this run')}' aria-label='${app.utils.t('Hide')}'><i class='bi bi-x-lg'></i></button>`;
 	}
 
 	find(selector) {
@@ -482,12 +482,12 @@ window.app.WfExecutions = (function() {
 	    if (!box)
 		return;
 	    if (!this.list.length) {
-		box.innerHTML = `<div style='color: var(--qflows-debug-muted)'>No executions yet${this.hasTrigger ? ': use Run' : ''}</div>`;
+		box.innerHTML = `<div style='color: var(--qflows-debug-muted)'>${this.hasTrigger ? app.utils.t('No executions yet: use Run') : app.utils.t('No executions yet')}</div>`;
 		return;
 	    }
 	    box.innerHTML = this.list.map((e) => `
 		<div class='exec-row d-flex align-items-center gap-2 px-1 rounded${e.id === this.selected ? ' exec-selected' : ''}' data-id='${app.utils.escapeHtml(e.id)}' title='${app.utils.escapeHtml(e.error || '')}' style='cursor: pointer'>
-		    ${badge(e.state)}${e.rerun_of ? ` <i class='bi bi-arrow-repeat' title='Run again with the inputs of another execution'></i>` : ''}
+		    ${badge(e.state)}${e.rerun_of ? ` <i class='bi bi-arrow-repeat' title='${app.utils.t('Run again with the inputs of another execution')}'></i>` : ''}
 		    <span class='exec-time'>${app.utils.escapeHtml(e.started || e.created)}</span>
 		    <span class='exec-what' style='color: var(--qflows-debug-muted)' title='${app.utils.escapeHtml(e.trigger + ' ' + versionLabel(e))}'>${app.utils.escapeHtml(e.trigger)} ${app.utils.escapeHtml(versionLabel(e))}</span>
 		    <span class='exec-duration ms-auto' style='color: var(--qflows-debug-muted)'>${app.formatter.duration(e.duration)}</span>
@@ -502,29 +502,29 @@ window.app.WfExecutions = (function() {
 	    //CLD: 2026-12-12T12:00:00Z: the last lines only, those before counted (log_total: all of them)
 	    const earlier = (e.log_total || 0) - (e.log || []).length;
 	    //CLD: 2026-12-13T10:00:00Z: Download: the whole log as a text file (urls.log: WorkflowController::execution_log)
-	    const download = this.o.urls.log && e.log_total ? `<a class='debug-icon-btn ms-auto' href='${app.utils.escapeHtml(this.o.urls.log + (this.o.urls.log.includes('?') ? '&' : '?') + 'execution=' + encodeURIComponent(e.id))}' download title='Download the whole log (${app.utils.escapeHtml(e.log_total)} lines)'><i class='bi bi-download'></i></a>` : '';
-	    const log = (earlier > 0 ? `<div class='small' style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml(earlier)} earlier line(s) not shown</div>` : '') + (e.log || []).map((l) => `<div class='debug-log-line'><span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml((l.time || '').slice(11))}</span> ${l.title ? `<span class='tag'>[${app.utils.escapeHtml(l.title)}]</span>` : ''}${app.utils.escapeHtml(l.message)}</div>`).join('');
+	    const download = this.o.urls.log && e.log_total ? `<a class='debug-icon-btn ms-auto' href='${app.utils.escapeHtml(this.o.urls.log + (this.o.urls.log.includes('?') ? '&' : '?') + 'execution=' + encodeURIComponent(e.id))}' download title='${app.utils.tn('Download the whole log ({:n} line)', 'Download the whole log ({:n} lines)', e.log_total)}'><i class='bi bi-download'></i></a>` : '';
+	    const log = (earlier > 0 ? `<div class='small' style='color: var(--qflows-debug-muted)'>${app.utils.tn('{:n} earlier line not shown', '{:n} earlier lines not shown', earlier)}</div>` : '') + (e.log || []).map((l) => `<div class='debug-log-line'><span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml((l.time || '').slice(11))}</span> ${l.title ? `<span class='tag'>[${app.utils.escapeHtml(l.title)}]</span>` : ''}${app.utils.escapeHtml(l.message)}</div>`).join('');
 	    //Delete: an execution of the draft that has finished (asked again in place: Yes / No)
-	    const del = this.deletable(e) ? `<span class='exec-delete ms-auto flex-shrink-0'><button type='button' class='debug-icon-btn btn-exec-delete' title='Delete this execution'><i class='bi bi-trash'></i></button></span>` : '';
+	    const del = this.deletable(e) ? `<span class='exec-delete ms-auto flex-shrink-0'><button type='button' class='debug-icon-btn btn-exec-delete' title='${app.utils.t('Delete this execution')}'><i class='bi bi-trash'></i></button></span>` : '';
 	    //Kill: one that is new / running / waiting (Kill? Yes / No; kept over the 2 s refresh while asked: askKill)
 	    const kill = !this.killable(e) ? '' : `<span class='exec-kill ms-auto flex-shrink-0'>` + (this.askKill === e.id
-		? `<span class='me-1'>Kill?</span><button type='button' class='debug-icon-btn btn-exec-kill-yes text-danger' title='Yes, stop it'><i class='bi bi-check-lg'></i></button><button type='button' class='debug-icon-btn btn-exec-kill-no' title='No'><i class='bi bi-x-lg'></i></button>`
-		: `<button type='button' class='debug-icon-btn btn-exec-kill text-danger' title='Kill this execution'><i class='bi bi-stop-circle'></i></button>`) + `</span>`;
+		? `<span class='me-1'>${app.utils.t('Kill?')}</span><button type='button' class='debug-icon-btn btn-exec-kill-yes text-danger' title='${app.utils.t('Yes, stop it')}'><i class='bi bi-check-lg'></i></button><button type='button' class='debug-icon-btn btn-exec-kill-no' title='${app.utils.t('No')}'><i class='bi bi-x-lg'></i></button>`
+		: `<button type='button' class='debug-icon-btn btn-exec-kill text-danger' title='${app.utils.t('Kill this execution')}'><i class='bi bi-stop-circle'></i></button>`) + `</span>`;
 	    //Run again: one that has finished, by a user who may run the workflow; the one it ran again; its position kept over a refresh
 	    const again = !this.againable(e) ? '' : `<span class='exec-again d-inline-flex align-items-center'>` + (this.askAgain === e.id
-		? `<span class='me-1'>Run again on the current draft? Its tools run again too.</span><button type='button' class='debug-icon-btn btn-exec-again-yes' title='Yes, run it again'><i class='bi bi-check-lg'></i></button><button type='button' class='debug-icon-btn btn-exec-again-no' title='No'><i class='bi bi-x-lg'></i></button>`
-		: `<button type='button' class='debug-icon-btn btn-exec-again' title='Run again with the same inputs, on the current draft'><i class='bi bi-arrow-repeat'></i></button>`) + `</span>`;
+		? `<span class='me-1'>${app.utils.t('Run again on the current draft? Its tools run again too.')}</span><button type='button' class='debug-icon-btn btn-exec-again-yes' title='${app.utils.t('Yes, run it again')}'><i class='bi bi-check-lg'></i></button><button type='button' class='debug-icon-btn btn-exec-again-no' title='${app.utils.t('No')}'><i class='bi bi-x-lg'></i></button>`
+		: `<button type='button' class='debug-icon-btn btn-exec-again' title='${app.utils.t('Run again with the same inputs, on the current draft')}'><i class='bi bi-arrow-repeat'></i></button>`) + `</span>`;
 	    //Save as test case; a test's execution says so
-	    const saveCase = this.againable(e) && this.o.urls.saveCase ? `<button type='button' class='debug-icon-btn btn-exec-save-case' title='Save as test case: its inputs and tool results'><i class='bi bi-clipboard-plus'></i></button>` : '';
-	    const from = e.test_run ? `, a test` : e.rerun_of ? `, <a href='#' class='exec-rerun-of' data-id='${app.utils.escapeHtml(e.rerun_of)}'>run again of another execution</a>` : '';
+	    const saveCase = this.againable(e) && this.o.urls.saveCase ? `<button type='button' class='debug-icon-btn btn-exec-save-case' title='${app.utils.t('Save as test case: its inputs and tool results')}'><i class='bi bi-clipboard-plus'></i></button>` : '';
+	    const from = e.test_run ? ', ' + app.utils.t('a test') : e.rerun_of ? `, <a href='#' class='exec-rerun-of' data-id='${app.utils.escapeHtml(e.rerun_of)}'>${app.utils.t('run again of another execution')}</a>` : '';
 	    const top = box.scrollTop;
 	    box.innerHTML = `
-		<div class='mb-1 d-flex flex-wrap align-items-center gap-1'><span>${badge(e.state)} <span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml(e.trigger)} ${app.utils.escapeHtml(versionLabel(e))}, started ${app.utils.escapeHtml(e.started || e.created || '-')}${e.duration !== null ? ', ' + app.formatter.duration(e.duration) : ''}${e.wake_at ? ', wakes at ' + app.utils.escapeHtml(e.wake_at) : ''}${from}</span></span><span class='ms-auto d-inline-flex align-items-center gap-1'>${saveCase}${again}${del}${kill}</span></div>
+		<div class='mb-1 d-flex flex-wrap align-items-center gap-1'><span>${badge(e.state)} <span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml(e.trigger)} ${app.utils.escapeHtml(versionLabel(e))}, ${app.utils.t('started {:time}', { time: app.utils.escapeHtml(e.started || e.created || '-') })}${e.duration !== null ? ', ' + app.formatter.duration(e.duration) : ''}${e.wake_at ? ', ' + app.utils.t('wakes at {:time}', { time: app.utils.escapeHtml(e.wake_at) }) : ''}${from}</span></span><span class='ms-auto d-inline-flex align-items-center gap-1'>${saveCase}${again}${del}${kill}</span></div>
 		${e.error ? `<div class='text-danger mb-1'>${app.utils.escapeHtml(e.error)}</div>` : ''}
 		${this.tracesHtml(e)}
-		<div class='debug-panel-title mt-2 mb-1 d-flex align-items-center'>Log${download}</div>
-		${log || `<div style='color: var(--qflows-debug-muted)'>(empty)</div>`}
-		<div class='debug-panel-title mt-2 mb-1'>Variables</div>
+		<div class='debug-panel-title mt-2 mb-1 d-flex align-items-center'>${app.utils.t('Log')}${download}</div>
+		${log || `<div style='color: var(--qflows-debug-muted)'>(${app.utils.t('empty')})</div>`}
+		<div class='debug-panel-title mt-2 mb-1'>${app.utils.t('Variables')}</div>
 		${this.varsHtml(e)}`;
 	    box.scrollTop = top;
 	    this.loadTraces(e);
@@ -542,7 +542,7 @@ window.app.WfExecutions = (function() {
 	varsHtml(e) {
 	    const vars = Array.isArray(e.variables) ? e.variables : [];
 	    if (!vars.length)
-		return muted('(none)');
+		return muted('(' + app.utils.t('none') + ')');
 	    return `<div class='small' style='font-family: var(--bs-font-monospace)'>${vars.map(([ name, v ]) => this.valueHtml(`v:${e.id}:${encodeURIComponent(name)}`, name, v)).join('')}</div>`;
 	}
 
@@ -560,17 +560,17 @@ window.app.WfExecutions = (function() {
 	    const label = `<span class='tag'>${app.utils.escapeHtml(name)}</span>`;
 	    const ekey = app.utils.escapeHtml(key);
 	    if (!('n' in v)) {
-		const cut = v.cut ? ` ${muted(`... ${app.utils.escapeHtml(v.cut)} characters`)}` + (v.more ? ` <a href='#' class='btn-var-more' data-key='${ekey}' data-n='1'>Show all</a>` : '') : '';
+		const cut = v.cut ? ` ${muted('... ' + app.utils.tn('{:n} character', '{:n} characters', v.cut))}` + (v.more ? ` <a href='#' class='btn-var-more' data-key='${ekey}' data-n='1'>${app.utils.t('Show all')}</a>` : '') : '';
 		return `<div style='white-space: pre-wrap; word-break: break-word'>${label}: ${app.utils.escapeHtml(JSON.stringify(v.v))}${cut}</div>`;
 	    }
 	    if (!v.n)
 		return `<div>${label}: ${muted(v.list ? '[]' : '{}')}</div>`;
 	    const open = this.traceKeys.has(key);
 	    const entries = v.e || [];
-	    const more = entries.length < v.n && v.e ? `<a href='#' class='btn-var-more' data-key='${ekey}' data-n='${entries.length + 100}'>Show more (${app.utils.escapeHtml(entries.length)} of ${app.utils.escapeHtml(v.n)})</a>` : '';
+	    const more = entries.length < v.n && v.e ? `<a href='#' class='btn-var-more' data-key='${ekey}' data-n='${entries.length + 100}'>${app.utils.t('Show more ({:shown} of {:n})', { shown: app.utils.escapeHtml(entries.length), n: app.utils.escapeHtml(v.n) })}</a>` : '';
 	    return `<details data-key='${ekey}'${open ? ' open' : ''}>
-		<summary style='cursor: pointer'>${label} ${muted(v.list ? `[ ${v.n} item(s) ]` : `{ ${v.n} key(s) }`)}</summary>
-		<div class='ps-3'>${v.e ? entries.map(([k, x]) => this.valueHtml(`${key}/${encodeURIComponent(k)}`, k, x)).join('') + more : (open ? muted('loading...') : '')}</div>
+		<summary style='cursor: pointer'>${label} ${muted(v.list ? '[ ' + app.utils.tn('{:n} item', '{:n} items', v.n) + ' ]' : '{ ' + app.utils.tn('{:n} key', '{:n} keys', v.n) + ' }')}</summary>
+		<div class='ps-3'>${v.e ? entries.map(([k, x]) => this.valueHtml(`${key}/${encodeURIComponent(k)}`, k, x)).join('') + more : (open ? muted(app.utils.t('Loading…')) : '')}</div>
 	    </details>`;
 	}
 
@@ -606,28 +606,29 @@ window.app.WfExecutions = (function() {
 	tracesHtml(e) {
 	    if (!(e.traces || []).length)
 		return '';
-	    const more = e.traces_total > e.traces.length ? `<div class='small' style='color: var(--qflows-debug-muted)'>The first ${app.utils.escapeHtml(e.traces.length)} of ${app.utils.escapeHtml(e.traces_total)} visits</div>` : '';
-	    return `<div class='debug-panel-title mt-2 mb-1'>Agent trace</div>${e.traces.map((t) => this.traceHtml(t, e)).join('')}${more}`;
+	    const more = e.traces_total > e.traces.length ? `<div class='small' style='color: var(--qflows-debug-muted)'>${app.utils.t('The first {:shown} of {:n} visits', { shown: app.utils.escapeHtml(e.traces.length), n: app.utils.escapeHtml(e.traces_total) })}</div>` : '';
+	    return `<div class='debug-panel-title mt-2 mb-1'>${app.utils.t('Agent trace')}</div>${e.traces.map((t) => this.traceHtml(t, e)).join('')}${more}`;
 	}
 
 	traceHtml(t, e) {
 	    const totals = t.totals || {};
 	    const money = app.formatter.cost(totals.cost, true);
-	    const parts = [ app.utils.escapeHtml(t.provider + (t.model ? ' ' + t.model : '')), `${app.formatter.number(totals.rounds)} round(s)`, `${app.formatter.number(totals.tool_calls)} tool call(s)${totals.write_calls ? ', ' + app.formatter.number(totals.write_calls) + ' write' : ''}`,
-		`${app.formatter.number(totals.input_tokens)} + ${app.formatter.number(totals.output_tokens)} tokens` ];
+	    const parts = [ app.utils.escapeHtml(t.provider + (t.model ? ' ' + t.model : '')), app.utils.tn('{:n} round', '{:n} rounds', totals.rounds, { n: app.formatter.number(totals.rounds) }), app.utils.tn('{:n} tool call', '{:n} tool calls', totals.tool_calls, { n: app.formatter.number(totals.tool_calls) }) + (totals.write_calls ? ', ' + app.utils.tn('{:n} write', '{:n} writes', totals.write_calls, { n: app.formatter.number(totals.write_calls) }) : ''),
+		app.utils.t('{:input} + {:output} tokens', { input: app.formatter.number(totals.input_tokens), output: app.formatter.number(totals.output_tokens) }) ];
 	    //Continue the conversation: what the step was given (a summary made now: its tokens are in the run's usage, not in these rounds)
 	    if (t.conversation)
-		parts.push(`${app.formatter.number(t.conversation.turns)} earlier turn(s)${t.conversation.summary ? ' and a summary' : ''}${t.conversation.summarized ? `, ${app.formatter.number(t.conversation.summarized.turns)} summarized now (${app.formatter.number(t.conversation.summarized.tokens.input)} + ${app.formatter.number(t.conversation.summarized.tokens.output)} tokens)` : ''}`);
-	    parts.push(money ? app.utils.escapeHtml(money) + (t.system ? '' : ' (estimated)') : `<span title='Set the prices of this model: on the step, or in Account settings &gt; AI'>cost not known</span>`);
+		parts.push((t.conversation.summary ? app.utils.tn('{:n} earlier turn and a summary', '{:n} earlier turns and a summary', t.conversation.turns, { n: app.formatter.number(t.conversation.turns) }) : app.utils.tn('{:n} earlier turn', '{:n} earlier turns', t.conversation.turns, { n: app.formatter.number(t.conversation.turns) }))
+		    + (t.conversation.summarized ? ', ' + app.utils.tn('{:n} summarized now ({:input} + {:output} tokens)', '{:n} summarized now ({:input} + {:output} tokens)', t.conversation.summarized.turns, { n: app.formatter.number(t.conversation.summarized.turns), input: app.formatter.number(t.conversation.summarized.tokens.input), output: app.formatter.number(t.conversation.summarized.tokens.output) }) : ''));
+	    parts.push(money ? app.utils.escapeHtml(money) + (t.system ? '' : ' (' + app.utils.t('estimated') + ')') : `<span title='${app.utils.t('Set the prices of this model: on the step, or in AI policy')}'>${app.utils.t('cost not known')}</span>`);
 	    if (t.duration !== null)
 		parts.push(app.utils.escapeHtml(app.formatter.duration(t.duration)));
 	    const open = this.traceIsOpen(t, e);
 	    const data = this.traces[t.id];
 	    let body = '';
 	    if (open && data)
-		body = data.missing ? muted('This trace could not be loaded') : (data.rounds || []).map((r) => this.roundHtml(t, r)).join('') || muted('No call to the model yet');
+		body = data.missing ? muted(app.utils.t('This trace could not be loaded')) : (data.rounds || []).map((r) => this.roundHtml(t, r)).join('') || muted(app.utils.t('No call to the model yet'));
 	    else if (open)
-		body = muted('Loading…');
+		body = muted(app.utils.t('Loading…'));
 	    return `<details class='mb-1' data-key='${app.utils.escapeHtml(t.id)}' data-trace='${app.utils.escapeHtml(t.id)}'${open ? ' open' : ''}>
 		<summary style='cursor: pointer'>${traceBadge(t.state)} <span class='tag'>[${app.utils.escapeHtml(t.step)}${t.visit > 1 ? ' #' + app.utils.escapeHtml(t.visit) : ''}]</span> ${muted(parts.join(', '))}</summary>
 		<div class='ps-3 pt-1'>${t.error ? `<div class='text-danger mb-1'>${app.utils.escapeHtml(t.error)}</div>` : ''}${body}</div>
@@ -639,17 +640,17 @@ window.app.WfExecutions = (function() {
 	    const tokens = r.tokens || {};
 	    const calls = r.calls || [];
 	    const money = app.formatter.cost(r.cost, true);
-	    const parts = [ app.utils.escapeHtml(r.model), `${app.formatter.tokens(tokens)} tokens` ];
+	    const parts = [ app.utils.escapeHtml(r.model), app.utils.t('{:n} tokens', { n: app.formatter.tokens(tokens) }) ];
 	    if (money)
 		parts.push(app.utils.escapeHtml(money));
 	    parts.push(app.utils.escapeHtml(app.formatter.duration(r.duration_ms)));
 	    if (calls.length)
-		parts.push(calls.length + ' tool call(s)');
+		parts.push(app.utils.tn('{:n} tool call', '{:n} tool calls', calls.length));
 	    const asked = calls.filter((c) => c.approval).length;
 	    if (asked)
-		parts.push(asked + ' asked for approval');
+		parts.push(app.utils.t('{:n} asked for approval', { n: asked }));
 	    return `<details class='mb-1' data-key='${app.utils.escapeHtml(key)}'${this.traceKeys.has(key) ? ' open' : ''}>
-		<summary style='cursor: pointer'>Round ${app.utils.escapeHtml(r.n)} ${muted(parts.join(', '))}${calls.some((c) => c.access === 'write') ? ' ' + app.utils.badge('warning', 'write') : ''}</summary>
+		<summary style='cursor: pointer'>${app.utils.t('Round {:n}', { n: app.utils.escapeHtml(r.n) })} ${muted(parts.join(', '))}${calls.some((c) => c.access === 'write') ? ' ' + app.utils.badge('warning', app.utils.t('write')) : ''}</summary>
 		<div class='ps-3 pt-1'>
 		    ${r.text ? block(r.text) + cutNote(r.text, r.text_length) : ''}
 		    ${calls.map((c, i) => this.callHtml(t, key, c, i)).join('')}
@@ -661,17 +662,17 @@ window.app.WfExecutions = (function() {
 	    const key = `${roundKey}:c${i}`;
 	    const waiting = t.state === 'waiting';
 	    const a = c.approval;
-	    const decided = a && (a.by || a.at || a.comment) ? `<div class='small mb-1'>${muted('Decision:')} ${app.utils.escapeHtml(a.state)}${a.by ? ' by ' + app.utils.escapeHtml(a.by) : ''}${a.at ? ', ' + app.utils.escapeHtml(a.at) : ''}${a.comment ? ': ' + app.utils.escapeHtml(a.comment) : ''}</div>` : '';
-	    const result = c.result !== undefined ? block(c.result || '(empty)') + cutNote(c.result, c.result_length) : muted(a && a.state === 'asked' && waiting ? 'Not run: waiting for approval' : 'Not run');
+	    const decided = a && (a.by || a.at || a.comment) ? `<div class='small mb-1'>${muted(app.utils.t('Decision:'))} ${app.utils.escapeHtml(a.state)}${a.by ? ' ' + app.utils.t('by {:name}', { name: app.utils.escapeHtml(a.by) }) : ''}${a.at ? ', ' + app.utils.escapeHtml(a.at) : ''}${a.comment ? ': ' + app.utils.escapeHtml(a.comment) : ''}</div>` : '';
+	    const result = c.result !== undefined ? block(c.result || '(' + app.utils.t('empty') + ')') + cutNote(c.result, c.result_length) : muted(a && a.state === 'asked' && waiting ? app.utils.t('Not run: waiting for approval') : app.utils.t('Not run'));
 	    return `<details class='mb-1' data-key='${app.utils.escapeHtml(key)}'${this.traceKeys.has(key) ? ' open' : ''}>
-		<summary style='cursor: pointer'><i class='bi bi-wrench'></i> <code>${app.utils.escapeHtml(c.tool)}</code> ${c.access === 'write' ? app.utils.badge('warning', 'write') : muted(app.utils.escapeHtml(c.access))}
-		    ${approvalBadge(a, waiting)}${c.refused ? ' ' + app.utils.badge('danger', 'stopped by a limit') : ''}${c.error && !c.refused ? ` <span class='text-danger'>error</span>` : ''}
-		    ${c.duration_ms !== undefined && c.result !== undefined && !(a && a.state !== 'approved') ? muted(app.utils.escapeHtml(app.formatter.duration(c.duration_ms))) : ''}${c.images ? ' ' + muted(app.utils.escapeHtml(c.images) + ' image(s)') : ''}</summary>
+		<summary style='cursor: pointer'><i class='bi bi-wrench'></i> <code>${app.utils.escapeHtml(c.tool)}</code> ${c.access === 'write' ? app.utils.badge('warning', app.utils.t('write')) : muted(app.utils.escapeHtml(c.access))}
+		    ${approvalBadge(a, waiting)}${c.refused ? ' ' + app.utils.badge('danger', app.utils.t('stopped by a limit')) : ''}${c.error && !c.refused ? ` <span class='text-danger'>${app.utils.t('error')}</span>` : ''}
+		    ${c.duration_ms !== undefined && c.result !== undefined && !(a && a.state !== 'approved') ? muted(app.utils.escapeHtml(app.formatter.duration(c.duration_ms))) : ''}${c.images ? ' ' + muted(app.utils.tn('{:n} image', '{:n} images', c.images, { n: app.utils.escapeHtml(c.images) })) : ''}</summary>
 		<div class='ps-3 pt-1'>
 		    ${decided}
-		    <div class='small' style='color: var(--qflows-debug-muted)'>Arguments</div>
+		    <div class='small' style='color: var(--qflows-debug-muted)'>${app.utils.t('Arguments')}</div>
 		    ${block(c.arguments || '{}')}${cutNote(c.arguments, c.arguments_length)}
-		    <div class='small' style='color: var(--qflows-debug-muted)'>Result</div>
+		    <div class='small' style='color: var(--qflows-debug-muted)'>${app.utils.t('Result')}</div>
 		    ${result}
 		</div>
 	    </details>`;
@@ -702,7 +703,7 @@ window.app.WfExecutions = (function() {
 	    const url = this.o.urls.saveCase + (this.o.urls.saveCase.includes('?') ? '&' : '?') + 'execution=' + encodeURIComponent(id);
 	    app.utils.post(url)
 		.then((resp) => this.o.onCaseSaved(resp.case))
-		.catch((err) => app.utils.toastText('error', 'Not saved', err.data?.error || 'The test case could not be saved'));
+		.catch((err) => app.utils.toastText('error', app.utils.t('Not saved'), err.data?.error || app.utils.t('The test case could not be saved')));
 	}
 
 	//the selected execution's inputs, as a new execution, once the changes are saved (the change to compare); it is shown
@@ -716,12 +717,12 @@ window.app.WfExecutions = (function() {
 	    this.o.whenSaved(() => {
 		app.utils.post(url)
 		    .then((resp) => {
-			app.utils.toastText('success', 'Started', 'Running again with the same inputs');
+			app.utils.toastText('success', app.utils.t('Started'), app.utils.t('Running again with the same inputs'));
 			this.select(resp.execution);
 			this.refresh();
 			this.ensureTimer();
 		    })
-		    .catch((err) => app.utils.toastText('error', 'Not started', err.data?.error || 'The execution could not be run again'));
+		    .catch((err) => app.utils.toastText('error', app.utils.t('Not started'), err.data?.error || app.utils.t('The execution could not be run again')));
 	    });
 	}
 
@@ -731,7 +732,7 @@ window.app.WfExecutions = (function() {
 	    this.detail = null;
 	    const box = this.find('.exec-detail');
 	    if (box)
-		box.innerHTML = `<span style='color: var(--qflows-debug-muted)'>Select an execution</span>`;
+		box.innerHTML = `<span style='color: var(--qflows-debug-muted)'>${app.utils.t('Select an execution')}</span>`;
 	}
 
 	/* ---------------- kill ---------------- */
@@ -748,8 +749,8 @@ window.app.WfExecutions = (function() {
 		return;
 	    const url = this.o.urls.kill + (this.o.urls.kill.includes('?') ? '&' : '?') + 'execution=' + encodeURIComponent(id);
 	    app.utils.post(url)
-		.then(() => app.utils.toastText('success', 'Killed', 'The execution was stopped'))
-		.catch((err) => app.utils.toastText('error', 'Not killed', err.data?.error || 'The execution could not be killed'))
+		.then(() => app.utils.toastText('success', app.utils.t('Killed'), app.utils.t('The execution was stopped')))
+		.catch((err) => app.utils.toastText('error', app.utils.t('Not killed'), err.data?.error || app.utils.t('The execution could not be killed')))
 		.finally(() => this.refresh());
 	}
 
@@ -764,7 +765,7 @@ window.app.WfExecutions = (function() {
 	    const box = this.find('.exec-detail .exec-delete');
 	    if (!box)
 		return;
-	    box.innerHTML = `<span class='me-1'>Delete?</span><button type='button' class='debug-icon-btn btn-exec-delete-yes text-danger' title='Yes, delete it'><i class='bi bi-check-lg'></i></button><button type='button' class='debug-icon-btn btn-exec-delete-no' title='No'><i class='bi bi-x-lg'></i></button>`;
+	    box.innerHTML = `<span class='me-1'>${app.utils.t('Delete?')}</span><button type='button' class='debug-icon-btn btn-exec-delete-yes text-danger' title='${app.utils.t('Yes, delete it')}'><i class='bi bi-check-lg'></i></button><button type='button' class='debug-icon-btn btn-exec-delete-no' title='${app.utils.t('No')}'><i class='bi bi-x-lg'></i></button>`;
 	    box.querySelector('.btn-exec-delete-yes').focus();
 	}
 
@@ -783,10 +784,10 @@ window.app.WfExecutions = (function() {
 		    if (this.selected === id)
 			this.clearDetail();
 		    this.renderList();
-		    app.utils.toastText('success', 'Deleted', 'Execution deleted');
+		    app.utils.toastText('success', app.utils.t('Deleted'), app.utils.t('Execution deleted'));
 		})
 		.catch((err) => {
-		    app.utils.toastText('error', 'Not deleted', err.data?.error || 'The execution could not be deleted');
+		    app.utils.toastText('error', app.utils.t('Not deleted'), err.data?.error || app.utils.t('The execution could not be deleted'));
 		    this.renderDetail();
 		});
 	}
@@ -796,14 +797,14 @@ window.app.WfExecutions = (function() {
 	    const box = this.find('.exec-delete-all');
 	    if (!box)
 		return;
-	    box.innerHTML = `<span class='me-1'>Delete all?</span><button type='button' class='debug-icon-btn btn-exec-delete-all-yes text-danger' title='Yes, delete all executions of the draft'><i class='bi bi-check-lg'></i></button><button type='button' class='debug-icon-btn btn-exec-delete-all-no' title='No'><i class='bi bi-x-lg'></i></button>`;
+	    box.innerHTML = `<span class='me-1'>${app.utils.t('Delete all?')}</span><button type='button' class='debug-icon-btn btn-exec-delete-all-yes text-danger' title='${app.utils.t('Yes, delete all executions of the draft')}'><i class='bi bi-check-lg'></i></button><button type='button' class='debug-icon-btn btn-exec-delete-all-no' title='${app.utils.t('No')}'><i class='bi bi-x-lg'></i></button>`;
 	    box.querySelector('.btn-exec-delete-all-yes').focus();
 	}
 
 	restoreDeleteAll() {
 	    const box = this.find('.exec-delete-all');
 	    if (box)
-		box.innerHTML = `<button type='button' class='debug-icon-btn btn-exec-delete-all' title='Delete all executions of the draft (running / sleeping ones and those of published versions are kept)'><i class='bi bi-trash'></i></button>`;
+		box.innerHTML = `<button type='button' class='debug-icon-btn btn-exec-delete-all' title='${app.utils.t('Delete all executions of the draft (running / sleeping ones and those of published versions are kept)')}'><i class='bi bi-trash'></i></button>`;
 	}
 
 	//deletes all finished executions of the draft; the list is reloaded, the details cleared when the selected one is gone
@@ -818,11 +819,11 @@ window.app.WfExecutions = (function() {
 			this.hide();
 		    this.refresh();
 		    const n = resp.deleted || 0;
-		    app.utils.toastText('success', 'Deleted', (n === 1 ? '1 execution deleted' : n + ' executions deleted') + (resp.kept ? ', ' + resp.kept + ' kept (running / sleeping or of a published version)' : ''));
+		    app.utils.toastText('success', app.utils.t('Deleted'), app.utils.tn('{:n} execution deleted', '{:n} executions deleted', n) + (resp.kept ? ', ' + app.utils.t('{:n} kept (running / sleeping or of a published version)', { n: resp.kept }) : ''));
 		})
 		.catch((err) => {
 		    this.restoreDeleteAll();
-		    app.utils.toastText('error', 'Not deleted', err.data?.error || 'The executions could not be deleted');
+		    app.utils.toastText('error', app.utils.t('Not deleted'), err.data?.error || app.utils.t('The executions could not be deleted'));
 		});
 	}
     }

@@ -109,7 +109,7 @@ window.app.WfDebug = (function() {
 	    if (!box)
 		return;
 	    if (!this.issues.length) {
-		box.innerHTML = `<div><i class='bi bi-check-circle text-success me-1'></i>No errors or warnings</div>`;
+		box.innerHTML = `<div><i class='bi bi-check-circle text-success me-1'></i>${app.utils.t('No errors or warnings')}</div>`;
 		return;
 	    }
 	    const titles = this.titles();

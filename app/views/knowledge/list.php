@@ -1,7 +1,7 @@
 <?php
 //the project's knowledge bases (KnowledgeController::list; app.GridView, as the data tables' list); a note when the account has no embedding model
 
-$this->pageTitle = 'Knowledge bases';
+$this->pageTitle = \V::t('Knowledge bases');
 
 $createBtn = '';
 if (\V::app()->user->can('KnowledgeBase::create') && $settings->ready())
@@ -9,13 +9,15 @@ if (\V::app()->user->can('KnowledgeBase::create') && $settings->ready())
 
 $dataUrl = \V::app()->createUrl('', [ 'data' => 1 ]);
 
+//CLD: 2026-12-20T18:00:00+02:00: the list's heading translated (\V::t)
+$listTitle = \V::app()->html->escape(\V::t('Knowledge bases'));
 $script = "
 +function(){
     const container = document.getElementById('knowledge-list');
     new app.GridView(container, {
 	filter: false,
 	create: '{$createBtn}',
-	title: `<h5 class='h5 mb-0'>Knowledge bases</h5>`,
+	title: `<h5 class='h5 mb-0'>{$listTitle}</h5>`,
 	dataUrl: '{$dataUrl}',
 
 	schema: {
@@ -52,19 +54,19 @@ $script = "
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
     <?= (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'Knowledge bases' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('Knowledge bases') ],
     ]]))->render() ?>
 </div>
 
 <?php if (!$settings->ready()): ?>
 <div class="px-4 pt-3">
     <div class="alert alert-warning mb-0 small">
-	<i class="bi bi-exclamation-triangle me-1"></i>No embedding model is set for the account: knowledge bases cannot be created or searched yet.
+	<i class="bi bi-exclamation-triangle me-1"></i><?= \V::t('No embedding model is set for the account: knowledge bases cannot be created or searched yet.') ?>
 	<?php if (\V::app()->user->can('Account::update')): ?>
-	<a href="<?= \V::app()->createUrl('/knowledge/settings') ?>">Set it in Settings: Knowledge bases</a>.
+	<a href="<?= \V::app()->createUrl('/knowledge/settings') ?>"><?= \V::t('Set it in Settings: Knowledge bases') ?></a>.
 	<?php else: ?>
-	An owner of the account sets it (Settings: Knowledge bases).
+	<?= \V::t('An owner of the account sets it (Settings: Knowledge bases).') ?>
 	<?php endif; ?>
     </div>
 </div>

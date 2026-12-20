@@ -402,12 +402,20 @@ class V {
     }
 
     // -------------------------------------------------------------------------------------------------------------
+    //CLD: 2026-12-20T14:00:00+02:00: $message in the language in use (sys\Translate, component translate), its {:key} placeholders filled from $params; without the component: as given
     public static function t($message, $params = []) {
-	// no translation done yet, just the framework
-	if (isset(static::$catalog['translate']))
-	    return static::$catalog['translate']->t($message, $params);
+	if (isset(static::$classes['translate']))
+	    return static::$classes['translate']->t($message, $params);
 
 	return \util\VString::insert($message, $params);
+    }
+
+    //$one or $many by $n (also given as {:n}), in the language in use (its plural forms)
+    public static function tn($one, $many, $n, $params = []) {
+	if (isset(static::$classes['translate']))
+	    return static::$classes['translate']->tn($one, $many, $n, $params);
+
+	return \util\VString::insert($n == 1 ? $one : $many, $params + [ 'n' => $n ]);
     }
 
     // -------------------------------------------------------------------------------------------------------------

@@ -1,12 +1,12 @@
 <?php
 
-$this->pageTitle = 'Data Tables - list';
+$this->pageTitle = \V::t('Data Tables');
 
 //CLD: 2026-11-21T11:00:00+02:00: Create is a menu: an empty table (its name asked first: DatatableController::create) or one from a CSV / Excel file (the import dialog, was a
 //button in the header); one line, no single quote: it goes into the script's '...' string; the menu above the grid's sticky header row (sticky-top, z-index 1020), which hid its first item
 $createBtn = '';
 if (\V::app()->user->can('DataTable::create'))
-    $createBtn = \util\VString::insert('<div class="dropdown"><button type="button" class="btn btn-primary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Create</button>'
+    $createBtn = \util\VString::insert('<div class="dropdown"><button type="button" class="btn btn-primary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">' . \V::t('Create') . '</button>'
 	. '<ul class="dropdown-menu dropdown-menu-end" style="z-index: 1030"><li><a class="dropdown-item" href="{:empty}"><i class="bi bi-table me-2"></i>Empty table&hellip;</a></li>'
 	. '<li><a class="dropdown-item" href="{:import}"><i class="bi bi-upload me-2"></i>From a CSV or Excel file&hellip;</a></li></ul></div>', [
 	'empty' => \V::app()->createUrl('/datatable/create'),
@@ -20,16 +20,19 @@ $shareAction = $canShare ? "share: `<a href='{$shareUrl}' class='btn btn-sm btn-
 		" : '';
 $sharedDataUrl = \V::app()->createUrl('', [ 'data' => 1, 'shared' => 1 ]);
 //Move, as Delete: it leaves this project
-$moveAction = \V::app()->user->can('DataTable::delete') ? "move: `<a href='/share/move?object=DataTableDef&id={{item._id}}' class='btn btn-sm btn-icon d-inline px-1 py-0 mx-1 row-action-btn' title='Move to another project'><i class='bi bi-folder-symlink'></i></a>`,
+$moveAction = \V::app()->user->can('DataTable::delete') ? "move: `<a href='/share/move?object=DataTableDef&id={{item._id}}' class='btn btn-sm btn-icon d-inline px-1 py-0 mx-1 row-action-btn' title='" . \V::app()->html->escape(\V::t('Move to another project')) . "'><i class='bi bi-folder-symlink'></i></a>`,
 		" : '';
 
+//CLD: 2026-12-20T18:00:00+02:00: the lists' headings translated (\V::t)
+$listTitle = \V::app()->html->escape(\V::t('Data Tables'));
+$sharedTitle = \V::app()->html->escape(\V::t('Shared with this project'));
 $script = "
 +function(){
     const container = document.getElementById('datatables-list');
     new app.GridView(container, {
 	filter: false,
 	create: '{$createBtn}',
-	title: `<h5 class='h5 mb-0'>Data Tables</h5>`,
+	title: `<h5 class='h5 mb-0'>{$listTitle}</h5>`,
 	dataUrl: '{$dataUrl}',
 
 	schema: {
@@ -40,7 +43,7 @@ $script = "
 		//_id: { label: 'ID', type: 'object', filter: false, choices: [] },
 		//the name opens the table (link: app.GridView)
 		name: { label: 'Name', type: 'text', filter: true, link: '/datatable/manage/{{item._id}}' },
-		rows: { label: 'Rows', type: 'number', filter: false },
+		rows: { label: app.utils.t('Rows'), type: 'number', filter: false },
 		cols: { label: 'Columns', type: 'number', filter: false },
 		//the projects it is shared with
 		shares: { label: 'Shared with', type: 'text', filter: false },
@@ -73,17 +76,17 @@ if ($sharedCount > 0) {
     new app.GridView(container, {
 	filter: false,
 	create: '',
-	title: `<h5 class='h5 mb-0'>Shared with this project</h5>`,
+	title: `<h5 class='h5 mb-0'>{$sharedTitle}</h5>`,
 	dataUrl: '{$sharedDataUrl}',
 	schema: {
 	    readonly: true,
 	    updateColumnUrl: '',
 	    createColumnUrl: '',
 	    data: {
-		name: { label: 'Name', type: 'text', filter: false, link: '/datatable/manage/{{item._id}}' },
-		project: { label: 'From project', type: 'text', filter: false },
-		access: { label: 'This project may', type: 'text', filter: false },
-		rows: { label: 'Rows', type: 'number', filter: false },
+		name: { label: app.utils.t('Name'), type: 'text', filter: false, link: '/datatable/manage/{{item._id}}' },
+		project: { label: app.utils.t('From project'), type: 'text', filter: false },
+		access: { label: app.utils.t('This project may'), type: 'text', filter: false },
+		rows: { label: app.utils.t('Rows'), type: 'number', filter: false },
 	    },
 	},
 	grid: {
@@ -101,8 +104,8 @@ if ($sharedCount > 0) {
 <div class="main-header py-2 px-3">
     <?= (new \sys\html\BtnExpandSidebar())->render() ?>
     <?= (new \sys\html\Breadcrumbs([ 'items' => [
-	[ 'label' => 'Home', 'href' => '/site/index' ],
-	[ 'label' => 'Data Tables' ],
+	[ 'label' => \V::t('Home'), 'href' => '/site/index' ],
+	[ 'label' => \V::t('Data Tables') ],
     ]]))->render() ?>
 </div>
 
