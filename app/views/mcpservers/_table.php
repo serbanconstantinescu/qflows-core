@@ -45,10 +45,10 @@ foreach($servers as $id => $s)
 		    <td class="text-end text-nowrap">
 			<form method="post" action="<?= \V::app()->createUrl('/mcpservers/test') ?>" class="d-inline">
 			    <?= $csrf ?><input type="hidden" name="id" value="<?= \V::app()->html->escape($id) ?>">
-			    <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plug me-1"></i>Test</button>
+			    <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-plug me-1"></i>Test</button>
 			</form>
 			<?php if ($s['managed'] === ''): ?>
-			<a href="<?= \V::app()->createUrl('/mcpservers/edit', [ 'id' => $id ]) ?>" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil me-1"></i>Edit</a>
+			<a href="<?= \V::app()->createUrl('/mcpservers/edit', [ 'id' => $id ]) ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil me-1"></i>Edit</a>
 			<form method="post" action="<?= \V::app()->createUrl('/mcpservers/remove') ?>" class="d-inline" onsubmit="return confirm('Remove <?= \V::app()->html->escape($s['label']) ?>? The AI steps that use it fail until it is removed from them.')">
 			    <?= $csrf ?><input type="hidden" name="id" value="<?= \V::app()->html->escape($id) ?>">
 			    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Remove</button>
