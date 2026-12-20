@@ -235,6 +235,14 @@ class User extends \sys\BaseModel {
 	return $this->firstname . ' ' . $this->lastname;
     }
 
+    //CLD: 2026-12-21T12:00:00+02:00: the language of this user's pages and emails: the user's (User language), else the account's ($account: when at hand, else read)
+    public function language($account = null) {
+	if ((string)$this->language !== '')
+	    return (string)$this->language;
+	$account ??= \V::app()->om->findById('Account', (string)$this->aid);
+	return (string)($account->language ?? '');
+    }
+
     //a new "forgot password" link for this user, valid $valid seconds (default Constants::RESET_VALID; a new user's first password: Constants::WELCOME_VALID), asked from $ip;
     //replaces the user's earlier one. Returns the token (for the email; only its hash is kept)
     public function startPasswordReset($ip = null, $valid = null) {

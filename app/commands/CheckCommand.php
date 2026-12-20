@@ -2506,6 +2506,14 @@ class CheckCommand extends \sys\BaseController {
 	    $html = (string)($jobDoc->job_data['html'] ?? '');
 	    $this->check('invite: the email has the link and the project escaped', [ true, true, false ], [ str_contains($html, $token), str_contains($html, 'Check &lt;invite&gt; a'), str_contains($html, '<invite>') ]);
 	    $jobDoc?->delete();
+	    //CLD: 2026-12-21T12:00:00+02:00: in the account's language (EmailSend::system $lang): Romanian, the days said with their unit, the email's lang
+	    $job = \util\EmailSend::system('project_invite', 'zz-invite@example.com', [ 'inviter' => 'A B', 'project' => 'P', 'account' => 'Co',
+		'link' => \V::app()->createAbsoluteUrl('/site/invite', [ 't' => $token ]), 'days' => 7 ], 'ro');
+	    $jobDoc = $om->findById('Job', (string)$job);
+	    $html = (string)($jobDoc->job_data['html'] ?? '');
+	    $this->check('invite: the email in Romanian (subject, 7 zile, lang="ro"), English again after it', [ 'A B v-a invitat în P pe ' . \V::app()->config('app.name'), true, true, 'en' ],
+		[ $jobDoc->job_data['subject'] ?? null, str_contains($html, 'timp de 7 zile'), str_contains($html, 'lang="ro"'), \V::app()->translate->lang ]);
+	    $jobDoc?->delete();
 
 	    $user = $om->create('User', [ 'aid' => $this->account->_id, 'email' => 'zz-invite@example.com', 'firstname' => 'Zz', 'lastname' => 'Invite', 'state' => 'active', 'role' => $role->_id ]);
 	    $user->save();

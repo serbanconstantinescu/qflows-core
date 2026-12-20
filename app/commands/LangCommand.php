@@ -5,7 +5,7 @@ namespace commands;
 /*
     CLD: 2026-12-20T14:00:00+02:00: the translations' catalogs (sys\Translate) against the code. Run as the app's user, in app/commands (or app/v from the app's folder).
 
-	../v lang::check [--lang=ro] [--plugin=<P>|--core] [--group=ui|schemas|js] [--missing] [--unused] [--stub]
+	../v lang::check [--lang=ro] [--plugin=<P>|--core] [--group=ui|schemas|js|emails] [--missing] [--unused] [--stub]
 	    the texts the code gives to translate, by where they are, against the catalog of --lang (default: every language offered but English):
 		ui        \V::t('…') and \V::tn('…', '…'): a literal text as the first argument (tn: the singular, its entry holds every form), not built by concatenation
 		schemas   the forms' texts (the steps, triggers, credentials and the other models): what each registered model's schema shows, built here as for
@@ -13,7 +13,9 @@ namespace commands;
 			  placeholder / addLabel / emptyText / group / title / section, the rules' messages, the filters' operators; a step's and a credential's
 			  name and group; and the 'label' / 'help' / 'placeholder' / 'message' => '…' literals in models/ (forms built from the database)
 		js        app.utils.t('…') and app.utils.tn('…', '…') in the browser's scripts (sys\Translate::jsTexts): the core's public_html/js/app*.js,
-			  a plugin's js/*.js
+			  a plugin's js/*.js, and the views' and layouts' page scripts
+		emails    the system emails (data\SysEmails, util\EmailSend::system): each one's subject, preheader and the paragraphs of its html; the core's as
+			  data\SysEmails declares them, a plugin's those its Plugin.php adds (CLD: 2026-12-21T12:00:00+02:00)
 	    --group: only those texts (--unused still compares the catalog with every group);
 	    the core (app/, its catalog data/lang/<lang>.php) and each enabled plugin (plugins/<P>/, its catalog plugins/<P>/lang/<lang>.php: its texts that the core's
 	    catalog does not have);
@@ -47,8 +49,9 @@ class LangCommand extends \sys\BaseController {
 	    exit(1);
 	}
 
-	//the forms' texts by part (built once, in English)
+	//the forms' texts by part (built once, in English); the system emails' texts by part
 	$schemas = $this->schemaTexts();
+	$emails = $this->emailTexts();
 
 	$failed = false;
 	foreach($langs as $lang) {
@@ -59,6 +62,7 @@ class LangCommand extends \sys\BaseController {
 		$known = $name === 'core' ? $catalog : $catalog + $core;
 		$texts = $this->texts($dir, $name === 'core');
 		$texts['schemas'] = ($schemas[$name] ?? []) + $texts['schemas'];
+		$texts['emails'] = $emails[$name] ?? [];
 		//the core's texts are not a plugin's
 		if ($name !== 'core')
 		    $texts['schemas'] = array_diff_key($texts['schemas'], $schemas['core'] ?? []);
@@ -147,6 +151,27 @@ class LangCommand extends \sys\BaseController {
 			$out['schemas'][$s] ??= "$rel:{$t[2]}";
 		}
 	    }
+	}
+	foreach($out as &$list)
+	    ksort($list);
+	return $out;
+    }
+
+    //the system emails' texts: [ part => [ text => where (the email) ] ]; the core's: data\SysEmails as declared (its default value), the others: by the plugin
+    //whose Plugin.php names the email
+    private function emailTexts() {
+	$declared = (new \ReflectionProperty(\data\SysEmails::class, 'data'))->getDefaultValue();
+	$out = [];
+	foreach(\data\SysEmails::$data as $name => $template) {
+	    $part = isset($declared[$name]) ? 'core' : null;
+	    foreach($part ? [] : (array)\V::app()->config('modules') as $m)
+		if (str_contains((string)@file_get_contents(BASE . "/app/plugins/$m/Plugin.php"), "'$name' =>"))
+		    $part = $m;
+	    $texts = [ $template['subject'] ?? '', $template['email']['preheader'] ?? '' ];
+	    foreach($template['email']['blocks'] ?? [] as $b)
+		$texts = array_merge($texts, is_array($b['html'] ?? null) ? $b['html'] : []);
+	    foreach(array_filter($texts, fn($t) => is_string($t) && $t !== '') as $t)
+		$out[$part ?? 'core'][$t] ??= "email $name";
 	}
 	foreach($out as &$list)
 	    ksort($list);

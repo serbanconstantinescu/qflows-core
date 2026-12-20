@@ -310,16 +310,28 @@ class EmailSend {
     //filled with $vars (+ app: the app's name),
     //queued as the Send Email step's are (deliver(), run by the daemon); the job's id.
     //CLD: 2026-12-13T12:00:00+02:00: null, nothing queued, when the installation sends no email (installationServer())
-    public static function system($name, $to, array $vars = []) {
+    //CLD: 2026-12-21T12:00:00+02:00: in language $lang (null: the one in use): the recipient's (User::language), an invitation's account's, the sign-up page's;
+    //the subject, the preheader and each paragraph of the html (a list) translated, then filled; `days` (a number) said with its unit
+    public static function system($name, $to, array $vars = [], $lang = null) {
 	$template = \data\SysEmails::$data[$name] ?? null;
 	if (!$template)
 	    throw new \ErrorException("EmailSend::system: no email `{$name}` (data\\SysEmails)");
 	if (self::installationServer() === null)
 	    return null;
 	$vars += [ 'app' => (string)\V::app()->config('app.name') ];
-	$subject = \util\EmailHtml::fillText($template['subject'], $vars);
-	$r = \util\EmailHtml::render($template['email'], $vars, $subject);
-	return \models\Job::submit('\util\EmailSend::deliver', [ 'from_name' => $vars['app'], 'to' => (array)$to, 'subject' => $subject, 'html' => $r['html'], 'text' => $r['text'],
-	    'images' => $r['images'] ], [ 'delete_on_done' => true ]);
+	$data = \V::app()->translate->with($lang ?? \V::app()->translate->lang, function() use ($template, $vars) {
+	    if (is_numeric($vars['days'] ?? null))
+		$vars['days'] = \V::tn('{:n} day', '{:n} days', (int)$vars['days']);
+	    $email = $template['email'];
+	    $email['preheader'] = \V::t((string)($email['preheader'] ?? ''));
+	    foreach($email['blocks'] as &$b)
+		if (is_array($b['html'] ?? null))
+		    $b['html'] = implode('', array_map(fn($p) => \V::t($p), $b['html']));
+	    unset($b);
+	    $subject = \util\EmailHtml::fillText(\V::t($template['subject']), $vars);
+	    return [ 'subject' => $subject ] + \util\EmailHtml::render($email, $vars, $subject, \V::app()->translate->lang);
+	});
+	return \models\Job::submit('\util\EmailSend::deliver', [ 'from_name' => $vars['app'], 'to' => (array)$to, 'subject' => $data['subject'], 'html' => $data['html'],
+	    'text' => $data['text'], 'images' => $data['images'] ], [ 'delete_on_done' => true ]);
     }
 }

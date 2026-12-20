@@ -181,8 +181,8 @@ class Boot {
 	}
 
 	\V::app()->config('rt.account', $account);
-	//CLD: 2026-12-20T14:00:00+02:00: the pages in the user's language, else the account's (sys\Translate; none of them: English)
-	\V::app()->translate->use((string)$user->language ?: (string)$account->language);
+	//CLD: 2026-12-20T14:00:00+02:00: the pages in the user's language, else the account's (User::language; sys\Translate; none of them: English)
+	\V::app()->translate->use($user->language($account));
 
 	//the account's session limits (Account `session_idle`, minutes, and `session_max`, hours), for every session, "remember me" too
 	//(that one only survives closing the browser): a session unused for longer, or signed in longer ago, is signed out

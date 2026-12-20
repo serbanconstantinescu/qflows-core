@@ -290,8 +290,9 @@ class ProjectController extends \sys\SignedInController {
 	    else {
 		$members[(string)$user->_id] = [ 'role' => $role->_id ];
 		$saved = $this->saveMembers($project, $members, 'project.member.add', (string)$user . ' added as ' . (string)$role);
+		//CLD: 2026-12-21T12:00:00+02:00: the email in the user's language (User::language)
 		if ($saved && $user->state === 'active' && $user->email)
-		    \util\EmailSend::system('project_added', (string)$user->email, $vars + [ 'link' => \V::app()->createAbsoluteUrl('/site/index') ]);
+		    \util\EmailSend::system('project_added', (string)$user->email, $vars + [ 'link' => \V::app()->createAbsoluteUrl('/site/index') ], $user->language($this->account));
 		//CLD: 2026-11-28T10:00:00Z: a toast on the pages they have open (util\Toasts)
 		if ($saved)
 		    \util\Toasts::addedTo($project, $user);
@@ -307,7 +308,8 @@ class ProjectController extends \sys\SignedInController {
 	//CLD: 2026-12-13T12:00:00+02:00: the installation sends no email: the link shown once, for the inviter to give
 	if (\util\EmailSend::installationServer() === null)
 	    return $this->render('invite_link', [ 'project' => $project, 'email' => $email, 'link' => $link ]);
-	\util\EmailSend::system('project_invite', $email, $vars + [ 'link' => $link, 'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ]);
+	//CLD: 2026-12-21T12:00:00+02:00: in the account's language (the invited is no user yet)
+	\util\EmailSend::system('project_invite', $email, $vars + [ 'link' => $link, 'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ], (string)$this->account->language);
 	$this->addToast('success', \V::t('OK'), \V::t('Invitation sent to {:email}', [ 'email' => $email ]));
 	$this->backTo($project, 'members');
     }
@@ -362,7 +364,8 @@ class ProjectController extends \sys\SignedInController {
 	    if (\util\EmailSend::installationServer() === null)
 		return $this->render('invite_link', [ 'project' => $project, 'email' => (string)$invite->email, 'link' => $link ]);
 	    \util\EmailSend::system('project_invite', (string)$invite->email, [ 'inviter' => (string)$inviter, 'project' => (string)$project->name,
-		'account' => (string)$this->account->name ?: (string)$this->account->hostname, 'link' => $link, 'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ]);
+		'account' => (string)$this->account->name ?: (string)$this->account->hostname, 'link' => $link, 'days' => intdiv(\data\Constants::INVITE_VALID, 86400) ],
+		(string)$this->account->language);
 	    $this->addToast('success', \V::t('OK'), \V::t('Invitation sent again to {:email}', [ 'email' => $invite->email ]));
 	}
 	$this->redirect('/project/settings', [ 'id' => (string)$project->_id, '__tab' => 'members' ]);

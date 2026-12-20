@@ -65,7 +65,7 @@ class EmailHtml {
 	'del' => 'color: #777777;',
     ];
 
-    public static function render(array $email, array $vars, $subject = '') {
+    public static function render(array $email, array $vars, $subject = '', $lang = 'en') {
 	$email = \models\EmailBlocks::normalize($email);
 	$images = [];
 	$rows = '';
@@ -97,9 +97,11 @@ class EmailHtml {
 	$preheader = htmlspecialchars(self::fillText($email['preheader'], $vars), ENT_QUOTES | ENT_HTML5);
 	$title = htmlspecialchars((string)$subject, ENT_QUOTES | ENT_HTML5);
 	$w = \models\EmailBlocks::WIDTH;
+	//CLD: 2026-12-21T12:00:00+02:00: the email's language ($lang: a system email's, util\EmailSend::system; else English, as before)
+	$lang = htmlspecialchars((string)$lang, ENT_QUOTES | ENT_HTML5);
 	$html = <<<HTML
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:o="urn:schemas-microsoft-com:office:office" lang="en">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:o="urn:schemas-microsoft-com:office:office" lang="{$lang}">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

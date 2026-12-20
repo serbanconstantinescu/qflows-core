@@ -135,13 +135,15 @@ class UserController extends \sys\SignedInController {
 	    return false;
 	$token = $user->startPasswordReset(\V::app()->request->userIP ?? null, \data\Constants::WELCOME_VALID);
 	$account = \V::app()->om->findById('Account', (string)$user->aid);
+	//CLD: 2026-12-21T12:00:00+02:00: in the new user's language (User::language: the account's until they choose one)
+	$lang = $user->language($account);
 	\util\EmailSend::system('user_welcome', (string)$user->email, [
-	    'inviter' => trim((string)($by->firstname ?? '') . ' ' . (string)($by->lastname ?? '')) ?: 'An administrator',
+	    'inviter' => trim((string)($by->firstname ?? '') . ' ' . (string)($by->lastname ?? '')) ?: \V::app()->translate->with($lang, fn() => \V::t('An administrator')),
 	    'account' => (string)($account->name ?? '') ?: (string)($account->hostname ?? ''),
 	    'email' => (string)$user->email,
-	    'days' => (string)(\data\Constants::WELCOME_VALID / 86400),
+	    'days' => intdiv(\data\Constants::WELCOME_VALID, 86400),
 	    'link' => \V::app()->createAbsoluteUrl('/site/reset', [ 't' => $token ]),
-	]);
+	], $lang);
 	return true;
     }
 

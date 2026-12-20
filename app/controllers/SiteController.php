@@ -212,8 +212,9 @@ class SiteController extends \sys\BaseController {
 		    //User::startPasswordReset
 		    $token = $user->startPasswordReset(\V::app()->request->userIP);
 		    $account = \V::app()->om->findById('Account', (string)$user->aid);
+		    //CLD: 2026-12-21T12:00:00+02:00: in the user's language (User::language), not the login page's
 		    \util\EmailSend::system('password_reset', (string)$user->email, [ 'username' => (string)($user->username ?: $user->email), 'email' => (string)$user->email,
-			'account' => (string)($account->name ?? '') ?: (string)$account->hostname, 'link' => \V::app()->createAbsoluteUrl('/site/reset', [ 't' => $token ]) ]);
+			'account' => (string)($account->name ?? '') ?: (string)$account->hostname, 'link' => \V::app()->createAbsoluteUrl('/site/reset', [ 't' => $token ]) ], $user->language($account));
 		}
 		$sent = true;
 	    }
@@ -249,7 +250,8 @@ class SiteController extends \sys\BaseController {
 		\V::app()->session->endFor($user->_id);
 		\models\AuditLog::record('password.reset', $user, 'with a "forgot" link; the other sessions ended', [], null, $user);
 		//absolute url from V::createAbsoluteUrl (app.env BASE_URL, always https://)
-		\util\EmailSend::system('password_changed', (string)$user->email, [ 'email' => (string)$user->email, 'login' => \V::app()->createAbsoluteUrl('/site/login') ]);
+		\util\EmailSend::system('password_changed', (string)$user->email, [ 'email' => (string)$user->email, 'login' => \V::app()->createAbsoluteUrl('/site/login') ],
+		    $user->language());
 		$this->signIn($user, false, 'after a password reset');
 	    }
 	}
