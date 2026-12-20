@@ -128,50 +128,57 @@ class AgentController extends \sys\SignedInController {
 	$resp->sendJSON([ 'ok' => true ]);
     }
 
-    //the AI policy page (Settings, AI policy): for the owners (util\Services::ownerSignedIn: the role `owner`) and who may change the account (Account::update)
+    //the AI policy page (Settings, AI policy), in tabs (?__tab=), the first one the user may see by default; each tab's form saves only its own fields:
+    // integrations, limits: what the agents may do (models\agent\AgentPolicy), for the owners (util\Services::ownerSignedIn: the role `owner`)
+    // mcp: the projects whose MCP server is on (Account::mcp_projects), for who may change the account (Account::update)
     public function policy($req, $resp) {
-	if (!\util\Services::ownerSignedIn() && !\V::app()->user->can('Account::update'))
-	    \V::app()->error(403, 'Unauthorized');
-
-	//the AI policy (the owners): the switches name the families allowed (denied_families: the others); a new document saved only when something is posted
-	//the MCP server (Account::update): the projects whose server is on (switches: mcp_projects[]; only the account's projects are kept)
 	$canPolicy = \util\Services::ownerSignedIn();
-	$canMcp = \V::app()->user->can('Account::update');
-	$policy = $canPolicy ? \models\agent\AgentPolicy::ofAccount($this->account->_id) : null;
-	$projects = [];
-	if ($canMcp)
+	$tabs = array_keys(array_filter([ 'integrations' => $canPolicy, 'limits' => $canPolicy, 'mcp' => \V::app()->user->can('Account::update') ]));
+	if (!$tabs)
+	    \V::app()->error(403, 'Unauthorized');
+	$tab = (string)($req->query['__tab'] ?? '');
+	if (!in_array($tab, $tabs, true))
+	    $tab = $tabs[0];
+
+	//the switches: only the account's projects are kept; the owners of the personal projects name them
+	if ($tab === 'mcp') {
+	    $projects = [];
 	    foreach(\V::app()->om->find('Project', [], [ 'sort' => [ 'name' => 1 ] ]) as $p)
 		$projects[(string)$p->_id] = $p;
-	if ($req->is('post')) {
-	    $data = $req->data;
-	    $ok = true;
-	    if ($canPolicy) {
-		$data['denied_families'] = array_values(array_diff(array_keys(\util\agent\Tools::families()), array_map('strval', (array)($data['allowed_families'] ?? []))));
-		$data['allowed_writes'] = array_map('strval', (array)($data['allowed_writes'] ?? []));
-		unset($data['allowed_families'], $data['mcp_projects']);
-		$policy->assign($data, true);
-		$policy->aid = $this->account->_id;
-		$ok = $policy->validates() && $policy->save();
-	    }
-	    if ($canMcp) {
+	    if ($req->is('post')) {
 		$this->account->mcp_projects = array_values(array_intersect(array_map('strval', (array)($req->data['mcp_projects'] ?? [])), array_keys($projects)));
-		if ($this->account->validates() && $this->account->save())
+		if ($this->account->validates() && $this->account->save()) {
 		    $this->addEvent('sidebar::refresh');
-		else
-		    $ok = false;
+		    $this->addToast('success', 'OK', 'AI policy saved');
+		} else
+		    $this->addToast('error', 'Not saved', 'Check the settings marked in the form');
 	    }
-	    if ($ok)
-		$this->addToast('success', 'OK', 'AI settings saved');
+	    $owners = [];
+	    $ownerIds = array_values(array_filter(array_map(fn($p) => $p->personal ? $p->owner : null, $projects)));
+	    if ($ownerIds)
+		foreach(\V::app()->om->find('User', [ '_id' => [ '$in' => $ownerIds ] ]) as $u)
+		    $owners[(string)$u->_id] = $u;
+	    $this->render('policy', [ 'account' => $this->account ] + compact('tab', 'tabs', 'projects', 'owners'));
+	    return;
+	}
+
+	//integrations: the switches name the families allowed (denied_families: the others); limits: the writes and the budget. A new document saved only when something is posted
+	$policy = \models\agent\AgentPolicy::ofAccount($this->account->_id);
+	if ($req->is('post')) {
+	    if ($tab === 'integrations')
+		$data = [ 'denied_families' => array_values(array_diff(array_keys(\util\agent\Tools::families()), array_map('strval', (array)($req->data['allowed_families'] ?? [])))) ];
+	    else
+		$data = array_intersect_key((array)$req->data, array_flip([ 'write_mode', 'writes_need_approval', 'budget' ]))
+		    + [ 'allowed_writes' => array_map('strval', (array)($req->data['allowed_writes'] ?? [])) ];
+	    $policy->assign($data, true);
+	    $policy->aid = $this->account->_id;
+	    if ($policy->validates() && $policy->save())
+		$this->addToast('success', 'OK', 'AI policy saved');
 	    else
 		$this->addToast('error', 'Not saved', 'Check the settings marked in the form');
 	}
-	$owners = [];
-	$ownerIds = array_values(array_filter(array_map(fn($p) => $p->personal ? $p->owner : null, $projects)));
-	if ($ownerIds)
-	    foreach(\V::app()->om->find('User', [ '_id' => [ '$in' => $ownerIds ] ]) as $u)
-		$owners[(string)$u->_id] = $u;
-	$spent = $canPolicy ? \models\agent\AgentUsage::spent($this->account->_id) : 0;
-	$this->render('policy', [ 'account' => $this->account ] + compact('canPolicy', 'canMcp', 'policy', 'spent', 'projects', 'owners'));
+	$spent = $tab === 'limits' ? \models\agent\AgentUsage::spent($this->account->_id) : 0;
+	$this->render('policy', [ 'account' => $this->account ] + compact('tab', 'tabs', 'policy', 'spent'));
     }
 
     //the owners' view
