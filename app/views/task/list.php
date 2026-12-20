@@ -1,7 +1,7 @@
 <?php
 $this->pageTitle = \V::t('My tasks');
 //CLD: 2026-11-28T10:00:00Z: loaded again when a task is created, completed, expires or is cancelled (app.live: tasks::changed); the page's element stays (its handler with it)
-\V::app()->cs->addPageScript(<<<'JS'
+\V::app()->cs->addPageScript("
 (() => {
     const page = document.getElementById('task-list-page');
     app.live.on(page, 'tasks::changed live::resync', () => {
@@ -15,7 +15,7 @@ $this->pageTitle = \V::t('My tasks');
 	    .catch(() => {});
     });
 })();
-JS);
+");
 //CLD: 2026-12-12T12:00:00+02:00: .main-body scrolls (the page itself does not): a long list can be read to its end; the heading as on the other pages (h5 without an icon, the body p-4)
 $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:crumbs}</div>', [
     'expand' => (new \sys\html\BtnExpandSidebar())->render(),

@@ -35,8 +35,7 @@ $js = \util\JSON::encode([
     'testUrl' => \V::app()->createUrl('/ldap/test'),
 ]);
 
-//nowdoc: the script's text as is
-\V::app()->cs->addPageScript("+function(o) {" . <<<'JS'
+\V::app()->cs->addPageScript("+function(o) {
     const container = document.getElementById(o.containerId);
     if (!container)
 	return;
@@ -67,7 +66,7 @@ $js = \util\JSON::encode([
     const placeholders = () => {
 	const d = o.defaults[(form.querySelector('[name=directory]') || {}).value === 'ad' ? 'ad' : 'openldap'];
 	Object.keys(d).forEach((key) => {
-	    const input = form.querySelector(`[name=${key}]`);
+	    const input = form.querySelector(`[name=\${key}]`);
 	    if (input)
 		input.placeholder = d[key];
 	});
@@ -79,7 +78,7 @@ $js = \util\JSON::encode([
     const out = document.getElementById(o.containerId + '-result');
     const test = (mode) => {
 	out.className = 'mt-3 small text-muted';
-	out.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Trying&hellip;';
+	out.innerHTML = '<span class=\"spinner-border spinner-border-sm me-1\"></span>Trying&hellip;';
 	$.ajax({
 	    url: o.testUrl,
 	    method: 'POST',
@@ -89,7 +88,7 @@ $js = \util\JSON::encode([
 		password: document.getElementById(o.containerId + '-password').value },
 	}).done((r) => {
 	    out.className = 'mt-3 alert small ' + (r.ok ? 'alert-success' : 'alert-warning');
-	    out.innerHTML = (r.lines || []).map((l) => `<div>${app.utils.escapeHtml(l)}</div>`).join('');
+	    out.innerHTML = (r.lines || []).map((l) => `<div>\${app.utils.escapeHtml(l)}</div>`).join('');
 	}).fail((x, s) => {
 	    out.className = 'mt-3 alert alert-danger small';
 	    out.textContent = (x.responseJSON && x.responseJSON.error) || app.utils.t('The test did not run ({:status})', { status: x.status || s });
@@ -97,7 +96,7 @@ $js = \util\JSON::encode([
     };
     document.getElementById(o.containerId + '-test').addEventListener('click', () => test('connection'));
     document.getElementById(o.containerId + '-try').addEventListener('click', () => test('signin'));
-JS . "}({$js});");
+}({$js});");
 ?>
 
 <div class="main-header py-2 px-3">

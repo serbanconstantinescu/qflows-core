@@ -82,7 +82,7 @@ if ($canManage) {
     $membersJs = json_encode($memberEmails);
     $canInviteJs = $canInvite ? 'true' : 'false';
     $inviteHowJs = $canMail ? "app.utils.t('Invite {:email} by email', { email: t })" : "app.utils.t('Invite {:email} (a link to give)', { email: t })";
-    \V::app()->cs->addPageScript(<<<JS
+    \V::app()->cs->addPageScript("
 (function() {
     const select = document.getElementById('member-add-user');
     if (!select || select.disabled || !window.app.SelectPlus)
@@ -109,12 +109,12 @@ if ($canManage) {
     const follow = () => {
 	const invite = select.value !== '' && !users.has(select.value);
 	btn.disabled = select.value === '';
-	btn.innerHTML = invite ? '<i class="bi bi-envelope-plus me-1"></i>' + app.utils.t('Invite') : '<i class="bi bi-person-plus me-1"></i>' + app.utils.t('Add');
+	btn.innerHTML = invite ? '<i class=\"bi bi-envelope-plus me-1\"></i>' + app.utils.t('Invite') : '<i class=\"bi bi-person-plus me-1\"></i>' + app.utils.t('Add');
     };
     select.addEventListener('change', follow);
     follow();
 })();
-JS);
+");
 }
 
 //the members as a table, as the invitations below

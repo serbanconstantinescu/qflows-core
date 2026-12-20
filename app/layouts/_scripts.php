@@ -24,6 +24,8 @@ $js_assets = [
     //the Assistant: its page and the designer's panel
     'app.assistant.js',
     'app.dataview.js',
+    //a knowledge base's page
+    'app.knowledgemanage.js',
     //the chat pages of the agents
     'app.agentchat.js',
     'app.live.js',

@@ -45,7 +45,7 @@ $details = [
     'Sign-in link of the account' => \V::app()->createAbsoluteUrl('/sso/start/' . $settings->aid),
 ];
 
-\V::app()->cs->addPageScript("+function(o) {" . <<<'JS'
+\V::app()->cs->addPageScript("+function(o) {
     const container = document.getElementById(o.containerId);
     if (!container)
 	return;
@@ -76,7 +76,7 @@ $details = [
     const out = document.getElementById(o.containerId + '-result');
     document.getElementById(o.containerId + '-import').addEventListener('click', () => {
 	out.className = 'mt-3 small text-muted';
-	out.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Reading&hellip;';
+	out.innerHTML = '<span class=\"spinner-border spinner-border-sm me-1\"></span>Reading&hellip;';
 	$.ajax({
 	    url: o.importUrl,
 	    method: 'POST',
@@ -87,7 +87,7 @@ $details = [
 	    if (r.ok)
 		sf.setData(r.values);
 	    out.className = 'mt-3 alert small ' + (r.ok ? 'alert-success' : 'alert-warning');
-	    out.innerHTML = (r.lines || []).map((l) => `<div class="text-break">${app.utils.escapeHtml(l)}</div>`).join('');
+	    out.innerHTML = (r.lines || []).map((l) => `<div class=\"text-break\">\${app.utils.escapeHtml(l)}</div>`).join('');
 	}).fail((x, s) => {
 	    out.className = 'mt-3 alert alert-danger small';
 	    out.textContent = (x.responseJSON && x.responseJSON.error) || app.utils.t('The import did not run ({:status})', { status: x.status || s });
@@ -97,11 +97,11 @@ $details = [
     //copy a detail
     document.querySelectorAll('[data-saml-copy]').forEach((b) => b.addEventListener('click', () => {
 	navigator.clipboard?.writeText(b.dataset.samlCopy).then(() => {
-	    b.innerHTML = '<i class="bi bi-check2"></i>';
-	    setTimeout(() => { b.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 1500);
+	    b.innerHTML = '<i class=\"bi bi-check2\"></i>';
+	    setTimeout(() => { b.innerHTML = '<i class=\"bi bi-clipboard\"></i>'; }, 1500);
 	});
     }));
-JS . "}({$js});");
+}({$js});");
 ?>
 
 <div class="main-header py-2 px-3">

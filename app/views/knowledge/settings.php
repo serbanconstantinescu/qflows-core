@@ -22,7 +22,7 @@ foreach($stale as $kb) {
     ];
 }
 
-\V::app()->cs->addPageScript("+function(o) {" . <<<'JS'
+\V::app()->cs->addPageScript("+function(o) {
     const form = document.getElementById('embedding-settings');
     if (!form)
 	return;
@@ -39,12 +39,12 @@ foreach($stale as $kb) {
     //the models offered: the server's, the current one chosen when it is among them (else the first)
     const setModels = (models) => {
 	const current = select.value;
-	select.innerHTML = models.map((m) => `<option value="${app.utils.escapeHtml(m.id)}">${app.utils.escapeHtml(m.label)}</option>`).join('');
+	select.innerHTML = models.map((m) => `<option value=\"\${app.utils.escapeHtml(m.id)}\">\${app.utils.escapeHtml(m.label)}</option>`).join('');
 	select.value = models.some((m) => m.id === current) ? current : models[0].id;
     };
     const connect = () => {
 	btn.disabled = true;
-	setStatus('text-muted', '<span class="spinner-border spinner-border-sm me-1"></span>' + app.utils.t('Connecting…'));
+	setStatus('text-muted', '<span class=\"spinner-border spinner-border-sm me-1\"></span>' + app.utils.t('Connecting…'));
 	$.ajax({
 	    url: o.url,
 	    method: 'POST',
@@ -53,15 +53,15 @@ foreach($stale as $kb) {
 	    data: { provider: provider.value, url: urlInput.value, api_key: form.querySelector('[name=api_key]').value },
 	}).done((r) => {
 	    setModels(r.models || []);
-	    setStatus('text-success', '<i class="bi bi-check-circle me-1"></i>' + app.utils.tn('Connected: {:n} model. Choose one, then Save.', 'Connected: {:n} models. Choose one, then Save.', (r.models || []).length));
+	    setStatus('text-success', '<i class=\"bi bi-check-circle me-1\"></i>' + app.utils.tn('Connected: {:n} model. Choose one, then Save.', 'Connected: {:n} models. Choose one, then Save.', (r.models || []).length));
 	}).fail((x, s) => {
-	    setStatus('text-danger', '<i class="bi bi-exclamation-triangle me-1"></i>' + app.utils.escapeHtml((x.responseJSON && x.responseJSON.error) || app.utils.t('Could not connect ({:status})', { status: x.status || s })));
+	    setStatus('text-danger', '<i class=\"bi bi-exclamation-triangle me-1\"></i>' + app.utils.escapeHtml((x.responseJSON && x.responseJSON.error) || app.utils.t('Could not connect ({:status})', { status: x.status || s })));
 	}).always(() => {
 	    btn.disabled = false;
 	});
     };
 
-    //the API key's "Stored" placeholder (sys\fields\Field_password) only while the provider and the server are the saved ones: otherwise the saved key
+    //the API key's \"Stored\" placeholder (sys\\fields\Field_password) only while the provider and the server are the saved ones: otherwise the saved key
     //is not kept (KnowledgeController::settings)
     const keyInput = form.querySelector('[name=api_key]');
     const storedHint = keyInput.placeholder;
@@ -73,7 +73,7 @@ foreach($stale as $kb) {
     urlInput.addEventListener('input', keyHint);
     provider.addEventListener('change', () => {
 	urlInput.placeholder = o.urls[provider.value] || '';
-	select.innerHTML = '<option value="">' + app.utils.t('Connect to list the models') + '</option>';
+	select.innerHTML = '<option value=\"\">' + app.utils.t('Connect to list the models') + '</option>';
 	setStatus('text-muted', app.utils.t('Not connected'));
 	//the saved key is not kept for another provider (KnowledgeController::settings)
 	form.querySelector('[name=api_key]').value = '';
@@ -86,7 +86,7 @@ foreach($stale as $kb) {
     urlInput.placeholder = o.urls[provider.value] || '';
     if (o.auto)
 	connect();
-JS . "}({$connectJs});");
+}({$connectJs});");
 ?>
 
 <div class="main-header py-2 px-3">
