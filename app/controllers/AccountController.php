@@ -4,17 +4,15 @@ namespace controllers;
 
 class AccountController extends \sys\SignedInController {
 
-    //several tabs (?__tab=), in this order: general, inbound, usage, services, ai, mcpservers:
+    //several tabs (?__tab=), in this order: general, inbound, usage, services, mcpservers (the AI policy: AgentController::policy):
     // general (the settings, Account::update) and usage (Account::usage); the first one the user may see by default
     // services (the installation's services, util\Services): without the MultiTenant plugin, for the account's owners (with it: the super-admins' page /services/index)
     // inbound (the account's inbound mail prefix, InboundMailSettings): for who may change the account, where Haraka is found
     // mcpservers (the installation's MCP servers, util\mcp\Servers): without the MultiTenant plugin, for the owners (with it: /mcpservers/index)
-    // ai: what the agents may do (models\agent\AgentPolicy), for the owners (util\Services::ownerSignedIn: the role `owner`),
-    //     and the projects' MCP server (Account::mcp_projects), for who may change the account (Account::update)
     public function settings($req, $resp) {
 	$tabs = array_keys(array_filter([ 'general' => \V::app()->user->can('Account::update'), 'inbound' => \V::app()->user->can('Account::update') && \util\InboundMail::found(),
 	    'usage' => \V::app()->user->can('Account::usage'), 'services' => !\util\Services::adminPlugin() && \util\Services::allowed(),
-	    'ai' => \util\Services::ownerSignedIn() || \V::app()->user->can('Account::update'), 'mcpservers' => !\util\Services::adminPlugin() && \util\Services::allowed() ]));
+	    'mcpservers' => !\util\Services::adminPlugin() && \util\Services::allowed() ]));
 	if (!$tabs)
 	    \V::app()->error(403, 'Unauthorized');
 	$tab = (string)($req->query['__tab'] ?? '');
@@ -35,49 +33,6 @@ class AccountController extends \sys\SignedInController {
 	    }
 	    $domain = \util\InboundMail::domain();
 	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'settings', 'domain'));
-	    return;
-	}
-
-	//the AI policy (the owners): the switches name the families allowed (denied_families: the others); a new document saved only when something is posted
-	//the MCP server (Account::update): the projects whose server is on (switches: mcp_projects[]; only the account's projects are kept)
-	if ($tab === 'ai') {
-	    $canPolicy = \util\Services::ownerSignedIn();
-	    $canMcp = \V::app()->user->can('Account::update');
-	    $policy = $canPolicy ? \models\agent\AgentPolicy::ofAccount($this->account->_id) : null;
-	    $projects = [];
-	    if ($canMcp)
-		foreach(\V::app()->om->find('Project', [], [ 'sort' => [ 'name' => 1 ] ]) as $p)
-		    $projects[(string)$p->_id] = $p;
-	    if ($req->is('post')) {
-		$data = $req->data;
-		$ok = true;
-		if ($canPolicy) {
-		    $data['denied_families'] = array_values(array_diff(array_keys(\util\agent\Tools::families()), array_map('strval', (array)($data['allowed_families'] ?? []))));
-		    $data['allowed_writes'] = array_map('strval', (array)($data['allowed_writes'] ?? []));
-		    unset($data['allowed_families'], $data['mcp_projects']);
-		    $policy->assign($data, true);
-		    $policy->aid = $this->account->_id;
-		    $ok = $policy->validates() && $policy->save();
-		}
-		if ($canMcp) {
-		    $this->account->mcp_projects = array_values(array_intersect(array_map('strval', (array)($req->data['mcp_projects'] ?? [])), array_keys($projects)));
-		    if ($this->account->validates() && $this->account->save())
-			$this->addEvent('sidebar::refresh');
-		    else
-			$ok = false;
-		}
-		if ($ok)
-		    $this->addToast('success', 'OK', 'AI settings saved');
-		else
-		    $this->addToast('error', 'Not saved', 'Check the settings marked in the form');
-	    }
-	    $owners = [];
-	    $ownerIds = array_values(array_filter(array_map(fn($p) => $p->personal ? $p->owner : null, $projects)));
-	    if ($ownerIds)
-		foreach(\V::app()->om->find('User', [ '_id' => [ '$in' => $ownerIds ] ]) as $u)
-		    $owners[(string)$u->_id] = $u;
-	    $spent = $canPolicy ? \models\agent\AgentUsage::spent($this->account->_id) : 0;
-	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'canPolicy', 'canMcp', 'policy', 'spent', 'projects', 'owners'));
 	    return;
 	}
 

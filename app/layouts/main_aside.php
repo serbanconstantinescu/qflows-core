@@ -121,6 +121,7 @@ $settingsMenu = array_filter([
     \V::app()->auth->getUserRole()->getPermissionScope('User::read') === 'global' ? [ 'icon' => 'bi-person-vcard', 'label' => 'Users', 'url' => '/user/list' ] : null,
     $user->can('Role::list') ? [ 'icon' => 'bi-person-lines-fill', 'label' => 'Roles', 'url' => '/role/list' ] : null,
     $user->can('Account::update') || $user->can('Account::usage') ? [ 'icon' => 'bi-house-gear', 'label' => 'Account settings', 'url' => '/account/settings' ] : null,
+    \util\Services::ownerSignedIn() || $user->can('Account::update') ? [ 'icon' => 'bi-shield-check', 'label' => 'AI policy', 'url' => '/agent/policy' ] : null,
     ...($user->can('Account::update') ? [
 	[ 'icon' => 'bi-stars', 'label' => 'Assistant', 'url' => '/assistant/settings' ],
 	[ 'icon' => 'bi-journal-bookmark', 'label' => 'Knowledge bases', 'url' => '/knowledge/settings' ],

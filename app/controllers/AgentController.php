@@ -8,6 +8,7 @@
 	/agent/poll           GET ?conversation=&after=: what is new => { messages, status }
 	/agent/remove         POST (JSON { conversation }): the user's own conversation goes
 	/agent/conversations  the owners (Account::update): every conversation of the account; ?id= one of them, read only
+	/agent/policy         the account's AI policy: what the agents may do, the projects' MCP server (policy())
 */
 
 namespace controllers;
@@ -125,6 +126,52 @@ class AgentController extends \sys\SignedInController {
 	    $resp->sendJSON([ 'ok' => false, 'error' => 'The agent is still answering: try again when it has finished.' ], true, 409);
 	AgentConversation::remove($conv);
 	$resp->sendJSON([ 'ok' => true ]);
+    }
+
+    //the AI policy page (Settings, AI policy): for the owners (util\Services::ownerSignedIn: the role `owner`) and who may change the account (Account::update)
+    public function policy($req, $resp) {
+	if (!\util\Services::ownerSignedIn() && !\V::app()->user->can('Account::update'))
+	    \V::app()->error(403, 'Unauthorized');
+
+	//the AI policy (the owners): the switches name the families allowed (denied_families: the others); a new document saved only when something is posted
+	//the MCP server (Account::update): the projects whose server is on (switches: mcp_projects[]; only the account's projects are kept)
+	$canPolicy = \util\Services::ownerSignedIn();
+	$canMcp = \V::app()->user->can('Account::update');
+	$policy = $canPolicy ? \models\agent\AgentPolicy::ofAccount($this->account->_id) : null;
+	$projects = [];
+	if ($canMcp)
+	    foreach(\V::app()->om->find('Project', [], [ 'sort' => [ 'name' => 1 ] ]) as $p)
+		$projects[(string)$p->_id] = $p;
+	if ($req->is('post')) {
+	    $data = $req->data;
+	    $ok = true;
+	    if ($canPolicy) {
+		$data['denied_families'] = array_values(array_diff(array_keys(\util\agent\Tools::families()), array_map('strval', (array)($data['allowed_families'] ?? []))));
+		$data['allowed_writes'] = array_map('strval', (array)($data['allowed_writes'] ?? []));
+		unset($data['allowed_families'], $data['mcp_projects']);
+		$policy->assign($data, true);
+		$policy->aid = $this->account->_id;
+		$ok = $policy->validates() && $policy->save();
+	    }
+	    if ($canMcp) {
+		$this->account->mcp_projects = array_values(array_intersect(array_map('strval', (array)($req->data['mcp_projects'] ?? [])), array_keys($projects)));
+		if ($this->account->validates() && $this->account->save())
+		    $this->addEvent('sidebar::refresh');
+		else
+		    $ok = false;
+	    }
+	    if ($ok)
+		$this->addToast('success', 'OK', 'AI settings saved');
+	    else
+		$this->addToast('error', 'Not saved', 'Check the settings marked in the form');
+	}
+	$owners = [];
+	$ownerIds = array_values(array_filter(array_map(fn($p) => $p->personal ? $p->owner : null, $projects)));
+	if ($ownerIds)
+	    foreach(\V::app()->om->find('User', [ '_id' => [ '$in' => $ownerIds ] ]) as $u)
+		$owners[(string)$u->_id] = $u;
+	$spent = $canPolicy ? \models\agent\AgentUsage::spent($this->account->_id) : 0;
+	$this->render('policy', [ 'account' => $this->account ] + compact('canPolicy', 'canMcp', 'policy', 'spent', 'projects', 'owners'));
     }
 
     //the owners' view

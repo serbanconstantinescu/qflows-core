@@ -154,7 +154,7 @@ class Account extends \sys\BaseModel {
 		],
 	    ],
 	    //the projects whose MCP server is on (ids; McpController, TokenController, the project menu: Account::mcpEnabled); none by default. Set by the owners
-	    //in the account settings' AI tab (Account::update)
+	    //on the AI policy page (AgentController::policy; Account::update)
 	    [
 		'key' => 'mcp_projects',
 		'type' => 'array',

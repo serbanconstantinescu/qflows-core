@@ -7,11 +7,9 @@
 $this->pageTitle = 'Account::Settings';
 
 //the tabs besides Settings and Usage: Services (_services.php: $services) and MCP servers (_mcpservers.php: $servers, $open, $enabled)
-//without the MultiTenant plugin; Inbound mail (_inbound.php: $settings, $domain; where Haraka is found); AI (_ai.php: $policy, $spent for the owners;
-//$projects, $owners for who may change the account)
+//without the MultiTenant plugin; Inbound mail (_inbound.php: $settings, $domain; where Haraka is found)
 $labels = [
     'general' => 'Settings',
-    'ai' => 'AI',
     'inbound' => 'Inbound mail',
     'usage' => 'Usage',
     'services' => 'Services',

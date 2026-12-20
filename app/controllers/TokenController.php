@@ -20,7 +20,7 @@ class TokenController extends \sys\SignedInController {
 	$this->project = $this->currentProjectOrError();
 	//the tokens only of a project whose MCP server is on (Account::mcpEnabled)
 	if (!$this->account->mcpEnabled($this->project->_id))
-	    \V::app()->error(403, 'The MCP server of this project is off: the account\'s owners turn it on in Account settings, AI');
+	    \V::app()->error(403, 'The MCP server of this project is off: the account\'s owners turn it on in Settings, AI policy');
     }
 
     public function list($req, $resp) {

@@ -12,7 +12,7 @@ namespace controllers;
 
 class McpController extends \sys\APIController {
 
-    //the account's owners turn the server on per project (Account::mcpEnabled; account settings, AI)
+    //the account's owners turn the server on per project (Account::mcpEnabled; Settings, AI policy: AgentController::policy)
 
     //supported protocol versions, newest first (initialize answers the client's when supported, else the newest)
     const PROTOCOL_VERSIONS = [ '2025-06-18', '2025-03-26', '2024-11-05' ];
@@ -45,7 +45,7 @@ class McpController extends \sys\APIController {
 	//checked before the sign-in (its hooks, the session's start): the token's account, read here
 	$account = \V::app()->om->findById('Account', (string)$token->aid);
 	if (!$account || !$account->mcpEnabled($project->_id))
-	    $resp->sendJSON($this->fail(null, -32000, 'The MCP server of this project is off (the account\'s owners turn it on in Account settings, AI)'), true, 403, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+	    $resp->sendJSON($this->fail(null, -32000, 'The MCP server of this project is off (the account\'s owners turn it on in Settings, AI policy)'), true, 403, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 	\V::app()->user->crtProject = $project->_id;
 	\V::app()->user->login($identity);
 	if ((string)\V::app()->var('rt.account')->_id !== (string)$token->aid)

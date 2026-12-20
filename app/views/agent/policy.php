@@ -1,10 +1,12 @@
 <?php
 /*
-    the AI tab of the account's settings (AccountController::settings), one form:
+    the account's AI policy (AgentController::policy; Settings, AI policy), one form:
 	for the owners ($canPolicy): what the agents may do (models\agent\AgentPolicy: $policy), the month's spending ($spent, models\agent\AgentUsage)
 	for who may change the account ($canMcp, Account::update): the projects whose MCP server is on (switches mcp_projects[]: Account::mcpEnabled)
     $account, $projects (id => Project), $owners (id => User): the owners of the personal projects
 */
+$this->pageTitle = 'AI policy';
+
 $families = '';
 foreach($canPolicy ? \util\agent\Tools::families() : [] as $key => $fam) {
     if (!\util\agent\Tools::operations($key))
@@ -42,7 +44,18 @@ foreach($projects as $id => $p) {
 }();
 ");
 ?>
-    <?= \V::app()->form->create($policy ?? $account, [ 'action' => \V::app()->createUrl('/account/settings', [ '__tab' => 'ai' ]) ]) ?>
+
+<div class="main-header py-2 px-3">
+    <?= (new \sys\html\BtnExpandSidebar())->render() ?>
+    <?= (new \sys\html\Breadcrumbs([ 'items' => [
+	[ 'label' => 'Home', 'href' => '/site/index' ],
+	[ 'label' => 'AI policy' ],
+    ]]))->render() ?>
+</div>
+
+<div class="main-body p-4">
+    <h5 class="mb-0"><i class="bi bi-shield-check"></i> AI policy</h5>
+    <?= \V::app()->form->create($policy ?? $account, [ 'action' => \V::app()->createUrl('/agent/policy') ]) ?>
 	<div class="row">
 	    <div class="col-xl-6">
 		<?php if ($canPolicy): ?>
@@ -93,3 +106,4 @@ foreach($projects as $id => $p) {
 	    <button type="submit" class="btn btn-primary">Save</button>
 	</div>
     <?= \V::app()->form->end() ?>
+</div>
