@@ -146,8 +146,7 @@ class Services {
 	    return [ false, 'managed by Docker: docker compose ' . $verb . ' <service>, on the host' ];
 	$unit = (string)($s['unit'] ?? '');
 	if ($unit === '' || !self::status([ 'unit' => $unit ])['unit'])
-	    //the service's own script
-	    return [ false, 'not a system service yet: run its script as root first (scripts/setup_daemon.sh, setup_haraka.sh or setup_playwright.sh install)' ];
+	    return [ false, 'not a system service yet' ];
 	[ $code, $out ] = self::run([ 'systemctl', '--no-ask-password', $verb, $unit ], 60);
 	if ($code !== 0)
 	    return [ false, trim($out) ?: "systemctl {$verb} failed ({$code})" ];

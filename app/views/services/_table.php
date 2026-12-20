@@ -21,7 +21,7 @@ foreach($services as $id => $s) {
 <?php if (\util\Services::docker()): ?>
     <p class="text-muted small mb-3">The background services of this installation run in Docker: their state is their check's. Start, stop and restart them on the host, with <code>docker compose</code> (e.g. <code>docker compose restart daemon</code>).</p>
 <?php else: ?>
-    <p class="text-muted small mb-3">The background services of this installation. Start, stop and restart need them installed as system services (as root: <code>scripts/setup_daemon.sh install</code>, <code>setup_haraka.sh install</code>, <code>setup_playwright.sh install</code>).</p>
+    <p class="text-muted small mb-3">The background services of this installation. Start, stop and restart need them installed as system services.</p>
 <?php endif; ?>
     <div class="table-responsive mb-4">
 	<table class="table table-sm align-middle small">
@@ -56,7 +56,7 @@ foreach($services as $id => $s) {
 			<?php elseif (!empty($s['status']['docker'])): ?>
 			<code class="text-muted"><?= \V::app()->html->escape(\util\VString::insert('docker compose restart {:id}', [ 'id' => $id ])) ?></code>
 			<?php else: ?>
-			<span class="text-muted" title="Install it as a system service (its script in scripts/, as root) to manage it here">not a system service</span>
+			<span class="text-muted" title="Install it as a system service to manage it here">not a system service</span>
 			<?php endif; ?>
 		    </td>
 		</tr>
