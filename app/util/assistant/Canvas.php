@@ -7,7 +7,7 @@
 	tool()        set_workflow, as util\assistant\Tools offers it (it changes only the canvas: never asked first)
 	reminder()    what the model is told when it stops while the canvas it built has connection errors (small models do, and say they fixed them); null: nothing
 	part()        the answer's `canvas` part (null: the canvas was not changed)
-	prompt(), stepTypesText()   the system prompt's part about the canvas, and the step types (cached: the same for every request of the project)
+	prompt(), stepTypesText()   the system prompt's part about the canvas, and every step type in short (cached: the same for every request of the project; in full: list_step_types)
 	request()     the canvas as the request's text begins with
 */
 
@@ -122,6 +122,7 @@ How workflows work:
 - A workflow is steps joined by connections, from one output of a step to an input of the next. Exactly one trigger (kind `trigger`) starts it; every other step must be reachable from the trigger.
 - Steps with several outputs (If: true / false; Switch: one per case, then otherwise; steps with an error output) take the connection's `output` as the output's label. Merge has 2 inputs (`input` 0 and 1).
 - A loop (container) runs the steps inside it (their `parent` is the loop's id) once per item of its list. Inside a loop, exactly one step has no incoming connection: each pass starts there. Connections never cross a loop's border: the loop itself is connected to the steps around it. A trigger or another loop cannot be inside a loop.
+- The system prompt lists every step type in short. Before you use a step type, or change the settings of a step on the canvas, read its settings, outputs and variables with list_step_types (`types`: the ones you need, several in one call).
 - Settings are given in `config` with the keys of the step type's settings; missing settings get their defaults. Syntax of settings: `text` = text with {{ expression }} parts; `reference` = only {{ variable }} or {{ variable.field }}; `value` = one {{ expression }}; `script` = J code (the Code step: no {{ }}; assigning a name sets that workflow variable); `variable name` = a plain name (letters, digits, _).
 - Expressions see the variables the steps before have set (each step type lists the variables it provides; the names often follow a setting such as `variable`), and the project variables as {{ vars.<name> }}. No step may set a variable named vars.
 - Settings whose choices are listed (e.g. credentials) take one of the listed keys. Values a step gets from the server (e.g. a webhook's token and URL) are filled in for you: leave them out.
@@ -135,7 +136,8 @@ How to work on the canvas:
 TXT;
     }
 
+    //CLD: 2026-12-21T12:00:00+02:00: every step type in short (WorkflowSpec::catalog, ~4,500 characters; all of them in full were ~240,000 in every request): their details with list_step_types
     public static function stepTypesText() {
-	return "The step types (type, settings, outputs, variables):\n" . \util\JSON::encode(\util\WorkflowSpec::stepTypes(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+	return "The step types (type, label, kind, group; their settings, outputs and variables: list_step_types with types):\n" . \util\JSON::encode(\util\WorkflowSpec::catalog(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 }
