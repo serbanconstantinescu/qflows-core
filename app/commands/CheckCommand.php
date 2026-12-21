@@ -509,7 +509,14 @@ class CheckCommand extends \sys\BaseController {
 		return $e->getMessage();
 	    }
 	};
-	$types = array_column($call('list_step_types', [])['step_types'], null, 'type');
+	//CLD: 2026-12-21T12:00:00+02:00: list_step_types in two levels: the short list of every type, then the ones asked for in full (an unknown one named)
+	$short = array_column($call('list_step_types', [])['step_types'], null, 'type');
+	$this->check('step types: the short list has every type, no settings', [ 'Send email', false ], [ $short['app::send-email']['label'] ?? null, isset($short['core::loop']['settings']) ]);
+	$full = $call('list_step_types', [ 'types' => [ 'core::loop', 'core::if', 'core::switch', 'app::read-email', 'app::nope' ] ]);
+	$this->check('step types: in full the ones asked for, the unknown named', [ 4, [ 'app::nope' ] ], [ count($full['step_types']), $full['unknown'] ?? null ]);
+	$this->check('step types: at most ' . \util\mcp\ServerTools::MAX_STEP_TYPES . ' in full', 'types: at most ' . \util\mcp\ServerTools::MAX_STEP_TYPES . ' types per call',
+	    $refused('list_step_types', [ 'types' => array_map(fn($i) => "app::t{$i}", range(0, \util\mcp\ServerTools::MAX_STEP_TYPES)) ]));
+	$types = array_column($full['step_types'], null, 'type');
 	$this->check('step types: loop is a container, If outputs', [ true, [ 'true', 'false' ] ], [ $types['core::loop']['container'] ?? null, $types['core::if']['outputs'] ?? null ]);
 	$listSetting = array_column($types['core::loop']['settings'] ?? [], null, 'key')['list'] ?? [];
 	$this->check('step types: a setting\'s syntax', [ 'value', true ], [ $listSetting['syntax'] ?? null, $listSetting['required'] ?? null ]);

@@ -63,6 +63,8 @@ class ServerTools {
     //most columns create_table makes at once; column keys refused here besides the reserved ones (FieldForm): `id` is the row id in the rows these tools give
     const MAX_COLUMNS = 100;
     const KEYS_TAKEN = [ 'id' ];
+    //CLD: 2026-12-21T12:00:00+02:00: most step types list_step_types gives in full per call (an AI step's are ~15,000 characters; the Assistant cuts a result at 30,000)
+    const MAX_STEP_TYPES = 10;
     //largest file read_file returns (bytes)
     const MAX_FILE = 262144;
     //log lines get_execution returns (the last ones)
@@ -209,13 +211,18 @@ class ServerTools {
 		    'id' => [ 'type' => 'string', 'description' => 'The file id (list_files)' ],
 		], 'required' => [ 'id' ] ], 'annotations' => $ro ],
 	    //building workflows (drafts; publishing stays with people, in the designer)
+	    //CLD: 2026-12-21T12:00:00+02:00: in two levels: without types every type in short, with types those in full (all of them in full were ~240,000 characters)
 	    [ 'name' => 'list_step_types', 'title' => 'List step types',
-		'description' => 'The step types a workflow can use (type = e.g. app::set), with their settings (key, type, required, default, choices; syntax: text = text with {{ expression }} parts, '
+		'description' => 'The step types a workflow can use. Without `types`: every type in short (type = e.g. app::set, label, kind, group). '
+		    . 'With `types` (at most ' . self::MAX_STEP_TYPES . ', only the ones you will use): those types in full, with their settings (key, type, required, default, choices; syntax: text = text with {{ expression }} parts, '
 		    . 'reference = only {{ variable }} or {{ variable.field }}, value = one {{ expression }}, script = J code (the Code step: no {{ }}; assigning a name sets that workflow variable)), their outputs (labels, for connections) and the variables they provide. '
 		    . 'A workflow has one trigger (kind trigger); a loop (container) runs the steps inside it (parent = the loop) once per item, starting at its inner step without an incoming connection. '
 		    //the project variables
 		    . 'Expressions also see the project variables as {{ vars.<name> }} (list_variables); no step may set a variable named vars.',
-		'inputSchema' => [ 'type' => 'object', 'properties' => (object)[] ], 'annotations' => $ro ],
+		'inputSchema' => [ 'type' => 'object', 'properties' => [
+		    'types' => [ 'type' => 'array', 'items' => [ 'type' => 'string' ], 'maxItems' => self::MAX_STEP_TYPES,
+			'description' => 'The step types to get in full, e.g. [ "trigger::manual", "app::send-email" ]; leave it out for the short list of every type' ],
+		] ], 'annotations' => $ro ],
 	    [ 'name' => 'get_workflow', 'title' => 'Get a workflow',
 		'description' => 'The draft of a workflow as steps [ { id, type, title, config, parent } ] and connections [ { from, to, output } ], with its connection problems.',
 		'inputSchema' => [ 'type' => 'object', 'properties' => [
@@ -521,8 +528,16 @@ class ServerTools {
 		    'version' => $exe->version, 'variables' => $exe->value('variables') ?: [] ];
 
 	    //building workflows (drafts)
+	    //CLD: 2026-12-21T12:00:00+02:00: without types the short list; with types those in full, the unknown ones named
 	    case 'list_step_types':
-		return [ 'step_types' => \util\WorkflowSpec::stepTypes() ];
+		if (!self::listArg($args, 'types'))
+		    return [ 'step_types' => \util\WorkflowSpec::catalog() ];
+		$only = array_values(array_unique(array_map('strval', $args['types'])));
+		if (count($only) > self::MAX_STEP_TYPES)
+		    throw new \ErrorException('types: at most ' . self::MAX_STEP_TYPES . ' types per call');
+		$types = \util\WorkflowSpec::stepTypes($only);
+		$unknown = array_values(array_diff($only, array_column($types, 'type')));
+		return [ 'step_types' => $types ] + ($unknown ? [ 'unknown' => $unknown ] : []);
 
 	    case 'get_workflow':
 		$wf = self::findIn('Workflow', $args['workflow'] ?? '', $project, 'workflow');

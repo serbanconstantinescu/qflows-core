@@ -6,7 +6,8 @@
 	steps:       [ { id, type (fqname, e.g. app::set), title, config, parent (a loop's id) } ]
 	connections: [ { from, to, output (the output's label, e.g. true / otherwise / error, or its number; default 0), input (default 0) } ]
 
-	stepTypes()                                         the step types an agent may use
+	catalog()                                           every step type in short (type, label, kind, group): list_step_types without types
+	stepTypes($only)                                    the step types an agent may use, in full (settings, outputs, variables); $only: these types only
 	toSpec($wf)                                         the draft of $wf as a spec
 	nodesFrom($steps, $connections, $old, $relayout)    the designer's data (`nodes`) from a spec
 	problems($wf)                                       the connection problems (Workflow::validateFlow)
@@ -36,10 +37,24 @@ class WorkflowSpec {
     // ------------------------------------------------------------------------------------
     //step types
 
-    //the step types an agent may use: [ { type, label, kind, inputs, outputs, outputs_from, container, settings, variables } ]
-    public static function stepTypes() {
+    //CLD: 2026-12-21T12:00:00+02:00: every step type in short, a few KB (the full list was ~240,000 characters: the Assistant's cut at 30,000 hid every type after the 20th,
+    //e.g. Send email): [ { type, label, kind, group, container, note } ]
+    public static function catalog() {
 	$types = [];
-	foreach(\models\wf\WfNode::getAll() as $fq => $def) {
+	foreach(\models\wf\WfNode::getAll() as $fq => $def)
+	    $types[] = array_filter([ 'type' => $fq, 'label' => (string)$def['label'], 'kind' => (string)$def['type'], 'group' => (string)$def['categoryLabel'],
+		'container' => $def['isContainer'] ? true : null, 'note' => $def['isNote'] ? true : null ], fn($v) => $v !== null);
+	return $types;
+    }
+
+    //CLD: 2026-12-21T12:00:00+02:00: the step types an agent may use, in full; $only: these types only (list_step_types with types; unknown ones left out)
+    //[ { type, label, kind, inputs, outputs, outputs_from, container, settings, variables } ]
+    public static function stepTypes(?array $only = null) {
+	$types = [];
+	$defs = \models\wf\WfNode::getAll();
+	if ($only !== null)
+	    $defs = array_intersect_key($defs, array_flip(array_map('strval', $only)));
+	foreach($defs as $fq => $def) {
 	    $class = \V::app()->om->getObjectClass($def['objectName']);
 	    $ports = $class::$outPorts;
 	    $settings = [];
