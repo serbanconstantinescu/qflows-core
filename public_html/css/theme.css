@@ -14119,8 +14119,25 @@ html[data-theme-choice=dark] [data-theme-cycle] .theme-icon-dark {
 [data-bs-theme=dark] .bg-light {
   background-color: var(--bs-tertiary-bg) !important;
 }
-[data-bs-theme=dark] .text-dark {
+[data-bs-theme=dark] .text-dark, [data-bs-theme=dark] .bi.text-black {
   color: var(--bs-body-color) !important;
+}
+[data-bs-theme=dark] {
+  /*CLD: 2026-12-22T23:30:00Z: the red and green texts and outline buttons lighter, to be read on the dark surfaces (they had 2.3 and 3.4:1)*/
+}
+[data-bs-theme=dark] .text-danger {
+  color: rgba(221, 136, 139, var(--bs-text-opacity)) !important;
+}
+[data-bs-theme=dark] .text-success {
+  color: rgba(117, 183, 152, var(--bs-text-opacity)) !important;
+}
+[data-bs-theme=dark] .btn-outline-danger {
+  --bs-btn-color: rgb(86.6666666667%, 53.137254902%, 54.5098039216%);
+  --bs-btn-disabled-color: rgb(86.6666666667%, 53.137254902%, 54.5098039216%);
+}
+[data-bs-theme=dark] .btn-outline-success {
+  --bs-btn-color: rgb(45.8823529412%, 71.7647058824%, 59.7647058824%);
+  --bs-btn-disabled-color: rgb(45.8823529412%, 71.7647058824%, 59.7647058824%);
 }
 [data-bs-theme=dark] .btn-light {
   --bs-btn-color: var(--bs-body-color);
