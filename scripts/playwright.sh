@@ -12,9 +12,11 @@
 #  - the @playwright/mcp package and the Chromium its Playwright was built for (in /opt/playwright/browsers), with its system libraries
 #install also (the polkit rule of scripts/daemon.sh lets the Services page control the unit): the server in mcp.json
 #(scripts/playwright/mcp-server.json, its url with the port; an entry changed by hand is written again), a test; uninstall takes it out of mcp.json first.
+#CLD: 2026-12-22T22:00:00Z: without a command: status
 #Run as root:
-#   sudo scripts/setup_playwright.sh install [--version=<x.y.z>] [--port=<n>]   install / update, start at boot, start now
-#   sudo scripts/setup_playwright.sh start | stop | restart | status | uninstall
+#   sudo scripts/playwright.sh install [--version=<x.y.z>] [--port=<n>]   install / update, start at boot, start now
+#   sudo scripts/playwright.sh start | stop | restart | uninstall
+#   scripts/playwright.sh [status]             the service, its firewall table (as root)
 #Then the accounts that may use it: Settings > MCP servers (or ./v mcpserver::enable --account=<id> --server=playwright)
 
 set -euo pipefail
@@ -38,21 +40,22 @@ BROWSERS_PATH=/opt/playwright/browsers
 UNIT=/etc/systemd/system/$SERVICE.service
 NFT_TABLE=qflows_playwright
 
-command="${1:-}"
-[ -n "$command" ] && shift || true
+usage() {
+    echo "usage: sudo $0 {install [--version=<x.y.z>] [--port=<n>] | start | stop | restart | status | uninstall}   (without a command: status)"
+    exit "${1:-1}"
+}
+
+command="${1:-status}"
+[ "$#" -gt 0 ] && shift
 while [ "$#" -gt 0 ]; do
     case $1 in
         --version=*) VERSION="${1#*=}" ;;
         --port=*) PORT="${1#*=}" ;;
-        *) echo "unknown option: $1"; exit 1 ;;
+        -h|--help) usage 0 ;;
+        *) echo "unknown option: $1"; usage 1 ;;
     esac
     shift
 done
-
-usage() {
-    echo "usage: sudo $0 {install [--version=<x.y.z>] [--port=<n>] | start | stop | restart | status | uninstall}"
-    exit 1
-}
 
 need_root() {
     [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo $0 $command"; exit 1; }
@@ -227,7 +230,9 @@ case "$command" in
         need_own_unit
         #the server out of mcp.json first (the AI steps no longer open sessions)
         if [ -f "$BASE/app.env" ]; then
-            as_app mcpserver::remove --id=playwright --managed-by=scripts/setup_playwright.sh || true
+            #CLD: 2026-12-22T22:00:00Z: by the name in mcp.json: the entry may be from before the script was renamed (remove asks for the same name)
+            by=$(grep -oE 'scripts/(playwright|setup_playwright|playwright-mcp)\.sh' "$BASE/mcp.json" 2>/dev/null | head -1 || true)
+            as_app mcpserver::remove --id=playwright --managed-by="${by:-scripts/playwright.sh}" || true
         fi
         system_node
         systemctl disable --now "$SERVICE" 2>/dev/null || true
@@ -236,6 +241,9 @@ case "$command" in
         /usr/sbin/nft delete table inet "$NFT_TABLE" 2>/dev/null || true
         npm uninstall -g @playwright/mcp || true
         echo "Removed the service and the package; kept: user $SVC_USER, $HOME_DIR, $NFT_FILE (remove them by hand when no longer needed)"
+        ;;
+    -h|--help)
+        usage 0
         ;;
     *)
         usage

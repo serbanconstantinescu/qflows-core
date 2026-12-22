@@ -5539,7 +5539,7 @@ class CheckCommand extends \sys\BaseController {
 	}
 	$this->check('AI step: an MCP server not enabled for the account is refused', 'the MCP server `chk` is not enabled for this account', $refused);
 
-	//the web browser's entry (scripts/setup_playwright.sh writes it into mcp.json)
+	//the web browser's entry (scripts/playwright.sh writes it into mcp.json)
 	[ $pwEntry, $pwProblem ] = $T::validate('playwright', (array)json_decode((string)file_get_contents(BASE . '/scripts/playwright/mcp-server.json'), true));
 	$pwTools = $pwEntry['tools'] ?? [];
 	$this->check('web browser entry: valid, without the tools that run code or read files, on this machine, its service', [ null, true, false, false, false, true, 'playwright' ],
@@ -5550,14 +5550,14 @@ class CheckCommand extends \sys\BaseController {
 	//the installation's browser, when it is there and runs
 	$pw = $T::get('playwright');
 	if (!$pw) {
-	    echo "  (no web browser in mcp.json: sudo scripts/setup_playwright.sh install)\n";
+	    echo "  (no web browser in mcp.json: sudo scripts/playwright.sh install)\n";
 	    return;
 	}
 	$c = new \util\mcp\Client($pw['url'], (array)($pw['headers'] ?? []), 90);
 	try {
 	    $c->initialize();
 	} catch (\Exception $e) {
-	    echo "  (the browser service is not running: sudo scripts/setup_playwright.sh status)\n";
+	    echo "  (the browser service is not running: sudo scripts/playwright.sh status)\n";
 	    return;
 	}
 	try {

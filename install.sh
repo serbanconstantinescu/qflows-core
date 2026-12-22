@@ -12,7 +12,7 @@
 #  - CLD: 2026-11-22T14:00:00+02:00: tc-lib-pdf, the PDF document step's library (scripts/tc-lib-pdf.sh install as the app's user, into app/pkgs/tc-lib-pdf; not in git),
 #    when it is not there yet (run again: kept; scripts/tc-lib-pdf.sh install updates it)
 #  - the web browser of the AI steps after the background services:
-#    scripts/setup_playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
+#    scripts/playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
 #  - CLD: 2026-12-19T12:00:00+02:00: last, what an update does after the code (finish): the indexes, the data migrations, the role of Haraka's MongoDB user,
 #    PHP-FPM and the daemon restarted
 #
@@ -548,7 +548,7 @@ installer() {
         [ "$OPT_LE" -eq 0 ] || ask LE_EMAIL "Email for Let's Encrypt's notices" ""
     fi
 
-    # one question; scripts/setup_playwright.sh install updates it when it is there
+    # one question; scripts/playwright.sh install updates it when it is there
     ask_yes OPT_BROWSER "The web browser for the AI steps (Playwright MCP and its Chromium, about 500 MB)" y
 
     MAIL_DOMAIN=""
@@ -966,16 +966,16 @@ installer() {
 
     step "The background services"
     # the daemon's unit (qflows-daemon) and the polkit rule: scripts/daemon.sh install; Haraka's unit is
-    #haraka.sh's (above), the web browser's setup_playwright.sh's (below). CLD: 2026-11-29T12:00:00Z: one installation per server has them: another
+    #haraka.sh's (above), the web browser's playwright.sh's (below). CLD: 2026-11-29T12:00:00Z: one installation per server has them: another
     #installation's unit is left as it is (this one's daemon then runs by hand)
     "$SCRIPTS/daemon.sh" install || echo "! the daemon's unit was not installed (above): run the daemon by hand, or sudo $SCRIPTS/daemon.sh install once fixed"
     #the services running before reconnect with the new MongoDB users
     [ "$MONGO_CHANGED" -eq 0 ] || systemctl try-restart qflows-daemon.service $([ "$OPT_MAIL" -eq 1 ] && echo qflows-haraka.service) || true
 
-    # the web browser: its Chromium, its service, its server in mcp.json (scripts/setup_playwright.sh install)
+    # the web browser: its Chromium, its service, its server in mcp.json (scripts/playwright.sh install)
     if [ "$OPT_BROWSER" -eq 1 ]; then
         step "The web browser for the AI steps"
-        "$SCRIPTS/setup_playwright.sh" install || echo "! the web browser was not installed (above): sudo $SCRIPTS/setup_playwright.sh install, once fixed"
+        "$SCRIPTS/playwright.sh" install || echo "! the web browser was not installed (above): sudo $SCRIPTS/playwright.sh install, once fixed"
     fi
 
     #CLD: 2026-12-19T12:00:00+02:00: as after an update (the code may have been updated at the start)

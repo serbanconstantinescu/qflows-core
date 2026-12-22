@@ -15,7 +15,7 @@
 	tools the model may use
 	    - this project's tools: util\mcp\ServerTools::forModels (qflows's MCP server's tools; plugins may add more), run directly, without permission checks: the workflow's own step
 	    - MCP servers (util\mcp\Client; one session each per run, closed after it): the project's (`mcp`: MCP server credentials) and qflows's (`servers`: the installation's,
-		usually on this machine, e.g. the web browser of scripts/setup_playwright.sh: util\mcp\Servers, mcp.json), those enabled for the account by its owners or the
+		usually on this machine, e.g. the web browser of scripts/playwright.sh: util\mcp\Servers, mcp.json), those enabled for the account by its owners or the
 		super-admins (hook ai:mcp-servers, localServers())
 	//qflows's own steps and workflows (util\agent\Tools): a credential per integration family (`<family>Credential`: GravityZone,
 	//FortiGate, ..., a database, Gmail, ...) and the operations the model may use (`<family>Tools`; default: those that only read); Workflows (`workflows`): the project's workflows

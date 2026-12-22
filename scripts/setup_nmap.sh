@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #the nmap MCP server (github.com/imjdl/nmap-mcpserver: network scans for the AI steps) as a system service.
-#CLD: 2026-12-01T20:30:00Z: a stdio server behind supergateway (Streamable HTTP), as scripts/setup_playwright.sh sets up the web browser:
+#CLD: 2026-12-01T20:30:00Z: a stdio server behind supergateway (Streamable HTTP), as scripts/playwright.sh sets up the web browser:
 #  - unit qflows-nmap, user qflows-nmap (no login), folder /var/lib/qflows-nmap (the only one it writes), code in /opt/qflows-nmap (root's):
 #    the server at commit $COMMIT (scripts/nmap/server.patch: get-scan-details returns the hosts, ports and services, not only a summary: the app's
 #    MCP client reads tools, not resources), a Python 3.12 venv with the versions of its uv.lock (scripts/nmap/requirements.txt), supergateway

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#Node.js and npm, system-wide: the services' scripts need them (setup_playwright.sh, haraka.sh, setup_nmap.sh), also on a machine without the app
+#Node.js and npm, system-wide: the services' scripts need them (playwright.sh, haraka.sh, setup_nmap.sh), also on a machine without the app
 #(e.g. the nmap MCP server's).
 #CLD: 2026-12-16T10:00:00Z: from the distribution's packages, or nodejs.org's build:
 #  - dnf (RHEL 9 and alikes): the newest nodejs module stream (--version=<major>: that one; one already installed is switched to it), then nodejs + npm;

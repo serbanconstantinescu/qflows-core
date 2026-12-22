@@ -6,7 +6,7 @@
 #written by another installation is left as it is
 #the polkit rule, 49-qflows-services.rules: the app's user (the web server's PHP: the Services page) may start / stop / restart
 #the installation's units, qflows-<name>.service (the daemon, the web browser's qflows-playwright, Haraka's qflows-haraka, ...).
-#The other services write their own units (scripts/haraka.sh, scripts/setup_playwright.sh install); the rule covers them by their name.
+#The other services write their own units (scripts/haraka.sh, scripts/playwright.sh install); the rule covers them by their name.
 #CLD: 2026-11-23T14:00:00Z: the daemon's settings are in app.env, DAEMON_<OPTION> (DAEMON_MAX_WORKER_MEMORY, DAEMON_WORKER_MEMORY_LIMIT, DAEMON_DEBUG, ...: app.env.example),
 #not in the unit: changed, the daemon is restarted (restart, or the Services page); install is needed once
 #CLD: 2026-12-22T21:00:00Z: without a command: status; the rule is written by install only (no rule command)
@@ -217,7 +217,7 @@ case "$command" in
         systemctl daemon-reload
         systemctl try-reload-or-restart polkit.service || true
         for u in $(other_units); do
-            echo "- $u: left (its own script removes it: scripts/haraka.sh / setup_playwright.sh uninstall); without the rule the Services page no longer controls it"
+            echo "- $u: left (its own script removes it: scripts/haraka.sh / playwright.sh uninstall); without the rule the Services page no longer controls it"
         done
         echo "Removed the daemon's unit and the rule"
         ;;

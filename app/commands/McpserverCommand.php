@@ -9,7 +9,7 @@ use models\mcp\McpServerSlot;
 /*
     the installation's MCP servers (util\mcp\Servers) and the accounts that may use them
 //core: ./v mcpserver::<action>; the servers are in
-//mcp.json (next to app.env): + add / remove (the installers use them, e.g. scripts/setup_playwright.sh: the only writers of the file, with Settings > MCP servers)
+//mcp.json (next to app.env): + add / remove (the installers use them, e.g. scripts/playwright.sh: the only writers of the file, with Settings > MCP servers)
 //  ../v mcpserver::list                                  the servers: reachable?, the accounts enabled, the sessions open
 //  ../v mcpserver::add --id=<id> [--file=<a JSON entry>] [--url=] [--label=] [--description=] [--tools=a,b,...] [--headers=<a JSON object>] [--max-sessions=]
 //                      [--max-sessions-per-account=] [--service=<its unit's name>] [--managed-by=<the installer>]
@@ -38,7 +38,7 @@ class McpserverCommand extends \sys\BaseController {
 	    }
 	}
 	if (!Servers::all())
-	    echo 'no MCP servers (' . Servers::file() . "; the web browser: sudo scripts/setup_playwright.sh install)\n";
+	    echo 'no MCP servers (' . Servers::file() . "; the web browser: sudo scripts/playwright.sh install)\n";
     }
 
     public function add($req = null, $resp = null) {
