@@ -19,7 +19,7 @@ window.app.Overview = (function() {
 	end: [ app.utils.t('Completed'), 'bi-check-circle', 'text-success' ],
 	error: [ app.utils.t('Error'), 'bi-x-circle', 'text-danger' ],
 	run: [ app.utils.t('Running'), 'bi-play-circle', 'text-primary' ],
-	sleep: [ app.utils.t('Waiting'), 'bi-hourglass-split', 'text-warning' ],
+	sleep: [ app.utils.t('Waiting'), 'bi-hourglass-split', 'text-warning-emphasis' ],
 	cancel: [ app.utils.t('Cancelled'), 'bi-slash-circle', 'text-secondary' ],
 	new: [ app.utils.t('New'), 'bi-circle', 'text-secondary' ],
     };

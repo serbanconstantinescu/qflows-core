@@ -773,7 +773,7 @@ window.app.BaseDataView = (function() {
 	    //empty layout
 	    const defEmptyLayout = `
 	    <div class="p-4 text-center">
-		<h5 class="text-info">${app.utils.t('No data')}</h5>
+		<h5 class="text-muted">${app.utils.t('No data')}</h5>
 	    </div>
 	    `;
 	    this.emptyLayout = options.emptyLayout || defEmptyLayout;

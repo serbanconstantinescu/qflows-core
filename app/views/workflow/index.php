@@ -318,7 +318,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	    //the texts in .btn-label (only the icon on phones; the title says it)
 	    let html = '<i class=\"bi bi-cloud-check me-1\"></i><span class=\"btn-label\">' + app.utils.t('Saved') + '</span>', cls = 'text-muted', tip = app.utils.t('All changes are saved');
 	    if (this.conflict !== null) {
-		[ html, cls, tip ] = [ '<i class=\"bi bi-exclamation-triangle me-1\"></i><span class=\"btn-label\">' + app.utils.t('Not saved') + '</span>', 'text-warning', app.utils.t('Someone else saved this workflow: choose Reload or Keep mine') ];
+		[ html, cls, tip ] = [ '<i class=\"bi bi-exclamation-triangle me-1\"></i><span class=\"btn-label\">' + app.utils.t('Not saved') + '</span>', 'text-warning-emphasis', app.utils.t('Someone else saved this workflow: choose Reload or Keep mine') ];
 	    } else if (this.error !== null && this.sending === null) {
 		[ html, cls, tip ] = [ '<i class=\"bi bi-cloud-slash me-1\"></i><span class=\"btn-label\">' + app.utils.t('Not saved') + '</span>', 'text-danger', this.error + ' (' + app.utils.t('click to try again now') + ')' ];
 	    } else if (this.sending !== null || this.queued !== null) {
