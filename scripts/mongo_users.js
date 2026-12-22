@@ -1,7 +1,7 @@
 // creates the qflows MongoDB users; passwords come from the environment (NFN_ADMIN_PW, NFN_APP_PW, NFN_HARAKA_PW), the database from NFN_DB (MONGO_DB of app.env)
-// used by scripts/setup_mongo.sh users, and by the Docker mongo container at its first start (compose.yaml)
+// used by install.sh mongo, and by the Docker mongo container at its first start (compose.yaml)
 // CLD: 2026-12-01T12:00:00Z: NFN_ROLES_ONLY=1: only the role nfnHaraka set to the privileges below (the users and their passwords kept), signed in with NFN_ADMIN_URI
-// (mongosh --nodb: the URI is not on the command line); deploy.sh runs it, so an update that changes what Haraka reads needs no new passwords
+// (mongosh --nodb: the URI is not on the command line); install.sh update runs it, so an update that changes what Haraka reads needs no new passwords
 const DB = process.env.NFN_DB || 'qflows-db';
 
 // Haraka (haraka/plugins/nfn.js): looks up the address (the workflows' live_trigger), stores the message (GridFS filestore) and queues a job

@@ -7,7 +7,7 @@
 #  - the nginx site (nginx_site; a self-signed certificate when there is none),
 #  - the app's setup (app/v sys::install as the app's user: the account, its owner, app.env),
 #  - Haraka (haraka.sh install),
-#  - MongoDB's users and authorization (setup_mongo.sh secure),
+#  - MongoDB's users and authorization (the mongo command below),
 #  - the background services (daemon.sh install)
 #  - CLD: 2026-11-22T14:00:00+02:00: tc-lib-pdf, the PDF document step's library (scripts/tc-lib-pdf.sh install as the app's user, into app/pkgs/tc-lib-pdf; not in git),
 #    when it is not there yet (run again: kept; scripts/tc-lib-pdf.sh install updates it)
@@ -25,7 +25,7 @@
 #                               has it; then the plugins (sys::plugins), tc-lib-pdf when it is missing, and the finish above. The repositories are fetched
 #                               and checked first and only fast-forwarded: a remote that cannot be reached, a local commit or a file changed here that
 #                               the update changes too stops it before anything changes. The rest runs from the new code. Every step can be run again
-#   ./install.sh status         the commits here and on the remote; changes nothing (as root or as the app's user)
+#   ./install.sh status         the commits here and on the remote, the daemon, MongoDB's sign-in; changes nothing (as root or as the app's user)
 #
 # CLD: 2026-12-22T23:00:00Z: Node.js alone (was a script of its own), also on a machine without the app (e.g. the network scanner's, scripts/nmap.sh), on any distribution:
 #   sudo ./install.sh node [--version=<major>] [--tarball]
@@ -37,6 +37,11 @@
 #   sudo ./install.sh nginx [--server-name=<host>] [--dry-run]
 #     nginx (when missing), the site written from scripts/system/nginx.conf (after a change of it, of BASE_URL or of the daemon's port), nginx started at boot and now
 #     --server-name: the site's host (default: BASE_URL's in app.env); --dry-run: the changes shown only (also without root)
+#
+# CLD: 2026-12-23T00:10:00Z: MongoDB's users and sign-in alone (was scripts/setup_mongo.sh), from the copy in the app's home; MongoDB on this machine, sign-in still off:
+#   sudo ./install.sh mongo           the users with random passwords (app.env, Haraka's nfn.ini, .mongodb-admin), then sign-in required, the app's services restarted
+#   sudo ./install.sh mongo users | auth      one of the two. mongod itself: systemctl; sign-in on or off: status
+#   mm (/mm/index.php) signs in as nfn_admin, with the password in <app>/.mongodb-admin (the database field empty)
 #
 # it sets up the server too, run from anywhere:
 #  - on AlmaLinux / RHEL 9:
@@ -346,7 +351,7 @@ own_daemon() {
 }
 
 #CLD: 2026-12-01T12:00:00Z: the role of Haraka's MongoDB user (nfnHaraka) set to what scripts/mongo_users.js gives it (an update may change what Haraka reads, e.g. the
-#workflows' live_trigger since 0.99.995), as the operators' account of <app>/.mongodb-admin (scripts/setup_mongo.sh writes it; its URI passed in the environment, not on the
+#workflows' live_trigger since 0.99.995), as the operators' account of <app>/.mongodb-admin (install.sh mongo writes it; its URI passed in the environment, not on the
 #command line). Without that file (moved to a password manager, or no MongoDB users here): said, with the command to run; nothing stops
 haraka_role() {
     local uri db
@@ -691,6 +696,170 @@ nginx_command() {
     [ "$dry_run" -eq 1 ] || install_nginx
     nginx_site "$host" "$dry_run"
     [ "$dry_run" -eq 1 ] || echo "Done: https://$host/"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+#CLD: 2026-12-23T00:10:00Z: MongoDB's users and sign-in, on this machine (install.sh mongo; the installer's "Secure MongoDB")
+
+#the app signs in with MONGO_URI
+app_signs_in() {
+    mongosh --quiet "$(env_value MONGO_URI)" --eval 'db.runCommand({ ping: 1 }).ok' >/dev/null 2>&1
+}
+
+#the first line of file $1 matching the regex $2 replaced by the lines $3...; a line equal to $3 (the comment, from a previous run) is dropped.
+#The file is rewritten in place (it keeps its owner and mode); nothing written when no line matches
+conf_put() {
+    local file=$1 pattern=$2 line out="" found=0
+    shift 2
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [ "$line" = "$1" ]; then
+            continue
+        elif [ "$found" -eq 0 ] && [[ $line =~ $pattern ]]; then
+            out+=$(printf '%s\n' "$@")$'\n'
+            found=1
+        else
+            out+="$line"$'\n'
+        fi
+    done < "$file"
+    [ "$found" -eq 1 ] || { echo "$file: no line matches $pattern: not written"; exit 1; }
+    printf '%s' "$out" > "$file"
+}
+
+#qflows's users with random passwords (scripts/mongo_users.js; run again: made again), while MongoDB does not require sign-in: nfn_admin (root, for operators),
+#nfn_app (readWrite on the app's database), nfn_haraka (role nfnHaraka: only what inbound mail needs). Their URIs into app.env and Haraka's nfn.ini (when installed),
+#each kept first as <file>.bak-<time> and readable by its owner only; the operators' into <app>/.mongodb-admin. The passwords are never printed
+mongo_make_users() {
+    local users ts db app_uri haraka_uri haraka_comment admin_pw app_pw haraka_pw haraka_ini="$BASE/haraka/config/nfn.ini"
+    db=$(env_value MONGO_DB)
+    db="${db:-qflows-db}"
+
+    #with sign-in on, the users cannot be listed: nothing is changed
+    if ! users=$(mongosh --quiet "$LOCAL_MONGO/admin" --eval 'print(db.getUsers().users.map(u => u.user).join(", "))' 2>&1); then
+        if grep -qiE 'auth|unauthorized' <<< "$users"; then
+            echo "MongoDB requires sign-in (authorization is on): stopping (nothing changed)"
+        else
+            echo "MongoDB does not answer: $users"
+        fi
+        exit 1
+    fi
+    [ -z "$users" ] || echo "MongoDB does not require sign-in: qflows's users are made again, with new passwords (admin users now: $users)"
+
+    ts=$(date +%Y%m%dT%H%M%S)
+    cp -p "$ENV_FILE" "$ENV_FILE.bak-$ts"
+    chmod 600 "$ENV_FILE.bak-$ts"
+    if [ -f "$haraka_ini" ]; then
+        cp -p "$haraka_ini" "$haraka_ini.bak-$ts"
+        chmod 600 "$haraka_ini.bak-$ts"
+    fi
+
+    admin_pw=$(openssl rand -hex 24)
+    app_pw=$(openssl rand -hex 24)
+    haraka_pw=$(openssl rand -hex 24)
+    NFN_DB="$db" NFN_ADMIN_PW="$admin_pw" NFN_APP_PW="$app_pw" NFN_HARAKA_PW="$haraka_pw" mongosh --quiet "$LOCAL_MONGO/admin" "$SCRIPTS/mongo_users.js"
+
+    #root's, never readable by others
+    (umask 077; cat > "$BASE/.mongodb-admin" <<EOF
+# the MongoDB operators' account (role root): move it to a password manager and delete this file
+NFN_ADMIN_URI='mongodb://nfn_admin:${admin_pw}@127.0.0.1:27017/?authSource=admin'
+EOF
+    )
+    chmod 600 "$BASE/.mongodb-admin"
+
+    app_uri="mongodb://nfn_app:${app_pw}@127.0.0.1:27017/?authSource=${db}"
+    conf_put "$ENV_FILE" '^MONGO_URI=' \
+        "#MongoDB user nfn_app (readWrite on the app's database only)" \
+        "MONGO_URI='${app_uri}'"
+    #Haraka's URI in app.env too, for a Haraka installed later (scripts/haraka.sh install writes it into its nfn.ini)
+    haraka_uri="mongodb://nfn_haraka:${haraka_pw}@127.0.0.1:27017/?authSource=${db}"
+    haraka_comment="#MongoDB user nfn_haraka (role nfnHaraka), for Haraka's haraka/config/nfn.ini (scripts/haraka.sh install writes it there)"
+    grep -q '^HARAKA_MONGO_URI=' "$ENV_FILE" || printf '\n%s\nHARAKA_MONGO_URI=\n' "$haraka_comment" >> "$ENV_FILE"
+    conf_put "$ENV_FILE" '^HARAKA_MONGO_URI=' "$haraka_comment" "HARAKA_MONGO_URI='${haraka_uri}'"
+    chmod 600 "$ENV_FILE"
+    if [ -f "$haraka_ini" ]; then
+        conf_put "$haraka_ini" '^uri=' \
+            "; MongoDB user nfn_haraka (role nfnHaraka: reads the address lookups, writes the message file and its job)" \
+            "uri=${haraka_uri}"
+        chmod 600 "$haraka_ini"
+    fi
+
+    #checked now (MongoDB checks a given password even while authorization is off)
+    NFN_DB="$db" mongosh --quiet "$app_uri" --eval 'db.getSiblingDB(process.env.NFN_DB).accounts.findOne() ? print("nfn_app: signs in, reads accounts") : print("nfn_app: signs in")'
+    echo "+ users made; backups: $ENV_FILE.bak-$ts$([ -f "$haraka_ini" ] && echo " and $haraka_ini.bak-$ts") (restore them to undo; the users can stay)"
+}
+
+#sign-in required: authorization enabled in mongod.conf (kept first as mongod.conf.bak-<time>), mongod restarted, the app's user checked; then the app's services
+#that are running restarted, to reconnect with their users
+mongo_enable_auth() {
+    local backup units="qflows-daemon.service"
+    [[ $(env_value MONGO_URI) == *@* ]] || { echo "app.env's MONGO_URI has no user: make the users first (sudo $0 mongo users)"; exit 1; }
+    [ -f "$MONGOD_CONF" ] || { echo "missing: $MONGOD_CONF"; exit 1; }
+    if grep -qE '^[[:space:]]*authorization:[[:space:]]*enabled' "$MONGOD_CONF"; then
+        echo "$MONGOD_CONF: authorization is enabled already"
+    else
+        backup="$MONGOD_CONF.bak-$(date +%Y%m%dT%H%M%S)"
+        cp -p "$MONGOD_CONF" "$backup"
+        if grep -qE '^[[:space:]]*authorization:[[:space:]]*disabled' "$MONGOD_CONF"; then
+            sed -i -E 's/^([[:space:]]*authorization:[[:space:]]*)disabled/\1enabled/' "$MONGOD_CONF"
+        else
+            mongod_conf_security "$backup" "authorization: enabled"
+        fi
+        echo "+ $MONGOD_CONF: authorization enabled (the old one: $backup)"
+    fi
+    systemctl restart mongod
+    for _ in $(seq 1 30); do
+        app_signs_in && break
+        sleep 1
+    done
+    if mongo_auth_off; then
+        echo "! MongoDB still answers without signing in: check $MONGOD_CONF"
+        exit 1
+    elif app_signs_in; then
+        echo "MongoDB requires sign-in; the app signs in with its user"
+    else
+        echo "! the app cannot sign in to MongoDB: check mongod (journalctl -u mongod) and MONGO_URI in app.env"
+        exit 1
+    fi
+    [ ! -f "$BASE/haraka/config/nfn.ini" ] || units="$units qflows-haraka.service"
+    # shellcheck disable=SC2086
+    systemctl try-restart $units 2>/dev/null || true
+    echo "+ restarted when running: $units"
+}
+
+#the mongo command: the users, then sign-in required; or one of the two
+mongo_command() {
+    local part="${1:-all}"
+    case $part in
+        all|users|auth) ;;
+        -h|--help) usage 0 ;;
+        *) echo "unknown: $part"; usage 1 ;;
+    esac
+    [ "$#" -le 1 ] || usage 1
+    [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo $0 mongo$([ "$part" = all ] || echo " $part")"; exit 1; }
+    app_here mongo
+    [ -f "$ENV_FILE" ] || { echo "no app.env: set the app up first (sudo $0, or the setup in the browser)"; exit 1; }
+    [ "$part" = auth ] || mongo_make_users
+    if [ "$part" = users ]; then
+        echo "Then: sudo $0 mongo auth (sign-in required; it restarts the app's services)"
+        return 0
+    fi
+    mongo_enable_auth
+    [ ! -e "$BASE/.mongodb-admin" ] || echo "Done. The operators' account (nfn_admin) is in $BASE/.mongodb-admin: move it to a password manager, then delete the file."
+}
+
+#for status: MongoDB on this machine, sign-in on or off, whether the app signs in
+mongo_status() {
+    local uri
+    command -v mongosh >/dev/null 2>&1 && [ -r "$ENV_FILE" ] || return 0
+    uri=$(env_value MONGO_URI)
+    case $uri in *127.0.0.1*|*localhost*) ;; *) return 0 ;; esac
+    if mongo_auth_off; then
+        echo "MongoDB: sign-in off (anyone on this machine reaches every database): sudo $0 mongo"
+    elif ! app_signs_in; then
+        echo "MongoDB: the app cannot sign in with MONGO_URI (or mongod does not run)"
+    else
+        echo "MongoDB: sign-in required, the app signs in with its user"
+    fi
+    [ ! -e "$BASE/.mongodb-admin" ] || echo "! $BASE/.mongodb-admin is still there: move it to a password manager, then delete it"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1220,8 +1389,8 @@ installer() {
     MONGO_CHANGED=0
     if [ "$OPT_MONGO" -eq 1 ] && mongo_auth_off; then
         step "MongoDB: users and sign-in"
-        # scripts/setup_mongo.sh secure: the users, authorization in mongod.conf, mongod restarted and checked
-        "$SCRIPTS/setup_mongo.sh" secure || echo "! MongoDB was not secured (above): sudo $SCRIPTS/setup_mongo.sh status, then secure (or users, auth) once fixed"
+        #the mongo command as a process of its own: it stops at its first failure, the installer goes on (a function called before || would not stop: set -e is off there)
+        bash "$BASE/install.sh" mongo || echo "! MongoDB was not secured (above): sudo $BASE/install.sh mongo (or mongo users, mongo auth) once fixed"
         MONGO_CHANGED=1
     fi
 
@@ -1320,10 +1489,11 @@ status() {
     else
         echo "$DAEMON: not this installation's (its daemon runs by hand)"
     fi
+    mongo_status
 }
 
 usage() {
-    echo "usage: sudo bash $0 [update | status | nginx [--server-name=<host>] [--dry-run] | node [--version=<major>] [--tarball]]   (no command: install, or add an option)"
+    echo "usage: sudo bash $0 [update | status | nginx [--server-name=<host>] [--dry-run] | mongo [users | auth] | node [--version=<major>] [--tarball]]   (no command: install, or add an option)"
     exit "${1:-1}"
 }
 
@@ -1333,6 +1503,7 @@ main() {
         update) update ;;
         status) status ;;
         nginx) shift; nginx_command "$@" ;;
+        mongo) shift; mongo_command "$@" ;;
         node) shift; node_command "$@" ;;
         -h|--help) usage 0 ;;
         *) usage 1 ;;
