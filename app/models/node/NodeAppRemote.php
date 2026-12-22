@@ -87,7 +87,7 @@ abstract class NodeAppRemote extends \models\wf\WfNode {
 
     public function validates($options = []) {
 	$valid = parent::validates($options);
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	if ($cred !== '' && (!$this->workflow || empty(\models\Credential::findFor($this->workflow, $cred, static::$capability)))) {
 	    $this->errors('config', static::$label . ': choose ' . lcfirst(static::$credentialLabel) . ' of this project');
 	    $valid = false;
@@ -100,7 +100,7 @@ abstract class NodeAppRemote extends \models\wf\WfNode {
 	$operation = (string)$this->cfg('operation', static::$defaultOperation);
 	if (!isset(static::OPERATIONS[$operation]))
 	    throw new \ErrorException(static::$label . ": unknown operation `{$operation}`");
-	$cred = \models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), static::$capability);
+	$cred = $this->usableCredential('credential', static::$capability);
 	if (empty($cred))
 	    throw new \ErrorException(static::$label . ': the credential is no longer available');
 	$this->connect($cred, max(1, min(self::MAX_TIMEOUT, (int)$this->cfg('timeout', 120))));

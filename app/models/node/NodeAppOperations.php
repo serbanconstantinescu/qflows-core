@@ -185,7 +185,7 @@ abstract class NodeAppOperations extends \models\wf\WfNode {
 
     public function validates($options = []) {
 	$valid = parent::validates($options);
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	if (in_array(static::operationOf($this->config), static::CREDENTIAL_OPS, true) && $cred !== ''
 	    && (!$this->workflow || empty(\models\Credential::findFor($this->workflow, $cred, static::$capability)))) {
 	    $this->errors('config', static::$label . ': choose a credential of this project (' . static::$credentialLabel . ')');
@@ -205,7 +205,7 @@ abstract class NodeAppOperations extends \models\wf\WfNode {
 	$this->start = microtime(true);
 	$this->timeout = max(1, min(static::MAX_TIMEOUT, (int)$this->cfg('timeout', static::DEFAULT_TIMEOUT)));
 	if (in_array($operation, static::CREDENTIAL_OPS, true)) {
-	    $this->cred = \models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), static::$capability);
+	    $this->cred = $this->usableCredential('credential', static::$capability);
 	    if (empty($this->cred))
 		throw new \ErrorException(static::$label . ': the credential is no longer available');
 	    $this->connect();

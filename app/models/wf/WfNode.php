@@ -341,6 +341,44 @@ class WfNode extends \sys\NestedModel {
 	return \util\Expression::render($this->cfg($key, $default), $this->exec->expressionVariables());
     }
 
+    //CLD: 2026-12-22T16:27:51+02:00: a credential setting holds a credential's id, or one {{ expression }} giving it, e.g. {{ item.id }} in a Loop over what List credentials found
+    //(configForm: every step but the triggers, which have no variables yet). The credential is looked up as a chosen one is (Credential::findFor: of the project or shared
+    //with it, of the type the step needs), whatever the expression gives
+
+    //whether $value is an expression, not a chosen value
+    public static function isExpression($value) {
+	return is_string($value) && str_contains($value, \sys\J\Template::OPEN);
+    }
+
+    //the credential chosen in setting $key; '' when there is none, or an expression gives it (known only when the step runs): for validates()
+    public function chosenCredential($key) {
+	$id = (string)$this->cfg($key, '');
+	return self::isExpression($id) ? '' : $id;
+    }
+
+    //the id in setting $key when the step runs, its expression evaluated: an id, or an object with one ({{ item }}); \ErrorException when the expression fails
+    public function credentialId($key) {
+	if (!self::isExpression($this->cfg($key, '')))
+	    return (string)$this->cfg($key, '');
+	$id = $this->expr($key, '');
+	return trim(\util\Expression::toText(is_array($id) ? ($id['id'] ?? '') : $id));
+    }
+
+    //the credential of setting $key, providing $capability, when the step runs; null when there is none (what an expression gave is in the run's log)
+    protected function usableCredential($key, $capability) {
+	$id = $this->credentialId($key);
+	$cred = \models\Credential::findFor($this->exec, $id, $capability);
+	if (!$cred && self::isExpression($this->cfg($key, '')))
+	    $this->exec->log($this->wfid, static::$label . ': ' . $this->cfg($key) . ' gives `' . mb_substr($id, 0, 60) . '`: not the id of a credential this step can use in this project');
+	return $cred;
+    }
+
+    //what a step remembers between its runs (models\MailPoll, models\RemoteFileState) is kept under this name: the step's id; with a credential given by an expression,
+    //each credential apart (one server's messages or files are not another's)
+    protected function stateName() {
+	return self::isExpression($this->cfg('credential', '')) ? $this->wfid . ':' . $this->credentialId('credential') : (string)$this->wfid;
+    }
+
     //CLD: 2026-11-27T12:00:00+02:00: the setting of the steps saving files: the folder of the project's Files they go in (filesFolder(); File::createFromStream, option folder);
     //$more: merged into it (e.g. ops, ui showIf / width)
     public static function filesFolderField(array $more = []) {
@@ -380,6 +418,9 @@ class WfNode extends \sys\NestedModel {
 	    }
 	    if (empty($f->ui['expression']) || !is_string($values[$key] ?? null))
 		continue;
+	    //a select: a chosen value is not an expression
+	    if ($f->type === 'select' && !self::isExpression($values[$key]))
+		continue;
 	    //in the field's syntax (ui `expression`: true = text, or a syntax name of util\Expression::SYNTAX, e.g. reference)
 	    foreach(\util\Expression::check($values[$key], [], is_string($f->ui['expression']) ? $f->ui['expression'] : 'text') as $p) {
 		if ($p['severity'] === 'error')
@@ -403,8 +444,15 @@ class WfNode extends \sys\NestedModel {
     }
 
     //the config form of this step class: a sys\NestedModel of configSchema() (defaults bound)
+    //its credential settings (`credential`, `<...>Credential`; one credential, not a list) also take an expression (usableCredential)
     public static function configForm() {
-	return \sys\NestedModel::forFields(static::configSchema());
+	$fields = static::configSchema();
+	if (static::$type !== 'trigger')
+	    foreach($fields as &$f)
+		if (($f['type'] ?? '') === 'select' && empty($f['multiple']) && preg_match('/^credential$|Credential$/', (string)$f['key']) && empty($f['ui']['tools']['public']))
+		    $f['ui'] = ($f['ui'] ?? []) + [ 'expression' => 'value' ];
+	unset($f);
+	return \sys\NestedModel::forFields($fields);
     }
 
     //the step's own rules, then its `config` through the config form: errors on `config` as "<field label>: <message>"; the

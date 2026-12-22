@@ -131,7 +131,7 @@ abstract class NodeAppMicrosoft extends \models\wf\WfNode {
     //the credential: of the workflow's project, providing static::$capability
     public function validates($options = []) {
 	$valid = parent::validates($options);
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	if ($cred !== '' && (!$this->workflow || empty(\models\Credential::findFor($this->workflow, $cred, static::$capability)))) {
 	    $this->errors('config', static::$credentialLabel . ': choose ' . self::article(static::$credentialKinds) . ' credential of this project');
 	    $valid = false;
@@ -149,7 +149,7 @@ abstract class NodeAppMicrosoft extends \models\wf\WfNode {
 	if (!isset(static::OPERATIONS[$operation]))
 	    throw new \ErrorException(static::$label . ": unknown operation `{$operation}`");
 
-	$this->cred = \models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), static::$capability);
+	$this->cred = $this->usableCredential('credential', static::$capability);
 	if (empty($this->cred))
 	    throw new \ErrorException(static::$label . ': the credential is no longer available');
 

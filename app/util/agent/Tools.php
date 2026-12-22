@@ -366,7 +366,7 @@ class Tools {
 	    if (($fam['credential'] ?? true) === false) {
 		if ($id !== '' && $id !== self::NO_CREDENTIAL)
 		    $errors[] = "{$fam['label']}: Used, or Not used";
-	    } elseif ($id !== '' && (!$wf || !self::credential($key, $wf, $id)))
+	    } elseif ($id !== '' && !\models\wf\WfNode::isExpression($id) && (!$wf || !self::credential($key, $wf, $id)))
 		$errors[] = "{$fam['label']}: choose a credential of this project";
 	    $known = self::operations($key);
 	    //the operations that ask for approval
@@ -419,7 +419,8 @@ class Tools {
 	    if ($id === '')
 		continue;
 	    //a family without credential: none
-	    $cred = ($fam['credential'] ?? true) === false ? null : self::credential($key, $exec, $id);
+	    //an expression may give it (WfNode::credentialId)
+	    $cred = ($fam['credential'] ?? true) === false ? null : self::credential($key, $exec, $ai->credentialId("{$key}Credential"));
 	    if (!$cred && ($fam['credential'] ?? true) !== false)
 		throw new \ErrorException("the {$fam['label']} credential is no longer available");
 	    $wanted = array_map('strval', (array)($ai->cfg("{$key}Tools", null) ?? self::readTools($key)));

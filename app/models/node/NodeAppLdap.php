@@ -279,7 +279,7 @@ class NodeAppLdap extends \models\wf\WfNode {
     //the credential: of the workflow's project, an LDAP server; a filter / rows that can run
     public function validates($options = []) {
 	$valid = parent::validates($options);
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	if ($cred !== '' && (!$this->workflow || empty(\models\Credential::findFor($this->workflow, $cred, 'ldap')))) {
 	    $this->errors('config', 'LDAP server: choose an LDAP server credential of this project');
 	    $valid = false;
@@ -342,7 +342,7 @@ class NodeAppLdap extends \models\wf\WfNode {
 	$operation = (string)$this->cfg('operation', 'search');
 	if (!isset(self::OPERATIONS[$operation]))
 	    throw new \ErrorException("LDAP: unknown operation `{$operation}`");
-	$cred = \models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), 'ldap');
+	$cred = $this->usableCredential('credential', 'ldap');
 	if (empty($cred))
 	    throw new \ErrorException('LDAP: the credential is no longer available');
 

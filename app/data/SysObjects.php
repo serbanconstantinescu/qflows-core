@@ -524,6 +524,11 @@ class SysObjects {
 		'class' => 'models\node\NodeAppKnowledge',
 		'wfNode' => 'app::knowledge',
 	    ],
+	    //CLD: 2026-12-22T16:27:51+02:00: List credentials (the project's credentials of a type: name and id, e.g. for a Loop)
+	    'NodeAppCredentials' => [
+		'class' => 'models\node\NodeAppCredentials',
+		'wfNode' => 'app::credentials',
+	    ],
 	    'NodeAppTable' => [
 		'class' => 'models\node\NodeAppTable',
 		'wfNode' => 'app::table',

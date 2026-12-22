@@ -270,18 +270,18 @@ class NodeAppFtpUpload extends \models\wf\WfNode {
     public function validates($options = []) {
 	$valid = parent::validates($options);
 	$wf = $this->workflow;
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	if ($cred !== '' && (!$wf || empty(\models\Credential::findFor($wf, $cred, 'ftp')))) {
 	    $this->errors('config', 'Server credential: choose an FTP / SFTP server credential of this project');
 	    $valid = false;
 	}
-	$enc = (string)$this->cfg('encryptCredential', '');
+	$enc = $this->chosenCredential('encryptCredential');
 	if ($this->cfg('encrypt', false) && $enc !== '' && (!$wf || empty(\models\Credential::findFor($wf, $enc, 'encrypt')))) {
 	    $this->errors('config', 'Encryption key: choose an Encryption key credential of this project');
 	    $valid = false;
 	}
 	//a signing key of the project; a plain signature cannot be in the file
-	$sig = (string)$this->cfg('signCredential', '');
+	$sig = $this->chosenCredential('signCredential');
 	if ($this->cfg('sign', false) && $sig !== '') {
 	    $signCred = $wf ? \models\Credential::findFor($wf, $sig, 'sign') : null;
 	    if (empty($signCred)) {
@@ -336,19 +336,19 @@ class NodeAppFtpUpload extends \models\wf\WfNode {
 	$start = microtime(true);
 	$now = time();
 
-	$cred = \models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), 'ftp');
+	$cred = $this->usableCredential('credential', 'ftp');
 	if (empty($cred))
 	    throw new \ErrorException('FTP / SFTP Upload: the server credential is no longer available');
 	$encCred = null;
 	if ($this->cfg('encrypt', false)) {
-	    $encCred = \models\Credential::findFor($this->exec, (string)$this->cfg('encryptCredential', ''), 'encrypt');
+	    $encCred = $this->usableCredential('encryptCredential', 'encrypt');
 	    if (empty($encCred))
 		throw new \ErrorException('FTP / SFTP Upload: the encryption key credential is no longer available');
 	}
 	//the signing key; the settings of each file in $opts
 	$signCred = null;
 	if ($this->cfg('sign', false)) {
-	    $signCred = \models\Credential::findFor($this->exec, (string)$this->cfg('signCredential', ''), 'sign');
+	    $signCred = $this->usableCredential('signCredential', 'sign');
 	    if (empty($signCred))
 		throw new \ErrorException('FTP / SFTP Upload: the signing key credential is no longer available');
 	}

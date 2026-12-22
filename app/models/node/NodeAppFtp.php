@@ -382,18 +382,18 @@ class NodeAppFtp extends \models\wf\WfNode {
     public function validates($options = []) {
 	$valid = parent::validates($options);
 	$wf = $this->workflow;
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	if ($cred !== '' && (!$wf || empty(\models\Credential::findFor($wf, $cred, 'ftp')))) {
 	    $this->errors('config', 'Server credential: choose an FTP / SFTP server credential of this project');
 	    $valid = false;
 	}
-	$dec = (string)$this->cfg('decryptCredential', '');
+	$dec = $this->chosenCredential('decryptCredential');
 	if ($this->cfg('operation', 'download') === 'download' && $this->cfg('decrypt', 'none') !== 'none' && $dec !== '' && (!$wf || empty(\models\Credential::findFor($wf, $dec, 'decrypt')))) {
 	    $this->errors('config', 'Decryption key: choose a Decryption key credential of this project');
 	    $valid = false;
 	}
 	//a verification key of the project; a plain signature is never in the file
-	$ver = (string)$this->cfg('verifyCredential', '');
+	$ver = $this->chosenCredential('verifyCredential');
 	if ($this->cfg('operation', 'download') === 'download' && $this->cfg('verifySignature', 'none') !== 'none' && $ver !== '') {
 	    $verCred = $wf ? \models\Credential::findFor($wf, $ver, 'verify') : null;
 	    if (empty($verCred)) {
@@ -497,13 +497,13 @@ class NodeAppFtp extends \models\wf\WfNode {
 	if ($afterAction === 'move' && $moveTo === '')
 	    throw new \ErrorException('FTP / SFTP: Move to folder: empty');
 
-	$cred = \models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), 'ftp');
+	$cred = $this->usableCredential('credential', 'ftp');
 	if (empty($cred))
 	    throw new \ErrorException('FTP / SFTP: the server credential is no longer available');
 	$decryptMode = $operation === 'download' ? (string)$this->cfg('decrypt', 'none') : 'none';
 	$decCred = null;
 	if ($decryptMode !== 'none') {
-	    $decCred = \models\Credential::findFor($this->exec, (string)$this->cfg('decryptCredential', ''), 'decrypt');
+	    $decCred = $this->usableCredential('decryptCredential', 'decrypt');
 	    if (empty($decCred))
 		throw new \ErrorException('FTP / SFTP: the decryption key credential is no longer available');
 	}
@@ -512,7 +512,7 @@ class NodeAppFtp extends \models\wf\WfNode {
 	$verifyMode = $operation === 'download' ? (string)$this->cfg('verifySignature', 'none') : 'none';
 	$verCred = null;
 	if ($verifyMode !== 'none') {
-	    $verCred = \models\Credential::findFor($this->exec, (string)$this->cfg('verifyCredential', ''), 'verify');
+	    $verCred = $this->usableCredential('verifyCredential', 'verify');
 	    if (empty($verCred))
 		throw new \ErrorException('FTP / SFTP: the verification key credential is no longer available');
 	    if ($verifyMode === 'attached' && (string)$verCred->method === 'raw')
@@ -523,7 +523,7 @@ class NodeAppFtp extends \models\wf\WfNode {
 	//only new files: the step's state, locked for the run
 	$state = null;
 	if ($this->cfg('onlyNew', false)) {
-	    $state = \models\RemoteFileState::acquire($this->exec->wf, $this->wfid, $this->exec->aid, $this->exec->project);
+	    $state = \models\RemoteFileState::acquire($this->exec->wf, $this->stateName(), $this->exec->aid, $this->exec->project);
 	    if (empty($state))
 		throw new \ErrorException('FTP / SFTP: another run of this step is reading the server now');
 	}

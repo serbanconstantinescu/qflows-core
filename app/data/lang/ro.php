@@ -5106,4 +5106,18 @@ status = total > 10 ? \'big\' : \'small\';',
     'Your {{ app }} user for {{ account }}' => 'Utilizatorul dumneavoastră {{ app }} pentru {{ account }}',
     '{{ inviter }} added you to {{ project }} on {{ app }}' => '{{ inviter }} v-a adăugat în {{ project }} pe {{ app }}',
     '{{ inviter }} invited you to {{ project }} on {{ app }}' => '{{ inviter }} v-a invitat în {{ project }} pe {{ app }}',
+
+    //the List credentials step, a credential given by an expression (models\node\NodeAppCredentials, app.smartform)
+    'List credentials' => 'Listare credențiale',
+    'Credential type' => 'Tipul credențialului',
+    'Only the names' => 'Doar numele',
+    'FGT-*' => 'FGT-*',
+    'The project\'s credentials of this type, and those shared with it' => 'Credențialele de acest tip ale proiectului și cele partajate cu el',
+    'Patterns separated by commas, e.g. FGT-*, *-branch; empty: all' => 'Modele separate prin virgulă, de ex. FGT-*, *-branch; gol: toate',
+    '{ items: [ { id, name, type, shared } ], count }' => '{ items: [ { id, name, type, shared } ], count }',
+    'Choose' => 'Alegeți',
+    'Choose from the list' => 'Alegeți din listă',
+    'Expression' => 'Expresie',
+    'Given by an expression when the step runs' => 'Dat de o expresie la rularea pasului',
+    'Write one expression between {{ and }}' => 'Scrieți o singură expresie între {{ și }}',
 ];

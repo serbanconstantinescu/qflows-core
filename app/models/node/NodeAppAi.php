@@ -517,7 +517,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	    $this->config = $config;
 	}
 	$valid = parent::validates($options);
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	//an empty one is reported by the field's `required`; System AI: when the installation's is of this provider
 	if ($cred === self::SYSTEM) {
 	    if (!static::systemProvider($this->workflow->aid ?? null)) {
@@ -735,7 +735,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 		throw new \ErrorException('this installation\'s System AI is no longer available for ' . static::PROVIDER . ' steps: choose a credential of the project');
 	    $cred = ($system['credential'])();
 	} else {
-	    $cred = \models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), static::CAPABILITY);
+	    $cred = $this->usableCredential('credential', static::CAPABILITY);
 	}
 	if (empty($cred))
 	    throw new \ErrorException('the credential is no longer available');
@@ -1168,7 +1168,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	    $ids[] = [ 'mcp', (string)$id ];
 	foreach(\util\agent\Tools::families() as $key => $fam)
 	    if ((string)$this->cfg("{$key}Credential", '') !== '')
-		$ids[] = [ $fam['capability'], (string)$this->cfg("{$key}Credential") ];
+		$ids[] = [ $fam['capability'], $this->credentialId("{$key}Credential") ];
 	foreach($ids as [ $capability, $id ])
 	    $this->tracer->addSecrets(\models\Credential::findFor($this->exec, $id, $capability));
     }

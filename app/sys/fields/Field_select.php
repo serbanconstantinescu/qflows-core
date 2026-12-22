@@ -20,7 +20,7 @@ class Field_select extends Field {
 
 	    //kept when there are no choices (e.g. depending on the user, outside a web request), as the multiple select
 	    $choices = $this->choicesToArray();
-	    if (!empty($choices) && !isset($choices[$value]))
+	    if (!empty($choices) && !isset($choices[$value]) && !$this->takesExpression($value))
 		return null;
 
 	    return $value;
@@ -28,6 +28,11 @@ class Field_select extends Field {
 	$values = array_map([ $this, '__cast_string' ], $this->__cast_json2array($value));
 	$choices = $this->choicesToArray();
 	return array_values(array_unique(array_filter($values, fn($v) => $v !== '' && (empty($choices) || array_key_exists($v, $choices)))));
+    }
+
+    //CLD: 2026-12-22T16:27:51+02:00: ui `expression` (a step's credential): $value is an expression, kept though it is not one of the choices (its syntax: models\wf\WfNode::expressionErrors)
+    private function takesExpression($value) {
+	return empty($this->multiple) && !empty($this->ui['expression']) && is_string($value) && str_contains($value, \sys\J\Template::OPEN);
     }
 
     //CLD: 2026-12-04T10:00:00Z: a spreadsheet cell: the choices' labels as text (multiple: separated by commas, as displayed); null when empty or without read access
@@ -57,7 +62,7 @@ class Field_select extends Field {
 	    $object->validates[$this->key] = [];
 	$object->validates[$this->key][] = [
 	    'choices',
-	    'choices' => [ $this, 'choicesToArray' ],
+	    'choices' => fn() => $this->takesExpression($object->{$this->key}) ? [] : $this->choicesToArray(),
 	    'message' => 'Not one of the choices',
 	    'skipEmpty' => true,
 	    //`choicesOn` (e.g. 'create'): checked on these events only (a locked value whose choice may go away)

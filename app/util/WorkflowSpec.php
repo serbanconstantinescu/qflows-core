@@ -107,6 +107,9 @@ class WorkflowSpec {
 	    $s['choices'] = array_column((array)$f['choices'], 'label', 'value');
 	if (!empty($f['expression']))
 	    $s['syntax'] = is_string($f['expression']) ? $f['expression'] : 'text';
+	//CLD: 2026-12-22T16:27:51+02:00: a select that takes an expression too (a step's credential: WfNode::usableCredential)
+	if (!empty($f['expression']) && $s['type'] === 'select')
+	    $s['format'] = 'one of the choices (its key), or one {{ expression }} giving a credential\'s id when the step runs, e.g. {{ item.id }} in a loop over the items of List credentials (app::credentials)';
 	if (!empty($f['variableName']))
 	    $s['syntax'] = 'variable name';
 	if (!empty($f['helpText']))

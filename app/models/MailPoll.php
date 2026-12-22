@@ -144,12 +144,13 @@ class MailPoll extends \sys\BaseModel {
 
     //one check of the mailbox for the Read emails step (models\node\NodeAppReadEmail, a regular step):
     //$exec the running execution, $wfid the step, $cfg its config, $out: optional callable($message) for progress output (the run's log);
+    //$stateName: the state's name when it is not the step's id (WfNode::stateName);
     //returns [ status (ok / baseline / busy / error), message, mails => [ message objects ] ]
-    public static function read($exec, $wfid, array $cfg, $out = null) {
+    public static function read($exec, $wfid, array $cfg, $out = null, $stateName = null) {
 	$wfid = (string)$wfid;
 
 	//the state is the workflow's (exec->wf), not the execution's
-	$state = self::acquire($exec->wf, $wfid, $exec->aid, $exec->project);
+	$state = self::acquire($exec->wf, $stateName ?? $wfid, $exec->aid, $exec->project);
 	if (empty($state))
 	    return self::result($out, 'busy', 'another check of this step is running');
 

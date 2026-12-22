@@ -120,9 +120,8 @@ class NodeAppDownload extends NodeAppHttp {
 	    if (($row['name'] ?? '') !== '')
 		$headers[strtolower($row['name'])] = $row['name'] . ': ' . str_replace([ "\r", "\n" ], ' ', $this->textOf($row['value'] ?? ''));
 	}
-	$credId = (string)$this->cfg('credential', '');
-	if ($credId !== '') {
-	    $cred = \models\Credential::findFor($this->exec, $credId, 'http');
+	if (!$this->cfgEmpty('credential')) {
+	    $cred = $this->usableCredential('credential', 'http');
 	    if (empty($cred))
 		throw new \ErrorException('Download File: the credential is no longer available');
 	    //a credential shared for some hosts: only there, no redirects

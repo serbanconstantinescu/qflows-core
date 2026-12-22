@@ -203,7 +203,7 @@ class NodeAppHttp extends \models\wf\WfNode {
     public function validates($options = []) {
 	$valid = parent::validates($options);
 
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	if ($cred !== '' && (!$this->workflow || empty(\models\Credential::findFor($this->workflow, $cred, 'http')))) {
 	    $this->errors('config', 'Credential: choose an HTTP credential of this project');
 	    $valid = false;
@@ -256,9 +256,8 @@ class NodeAppHttp extends \models\wf\WfNode {
 	    if (($row['name'] ?? '') !== '')
 		$headers[strtolower($row['name'])] = [ $row['name'], str_replace([ "\r", "\n" ], ' ', $this->textOf($row['value'] ?? '')) ];
 	}
-	$credId = (string)$this->cfg('credential', '');
-	if ($credId !== '') {
-	    $cred = \models\Credential::findFor($this->exec, $credId, 'http');
+	if (!$this->cfgEmpty('credential')) {
+	    $cred = $this->usableCredential('credential', 'http');
 	    if (empty($cred))
 		throw new \ErrorException('HTTP Request: the credential is no longer available');
 	    //a credential shared for some hosts: only there, no redirects

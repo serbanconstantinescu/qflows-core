@@ -161,7 +161,7 @@ class NodeAppSmtpEmail extends \models\wf\WfNode {
 	    $this->errors('config', "Message: {$m}");
 	    $valid = false;
 	}
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	if (static::$ownServer && $cred !== '' && (!$this->workflow || empty(\models\Credential::findFor($this->workflow, $cred, 'smtp')))) {
 	    $this->errors('config', 'SMTP server: choose an SMTP server credential of this project');
 	    $valid = false;
@@ -234,7 +234,7 @@ class NodeAppSmtpEmail extends \models\wf\WfNode {
 	$vars = $this->exec->expressionVariables();
 	$name = (string)$this->cfg('variable', 'email');
 	try {
-	    $cred = \models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), 'smtp');
+	    $cred = $this->usableCredential('credential', 'smtp');
 	    if (empty($cred))
 		throw new \RuntimeException('SMTP server: choose an SMTP server credential of this project');
 	    [ $email, $attachments ] = $this->email($vars);

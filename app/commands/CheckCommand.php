@@ -15,7 +15,7 @@
 namespace commands;
 
 class CheckCommand extends \sys\BaseController {
-    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop' ];
+    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop' ];
     //not run unless named in --only (demo: an account made and deleted, public services called)
     const SLOW = [ 'steps', 'demo' ];
 
@@ -662,6 +662,54 @@ class CheckCommand extends \sys\BaseController {
     }
 
     //the project variables as {{ vars.<name> }}: at run time (Set, If, Loop; not saved with the execution), the editors' help, the reserved name
+    //CLD: 2026-12-22T16:30:17+02:00: List credentials, and a step's credential given by an expression (WfNode::usableCredential)
+    private function suiteCredentials() {
+	$n = [ self::class, 'node' ];
+	$e = [ self::class, 'edge' ];
+	$made = [];
+	try {
+	    foreach([ 'Check cred B-2' => 'CredentialBearer', 'Check cred A-1' => 'CredentialBearer', 'Check cred A-key' => 'CredentialApiKey' ] as $name => $type) {
+		$c = \V::app()->om->create($type, [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'name' => $name, 'token' => 's3cret' ]);
+		$c->save();
+		$made[$name] = $c;
+	    }
+	    $list = fn($names) => $n('c', 'app::credentials', [ 'credentialType' => 'CredentialBearer', 'names' => $names, 'variable' => 'found' ]);
+
+	    $exe = $this->runFlow('credentials list', [ $n('m', 'trigger::manual'), $list('check CRED *'), $n('L', 'core::loop', [ 'list' => '{{ found.items }}', 'collect' => '{{ item.name }}' ]),
+		$n('s', 'app::set', [ 'variable' => 'x', 'value' => '{{ item.id }}' ], 'L'), $e('e1', 'm', 'c'), $e('e2', 'c', 'L') ]);
+	    $found = $exe?->getVariable('found');
+	    $this->check('credentials: of the type, by name, nothing but id, name, type, shared', [ 2, [ 'Check cred A-1', 'Check cred B-2' ], [ 'id', 'name', 'type', 'shared' ], false ],
+		[ $found['count'] ?? null, array_column($found['items'] ?? [], 'name'), array_keys($found['items'][0] ?? []), $found['items'][0]['shared'] ?? null ]);
+	    $this->check('credentials: a Loop over them', [ 'Check cred A-1', 'Check cred B-2' ], $exe?->getVariable('loop')['results'] ?? null);
+
+	    //which credential a step gets: an id, an object with one; not another text, nor one of another type
+	    $exe = $this->runFlow('credentials used', [ $n('m', 'trigger::manual'), $list('*A-1') , $e('e1', 'm', 'c') ]);
+	    $exe?->setVariable('key', (string)$made['Check cred A-key']->_id);
+	    $use = function($value, $capability = 'http') use ($exe) {
+		$step = \V::app()->om->create('NodeAppHttp', [ 'wfid' => 'h', 'fqname' => 'app::http', 'title' => 'h', 'config' => [ 'credential' => $value ] ]);
+		$step->exec = $exe;
+		$c = \Closure::bind(fn() => $step->usableCredential('credential', $capability), null, \models\wf\WfNode::class)();
+		return $c ? (string)$c->name : null;
+	    };
+	    $this->check('credentials: given by an expression', [ 'Check cred A-1', 'Check cred A-1', null, null, null ],
+		[ $use('{{ found.items[0].id }}'), $use('{{ found.items[0] }}'), $use('{{ found.items[0].name }}'), $use('{{ found.nope }}'), $use('{{ key }}', 'imap') ]);
+
+	    //the settings: an expression is kept; broken, or with text around it, refused
+	    $errors = function($value) use ($n, $e) {
+		$wf = $this->workflow('credentials settings', [ $n('m', 'trigger::manual'), $n('h', 'app::http', [ 'method' => 'GET', 'url' => 'https://api.example.invalid/', 'credential' => $value, 'variable' => 'r' ]), $e('e', 'm', 'h') ]);
+		return [ $wf->validates(), $wf->nodes['h']['config']['credential'] ?? null ];
+	    };
+	    $this->check('credentials: an expression is kept', [ true, '{{ item.id }}' ], $errors('{{ item.id }}'));
+	    $this->check('credentials: broken, text around it, an unknown id: refused', [ false, false, false ], [ $errors('{{ item.')[0], $errors('x {{ item.id }}')[0], $errors(str_repeat('a', 24))[0] ]);
+	    $exe = $this->runFlow('credentials wrong', [ $n('m', 'trigger::manual'), $n('h', 'app::http', [ 'method' => 'GET', 'url' => 'https://api.example.invalid/', 'credential' => '{{ which }}', 'variable' => 'r' ]), $e('e', 'm', 'h') ], [ 'which' => '' ]);
+	    $this->check('credentials: an expression that gives none fails the step: nothing is sent without it', [ 'error', true ], [ $exe?->state, str_contains((string)$exe?->error, 'no longer available') ]);
+	} finally {
+	    $this->cleanCreated();
+	    foreach($made as $c)
+		$c->delete();
+	}
+    }
+
     private function suiteVars() {
 	$n = [ self::class, 'node' ];
 	$e = [ self::class, 'edge' ];

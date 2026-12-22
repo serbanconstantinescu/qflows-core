@@ -159,7 +159,7 @@ abstract class NodeAppGravityZone extends \models\wf\WfNode {
     //the credential: of the workflow's project, a GravityZone one
     public function validates($options = []) {
 	$valid = parent::validates($options);
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	if ($cred !== '' && (!$this->workflow || empty(\models\Credential::findFor($this->workflow, $cred, 'gravityzone')))) {
 	    $this->errors('config', static::$label . ': choose a Bitdefender GravityZone credential of this project');
 	    $valid = false;
@@ -176,7 +176,7 @@ abstract class NodeAppGravityZone extends \models\wf\WfNode {
 	$operation = (string)$this->cfg('operation', static::$defaultOperation);
 	if (!isset(static::OPERATIONS[$operation]))
 	    throw new \ErrorException(static::$label . ": unknown operation `{$operation}`");
-	$cred = \models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), 'gravityzone');
+	$cred = $this->usableCredential('credential', 'gravityzone');
 	if (empty($cred))
 	    throw new \ErrorException(static::$label . ': the credential is no longer available');
 	$this->gz = $cred->client($this->exec->aid, max(1, min(self::MAX_TIMEOUT, (int)$this->cfg('timeout', 60))));

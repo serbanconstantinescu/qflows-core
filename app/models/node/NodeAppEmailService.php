@@ -212,7 +212,7 @@ abstract class NodeAppEmailService extends \models\wf\WfNode {
 
     public function validates($options = []) {
 	$valid = parent::validates($options);
-	$cred = (string)$this->cfg('credential', '');
+	$cred = $this->chosenCredential('credential');
 	if ($cred !== '' && (!$this->workflow || empty(\models\Credential::findFor($this->workflow, $cred, static::$capability)))) {
 	    $this->errors('config', static::$label . ': choose a credential of this project (' . static::$credentialLabel . ')');
 	    $valid = false;
@@ -238,7 +238,7 @@ abstract class NodeAppEmailService extends \models\wf\WfNode {
 	$operation = static::operationOf($this->config);
 	if (!isset(static::OPERATIONS[$operation]))
 	    throw new \ErrorException(static::$label . ": unknown operation `{$operation}`");
-	$this->cred = \models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), static::$capability);
+	$this->cred = $this->usableCredential('credential', static::$capability);
 	if (empty($this->cred))
 	    throw new \ErrorException(static::$label . ': the credential is no longer available');
 	$this->client = $this->cred->client(max(1, min(self::MAX_TIMEOUT, (int)$this->cfg('timeout', static::DEFAULT_TIMEOUT))));

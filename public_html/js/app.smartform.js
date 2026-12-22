@@ -49,6 +49,8 @@ if (!window.app)
  *                   when the form has the `expression` option
  *                   true = syntax `text` (text with any {{ }} parts), or the syntax name: 'reference' (only {{ variable }} /
  *                   {{ variable.field }}), 'value' (one {{ expression }}); the server checks and suggests in that syntax (util\Expression::SYNTAX)
+ *                   (select, not multiple) a choice, or one {{ expression }} giving it (a step's credential): "Expression" at the right of the label puts an input in place
+ *                   of the select, "Choose" brings it back
  *   ajaxUrl       - (select) the choices are searched on the server as the user types (app.SelectPlus ajax: GET ?q=&page=, answer
  *                   { results: [ {id, text} ], pagination: { more } }); `choices` then holds only the current value (its label)
  *   choicesBy     - (select) the choices follow another field's value: { key, choices: { <its value>: choices (as `choices`) }, empty: text }; rebuilt
@@ -860,7 +862,96 @@ window.app.smartform = (function() {
     	    const el = super.render();
     	    this._enhance();
 	    this._addCreate();
+	    this._addExpression();
     	    return el;
+	}
+
+	//the label's line, with room for links at its right (_addCreate, _addExpression)
+	_labelRow() {
+	    if (!this._labelRowEl) {
+		this._labelRowEl = app.utils.el('div', 'd-flex align-items-baseline gap-2');
+		this.labelEl.replaceWith(this._labelRowEl);
+		this.labelEl.classList.add('me-auto');
+		this._labelRowEl.appendChild(this.labelEl);
+	    }
+	    return this._labelRowEl;
+	}
+
+	//CLD: 2026-12-22T16:28:42+02:00: `expression`: the value may be an expression instead of a choice. The input is shown for a value with {{ or after "Expression"; the last value of
+	//the other kind comes back when switching
+	_addExpression() {
+	    if (!this.schema.expression || this.schema.multiple || !this.labelEl || !this.labelEl.parentNode)
+		return;
+	    const btn = app.utils.el('button', 'btn btn-link btn-sm p-0 text-decoration-none');
+	    btn.type = 'button';
+	    btn.addEventListener('click', () => {
+		const other = this._otherValue || '';
+		this._otherValue = this.currentValue || '';
+		this._byExpression = !this._byExpression;
+		this.currentValue = other;
+		this._reflectValue();
+		this.clearInvalid();
+		this.api.onChange(this.key, other);
+		if (this._byExpression)
+		    this.exprEl.focus();
+	    });
+	    this._labelRow().appendChild(btn);
+	    this._exprBtn = btn;
+
+	    const input = app.utils.el('input', this.sized('form-control') + ' font-monospace');
+	    input.type = 'text';
+	    input.placeholder = '{{ item.id }}';
+	    input.setAttribute('aria-label', this.label());
+	    input.addEventListener('input', () => this.handleInput(input.value.trim()));
+	    this.feedbackEl.before(input);
+	    this.exprEl = input;
+	    this._expression(input);
+	    this._showExpression();
+	    this._applyEditableState();
+	}
+
+	_isExpression(value) {
+	    return typeof value === 'string' && value.includes('{{');
+	}
+
+	_showExpression() {
+	    if (!this.exprEl)
+		return;
+	    const on = !!this._byExpression;
+	    if (this.exprEl.value.trim() !== (on ? String(this.currentValue || '') : ''))
+		this.exprEl.value = on ? String(this.currentValue || '') : '';
+	    this.exprEl.classList.toggle('d-none', !on);
+	    if (this.exprInput)
+		this.exprInput.check();
+	    const select = (this.selectPlus && this.selectPlus.root) || this.inputEl;
+	    select.classList.toggle('d-none', on);
+	    if (this._createBtn)
+		this._createBtn.parentNode.classList.toggle('d-none', on || !this.isEditable());
+	    this._exprBtn.innerHTML = on ? "<i class='bi bi-list-ul me-1'></i>" + app.utils.t('Choose') : "<i class='bi bi-braces me-1'></i>" + app.utils.t('Expression');
+	    this._exprBtn.title = on ? app.utils.t('Choose from the list') : app.utils.t('Given by an expression when the step runs');
+	}
+
+	setInvalid(message) {
+	    super.setInvalid(message);
+	    if (this.exprEl)
+		this.exprEl.classList.toggle('is-invalid', !!this._byExpression);
+	}
+
+	clearInvalid() {
+	    super.clearInvalid();
+	    if (this.exprEl)
+		this.exprEl.classList.remove('is-invalid');
+	}
+
+	//the input holds an expression: another text would be dropped by the server (not one of the choices)
+	validate(context) {
+	    if (!super.validate(context))
+		return false;
+	    if (this.isVisible() && this._byExpression && this.currentValue && !this._isExpression(this.currentValue)) {
+		this.setInvalid(app.utils.t('Write one expression between {{ and }}'));
+		return false;
+	    }
+	    return true;
 	}
 
 	//CLD: 2026-11-19T12:00:00+02:00: createTypes: "New" at the right of the label, a menu of the types (grouped; a search box when there are many) when there are
@@ -882,11 +973,8 @@ window.app.smartform = (function() {
 	    };
 	    const openType = (type) => window.app.credentialDialog.open(type, { onChoice: onChoice });
 
-	    const row = app.utils.el('div', 'd-flex align-items-baseline gap-2');
-	    this.labelEl.replaceWith(row);
-	    row.appendChild(this.labelEl);
-	    const holder = app.utils.el('div', 'ms-auto dropdown');
-	    row.appendChild(holder);
+	    const holder = app.utils.el('div', 'dropdown');
+	    this._labelRow().appendChild(holder);
 	    const btn = document.createElement('button');
 	    btn.type = 'button';
 	    btn.className = 'btn btn-link btn-sm p-0 text-decoration-none';
@@ -946,7 +1034,11 @@ window.app.smartform = (function() {
 	    super._applyEditableState();
 	    //not offered in a read-only form (a designer opened to view)
 	    if (this._createBtn)
-		this._createBtn.parentNode.classList.toggle('d-none', !this.isEditable());
+		this._createBtn.parentNode.classList.toggle('d-none', !!this._byExpression || !this.isEditable());
+	    if (this.exprEl) {
+		this.exprEl.disabled = !this.isEditable();
+		this._exprBtn.classList.toggle('d-none', !this.isEditable());
+	    }
 	}
 
 	renderBare() {
@@ -968,7 +1060,10 @@ window.app.smartform = (function() {
     	    const by = this.schema.choicesBy;
     	    if (!by || !by.key || !this.inputEl || this.schema.multiple)
     		return;
-    	    const dep = String(((context || {}).data || {})[by.key] ?? '');
+    	    //an expression there: its value is not known, nothing is cleared
+    	    let dep = String(((context || {}).data || {})[by.key] ?? '');
+    	    if (this._isExpression(dep))
+    		dep = '';
     	    if (this._choicesFor === dep)
     		return;
     	    //cleared only when switching from one value to another
@@ -1017,9 +1112,13 @@ window.app.smartform = (function() {
 	}
 
 	_reflectValue() {
+	    //a value set (setData): an expression shows the input, a choice the select
+	    if (this.exprEl && this.currentValue)
+		this._byExpression = this._isExpression(this.currentValue);
     	    this._reflectSelectValue();
     	    if (this.selectPlus)
     		this.selectPlus.refresh();
+	    this._showExpression();
 	}
     }
 
@@ -2005,6 +2104,12 @@ window.app.smartform = (function() {
 	    return !!s.fields.credential && !s.isPublic && !this.values[s.fields.credential.key];
 	}
 
+	//CLD: 2026-12-22T16:28:42+02:00: the credential of $s is given by an expression (its value, or "Expression…" just chosen)
+	_byExpression(s) {
+	    const f = s.fields.credential;
+	    return !!f && !!f.expression && !s.isPublic && (this.exprOf === s.id || String(this.values[f.key] || '').includes('{{'));
+	}
+
 	//CLD: 2026-11-28T14:00:00+02:00: a public service not used (`<family>Credential` empty) uses none of its tools, whatever `<family>Tools` holds (its default)
 	_used(s) {
 	    if (s.isPublic && !this.values[s.fields.credential.key])
@@ -2107,8 +2212,20 @@ window.app.smartform = (function() {
 	_reflectValue() {
 	}
 
+	//a credential's text that is not an expression would be dropped by the server: shown
 	validate() {
-	    return true;
+	    const bad = this.order.find((id) => {
+		const f = this.sources[id].fields.credential;
+		const v = f && f.expression && !this.sources[id].isPublic ? String(this.values[f.key] || '') : '';
+		return v !== '' && !v.includes('{{') && this.exprOf === id;
+	    });
+	    if (!bad)
+		return true;
+	    this.current = bad;
+	    this._refresh();
+	    if (this.exprEl)
+		this.exprEl.classList.add('is-invalid');
+	    return false;
 	}
 
 	//the sources, by group: their name and how many of their tools are used ('–' none; an integration: its credential's name)
@@ -2131,9 +2248,9 @@ window.app.smartform = (function() {
 		const name = app.utils.el('span', 'text-truncate flex-grow-1');
 		name.textContent = s.label;
 		const cred = s.fields.credential && !s.isPublic ? normalizeChoices(s.fields.credential.choices).find((c) => c.value === String(this.values[s.fields.credential.key] || '')) : null;
-		if (cred) {
+		if (cred || this._byExpression(s)) {
 		    const c = app.utils.el('span', id === this.current ? '' : 'text-body-secondary');
-		    c.textContent = ' · ' + cred.label;
+		    c.textContent = ' · ' + (cred ? cred.label : this.values[s.fields.credential.key]);
 		    name.appendChild(c);
 		}
 		const count = app.utils.el('span', 'badge rounded-pill ' + (n ? 'text-bg-primary' : 'text-bg-light border text-body-secondary'));
@@ -2176,11 +2293,20 @@ window.app.smartform = (function() {
 		    o.textContent = c.label;
 		    sel.appendChild(o);
 		});
-		sel.value = String(this.values[cf.key] || '');
+		if (cf.expression) {
+		    const o = document.createElement('option');
+		    o.value = '{{';
+		    o.textContent = app.utils.t('Expression') + '…';
+		    sel.appendChild(o);
+		}
+		sel.value = this._byExpression(s) ? '{{' : String(this.values[cf.key] || '');
 		sel.disabled = !editable;
 		sel.addEventListener('change', () => {
-		    this._set(cf.key, sel.value);
+		    this.exprOf = sel.value === '{{' ? s.id : null;
+		    this._set(cf.key, sel.value === '{{' ? '' : sel.value);
 		    this._refresh();
+		    if (this.exprEl)
+			this.exprEl.focus();
 		});
 		head.appendChild(sel);
 	    }
@@ -2239,6 +2365,33 @@ window.app.smartform = (function() {
 		head.appendChild(q);
 	    }
 	    this.paneEl.appendChild(head);
+	    this.exprEl = null;
+	    if (this._byExpression(s)) {
+		const key = s.fields.credential.key;
+		const line = app.utils.el('div', 'px-3 py-2 border-bottom');
+		const input = app.utils.el('input', 'form-control form-control-sm font-monospace');
+		input.type = 'text';
+		input.placeholder = '{{ item.id }}';
+		input.setAttribute('aria-label', app.utils.t('Credential'));
+		input.value = String(this.values[key] || '');
+		input.disabled = !editable;
+		const feedback = app.utils.el('div', 'invalid-feedback');
+		feedback.textContent = app.utils.t('Write one expression between {{ and }}');
+		input.addEventListener('input', () => {
+		    const off = this._off(s);
+		    this.exprOf = s.id;
+		    input.classList.remove('is-invalid');
+		    this._set(key, input.value.trim());
+		    this._renderList();
+		    if (off !== this._off(s))
+			this._renderRows(s);
+		});
+		line.append(input, feedback);
+		this.paneEl.appendChild(line);
+		this.exprEl = input;
+		if (this.api.expression && window.app.ExprInput)
+		    new window.app.ExprInput(input, Object.assign({}, this.api.expression, { syntax: 'value' }));
+	    }
 	    this.rowsEl = app.utils.el('div', 'flex-grow-1 overflow-auto');
 	    this.paneEl.appendChild(this.rowsEl);
 	    this._renderRows(s);

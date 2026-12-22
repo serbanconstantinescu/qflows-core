@@ -39,7 +39,8 @@ class NodeAppReadEmail extends \models\wf\WfNode {
 	$valid = parent::validates($options);
 	$wf = $this->workflow;
 
-	if ((string)$this->cfg('credential', '') !== '' && (!$wf || empty(\models\Credential::findFor($wf, $this->cfg('credential', ''), 'imap')))) {
+	$cred = $this->chosenCredential('credential');
+	if ($cred !== '' && (!$wf || empty(\models\Credential::findFor($wf, $cred, 'imap')))) {
 	    $this->errors('config', 'choose a mail credential of this project');
 	    $valid = false;
 	}
@@ -249,11 +250,11 @@ class NodeAppReadEmail extends \models\wf\WfNode {
     //variable (empty when none, e.g. the first run of `new`); a failed check, or another run checking this step at the same time, fails the step
     public function execute($edgeId = null) {
 	//models\MailPoll::read(), the log callable as an argument
-	//CLD: 2026-11-27T12:00:00+02:00: the attachments' folder of Files with its expressions evaluated (MailPoll reads the settings as they are)
-	$cfg = [ 'filesFolder' => $this->filesFolder() ] + (is_array($this->config) ? $this->config : []);
+	//CLD: 2026-11-27T12:00:00+02:00: the attachments' folder of Files and the credential with their expressions evaluated (MailPoll reads the settings as they are)
+	$cfg = [ 'filesFolder' => $this->filesFolder(), 'credential' => $this->credentialId('credential') ] + (is_array($this->config) ? $this->config : []);
 	$result = \models\MailPoll::read($this->exec, $this->wfid, $cfg, function($message) {
 	    $this->exec->log($this->wfid, $message);
-	});
+	}, $this->stateName());
 	if (in_array($result['status'], [ 'error', 'busy' ], true))
 	    throw new \ErrorException('Read emails: ' . $result['message']);
 

@@ -83,7 +83,7 @@ class NodeAppCmkAck extends NodeAppCheckmk {
 		$id = $text('downtimeId');
 		if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $id))
 		    throw new \RuntimeException("Downtime: not an id: `" . mb_substr($id, 0, 64) . '`');
-		return [ $this->change('POST', '/domain-types/downtime/actions/delete/invoke', [ 'delete_type' => 'by_id', 'downtime_id' => $id, 'site_id' => trim((string)\models\Credential::findFor($this->exec, (string)$this->cfg('credential', ''), 'checkmk')?->site) ]),
+		return [ $this->change('POST', '/domain-types/downtime/actions/delete/invoke', [ 'delete_type' => 'by_id', 'downtime_id' => $id, 'site_id' => trim((string)$this->usableCredential('credential', 'checkmk')?->site) ]),
 		    "downtime {$id} removed" ];
 	}
 	throw new \RuntimeException("unknown operation `{$operation}`");
