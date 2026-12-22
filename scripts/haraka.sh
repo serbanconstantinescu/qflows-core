@@ -10,10 +10,11 @@
 #Nothing that is there is overwritten (listed as kept), except qflows's plugin code (plugins/nfn.js), replaced when it differs: run install again after an update of the app.
 #Then, as root: the unit (Haraka runs as root for port 25; it forks and writes run/haraka.pid), started at boot and now (the polkit rule of
 #scripts/daemon.sh lets the Services page control it). uninstall removes the unit only: the files stay.
-# commands, as scripts/setup_playwright.sh
+#CLD: 2026-12-22T21:30:00Z: without a command: status
 #Run as root:
-#   sudo scripts/setup_haraka.sh install [--version=<vX.Y.Z>] [--domain=<inbound domain>] [--dir=<folder>] [--dry-run]   install / update, start at boot, start now
-#   sudo scripts/setup_haraka.sh start | stop | restart | status | uninstall
+#   sudo scripts/haraka.sh install [--version=<vX.Y.Z>] [--domain=<inbound domain>] [--dir=<folder>] [--dry-run]   install / update, start at boot, start now
+#   sudo scripts/haraka.sh start | stop | restart | uninstall
+#   scripts/haraka.sh [status]                 the service, Haraka's version, the inbound domain, the DKIM keys, port 25
 #     --version   the Haraka release (a tag of github.com/haraka/Haraka; default: the latest release)
 #     --domain    the inbound mail domain (default: MAIL_INBOUND_DOMAIN of app.env)
 #     --dir       where to install (default: HARAKA_DIR of app.env, else <app>/haraka)
@@ -43,12 +44,12 @@ DIR=""
 DRY_RUN=0
 
 usage() {
-    echo "usage: sudo $0 {install [--version=<vX.Y.Z>] [--domain=<inbound domain>] [--dir=<folder>] [--dry-run] | start | stop | restart | status | uninstall}"
+    echo "usage: sudo $0 {install [--version=<vX.Y.Z>] [--domain=<inbound domain>] [--dir=<folder>] [--dry-run] | start | stop | restart | status | uninstall}   (without a command: status)"
     exit "${1:-1}"
 }
 
-command="${1:-}"
-[ -n "$command" ] && shift || true
+command="${1:-status}"
+[ "$#" -gt 0 ] && shift
 while [ "$#" -gt 0 ]; do
     case $1 in
         --version=*) VERSION="${1#*=}" ;;
@@ -198,7 +199,7 @@ install_files() {
             cat > "$DIR/package.json" <<EOF
 {
   "name": "haraka_local",
-  "description": "qflows's inbound mail (Haraka; scripts/setup_haraka.sh)",
+  "description": "qflows's inbound mail (Haraka; scripts/haraka.sh)",
   "version": "0.0.1",
   "private": true,
   "dependencies": {
@@ -399,6 +400,9 @@ case "$command" in
         rm -f "$UNIT"
         systemctl daemon-reload
         echo "Removed the service; kept: $(haraka_dir) (remove it by hand when no longer needed)"
+        ;;
+    -h|--help)
+        usage 0
         ;;
     *)
         usage

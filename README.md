@@ -80,16 +80,16 @@ The setup in the browser (every address of the site while `app.env` is missing) 
 |--------|------|-------|
 | `sudo scripts/setup_nginx.sh install` | nginx (when missing) and the app's site (the template in the script, filled in) over `<app>/etc/nginx.conf` (`/etc/nginx/conf.d/<user>.conf`); checked with `nginx -t`, then nginx reloaded. Also `setup` (the site only, `--dry-run`), `start`, `stop`, `restart`, `reload`, `status`, `test`, `uninstall` (the site out) | nginx; `BASE_URL` in `app.env` (or `--server-name=`); the certificate in `<app>/ssl/` |
 | `app/v sys::install` (as the app's user) | The app: the database indexes, the first account and its owner, `app.env` (the answers as JSON on stdin) | no `app.env` yet |
-| `sudo scripts/setup_haraka.sh install` | Haraka, for inbound mail, into `<app>/haraka` (its files stay the app's user's), and its unit `qflows-haraka` (one per server: port 25), started. Also `start`, `stop`, `restart`, `status`, `uninstall` (the unit; the files stay) | `app.env`; `MAIL_INBOUND_DOMAIN` there (or `--domain=`); system-wide Node.js |
+| `sudo scripts/haraka.sh install` | Haraka, for inbound mail, into `<app>/haraka` (its files stay the app's user's), and its unit `qflows-haraka` (one per server: port 25), started. Also `start`, `stop`, `restart`, `status` (the default), `uninstall` (the unit; the files stay) | `app.env`; `MAIL_INBOUND_DOMAIN` there (or `--domain=`); system-wide Node.js |
 | `sudo scripts/setup_mongo.sh secure` | MongoDB users `nfn_admin`, `nfn_app`, `nfn_haraka`; their passwords into `app.env` (`MONGO_URI`, `HARAKA_MONGO_URI`) and, with Haraka, `haraka/config/nfn.ini`; then sign-in required (`/etc/mongod.conf`, mongod restarted) and the app's services restarted. Also `users`, `auth` (the two halves), `start`, `stop`, `restart`, `status` | `app.env`; MongoDB on this machine with authorization still off |
 | `sudo scripts/daemon.sh install` | The workflow daemon's unit `qflows-daemon`, started, and the polkit rule that lets the Services page start / stop / restart the installation's units (`qflows-<name>`). One installation per server has the units: another one (e.g. a development copy) runs its daemon and browser by hand. Also `start`, `stop`, `restart`, `status` (the default: all the installation's services and the daemon's settings), `uninstall`. The daemon's settings are `DAEMON_<OPTION>` in `app.env` (see `app.env.example`): changed, restart it | polkit |
 | `sudo scripts/setup_node.sh install` | A system-wide Node.js and npm (20 or newer), for the web browser, Haraka and the network scanner: the distribution's (dnf: the newest `nodejs` module stream, or `--version=<major>`; apt-get), or nodejs.org's build into `/usr/local` (`--tarball`). One already there, new enough, is kept. Also `status` | dnf or apt-get, or `curl` and `tar` |
 | `sudo scripts/setup_playwright.sh install` | The AI steps' web browser (Playwright MCP, its Chromium) as the unit `qflows-playwright`, and its entry in `mcp.json`. Also `start`, `stop`, `restart`, `status`, `uninstall` | system-wide Node.js |
 
-They can be run again: nothing already installed is overwritten (`setup_haraka.sh` updates qflows's plugin). `setup_mongo.sh secure` too, while MongoDB does not require sign-in: it creates its users again with new passwords; once authorization is on, it stops.
+They can be run again: nothing already installed is overwritten (`haraka.sh` updates qflows's plugin). `setup_mongo.sh secure` too, while MongoDB does not require sign-in: it creates its users again with new passwords; once authorization is on, it stops.
 The operators' MongoDB password is left in `<app>/.mongodb-admin` (root's): move it to a password manager and delete the file.
 
-Options: `--dry-run` (`setup_nginx.sh setup`, `setup_haraka.sh install`) prints what would be done; `--help` lists the others.
+Options: `--dry-run` (`setup_nginx.sh setup`, `haraka.sh install`) prints what would be done; `--help` lists the others.
 Check the services with `scripts/daemon.sh status`.
 
 ### Web server (nginx)
@@ -103,7 +103,7 @@ It shows the changes first (`--dry-run`: only that), keeps the old file as `<use
 - `playwright/`: the web browser's entry in `mcp.json` (`mcp-server.json`; the MCP servers, next to `app.env`: `./v mcpserver::list`)
 
 - `mongo_users.js`: the users and roles created by `setup_mongo.sh users`, and by the Docker `mongo` container at its first start
-- `haraka/`: qflows's Haraka plugin and configuration, copied by `setup_haraka.sh install` into `<app>/haraka` (`dkim/dkim_key_gen.sh`: DKIM keys)
+- `haraka/`: qflows's Haraka plugin and configuration, copied by `haraka.sh install` into `<app>/haraka` (`dkim/dkim_key_gen.sh`: DKIM keys)
 - `system/`: `php.ini`, the PHP-FPM pool (`fpm-pool.conf`) and `logrotate.conf`, written by `install.sh`
 
 ### With Docker Compose

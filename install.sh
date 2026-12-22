@@ -6,7 +6,7 @@
 # checks everything it needs first, then runs the parts in order:
 #  - the nginx site (setup_nginx.sh; a self-signed certificate when there is none),
 #  - the app's setup (app/v sys::install as the app's user: the account, its owner, app.env),
-#  - Haraka (setup_haraka.sh install),
+#  - Haraka (haraka.sh install),
 #  - MongoDB's users and authorization (setup_mongo.sh secure),
 #  - the background services (daemon.sh install)
 #  - CLD: 2026-11-22T14:00:00+02:00: tc-lib-pdf, the PDF document step's library (scripts/tc-lib-pdf.sh install as the app's user, into app/pkgs/tc-lib-pdf; not in git),
@@ -946,8 +946,8 @@ installer() {
 
     if [ "$OPT_MAIL" -eq 1 ]; then
         step "Inbound email (Haraka)"
-        # scripts/setup_haraka.sh install: the files and its unit, started
-        "$SCRIPTS/setup_haraka.sh" install --domain="$MAIL_DOMAIN"
+        # scripts/haraka.sh install: the files and its unit, started
+        "$SCRIPTS/haraka.sh" install --domain="$MAIL_DOMAIN"
     fi
 
     MONGO_CHANGED=0
@@ -966,7 +966,7 @@ installer() {
 
     step "The background services"
     # the daemon's unit (qflows-daemon) and the polkit rule: scripts/daemon.sh install; Haraka's unit is
-    #setup_haraka.sh's (above), the web browser's setup_playwright.sh's (below). CLD: 2026-11-29T12:00:00Z: one installation per server has them: another
+    #haraka.sh's (above), the web browser's setup_playwright.sh's (below). CLD: 2026-11-29T12:00:00Z: one installation per server has them: another
     #installation's unit is left as it is (this one's daemon then runs by hand)
     "$SCRIPTS/daemon.sh" install || echo "! the daemon's unit was not installed (above): run the daemon by hand, or sudo $SCRIPTS/daemon.sh install once fixed"
     #the services running before reconnect with the new MongoDB users

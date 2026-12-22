@@ -75,7 +75,7 @@ class Services {
     }
 
     //unit $unit was written by one of this installation's scripts (its first line: #written by <app>/scripts/...), or is not there yet: a server's Haraka is one installation's
-    //any script of the installation (Haraka's unit: scripts/setup_haraka.sh)
+    //any script of the installation (Haraka's unit: scripts/haraka.sh)
     public static function ownUnit($unit) {
 	$file = '/etc/systemd/system/' . $unit;
 	if (!is_file($file))
