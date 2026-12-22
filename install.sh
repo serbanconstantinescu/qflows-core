@@ -4,7 +4,7 @@
 # It asks the initial data (the public address, the database, the outgoing email, the first account)
 # the options (nginx, the web browser of the AI steps, inbound email, MongoDB's users and sign-in),
 # checks everything it needs first, then runs the parts in order:
-#  - the nginx site (setup_nginx.sh; a self-signed certificate when there is none),
+#  - the nginx site (nginx_site; a self-signed certificate when there is none),
 #  - the app's setup (app/v sys::install as the app's user: the account, its owner, app.env),
 #  - Haraka (haraka.sh install),
 #  - MongoDB's users and authorization (setup_mongo.sh secure),
@@ -32,6 +32,11 @@
 #     dnf: the newest nodejs module stream (--version: that one; one already installed is switched to it), or the distribution's own nodejs without streams;
 #     apt-get: the distribution's (below Node.js 20 it stops and says to use --tarball); --tarball (or neither of them): the official build from nodejs.org
 #     (the newest LTS, or the newest of --version) in /usr/local. A Node.js already there, 20 or newer, is kept (and said) without these options
+#
+# CLD: 2026-12-22T23:50:00Z: nginx and the app's site alone (was scripts/setup_nginx.sh), from the copy in the app's home, on any distribution:
+#   sudo ./install.sh nginx [--server-name=<host>] [--dry-run]
+#     nginx (when missing), the site written from scripts/system/nginx.conf (after a change of it, of BASE_URL or of the daemon's port), nginx started at boot and now
+#     --server-name: the site's host (default: BASE_URL's in app.env); --dry-run: the changes shown only (also without root)
 #
 # it sets up the server too, run from anywhere:
 #  - on AlmaLinux / RHEL 9:
@@ -568,6 +573,127 @@ node_command() {
 }
 
 # ---------------------------------------------------------------------------------------------------------------
+#CLD: 2026-12-22T23:50:00Z: nginx and the app's site (install.sh nginx; the installer)
+
+#nginx itself, when missing (the installer has installed it with the other packages)
+install_nginx() {
+    command -v nginx >/dev/null 2>&1 && return 0
+    if command -v dnf >/dev/null 2>&1; then
+        dnf install -y nginx
+    elif command -v apt-get >/dev/null 2>&1; then
+        apt-get install -y nginx
+    else
+        echo "neither dnf nor apt-get: install nginx yourself"
+        exit 1
+    fi
+    #nginx reads the web root (the group); the home is not world-readable
+    usermod -a -G "$APP_USER" nginx 2>/dev/null || true
+}
+
+#the daemon's port for the browsers' live events (location /push), as config.php's app.daemon_push_port
+push_port() {
+    local push="" port=""
+    if [ -f "$ENV_FILE" ]; then
+        push=$(env_value DAEMON_PUSH_PORT)
+        port=$(env_value DAEMON_PORT)
+    fi
+    if [[ $push =~ ^[0-9]+$ ]] && [ "$push" -gt 0 ]; then
+        echo "$push"
+    elif [[ $port =~ ^[0-9]+$ ]] && [ "$port" -gt 0 ]; then
+        echo $((port + 1000))
+    else
+        echo 10000
+    fi
+}
+
+#the site for host $1, from scripts/system/nginx.conf, written where <app>/etc/nginx.conf points (a link to /etc/nginx/conf.d/<the app's user>.conf, made when
+#missing), checked (nginx -t), nginx reloaded. The changes are shown first; the file there is kept as <file>.bak-<time> (nginx loads conf.d/*.conf only) and put back
+#when the check fails. $2: 1 = show the changes only
+nginx_site() {
+    local host=$1 dry_run=${2:-0} link="$BASE/etc/nginx.conf" target new backup="" f
+    target="/etc/nginx/conf.d/$APP_USER.conf"
+    if [ -L "$link" ] || [ -e "$link" ]; then
+        target=$(readlink -f "$link")
+    fi
+    echo "nginx site for $host (app $BASE) -> $target"
+    new=$(sed -e "s|@BASE@|$BASE|g" -e "s|@SERVER_NAME@|$host|g" -e "s|@PUSH_PORT@|$(push_port)|g" "$SCRIPTS/system/nginx.conf")
+    for f in "$BASE/ssl/ssl.crt" "$BASE/ssl/ssl.key"; do
+        [ -e "$f" ] || echo "warning: $f is missing: nginx -t will fail (put the certificate there)"
+    done
+
+    if [ -f "$target" ] && [ "$new" = "$(cat "$target")" ]; then
+        echo "no change"
+    else
+        if [ -f "$target" ]; then
+            diff -u --label "$target" --label "$target (new)" "$target" <(printf '%s\n' "$new") || true
+        else
+            echo "(new file)"
+        fi
+        if [ "$dry_run" -eq 0 ]; then
+            if [ -f "$target" ]; then
+                backup="$target.bak-$(date +%Y%m%dT%H%M%S)"
+                cp -p "$target" "$backup"
+                echo "+ kept the old one: $backup"
+            fi
+            #written in place: the file keeps its owner and mode
+            printf '%s\n' "$new" > "$target"
+            if ! nginx -t; then
+                if [ -n "$backup" ]; then
+                    cp -p "$backup" "$target"
+                    echo "nginx -t failed: the old file is back ($target); nothing reloaded"
+                else
+                    rm -f "$target"
+                    echo "nginx -t failed: $target removed; nothing reloaded"
+                fi
+                exit 1
+            fi
+            if systemctl is-active --quiet nginx; then
+                systemctl reload nginx
+                echo "+ nginx reloaded"
+            fi
+        fi
+    fi
+    if [ "$dry_run" -eq 1 ]; then
+        echo "dry run: nothing written"
+        return 0
+    fi
+
+    #the app's link to it, when missing
+    if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+        install -d -o "$APP_USER" -g "$APP_USER" "$BASE/etc"
+        ln -s "$target" "$link"
+        chown -h "$APP_USER:$APP_USER" "$link"
+        echo "+ $link -> $target"
+    fi
+    systemctl enable nginx >/dev/null 2>&1
+    systemctl is-active --quiet nginx || systemctl start nginx
+}
+
+#the nginx command: its options; the host: --server-name, else BASE_URL's
+nginx_command() {
+    local host="" dry_run=0
+    while [ "$#" -gt 0 ]; do
+        case $1 in
+            --server-name=*) host="${1#*=}" ;;
+            --dry-run) dry_run=1 ;;
+            -h|--help) usage 0 ;;
+            *) echo "unknown option: $1"; usage 1 ;;
+        esac
+        shift
+    done
+    [ "$dry_run" -eq 1 ] || [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo $0 nginx"; exit 1; }
+    app_here nginx
+    if [ -z "$host" ]; then
+        [ -f "$ENV_FILE" ] || { echo "missing: $ENV_FILE (or give --server-name=<host>)"; exit 1; }
+        host=$(url_host "$(env_value BASE_URL)")
+    fi
+    [[ $host =~ ^[A-Za-z0-9.-]+$ ]] || { echo "not a host name: '$host' (BASE_URL in app.env): give --server-name=<host>"; exit 1; }
+    [ "$dry_run" -eq 1 ] || install_nginx
+    nginx_site "$host" "$dry_run"
+    [ "$dry_run" -eq 1 ] || echo "Done: https://$host/"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
 installer() {
     [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo bash $0"; exit 1; }
     [ -t 0 ] || { echo "it asks questions: run it in a terminal"; exit 1; }
@@ -974,8 +1100,7 @@ installer() {
         chown -h "$APP_USER:$APP_USER" "$BASE/ssl/selfsigned.key" "$BASE/ssl/selfsigned.crt" "$BASE/ssl/ssl.crt" "$BASE/ssl/ssl.key"
         echo "+ a self-signed certificate for $DOMAIN"
     fi
-    # its install command: the site, nginx started at boot and now
-    "$SCRIPTS/setup_nginx.sh" install --server-name="$DOMAIN"
+    nginx_site "$DOMAIN"
     if [ "$OPT_LE" -eq 1 ]; then
         #http-01 through the site (port 80 redirects to https, which serves .well-known/acme-challenge from the web root)
         if certbot certonly --webroot -w "$BASE/public_html" -d "$DOMAIN" --non-interactive --agree-tos \
@@ -1198,7 +1323,7 @@ status() {
 }
 
 usage() {
-    echo "usage: sudo bash $0 [update | status | node [--version=<major>] [--tarball]]   (no command: install, or add an option)"
+    echo "usage: sudo bash $0 [update | status | nginx [--server-name=<host>] [--dry-run] | node [--version=<major>] [--tarball]]   (no command: install, or add an option)"
     exit "${1:-1}"
 }
 
@@ -1207,6 +1332,7 @@ main() {
         "") installer ;;
         update) update ;;
         status) status ;;
+        nginx) shift; nginx_command "$@" ;;
         node) shift; node_command "$@" ;;
         -h|--help) usage 0 ;;
         *) usage 1 ;;
