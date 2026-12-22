@@ -9,7 +9,7 @@
 #    are not seen by another account's
 #CLD: 2026-12-16T12:00:00Z: the address it listens on: --host, else NMAP_MCP_HOST, else 127.0.0.1 (one of this machine's addresses, or 0.0.0.0 / ::
 #    for all), so it can run on another machine than the app. On a machine without the app, the scripts folder in a user's home is enough
-#    (setup_nmap.sh and nmap/: <home>/scripts).
+#    (nmap.sh and nmap/: <home>/scripts).
 #  - its files in the home (the home's user's, private; written as that user, not root; the unit stays in /etc/systemd/system):
 #    - the settings (NMAP_MCP_*): app.env when the app is there, else nmap.env, written by each install with the settings it used (the options are
 #      kept for the next run); an option overrides them
@@ -29,10 +29,12 @@
 #    OS detection scans (-sS, -sU, -O)
 #install also (the polkit rule of scripts/daemon.sh lets the Services page control the unit): the server in mcp.json
 #(scripts/nmap/mcp-server.json, its url with the port; an entry changed by hand is written again), a test; uninstall takes it out of mcp.json first.
+#CLD: 2026-12-22T22:30:00Z: without a command: status
 #Run as root:
-#   sudo scripts/setup_nmap.sh install [--host=<ip>] [--port=<n>] [--clients=<cidr,...>|any] [--new-key] [--allow=<cidr,...>|any] [--max-hosts=<n>]
-#                                      [--privileged|--unprivileged]   install / update, start
-#   sudo scripts/setup_nmap.sh start | stop | restart | status | uninstall
+#   sudo scripts/nmap.sh install [--host=<ip>] [--port=<n>] [--clients=<cidr,...>|any] [--new-key] [--allow=<cidr,...>|any] [--max-hosts=<n>]
+#                                [--privileged|--unprivileged]   install / update, start
+#   sudo scripts/nmap.sh start | stop | restart | uninstall
+#   scripts/nmap.sh [status]                   the service, its code, settings and firewall table (as root)
 #Then the accounts that may use it: Settings > MCP servers (or ./v mcpserver::enable --account=<id> --server=nmap)
 #Scan only networks you own or are allowed to scan: the AI steps choose the targets.
 
@@ -77,8 +79,13 @@ OPT_DIR=/opt/qflows-nmap
 UNIT=/etc/systemd/system/$SERVICE.service
 NFT_TABLE=qflows_nmap
 
-command="${1:-}"
-[ -n "$command" ] && shift || true
+usage() {
+    echo "usage: sudo $0 {install [--host=<ip>] [--port=<n>] [--clients=<cidr,...>|any] [--new-key] [--allow=<cidr,...>|any] [--max-hosts=<n>] [--privileged|--unprivileged] | start | stop | restart | status | uninstall}   (without a command: status)"
+    exit "${1:-1}"
+}
+
+command="${1:-status}"
+[ "$#" -gt 0 ] && shift
 while [ "$#" -gt 0 ]; do
     case $1 in
         --host=*) HOST="${1#*=}" ;;
@@ -89,7 +96,8 @@ while [ "$#" -gt 0 ]; do
         --max-hosts=*) MAX_HOSTS="${1#*=}" ;;
         --privileged) PRIVILEGED=true ;;
         --unprivileged) PRIVILEGED=false ;;
-        *) echo "unknown option: $1"; exit 1 ;;
+        -h|--help) usage 0 ;;
+        *) echo "unknown option: $1"; usage 1 ;;
     esac
     shift
 done
@@ -97,11 +105,6 @@ done
 [ "$CLIENTS" != "any" ] || CLIENTS=""
 HOST=${HOST#[}
 HOST=${HOST%]}
-
-usage() {
-    echo "usage: sudo $0 {install [--host=<ip>] [--port=<n>] [--clients=<cidr,...>|any] [--new-key] [--allow=<cidr,...>|any] [--max-hosts=<n>] [--privileged|--unprivileged] | start | stop | restart | status | uninstall}"
-    exit 1
-}
 
 need_root() {
     [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo $0 $command"; exit 1; }
@@ -425,7 +428,9 @@ case "$command" in
         need_own_unit
         #the server out of mcp.json first (the AI steps no longer open sessions)
         if [ -f "$BASE/app.env" ]; then
-            as_app mcpserver::remove --id=nmap --managed-by=scripts/setup_nmap.sh || true
+            #CLD: 2026-12-22T22:30:00Z: by the name in mcp.json: the entry may be from before the script was renamed (remove asks for the same name)
+            by=$(grep -oE 'scripts/(setup_)?nmap\.sh' "$BASE/mcp.json" 2>/dev/null | head -1 || true)
+            as_app mcpserver::remove --id=nmap --managed-by="${by:-scripts/nmap.sh}" || true
         fi
         systemctl disable --now "$SERVICE" 2>/dev/null || true
         rm -f "$UNIT"
@@ -433,6 +438,9 @@ case "$command" in
         /usr/sbin/nft delete table inet "$NFT_TABLE" 2>/dev/null || true
         rm -rf "$OPT_DIR"
         echo "Removed the service and $OPT_DIR; kept: user $SVC_USER, $HOME_DIR, $NFT_FILE, $KEY_FILE$([ "$SETTINGS" = "$BASE/app.env" ] || echo ", $SETTINGS")$([ -f "$REMOTE_ENTRY" ] && echo ", $REMOTE_ENTRY"), the nmap package (remove them by hand when no longer needed)"
+        ;;
+    -h|--help)
+        usage 0
         ;;
     *)
         usage

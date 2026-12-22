@@ -11,6 +11,6 @@
     ],
     "maxSessions": 2,
     "maxSessionsPerAccount": 1,
-    "managedBy": "scripts/setup_nmap.sh",
+    "managedBy": "scripts/nmap.sh",
     "service": "nmap"
 }

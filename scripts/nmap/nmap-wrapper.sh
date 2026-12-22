@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#CLD: 2026-12-01T20:30:00Z: the nmap the MCP server runs (installed by scripts/setup_nmap.sh as /opt/qflows-nmap/bin/nmap, first in the service's PATH):
+#CLD: 2026-12-01T20:30:00Z: the nmap the MCP server runs (installed by scripts/nmap.sh as /opt/qflows-nmap/bin/nmap, first in the service's PATH):
 #the model writes the options and the target, so only what scans passes:
 #  - called as the server calls it: nmap -oX - <options...> <target>
 #  - options: an allowlist (scan types, ports, timing, detection, the NSE categories default/safe/discovery/version); refused: output files
