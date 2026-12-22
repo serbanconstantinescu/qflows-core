@@ -62,14 +62,9 @@ BRANCH_DEFAULT="main"
 PHPV="85"
 PHP_ETC="/etc/opt/remi/php$PHPV"
 PHP_FPM="php$PHPV-php-fpm"
-#the PHP packages (Remi): the app's extensions (opcache is built in)
-# without php$PHPV-syspaths (/usr/bin/php): installed on its own, it may replace the distribution's PHP (asked)
-PHP_PACKAGES="php$PHPV php$PHPV-runtime php$PHPV-php-cli php$PHPV-php-common php$PHPV-php-fpm php$PHPV-php-gd php$PHPV-php-gmp php$PHPV-php-mbstring
-    php$PHPV-php-mysqlnd php$PHPV-php-pdo php$PHPV-php-process php$PHPV-php-sodium php$PHPV-php-tidy php$PHPV-php-xml php$PHPV-php-pecl-event php$PHPV-php-pecl-igbinary
-    php$PHPV-php-pecl-imap php$PHPV-php-pecl-mailparse php$PHPV-php-pecl-mongodb2 php$PHPV-php-pecl-msgpack php$PHPV-php-pecl-redis6 php$PHPV-php-pecl-zip"
-# the Database step's drivers (recommended; installed when missing, an unavailable one skipped): PostgreSQL, SQL Server (pdo_dblib: FreeTDS;
-#sqlsrv would need Microsoft's ODBC driver), Firebird, ODBC. Oracle's pdo_oci needs Oracle's Instant Client: not in these repositories
-PHP_DB_PACKAGES="php$PHPV-php-pgsql php$PHPV-php-pdo-dblib php$PHPV-php-pdo-firebird php$PHPV-php-odbc"
+#the PHP packages: setup/php-packages.txt (read by php_packages)
+PHP_PACKAGES=""
+PHP_DB_PACKAGES=""
 MONGODB_VERSION="8.3"
 #Node.js: the oldest the services run on (supergateway: 20); the node command's --version, --tarball
 NODE_MIN=20
@@ -197,6 +192,21 @@ mongod_conf_security() {
         printf '\nsecurity:\n' >> "$MONGOD_CONF"
         printf '  %s\n' "$@" >> "$MONGOD_CONF"
     fi
+}
+
+#PHP_PACKAGES and PHP_DB_PACKAGES from setup/php-packages.txt (Docker's image installs the same): next to this script, else (the installer downloaded alone: the app is
+#cloned only later) from GitHub
+php_packages() {
+    local file="$SELF_DIR/setup/php-packages.txt" list url
+    if [ -f "$file" ]; then
+        list=$(cat "$file")
+    else
+        url="${REPO_DEFAULT%.git}/raw/$BRANCH_DEFAULT/setup/php-packages.txt"
+        list=$(curl -fsSL "$url") || { echo "the list of the PHP packages could not be downloaded: $url"; exit 1; }
+    fi
+    PHP_PACKAGES=$(sed -n 's/^app  *//p' <<< "$list" | sed "s/@PHPV@/$PHPV/g" | tr '\n' ' ')
+    PHP_DB_PACKAGES=$(sed -n 's/^db  *//p' <<< "$list" | sed "s/@PHPV@/$PHPV/g" | tr '\n' ' ')
+    [ -n "$PHP_PACKAGES" ] && [ -n "$PHP_DB_PACKAGES" ] || { echo "the list of the PHP packages is not as expected (setup/php-packages.txt)"; exit 1; }
 }
 
 #the packages of $@ that are not installed
@@ -621,7 +631,9 @@ nginx_site() {
         target=$(readlink -f "$link")
     fi
     echo "nginx site for $host (app $BASE) -> $target"
-    new=$(sed -e "s|@BASE@|$BASE|g" -e "s|@SERVER_NAME@|$host|g" -e "s|@PUSH_PORT@|$(push_port)|g" "$SETUP_DIR/nginx/site.conf")
+    #locations.conf (Docker's too) in place of the line @LOCATIONS@, indented, without its header; copied in, not included: nginx reads its configuration as root, the app's files are its user's
+    new=$(sed -e "/^@LOCATIONS@\$/{r "<(sed -e '1,/^$/d' -e 's/^\(.\)/    \1/' "$SETUP_DIR/nginx/locations.conf") -e 'd}' "$SETUP_DIR/nginx/site.conf" \
+        | sed -e "s|@BASE@|$BASE|g" -e "s|@SERVER_NAME@|$host|g" -e "s|@PUSH_PORT@|$(push_port)|g")
     for f in "$BASE/ssl/ssl.crt" "$BASE/ssl/ssl.key"; do
         [ -e "$f" ] || echo "warning: $f is missing: nginx -t will fail (put the certificate there)"
     done
@@ -872,6 +884,7 @@ installer() {
         exit 1
     fi
     echo "qflows installer (${PRETTY_NAME})"
+    php_packages
 
     # an installed MongoDB server is kept (MongoDB's packages, Percona Server for MongoDB, ...: the package of /usr/bin/mongod); mongosh to match it
     MONGOD_PKG=""

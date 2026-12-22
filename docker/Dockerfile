@@ -1,7 +1,7 @@
 # qflows's image: the app's code, PHP 8.5 (Remi, the packages of install.sh), PHP-FPM and the console; compose.yaml runs it as `app` (PHP-FPM on :9000)
 # and as `daemon` (app/v daemon::run). Built locally: docker compose build (docker.sh build).
 #CLD: 2026-11-16T22:30:00+02:00: the app's code cloned from GitHub (QFLOWS_REPO at QFLOWS_COMMIT, else QFLOWS_BRANCH's head, with the submodules), not copied from the host:
-# the host needs only docker/ (docker.sh downloads it); the build context is docker/ (Dockerfile.dockerignore: the entrypoint and the pool only, never .env)
+# the host needs only docker/ and setup/ (docker.sh downloads them); the build context is docker/ (Dockerfile.dockerignore: the entrypoint and the pool only, never .env)
 FROM almalinux:9
 
 ARG PHPV=85
@@ -22,17 +22,14 @@ ENV BASE=/srv/qflows \
     PHP_ETC=/etc/opt/remi/php${PHPV} \
     TZ=${TZ}
 
-# EPEL and Remi, then PHP with the app's extensions and the Database step's drivers (the lists of install.sh: PHP_PACKAGES, PHP_DB_PACKAGES), php85-syspaths (/usr/bin/php for
+# EPEL and Remi, then PHP with the app's extensions and the Database step's drivers (setup/php-packages.txt, the installer's too; setup: the repository's setup/, compose.yaml additional_contexts), php85-syspaths (/usr/bin/php for
 # app/v and the daemon), gnupg2 (FileDecrypt, the FTP steps' PGP), git, procps (pgrep in the healthcheck), tzdata
+COPY --from=setup php-packages.txt /tmp/php-packages.txt
 RUN dnf -y install epel-release dnf-plugins-core \
  && dnf -y install https://rpms.remirepo.net/enterprise/remi-release-9.rpm \
  && dnf config-manager --set-enabled remi crb \
  && dnf -y install --setopt=install_weak_deps=False \
-      php${PHPV} php${PHPV}-runtime php${PHPV}-syspaths php${PHPV}-php-cli php${PHPV}-php-common php${PHPV}-php-fpm php${PHPV}-php-gd php${PHPV}-php-gmp \
-      php${PHPV}-php-mbstring php${PHPV}-php-mysqlnd php${PHPV}-php-pdo php${PHPV}-php-process php${PHPV}-php-sodium php${PHPV}-php-tidy php${PHPV}-php-xml \
-      php${PHPV}-php-pecl-event php${PHPV}-php-pecl-igbinary php${PHPV}-php-pecl-imap php${PHPV}-php-pecl-mailparse php${PHPV}-php-pecl-mongodb2 \
-      php${PHPV}-php-pecl-msgpack php${PHPV}-php-pecl-redis6 php${PHPV}-php-pecl-zip \
-      php${PHPV}-php-pgsql php${PHPV}-php-pdo-dblib php${PHPV}-php-pdo-firebird php${PHPV}-php-odbc \
+      php${PHPV}-syspaths $(sed -n -E "s/^(app|db) +//p" /tmp/php-packages.txt | sed "s/@PHPV@/${PHPV}/g") \
       gnupg2 openssl git procps-ng tzdata openssh-clients tar \
  && dnf clean all && rm -rf /var/cache/dnf
 

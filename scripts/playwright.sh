@@ -25,8 +25,8 @@ SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}
 BASE=$(cd "$(dirname "$SELF")/.." && pwd)
 APP_USER=$(stat -c %U "$BASE/app")
 
-#the @playwright/mcp version (Playwright 1.64; its Chromium is installed with it)
-VERSION="0.0.83"
+#the @playwright/mcp version (its Chromium is installed with it): setup/playwright/version, Docker's too
+VERSION=$(cat "$BASE/setup/playwright/version")
 #the port of app.env (PLAYWRIGHT_MCP_PORT), else 8931; --port before both
 PORT=$(sed -n "s/^PLAYWRIGHT_MCP_PORT=['\"]\{0,1\}\([0-9]*\).*/\1/p" "$BASE/app.env" 2>/dev/null | tail -1 || true)
 PORT=${PORT:-8931}

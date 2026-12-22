@@ -1,0 +1,30 @@
+# the PHP packages (Remi's repository; @PHPV@: the version, 85), for the installer (install.sh) and the Docker image (docker/Dockerfile): <group> <package>
+# app: the app's extensions (opcache is built in). php@PHPV@-syspaths (/usr/bin/php) is not here: the installer asks before it replaces the distribution's PHP
+app php@PHPV@
+app php@PHPV@-runtime
+app php@PHPV@-php-cli
+app php@PHPV@-php-common
+app php@PHPV@-php-fpm
+app php@PHPV@-php-gd
+app php@PHPV@-php-gmp
+app php@PHPV@-php-mbstring
+app php@PHPV@-php-mysqlnd
+app php@PHPV@-php-pdo
+app php@PHPV@-php-process
+app php@PHPV@-php-sodium
+app php@PHPV@-php-tidy
+app php@PHPV@-php-xml
+app php@PHPV@-php-pecl-event
+app php@PHPV@-php-pecl-igbinary
+app php@PHPV@-php-pecl-imap
+app php@PHPV@-php-pecl-mailparse
+app php@PHPV@-php-pecl-mongodb2
+app php@PHPV@-php-pecl-msgpack
+app php@PHPV@-php-pecl-redis6
+app php@PHPV@-php-pecl-zip
+# db: the Database step's drivers (recommended; an unavailable one is skipped on servers): PostgreSQL, SQL Server (pdo_dblib: FreeTDS; sqlsrv would need Microsoft's
+# ODBC driver), Firebird, ODBC. Oracle's pdo_oci needs Oracle's Instant Client: not in these repositories
+db php@PHPV@-php-pgsql
+db php@PHPV@-php-pdo-dblib
+db php@PHPV@-php-pdo-firebird
+db php@PHPV@-php-odbc

@@ -97,7 +97,7 @@ Check the services with `scripts/daemon.sh status`.
 
 ### Web server (nginx)
 
-The app's nginx site is a template, `setup/nginx/site.conf`: `install.sh nginx` fills in the app's folder (`@BASE@`), the host of `BASE_URL` (`@SERVER_NAME@`) and the port of the live events (`@PUSH_PORT@`) and writes it where `<app>/etc/nginx.conf` points (`/etc/nginx/conf.d/<user>.conf`; the link is made when missing).
+The app's nginx site is a template, `setup/nginx/site.conf` with `locations.conf` (the part Docker has too) in it: `install.sh nginx` fills in the app's folder (`@BASE@`), the host of `BASE_URL` (`@SERVER_NAME@`) and the port of the live events (`@PUSH_PORT@`) and writes it where `<app>/etc/nginx.conf` points (`/etc/nginx/conf.d/<user>.conf`; the link is made when missing).
 It shows the changes first (`--dry-run`: only that), keeps the old file as `<user>.conf.bak-<time>`, and puts it back when `nginx -t` fails.
 `/etc/nginx/nginx.conf` stays as the system installed it (it loads `conf.d/*.conf`). The certificate goes in `<app>/ssl/ssl.crt` and `ssl.key`.
 
@@ -106,8 +106,10 @@ It shows the changes first (`--dry-run`: only that), keeps the old file as `<use
 What `install.sh`, `docker.sh` and the scripts fill in or copy (`scripts/` holds only the scripts, `docker/` only what Docker alone uses):
 
 - `php.ini`: the servers' (`install.sh`) and the Docker image's
+- `php-packages.txt`: the PHP packages both install (the installer downloaded alone gets it from GitHub)
+- `nginx/locations.conf`: the part of the site both have (compression, limits, static files, headers)
 - `mongo_users.js`: the users and roles created by `install.sh mongo`, and by the Docker `mongo` container at its first start
-- `playwright/`: the web browser's entry in `mcp.json` (`mcp-server.json`; the MCP servers, next to `app.env`: `./v mcpserver::list`), on servers and in Docker
+- `playwright/`: the web browser's entry in `mcp.json` (`mcp-server.json`; the MCP servers, next to `app.env`: `./v mcpserver::list`) and its `@playwright/mcp` version (`version`), on servers and in Docker
 - `nginx/site.conf`, `fpm-pool.conf`, `logrotate.conf`: the servers' nginx site, PHP-FPM pool and log rotation, written by `install.sh`
 - `haraka/`: qflows's Haraka plugin and configuration, copied by `haraka.sh install` into `<app>/haraka` (`dkim/dkim_key_gen.sh`: DKIM keys)
 - `nmap/`: the network scanner's wrapper, patch, Python packages and entry in `mcp.json`, used by `nmap.sh install`

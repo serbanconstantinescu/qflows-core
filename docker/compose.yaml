@@ -18,6 +18,9 @@ x-app: &app
   build:
     context: .
     dockerfile: Dockerfile
+    # the templates shared with the servers
+    additional_contexts:
+      setup: ../setup
     args:
       QFLOWS_REPO: ${QFLOWS_REPO:-https://github.com/serbanconstantinescu/qflows-core.git}
       QFLOWS_BRANCH: ${QFLOWS_BRANCH:-main}
@@ -112,6 +115,7 @@ services:
       # public_html from the app's image
       additional_contexts:
         app: service:app
+        setup: ../setup
     restart: unless-stopped
     environment:
       NGINX_SERVER_NAME: ${NGINX_SERVER_NAME:-_}
@@ -128,6 +132,8 @@ services:
     build:
       context: .
       dockerfile: playwright/Dockerfile
+      additional_contexts:
+        setup: ../setup
     restart: unless-stopped
     environment:
       PLAYWRIGHT_MCP_PORT: 8931

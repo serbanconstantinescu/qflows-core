@@ -3,11 +3,13 @@
 # refusing the browser's connections to private, loopback and link-local addresses: the other containers, the host, the cloud metadata. Needs CAP_NET_ADMIN (compose.yaml)
 FROM node:24-bookworm-slim
 
-ARG PLAYWRIGHT_MCP_VERSION=0.0.83
+# empty: setup/playwright/version, the servers' too (setup: the repository's setup/, compose.yaml additional_contexts)
+ARG PLAYWRIGHT_MCP_VERSION=
+COPY --from=setup playwright/version /tmp/playwright-mcp-version
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates nftables util-linux && rm -rf /var/lib/apt/lists/* \
- && npm install -g --no-audit --no-fund "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" && npm cache clean --force \
+ && npm install -g --no-audit --no-fund "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION:-$(cat /tmp/playwright-mcp-version)}" && npm cache clean --force \
  && core=$(node -e 'console.log(require("path").dirname(require.resolve("playwright-core/package.json", { paths: [ process.argv[1] ] })))' "$(npm root -g)/@playwright/mcp") \
  && node "$core/cli.js" install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/* \
