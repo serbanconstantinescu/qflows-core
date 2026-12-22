@@ -3,13 +3,13 @@
 #the nmap MCP server (github.com/imjdl/nmap-mcpserver: network scans for the AI steps) as a system service.
 #CLD: 2026-12-01T20:30:00Z: a stdio server behind supergateway (Streamable HTTP), as scripts/playwright.sh sets up the web browser:
 #  - unit qflows-nmap, user qflows-nmap (no login), folder /var/lib/qflows-nmap (the only one it writes), code in /opt/qflows-nmap (root's):
-#    the server at commit $COMMIT (scripts/nmap/server.patch: get-scan-details returns the hosts, ports and services, not only a summary: the app's
-#    MCP client reads tools, not resources), a Python 3.12 venv with the versions of its uv.lock (scripts/nmap/requirements.txt), supergateway
+#    the server at commit $COMMIT (setup/nmap/server.patch: get-scan-details returns the hosts, ports and services, not only a summary: the app's
+#    MCP client reads tools, not resources), a Python 3.12 venv with the versions of its uv.lock (setup/nmap/requirements.txt), supergateway
 #  - port: --port, else NMAP_MCP_PORT of the settings, else 8933; --stateful: each session (each run of an AI step) its own server process, so its scans
 #    are not seen by another account's
 #CLD: 2026-12-16T12:00:00Z: the address it listens on: --host, else NMAP_MCP_HOST, else 127.0.0.1 (one of this machine's addresses, or 0.0.0.0 / ::
-#    for all), so it can run on another machine than the app. On a machine without the app, the scripts folder in a user's home is enough
-#    (nmap.sh and nmap/: <home>/scripts), with install.sh next to it for Node.js (sudo <home>/install.sh node).
+#    for all), so it can run on another machine than the app. On a machine without the app, a user's home with
+#    scripts/nmap.sh, setup/nmap/ and install.sh (for Node.js: sudo <home>/install.sh node) is enough.
 #  - its files in the home (the home's user's, private; written as that user, not root; the unit stays in /etc/systemd/system):
 #    - the settings (NMAP_MCP_*): app.env when the app is there, else nmap.env, written by each install with the settings it used (the options are
 #      kept for the next run); an option overrides them
@@ -20,7 +20,7 @@
 #      ./v mcpserver::add --id=nmap --file=<the copy>
 #  - --clients (NMAP_MCP_CLIENTS: addresses / networks, comma separated): only they may connect to the port (the firewall table, input). This script
 #    does not open the port in the system's firewall (firewalld)
-#  - nmap only through scripts/nmap/nmap-wrapper.sh (/opt/qflows-nmap/bin/nmap, first in the service's PATH): allowed options only, no files,
+#  - nmap only through setup/nmap/nmap-wrapper.sh (/opt/qflows-nmap/bin/nmap, first in the service's PATH): allowed options only, no files,
 #    one target of at most --max-hosts (NMAP_MCP_MAX_HOSTS, default 256) addresses, a scan killed after 10 minutes
 #  - firewall table qflows_nmap (nftables, <home>/nmap.nft): with --allow (NMAP_MCP_ALLOW: networks, comma separated) the service user
 #    reaches only those networks (and the name servers of /etc/resolv.conf); without it every address but this machine (loopback), link-local
@@ -28,7 +28,7 @@
 #  - unprivileged by default (TCP connect scans, -sV, -sC); --privileged (NMAP_MCP_PRIVILEGED=true): CAP_NET_RAW and CAP_NET_ADMIN for SYN, UDP and
 #    OS detection scans (-sS, -sU, -O)
 #install also (the polkit rule of scripts/daemon.sh lets the Services page control the unit): the server in mcp.json
-#(scripts/nmap/mcp-server.json, its url with the port; an entry changed by hand is written again), a test; uninstall takes it out of mcp.json first.
+#(setup/nmap/mcp-server.json, its url with the port; an entry changed by hand is written again), a test; uninstall takes it out of mcp.json first.
 #CLD: 2026-12-22T22:30:00Z: without a command: status
 #Run as root:
 #   sudo scripts/nmap.sh install [--host=<ip>] [--port=<n>] [--clients=<cidr,...>|any] [--new-key] [--allow=<cidr,...>|any] [--max-hosts=<n>]
@@ -116,7 +116,7 @@ need_own_unit() {
 }
 
 #the app's console as the app's user (mcp.json is its file); the server's entry in mcp.json
-MCP_ENTRY="$BASE/scripts/nmap/mcp-server.json"
+MCP_ENTRY="$BASE/setup/nmap/mcp-server.json"
 as_app() {
     (cd "$BASE/app" && runuser -u "$APP_USER" -- env -i PATH="/usr/local/bin:/usr/bin:/bin" HOME="$BASE" "$BASE/app/v" "$@")
 }
@@ -191,7 +191,7 @@ write_settings() {
         "NMAP_MCP_CLIENTS=$CLIENTS" "NMAP_MCP_ALLOW=$ALLOW" "NMAP_MCP_MAX_HOSTS=$MAX_HOSTS" "NMAP_MCP_PRIVILEGED=$PRIVILEGED" | as_owner sh -c 'cat > "$1"' sh "$SETTINGS"
 }
 
-#the app's entry (scripts/nmap/mcp-server.json) with url $1 and the API key, on stdout (read as the home's user); without the unit ($2 = remote):
+#the app's entry (setup/nmap/mcp-server.json) with url $1 and the API key, on stdout (read as the home's user); without the unit ($2 = remote):
 #another machine has no qflows-nmap
 write_entry() {
     as_owner "$OPT_DIR/venv/bin/python" -I -c '
@@ -225,7 +225,7 @@ install_code() {
     tmp=$(mktemp -d)
     curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$COMMIT" | tar -xz -C "$tmp" --strip-components=1
     find "$tmp" -name __pycache__ -type d -prune -exec rm -rf {} +
-    (cd "$tmp" && git apply -p1 "$BASE/scripts/nmap/server.patch")
+    (cd "$tmp" && git apply -p1 "$BASE/setup/nmap/server.patch")
     install -d -m 755 "$OPT_DIR" "$OPT_DIR/bin"
     rm -rf "$OPT_DIR/src"
     mv "$tmp" "$OPT_DIR/src"
@@ -235,9 +235,9 @@ install_code() {
     local version='import sys; print("%d.%d" % sys.version_info[:2])'
     [ "$("$OPT_DIR/venv/bin/python" -c "$version" 2>/dev/null)" = "$("$PYTHON" -c "$version")" ] || rm -rf "$OPT_DIR/venv"
     [ -d "$OPT_DIR/venv" ] || "$PYTHON" -m venv "$OPT_DIR/venv"
-    "$OPT_DIR/venv/bin/pip" install --quiet --disable-pip-version-check --no-cache-dir -r "$BASE/scripts/nmap/requirements.txt"
+    "$OPT_DIR/venv/bin/pip" install --quiet --disable-pip-version-check --no-cache-dir -r "$BASE/setup/nmap/requirements.txt"
     (cd "$OPT_DIR" && npm install --silent --no-fund --no-audit --prefix "$OPT_DIR/gateway" "supergateway@$GATEWAY_VERSION")
-    install -m 755 "$BASE/scripts/nmap/nmap-wrapper.sh" "$OPT_DIR/bin/nmap"
+    install -m 755 "$BASE/setup/nmap/nmap-wrapper.sh" "$OPT_DIR/bin/nmap"
     chmod -R go-w "$OPT_DIR"
 }
 
@@ -365,6 +365,7 @@ case "$command" in
     install)
         need_root
         need_own_unit
+        [ -f "$MCP_ENTRY" ] || { echo "missing: $BASE/setup/nmap/ (copy it from the app's folder, next to scripts/)"; exit 1; }
         check_settings
         system_node
         install_packages

@@ -35,7 +35,7 @@
 #
 # CLD: 2026-12-22T23:50:00Z: nginx and the app's site alone (was scripts/setup_nginx.sh), from the copy in the app's home, on any distribution:
 #   sudo ./install.sh nginx [--server-name=<host>] [--dry-run]
-#     nginx (when missing), the site written from scripts/system/nginx.conf (after a change of it, of BASE_URL or of the daemon's port), nginx started at boot and now
+#     nginx (when missing), the site written from setup/nginx/site.conf (after a change of it, of BASE_URL or of the daemon's port), nginx started at boot and now
 #     --server-name: the site's host (default: BASE_URL's in app.env); --dry-run: the changes shown only (also without root)
 #
 # CLD: 2026-12-23T00:10:00Z: MongoDB's users and sign-in alone (was scripts/setup_mongo.sh), from the copy in the app's home; MongoDB on this machine, sign-in still off:
@@ -47,7 +47,7 @@
 #  - on AlmaLinux / RHEL 9:
 #    it installs the packages that are missing (EPEL; Remi's PHP 8.5 with the app's extensions; nginx; MongoDB 8.3; Redis; certbot; Node.js: the newest stream of the distribution),
 #    creates the app's user and its home, clones the app (the repository, with its submodules) there,
-#    writes the PHP-FPM pool, php.ini and logrotate (scripts/system/),
+#    writes the PHP-FPM pool, php.ini and logrotate (setup/),
 #    the certificate (Let's Encrypt, else self-signed),
 #    then the steps above.
 #  The firewall is not touched;
@@ -350,7 +350,7 @@ own_daemon() {
     [ -f "/etc/systemd/system/$DAEMON.service" ] && [[ $(head -n1 "/etc/systemd/system/$DAEMON.service") == "#written by $BASE/scripts/"* ]]
 }
 
-#CLD: 2026-12-01T12:00:00Z: the role of Haraka's MongoDB user (nfnHaraka) set to what scripts/mongo_users.js gives it (an update may change what Haraka reads, e.g. the
+#CLD: 2026-12-01T12:00:00Z: the role of Haraka's MongoDB user (nfnHaraka) set to what setup/mongo_users.js gives it (an update may change what Haraka reads, e.g. the
 #workflows' live_trigger since 0.99.995), as the operators' account of <app>/.mongodb-admin (install.sh mongo writes it; its URI passed in the environment, not on the
 #command line). Without that file (moved to a password manager, or no MongoDB users here): said, with the command to run; nothing stops
 haraka_role() {
@@ -358,7 +358,7 @@ haraka_role() {
     echo "== MongoDB: the role of Haraka's user"
     if [ ! -f "$BASE/.mongodb-admin" ]; then
         echo "   $BASE/.mongodb-admin is not here: when Haraka has a MongoDB user, set its role with the operators' account (nfn_admin):"
-        echo "   NFN_ROLES_ONLY=1 NFN_DB=<MONGO_DB> NFN_ADMIN_URI='<its URI>' mongosh --quiet --nodb $BASE/scripts/mongo_users.js"
+        echo "   NFN_ROLES_ONLY=1 NFN_DB=<MONGO_DB> NFN_ADMIN_URI='<its URI>' mongosh --quiet --nodb $BASE/setup/mongo_users.js"
         return 0
     fi
     uri=$(sed -n "s/^NFN_ADMIN_URI='\(.*\)'\$/\1/p" "$BASE/.mongodb-admin")
@@ -367,7 +367,7 @@ haraka_role() {
         return 0
     fi
     db=$(env_value MONGO_DB)
-    NFN_ROLES_ONLY=1 NFN_DB="${db:-qflows-db}" NFN_ADMIN_URI="$uri" mongosh --quiet --nodb "$BASE/scripts/mongo_users.js" | sed 's/^/   /' \
+    NFN_ROLES_ONLY=1 NFN_DB="${db:-qflows-db}" NFN_ADMIN_URI="$uri" mongosh --quiet --nodb "$BASE/setup/mongo_users.js" | sed 's/^/   /' \
         || echo "   not changed (above): Haraka may refuse the inbound addresses until it is"
 }
 
@@ -611,7 +611,7 @@ push_port() {
     fi
 }
 
-#the site for host $1, from scripts/system/nginx.conf, written where <app>/etc/nginx.conf points (a link to /etc/nginx/conf.d/<the app's user>.conf, made when
+#the site for host $1, from setup/nginx/site.conf, written where <app>/etc/nginx.conf points (a link to /etc/nginx/conf.d/<the app's user>.conf, made when
 #missing), checked (nginx -t), nginx reloaded. The changes are shown first; the file there is kept as <file>.bak-<time> (nginx loads conf.d/*.conf only) and put back
 #when the check fails. $2: 1 = show the changes only
 nginx_site() {
@@ -621,7 +621,7 @@ nginx_site() {
         target=$(readlink -f "$link")
     fi
     echo "nginx site for $host (app $BASE) -> $target"
-    new=$(sed -e "s|@BASE@|$BASE|g" -e "s|@SERVER_NAME@|$host|g" -e "s|@PUSH_PORT@|$(push_port)|g" "$SCRIPTS/system/nginx.conf")
+    new=$(sed -e "s|@BASE@|$BASE|g" -e "s|@SERVER_NAME@|$host|g" -e "s|@PUSH_PORT@|$(push_port)|g" "$SETUP_DIR/nginx/site.conf")
     for f in "$BASE/ssl/ssl.crt" "$BASE/ssl/ssl.key"; do
         [ -e "$f" ] || echo "warning: $f is missing: nginx -t will fail (put the certificate there)"
     done
@@ -725,7 +725,7 @@ conf_put() {
     printf '%s' "$out" > "$file"
 }
 
-#qflows's users with random passwords (scripts/mongo_users.js; run again: made again), while MongoDB does not require sign-in: nfn_admin (root, for operators),
+#qflows's users with random passwords (setup/mongo_users.js; run again: made again), while MongoDB does not require sign-in: nfn_admin (root, for operators),
 #nfn_app (readWrite on the app's database), nfn_haraka (role nfnHaraka: only what inbound mail needs). Their URIs into app.env and Haraka's nfn.ini (when installed),
 #each kept first as <file>.bak-<time> and readable by its owner only; the operators' into <app>/.mongodb-admin. The passwords are never printed
 mongo_make_users() {
@@ -755,7 +755,7 @@ mongo_make_users() {
     admin_pw=$(openssl rand -hex 24)
     app_pw=$(openssl rand -hex 24)
     haraka_pw=$(openssl rand -hex 24)
-    NFN_DB="$db" NFN_ADMIN_PW="$admin_pw" NFN_APP_PW="$app_pw" NFN_HARAKA_PW="$haraka_pw" mongosh --quiet "$LOCAL_MONGO/admin" "$SCRIPTS/mongo_users.js"
+    NFN_DB="$db" NFN_ADMIN_PW="$admin_pw" NFN_APP_PW="$app_pw" NFN_HARAKA_PW="$haraka_pw" mongosh --quiet "$LOCAL_MONGO/admin" "$SETUP_DIR/mongo_users.js"
 
     #root's, never readable by others
     (umask 077; cat > "$BASE/.mongodb-admin" <<EOF
@@ -957,6 +957,7 @@ installer() {
     BASE="${BASE:-/home/$APP_USER}"
     ENV_FILE="$BASE/app.env"
     SCRIPTS="$BASE/scripts"
+    SETUP_DIR="$BASE/setup"
 
     SET_UP=0
     [ -f "$ENV_FILE" ] && SET_UP=1
@@ -1237,7 +1238,7 @@ installer() {
     if [ ! -f "$PHP_ETC/php.ini.installer_save" ]; then
         mv "$PHP_ETC/php.ini" "$PHP_ETC/php.ini.installer_save"
         tz=$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)
-        sed -e "s|^date.timezone = .*|date.timezone = ${tz:-UTC}|" "$SCRIPTS/system/php.ini" > "$PHP_ETC/php.ini"
+        sed -e "s|^date.timezone = .*|date.timezone = ${tz:-UTC}|" "$SETUP_DIR/php.ini" > "$PHP_ETC/php.ini"
         echo "+ $PHP_ETC/php.ini (time zone ${tz:-UTC})"
     fi
     #the app's pool (when no pool listens on its socket yet)
@@ -1245,7 +1246,7 @@ installer() {
     if ! grep -qsF "listen = $socket" "$PHP_ETC"/php-fpm.d/*.conf; then
         pool="$PHP_ETC/php-fpm.d/$APP_USER.conf"
         sed -e "s#Q_POOL_SOCK#$socket#g" -e "s#Q_POOL_HOME#$BASE#g" -e "s/Q_POOL_NAME/$APP_USER/g" -e "s/Q_POOL_MAX_CHILDREN/25/g" \
-            -e "s/Q_POOL_START_SERVERS/5/g" -e "s/Q_POOL_MIN_SPARE/2/g" -e "s/Q_POOL_MAX_SPARE/10/g" "$SCRIPTS/system/fpm-pool.conf" > "$pool"
+            -e "s/Q_POOL_START_SERVERS/5/g" -e "s/Q_POOL_MIN_SPARE/2/g" -e "s/Q_POOL_MAX_SPARE/10/g" "$SETUP_DIR/fpm-pool.conf" > "$pool"
         ln -sfn "$pool" "$BASE/etc/fpm-pool.conf"
         chown -h "$APP_USER:$APP_USER" "$BASE/etc/fpm-pool.conf"
         echo "+ $pool"
@@ -1254,7 +1255,7 @@ installer() {
     systemctl restart "$PHP_FPM"
     #logrotate (when none rotates its logs yet; /etc/logrotate.d/qflows of another installation is left as it is)
     if ! grep -qsF "$BASE/logs/" /etc/logrotate.d/* && [ ! -e /etc/logrotate.d/qflows ]; then
-        sed -e "s#Q_HOME#$BASE#g" "$SCRIPTS/system/logrotate.conf" > /etc/logrotate.d/qflows
+        sed -e "s#Q_HOME#$BASE#g" "$SETUP_DIR/logrotate.conf" > /etc/logrotate.d/qflows
         echo "+ /etc/logrotate.d/qflows"
     fi
 
@@ -1445,6 +1446,7 @@ app_here() {
     APP_USER=$(stat -c %U "$BASE/app")
     ENV_FILE="$BASE/app.env"
     SCRIPTS="$BASE/scripts"
+    SETUP_DIR="$BASE/setup"
 }
 
 #the code updated to what is pushed, then the rest from the new code (it starts again with NFN_INSTALL_UPDATED); as root: PHP-FPM can only be restarted by root

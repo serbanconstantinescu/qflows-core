@@ -5407,7 +5407,7 @@ class CheckCommand extends \sys\BaseController {
     }
 
     //mcpservers: the core's MCP servers (util\mcp\Servers): mcp.json (a check file in its place: the entries checked, written and removed,
-    //the other keys kept, an invalid file), the accounts enabled, the sessions' limits, the AI step's tools; the web browser's entry (scripts/playwright/mcp-server.json) and, when it
+    //the other keys kept, an invalid file), the accounts enabled, the sessions' limits, the AI step's tools; the web browser's entry (setup/playwright/mcp-server.json) and, when it
     //is in the installation's mcp.json and runs, a page opened, a private address refused
     private function suiteMcpservers() {
 	$T = \util\mcp\Servers::class;
@@ -5540,7 +5540,7 @@ class CheckCommand extends \sys\BaseController {
 	$this->check('AI step: an MCP server not enabled for the account is refused', 'the MCP server `chk` is not enabled for this account', $refused);
 
 	//the web browser's entry (scripts/playwright.sh writes it into mcp.json)
-	[ $pwEntry, $pwProblem ] = $T::validate('playwright', (array)json_decode((string)file_get_contents(BASE . '/scripts/playwright/mcp-server.json'), true));
+	[ $pwEntry, $pwProblem ] = $T::validate('playwright', (array)json_decode((string)file_get_contents(BASE . '/setup/playwright/mcp-server.json'), true));
 	$pwTools = $pwEntry['tools'] ?? [];
 	$this->check('web browser entry: valid, without the tools that run code or read files, on this machine, its service', [ null, true, false, false, false, true, 'playwright' ],
 	    [ $pwProblem, in_array('browser_navigate', $pwTools, true), in_array('browser_run_code_unsafe', $pwTools, true), in_array('browser_evaluate', $pwTools, true),

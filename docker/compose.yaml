@@ -1,11 +1,11 @@
-# qflows with Docker Compose (next to install.sh, the servers' way): docker.sh install (the repository's root, or downloaded alone: it fetches docker/), or
+# qflows with Docker Compose (next to install.sh, the servers' way): docker.sh install (the repository's root, or downloaded alone: it fetches docker/ and setup/), or
 # from docker/: settings in .env (docker.sh setup, or copy env.example); then docker compose build && docker compose up -d, and open the site (/setup, unless NFN_SETUP_JSON set it up)
 #CLD: 2026-11-16T22:30:00+02:00: the images built from docker/ (the app's code cloned from GitHub, QFLOWS_* in .env); the outgoing mail to mailpit by default (profile mailpit)
 # The site on HTTP_BIND:HTTP_PORT (127.0.0.1:8080): HTTPS by the operator's reverse proxy in front (README.md: nginx, Caddy); the outgoing mail caught by mailpit,
 # or the operator's Haraka on the host (compose.mail.yaml publishes the database and the daemon for it; README.md: Inbound mail).
 # Profiles (COMPOSE_PROFILES in .env; on in env.example and docker.sh setup): browser (the AI steps' web browser), mailpit (catches the outgoing mail: http://127.0.0.1:8025;
 # off with the host's Haraka).
-# Upgrade: docker.sh update (docker/ downloaded again, the branch's new head built).
+# Upgrade: docker.sh update (docker.sh itself, docker/ and setup/ downloaded again, the branch's new head built).
 # Development (the working tree mounted over the image's code, a database of its own): docker compose -f compose.yaml -f compose.dev.yaml up -d
 # The host's Haraka (inbound mail, the app's outgoing mail DKIM-signed): -f compose.mail.yaml
 
@@ -60,14 +60,14 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PW:?MONGO_ROOT_PW is not set (.env)}
-      # scripts/mongo_users.js, at the first start only (an empty database): nfn_admin, nfn_app, nfn_haraka and the role nfnHaraka
+      # setup/mongo_users.js, at the first start only (an empty database): nfn_admin, nfn_app, nfn_haraka and the role nfnHaraka
       NFN_DB: ${MONGO_DB:-qflows-db}
       NFN_ADMIN_PW: ${MONGO_ROOT_PW}
       NFN_APP_PW: ${NFN_APP_PW}
       NFN_HARAKA_PW: ${NFN_HARAKA_PW:?NFN_HARAKA_PW is not set (.env)}
     volumes:
       - ${DATA_DIR:?DATA_DIR is not set (.env)}/mongo-data:/data/db
-      - ../scripts/mongo_users.js:/docker-entrypoint-initdb.d/10-nfn-users.js:ro
+      - ../setup/mongo_users.js:/docker-entrypoint-initdb.d/10-nfn-users.js:ro
     networks: [ backend ]
     healthcheck:
       test: [ "CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok" ]

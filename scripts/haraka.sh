@@ -5,7 +5,7 @@
 #install, as the app's user (Haraka's files are its), into <app>/haraka (HARAKA_DIR of app.env, when set):
 #  node_modules/haraka      Haraka itself, a release from GitHub (github.com/haraka/Haraka; the latest by default), its dependencies by npm
 #  node_modules/mongodb     the MongoDB driver of qflows's plugin (3.x: plugins/nfn.js uses its API)
-#  plugins/nfn.js, config/  qflows's plugin and configuration (scripts/haraka/: @BASE@, @DOMAIN@, @MONGO_DB@, @DAEMON_PORT@ filled from app.env), then Haraka's defaults
+#  plugins/nfn.js, config/  qflows's plugin and configuration (setup/haraka/: @BASE@, @DOMAIN@, @MONGO_DB@, @DAEMON_PORT@ filled from app.env), then Haraka's defaults
 #  queue/, dkim/, config/dkim/   (dkim/: dkim_key_gen.sh; config/dkim/<domain>/: the DKIM keys)
 #Nothing that is there is overwritten (listed as kept), except qflows's plugin code (plugins/nfn.js), replaced when it differs: run install again after an update of the app.
 #Then, as root: the unit (Haraka runs as root for port 25; it forks and writes run/haraka.pid), started at boot and now (the polkit rule of
@@ -29,7 +29,7 @@ BASE=$(dirname "$SELF_DIR")
 APP_USER=$(stat -c %U "$BASE/app")
 #the arguments, for running install again as the app's user
 ARGS=("$@")
-TEMPLATES="$SELF_DIR/haraka"
+TEMPLATES="$BASE/setup/haraka"
 REPO="haraka/Haraka"
 MONGODB_DRIVER="mongodb@^3.5.5"
 # Haraka's default configuration files that Haraka's core and the plugins of config/plugins read; the others (of plugins not

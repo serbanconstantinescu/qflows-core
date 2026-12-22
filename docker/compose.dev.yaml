@@ -9,11 +9,13 @@ services:
       - ../app:/srv/qflows/app:ro
       - ../public_html:/srv/qflows/public_html:ro
       - ../scripts:/srv/qflows/scripts:ro
+      - ../setup:/srv/qflows/setup:ro
   daemon:
     volumes:
       - ../app:/srv/qflows/app:ro
       - ../public_html:/srv/qflows/public_html:ro
       - ../scripts:/srv/qflows/scripts:ro
+      - ../setup:/srv/qflows/setup:ro
   web:
     ports: !override
       - "127.0.0.1:${HTTP_PORT:-8080}:80"

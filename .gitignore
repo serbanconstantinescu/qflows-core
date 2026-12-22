@@ -7,6 +7,8 @@
 !/app/
 !/public_html/
 !/scripts/
+# the templates and data the installer, docker.sh and the scripts use
+!/setup/
 !/app.env.example
 !/install.sh
 !/docker.sh

@@ -38,21 +38,21 @@ RUN dnf -y install epel-release dnf-plugins-core \
 
 RUN groupadd -g ${NFN_GID} nfn && useradd -u ${NFN_UID} -g nfn -d ${BASE} -M -s /sbin/nologin nfn
 
-# the code, root's (the app cannot change it): app, public_html and scripts of the clone, without git's folders
+# the code, root's (the app cannot change it): app, public_html, scripts and setup of the clone, without git's folders
 RUN git init -q /tmp/src && cd /tmp/src \
  && git remote add origin "${QFLOWS_REPO}" \
  && git fetch -q --depth 1 origin "${QFLOWS_COMMIT:-${QFLOWS_BRANCH}}" && git checkout -q FETCH_HEAD \
  && git submodule -q update --init --depth 1 \
  && echo "qflows: $(git rev-parse HEAD)" \
- && mkdir -p ${BASE} && mv app public_html scripts ${BASE}/ \
+ && mkdir -p ${BASE} && mv app public_html scripts setup ${BASE}/ \
  && find ${BASE} -name .git -prune -exec rm -rf {} + \
  && cd / && rm -rf /tmp/src
 
 # tc-lib-pdf, the PDF document step's library: downloaded from GitHub into app/pkgs/tc-lib-pdf, its fonts built (scripts/tc-lib-pdf.sh, as root: root's files, as the code's)
 RUN ${BASE}/scripts/tc-lib-pdf.sh install ${TCLIBPDF_VERSION:+--version=${TCLIBPDF_VERSION}}
 
-# php.ini: qflows's (scripts/system/php.ini) with the image's time zone and the app's tmp/; the pool: docker/fpm-pool.conf (TCP :9000, the user nfn)
-RUN cp ${BASE}/scripts/system/php.ini ${PHP_ETC}/php.ini
+# php.ini: qflows's (setup/php.ini) with the image's time zone and the app's tmp/; the pool: docker/fpm-pool.conf (TCP :9000, the user nfn)
+RUN cp ${BASE}/setup/php.ini ${PHP_ETC}/php.ini
 COPY fpm-pool.conf ${PHP_ETC}/php-fpm.d/nfn.conf
 RUN sed -i -e "s|^date.timezone = .*|date.timezone = ${TZ}|" -e "s|^upload_tmp_dir = .*|upload_tmp_dir = ${BASE}/tmp|" -e "s|^session.save_path = .*|session.save_path = ${BASE}/var/php/session|" ${PHP_ETC}/php.ini \
  && rm -f ${PHP_ETC}/php-fpm.d/www.conf \

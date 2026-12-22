@@ -3,7 +3,7 @@
 #qflows with Docker Compose: the settings (docker/.env), the images, the containers. Next to install.sh (the servers' way), and as it, it runs from anywhere:
 #   mkdir qflows && cd qflows
 #   curl -fsSLO https://raw.githubusercontent.com/serbanconstantinescu/qflows-core/main/docker.sh && bash docker.sh install
-#CLD: 2026-11-16T23:00:00+02:00: at the repository's root; downloaded alone, it fetches docker/ and scripts/mongo_users.js from GitHub (in a clone: the clone's, never downloaded),
+#CLD: 2026-11-16T23:00:00+02:00: at the repository's root; downloaded alone, it fetches docker/ and setup/ (the templates shared with install.sh) from GitHub (in a clone: the clone's, never downloaded),
 #the app image clones the code (QFLOWS_REPO at QFLOWS_COMMIT: QFLOWS_BRANCH's head when installed or updated); the outgoing mail to mailpit by default;
 #the options as name=value, saying what they choose (--mail=mailpit|host-haraka, --browser=yes|no, --code=image|working-tree); docker.sh help lists the commands and options.
 #docker compose itself works as well (from docker/: COMPOSE_FILE is in .env). Run as a user of the docker group (or root).
@@ -12,14 +12,16 @@
 set -euo pipefail
 
 SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SELF="$SELF_DIR/$(basename "${BASH_SOURCE[0]}")"
 # fetch_docker's download folder, removed at the end however it ends
 FETCH_TMP=
 trap 'rm -rf "${FETCH_TMP:-}"' EXIT
 DOCKER_DIR="$SELF_DIR/docker"
+SETUP_DIR="$SELF_DIR/setup"
 ENV_FILE="$DOCKER_DIR/.env"
 REPO_DEFAULT="https://github.com/serbanconstantinescu/qflows-core.git"
 BRANCH_DEFAULT="main"
-# the repository's working tree (docker/ is its own, never downloaded)
+# the repository's working tree (docker/, setup/ and this script are its own, never downloaded)
 CHECKOUT=0
 [ -d "$SELF_DIR/.git" ] && [ -d "$SELF_DIR/app" ] && CHECKOUT=1
 
@@ -28,8 +30,8 @@ usage() {
 qflows with Docker Compose.  Usage: $(basename "$0") <command> [options]
 
 Commands:
-  install [options]    download docker/ (when it is not here), ask the settings, build the images, start
-  update               download docker/ again (the settings kept), build the newest code, restart the containers
+  install [options]    download docker/ and setup/ (when they are not here), ask the settings, build the images, start
+  update               download this script, docker/ and setup/ again (the settings kept), build the newest code, restart the containers
   setup [options]      ask the settings and write docker/.env; nothing is built or started
   build [service...]   build the images (all, or the ones named)
   start | stop | restart [service...]
@@ -150,27 +152,69 @@ head_commit() {
     echo "$sha"
 }
 
-#docker/ and scripts/mongo_users.js of commit $1 (else the branch) from GitHub's archive, next to this script; docker/.env kept. Not in a working tree
+#docker/ and setup/ are here (without setup/: an installation from before it, whose docker/ does not build the newer code)
+have_docker() {
+    [ -f "$DOCKER_DIR/compose.yaml" ] && [ -f "$SETUP_DIR/mongo_users.js" ]
+}
+
+#the repository's <owner>/<name> on GitHub; elsewhere nothing can be downloaded
+github_repo() {
+    local repo
+    repo=$(repo)
+    [[ "$repo" == https://github.com/* ]] || { echo "docker/ and setup/ are downloaded from GitHub only (QFLOWS_REPO: $repo): put them next to $0 yourself" >&2; exit 1; }
+    repo=${repo#https://github.com/}
+    echo "${repo%.git}"
+}
+
+#CLD: 2026-12-23T01:00:00Z: this script replaced by the one of commit $1 (else the branch) when it differs, then started again: the new one does the update (it knows which
+#files its version needs). Not in a working tree; NFN_DOCKER_SHA set: done already
+update_self() {
+    [ "$CHECKOUT" -eq 0 ] && [ -z "${NFN_DOCKER_SHA+x}" ] || return 0
+    local repo new
+    repo=$(github_repo)
+    new=$(mktemp "$SELF.XXXXXX") || { echo "$SELF_DIR cannot be written: run it as the user it belongs to"; exit 1; }
+    FETCH_TMP=$new
+    curl -fsSL -o "$new" "https://raw.githubusercontent.com/$repo/${1:-$(branch)}/docker.sh"
+    bash -n "$new" && grep -q '^update_self() {' "$new" || { echo "the downloaded docker.sh is not usable: nothing changed"; exit 1; }
+    if cmp -s "$new" "$SELF"; then
+        rm -f "$new"
+        return 0
+    fi
+    chmod --reference="$SELF" "$new"
+    chown --reference="$SELF" "$new" 2>/dev/null || true
+    mv "$new" "$SELF"
+    echo "docker.sh updated: going on with the new one"
+    exec env NFN_DOCKER_SHA="$1" bash "$SELF" update
+}
+
+#docker/ and setup/ of commit $1 (else the branch) from GitHub's archive, next to this script; docker/.env kept. Not in a working tree
 fetch_docker() {
     [ "$CHECKOUT" -eq 0 ] || return 0
-    local repo ref
-    repo=$(repo)
+    local repo ref tmp
+    repo=$(github_repo)
     ref=${1:-$(branch)}
-    [[ "$repo" == https://github.com/* ]] || { echo "docker/ is downloaded from GitHub only (QFLOWS_REPO: $repo): put it next to $0 yourself"; exit 1; }
     command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1 || { echo "curl and tar are needed to download docker/"; exit 1; }
-    repo=${repo#https://github.com/}
-    repo=${repo%.git}
-    FETCH_TMP=$(mktemp -d)
-    local tmp=$FETCH_TMP
-    echo "downloading docker/ ($repo, $ref)"
-    curl -fsSL "https://codeload.github.com/$repo/tar.gz/$ref" | tar -xz -C "$tmp" --strip-components=1 --wildcards '*/docker' '*/scripts/mongo_users.js'
-    [ -f "$tmp/docker/compose.yaml" ] || { echo "the download has no docker/compose.yaml"; exit 1; }
+    # a setup/ that is not qflows's is never replaced
+    [ ! -e "$SETUP_DIR" ] || [ -f "$SETUP_DIR/mongo_users.js" ] || { echo "$SETUP_DIR is there and is not qflows's: use another folder for $0"; exit 1; }
+    tmp=$(mktemp -d)
+    FETCH_TMP=$tmp
+    echo "downloading docker/ and setup/ ($repo, $ref)"
+    curl -fsSL "https://codeload.github.com/$repo/tar.gz/$ref" | tar -xz -C "$tmp" --strip-components=1 --wildcards --no-wildcards-match-slash '*/docker' '*/setup'
+    [ -f "$tmp/docker/compose.yaml" ] && [ -f "$tmp/setup/mongo_users.js" ] || { echo "the download has no docker/compose.yaml or setup/mongo_users.js"; exit 1; }
     [ ! -f "$ENV_FILE" ] || cp -p "$ENV_FILE" "$tmp/docker/.env"
-    rm -rf "$DOCKER_DIR"
+    # update runs in docker/, removed here
+    cd "$SELF_DIR"
+    rm -rf "$DOCKER_DIR" "$SETUP_DIR"
     mv "$tmp/docker" "$DOCKER_DIR"
-    mkdir -p "$SELF_DIR/scripts"
-    mv "$tmp/scripts/mongo_users.js" "$SELF_DIR/scripts/mongo_users.js"
+    mv "$tmp/setup" "$SETUP_DIR"
     rm -rf "$tmp"
+}
+
+#where mongo_users.js was before setup/: removed once the containers no longer mount it (after up -d)
+remove_old_files() {
+    [ "$CHECKOUT" -eq 0 ] || return 0
+    rm -f "$SELF_DIR/scripts/mongo_users.js"
+    rmdir "$SELF_DIR/scripts" 2>/dev/null || true
 }
 
 #the commit the app image clones: the branch's head now (QFLOWS_COMMIT in .env); unknown (no network to GitHub): the branch, as cached
@@ -261,7 +305,7 @@ setup() {
     local files profiles=() owner_uid owner_gid smtp root_folder=0
     local d_dev=0 d_browser=1 d_mail=0
 
-    [ -f "$DOCKER_DIR/compose.yaml" ] || fetch_docker
+    have_docker || fetch_docker
     cd "$DOCKER_DIR"
 
     # an existing .env gives the defaults: its compose files, its profiles, its values
@@ -396,24 +440,28 @@ case "$command" in
         need_docker
         # the commit first: docker/ downloaded at it, the image clones it
         sha=$(head_commit)
-        [ -f "$DOCKER_DIR/compose.yaml" ] || fetch_docker "$sha"
+        have_docker || fetch_docker "$sha"
         # setup each time (an existing .env: its values offered, kept on enter)
         setup
         pin_commit "$sha"
         docker compose build
         docker compose up -d
+        remove_old_files
         docker compose ps
         echo "the site: port $(get_env HTTP_PORT), /setup on the first visit ($0 logs app daemon: the first start)"
         ;;
     update)
         need_docker
         need_env
-        sha=$(head_commit)
+        # set: this script has just updated itself, to the same commit
+        sha=${NFN_DOCKER_SHA-$(head_commit)}
+        update_self "$sha"
         fetch_docker "$sha"
         cd "$DOCKER_DIR"
         pin_commit "$sha"
         docker compose build
         docker compose up -d
+        remove_old_files
         docker compose ps
         ;;
     setup)

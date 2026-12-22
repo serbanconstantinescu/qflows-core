@@ -28,7 +28,7 @@ case "${1:-php-fpm}" in
         if [ -f "$ENV_FILE" ]; then
             "${CONSOLE[@]}" sys::indexes | tail -n 1 || echo "nfn: sys::indexes failed (above)"
             if [ -n "${NFN_BROWSER_URL:-}" ]; then
-                "${CONSOLE[@]}" mcpserver::add --id=playwright --file="$BASE/scripts/playwright/mcp-server.json" --url="$NFN_BROWSER_URL" \
+                "${CONSOLE[@]}" mcpserver::add --id=playwright --file="$BASE/setup/playwright/mcp-server.json" --url="$NFN_BROWSER_URL" \
                     --service=playwright --managed-by=docker/entrypoint.sh >/dev/null && echo "nfn: the web browser in mcp.json ($NFN_BROWSER_URL)" \
                     || echo "nfn: the web browser was not added to mcp.json (above)"
             fi

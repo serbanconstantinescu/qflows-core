@@ -54,7 +54,7 @@ Then it shows what it will do, asks to go on, and:
 
 1. installs the packages that are missing: EPEL, Remi's PHP 8.5 with the app's extensions, nginx, MongoDB 8.3, Redis, certbot, Node.js (the newest stream of the distribution; for the web browser and inbound email)
 2. creates the user and its home, and clones the repository there (with its submodules); the plugins in it (one per vendor: Microsoft, Google, the IT products, Romania's and the EU's services, ...) are listed in `plugins.json`, on (`app/v sys::plugins`; one set to `"enabled": false` there stays off). Before 0.99.1038 / 0.99.1039 ITOps, SAP, RegionalRO and RegionalEU had their own repositories: move an old clone of one out of `app/plugins/` before updating past 0.99.1037 (an old SAP clone stops the update); `sys::plugins` then replaces its `plugins.json` entry by its vendors'
-3. writes php.ini, the app's PHP-FPM pool and logrotate (`scripts/system/`), the certificate and the nginx site
+3. writes php.ini, the app's PHP-FPM pool and logrotate (`setup/`), the certificate and the nginx site
 4. sets up the app: it asks the database, the outgoing email and the first account (company or team, its owner); the app checks the answers itself (`app/v sys::validate`) and asks again when one is wrong
 5. installs the options and the background services (the parts below)
 6. creates the indexes, runs the data migrations (`app/v sys::indexes`, `sys::migrate`) and restarts PHP-FPM and the daemon
@@ -81,7 +81,7 @@ The setup in the browser (every address of the site while `app.env` is missing) 
 
 | Script | Does | Needs |
 |--------|------|-------|
-| `sudo ./install.sh nginx` | nginx (when missing) and the app's site (`scripts/system/nginx.conf`, filled in) over `<app>/etc/nginx.conf` (`/etc/nginx/conf.d/<user>.conf`); the changes shown, checked with `nginx -t`, then nginx reloaded, started at boot. `--dry-run` only shows the changes | `BASE_URL` in `app.env` (or `--server-name=`); the certificate in `<app>/ssl/` |
+| `sudo ./install.sh nginx` | nginx (when missing) and the app's site (`setup/nginx/site.conf`, filled in) over `<app>/etc/nginx.conf` (`/etc/nginx/conf.d/<user>.conf`); the changes shown, checked with `nginx -t`, then nginx reloaded, started at boot. `--dry-run` only shows the changes | `BASE_URL` in `app.env` (or `--server-name=`); the certificate in `<app>/ssl/` |
 | `app/v sys::install` (as the app's user) | The app: the database indexes, the first account and its owner, `app.env` (the answers as JSON on stdin) | no `app.env` yet |
 | `sudo scripts/haraka.sh install` | Haraka, for inbound mail, into `<app>/haraka` (its files stay the app's user's), and its unit `qflows-haraka` (one per server: port 25), started. Also `start`, `stop`, `restart`, `status` (the default), `uninstall` (the unit; the files stay) | `app.env`; `MAIL_INBOUND_DOMAIN` there (or `--domain=`); system-wide Node.js |
 | `sudo ./install.sh mongo` | MongoDB users `nfn_admin`, `nfn_app`, `nfn_haraka`; their passwords into `app.env` (`MONGO_URI`, `HARAKA_MONGO_URI`) and, with Haraka, `haraka/config/nfn.ini`; then sign-in required (`/etc/mongod.conf`, mongod restarted) and the app's services restarted. `mongo users`, `mongo auth`: one of the two halves; `install.sh status` shows whether sign-in is on | `app.env`; MongoDB on this machine with authorization still off |
@@ -97,21 +97,24 @@ Check the services with `scripts/daemon.sh status`.
 
 ### Web server (nginx)
 
-The app's nginx site is a template, `scripts/system/nginx.conf`: `install.sh nginx` fills in the app's folder (`@BASE@`), the host of `BASE_URL` (`@SERVER_NAME@`) and the port of the live events (`@PUSH_PORT@`) and writes it where `<app>/etc/nginx.conf` points (`/etc/nginx/conf.d/<user>.conf`; the link is made when missing).
+The app's nginx site is a template, `setup/nginx/site.conf`: `install.sh nginx` fills in the app's folder (`@BASE@`), the host of `BASE_URL` (`@SERVER_NAME@`) and the port of the live events (`@PUSH_PORT@`) and writes it where `<app>/etc/nginx.conf` points (`/etc/nginx/conf.d/<user>.conf`; the link is made when missing).
 It shows the changes first (`--dry-run`: only that), keeps the old file as `<user>.conf.bak-<time>`, and puts it back when `nginx -t` fails.
 `/etc/nginx/nginx.conf` stays as the system installed it (it loads `conf.d/*.conf`). The certificate goes in `<app>/ssl/ssl.crt` and `ssl.key`.
 
-### Other files in `scripts/`
+### The templates: `setup/`
 
-- `playwright/`: the web browser's entry in `mcp.json` (`mcp-server.json`; the MCP servers, next to `app.env`: `./v mcpserver::list`)
+What `install.sh`, `docker.sh` and the scripts fill in or copy (`scripts/` holds only the scripts, `docker/` only what Docker alone uses):
 
+- `php.ini`: the servers' (`install.sh`) and the Docker image's
 - `mongo_users.js`: the users and roles created by `install.sh mongo`, and by the Docker `mongo` container at its first start
+- `playwright/`: the web browser's entry in `mcp.json` (`mcp-server.json`; the MCP servers, next to `app.env`: `./v mcpserver::list`), on servers and in Docker
+- `nginx/site.conf`, `fpm-pool.conf`, `logrotate.conf`: the servers' nginx site, PHP-FPM pool and log rotation, written by `install.sh`
 - `haraka/`: qflows's Haraka plugin and configuration, copied by `haraka.sh install` into `<app>/haraka` (`dkim/dkim_key_gen.sh`: DKIM keys)
-- `system/`: `php.ini`, the PHP-FPM pool (`fpm-pool.conf`), the nginx site (`nginx.conf`) and `logrotate.conf`, written by `install.sh`
+- `nmap/`: the network scanner's wrapper, patch, Python packages and entry in `mcp.json`, used by `nmap.sh install`
 
 ### With Docker Compose
 
-On any Linux host with Docker Engine and its Compose plugin (2.24 or later). `docker.sh` (next to `install.sh`) is all you download: it fetches `docker/` from GitHub, and the app image clones the code itself, so no clone of the repository is needed:
+On any Linux host with Docker Engine and its Compose plugin (2.24 or later). `docker.sh` (next to `install.sh`) is all you download: it fetches `docker/` and `setup/` from GitHub, and the app image clones the code itself, so no clone of the repository is needed:
 
 ```bash
 mkdir qflows && cd qflows
@@ -121,18 +124,18 @@ bash docker.sh install                             # docker/ downloaded, asks (b
 
 As n8n's: compose runs the app, its database, the browser and mailpit, which catches the outgoing mail (`http://127.0.0.1:8025`); **HTTPS is the operator's**, and so is real mail. The site is published on `127.0.0.1:8080` for your reverse proxy; inbound mail and real outgoing mail are your Haraka on the host (below, `--mail=host-haraka`). Then open the site (through the proxy): `/setup`.
 
-In a clone of the repository `docker.sh` uses its `docker/` (never downloaded). The image clones `QFLOWS_REPO` at `QFLOWS_COMMIT`: the head of `QFLOWS_BRANCH` (`main`) when installed or updated.
+In a clone of the repository `docker.sh` uses its `docker/` and `setup/` (never downloaded). The image clones `QFLOWS_REPO` at `QFLOWS_COMMIT`: the head of `QFLOWS_BRANCH` (`main`) when installed or updated.
 
 Or step by step: `docker.sh setup [--mail=mailpit|host-haraka] [--browser=yes|no] [--code=image|working-tree]` asks what the options do not say (`docker.sh help` lists the commands and options) and writes `docker/.env` (an existing one gives the defaults and keeps its passwords; the compose files go in `COMPOSE_FILE`, so plain `docker compose` in `docker/` uses the same ones), then `build`, `start`; also `update` (`docker/` again, `.env` kept; the branch's new head built, the containers recreated), `stop`, `restart`, `status`, `logs`, `check`, `uninstall` (data kept), `purge` (all data). By hand: `cd docker && cp env.example .env`, fill it in, make `DATA_DIR`'s folders, `docker compose build && docker compose up -d`.
 
-- Containers: `mongo` (8.3, sign-in required; its users from `scripts/mongo_users.js`, which `docker.sh` downloads next to `docker/`), `app` (PHP-FPM, AlmaLinux 9 + Remi, the installer's packages, the code cloned at build), `daemon`, `web` (nginx: the static files, from the app image, and PHP, plain HTTP on `HTTP_BIND:HTTP_PORT`, `127.0.0.1:8080`); profiles `browser` (`playwright`: the AI steps' web browser, with its own firewall table) and `mailpit` (the outgoing mail, its page on `127.0.0.1:MAILPIT_PORT`, `8025`; off with `--mail=host-haraka`), on by default
+- Containers: `mongo` (8.3, sign-in required; its users from `setup/mongo_users.js`, which `docker.sh` downloads with `docker/`), `app` (PHP-FPM, AlmaLinux 9 + Remi, the installer's packages, the code cloned at build), `daemon`, `web` (nginx: the static files, from the app image, and PHP, plain HTTP on `HTTP_BIND:HTTP_PORT`, `127.0.0.1:8080`); profiles `browser` (`playwright`: the AI steps' web browser, with its own firewall table) and `mailpit` (the outgoing mail, its page on `127.0.0.1:MAILPIT_PORT`, `8025`; off with `--mail=host-haraka`), on by default
 - The data is in folders of `DATA_DIR` (setup: `docker-volumes` in the user's home, made with their owners): `config` (`app.env`, `plugins.json`, `mcp.json`; keep a copy of `app.env`: `APP_SECRET`), `logs`, `var`, `tmp`, `bounces`, `mongo-data`, `mailpit`
 - The Services page is read-only there: `docker compose restart daemon`; the console: `docker compose exec app app/v <command>`
-- Upgrade: `bash docker.sh update` (the app adds the new indexes at its start)
+- Upgrade: `bash docker.sh update`: it updates itself first, then `docker/`, `setup/` and the images. A `docker.sh` from before 0.99.1073 does not: download it again once (the `curl` line above), then `update` (the app adds the new indexes at its start)
 - Plugins: those of the app's repository (one per vendor) are in the image and listed in `DATA_DIR/config/plugins.json` at the start, on (`"enabled": false` turns one off). RegionalRO and RegionalEU are in the app's repository since 0.99.1039: `docker.sh update` builds without their old clones, and an older `.env`'s `QFLOWS_PLUGINS` / `NFN_PLUGINS` are no longer read
 - A demo account: `bash docker.sh demo [--name=...] [--password=...]` makes Northwind Supplies (no credential, no AI provider): Finance (expense approval, a weekly Excel report by email, onboarding, supplier check), IT Operations (a simulated Wazuh playbook, certificate expiry watch), Romania (an EUR invoice checked by ANAF e-Factura, made into a PDF, never uploaded), EU tenders (TED). All published with past runs, open tasks, filled tables; it prints the account id and the users (sign in as `nw.maria`). Its emails (all to `@northwind.example`) are kept for Mailpit: `http://127.0.0.1:8025`. Supplier check, Romania and EU tenders need their plugins on (ANAF, VIES, BNR, TED; skipped without them). `bash docker.sh demo-delete --account=<id>` deletes it
 - Development, in a clone only: `docker.sh setup --code=working-tree` (`compose.dev.yaml`: the working tree mounted over the image's code, the site on `127.0.0.1` only)
-- Files: `docker.sh`, and all the others in `docker/` (`compose*.yaml`, the images and their `Dockerfile.dockerignore`, `env.example`, `.env`); `docker compose` commands run there. More: the docs, Self-hosting > Docker Compose
+- Files: `docker.sh`, the templates shared with the servers in `setup/`, and all the others in `docker/` (`compose*.yaml`, the images and their `Dockerfile.dockerignore`, `env.example`, `.env`); `docker compose` commands run there. More: the docs, Self-hosting > Docker Compose
 
 #### Reverse proxy (HTTPS)
 
@@ -173,7 +176,7 @@ On RHEL with SELinux, nginx may connect to the port only after `setsebool -P htt
 
 #### Inbound mail (your Haraka on the host)
 
-The Email (inbound) trigger needs Haraka with qflows's plugin (`scripts/haraka/`): it stores the mail in MongoDB (user `nfn_haraka`) and tells the daemon (`NEWJOB`). The same Haraka relays and DKIM-signs the app's outgoing mail. The DKIM keys, the DNS records and port 25 are yours, so Haraka runs on the host, not in compose.
+The Email (inbound) trigger needs Haraka with qflows's plugin (`setup/haraka/`): it stores the mail in MongoDB (user `nfn_haraka`) and tells the daemon (`NEWJOB`). The same Haraka relays and DKIM-signs the app's outgoing mail. The DKIM keys, the DNS records and port 25 are yours, so Haraka runs on the host, not in compose.
 
 1. `docker.sh setup --mail=host-haraka`: mailpit off, adds `compose.mail.yaml`, which publishes the database (`MONGO_HOST_PORT`, 27017) and the daemon (`DAEMON_HOST_PORT`, 9000) on the host's `127.0.0.1` for Haraka, and gives the app `host.docker.internal` (`HARAKA_HOST`; the setup's SMTP server, port 25). Start (or `docker compose up -d` again).
 2. Haraka (Node.js 20 or later), as root, from a clone of the repository (`git clone https://github.com/serbanconstantinescu/qflows-core.git`, its folder); `.env`'s values: `NFN_HARAKA_PW`, `MONGO_DB`, `MONGO_HOST_PORT`, `DAEMON_HOST_PORT`, `DATA_DIR`:
@@ -182,7 +185,7 @@ The Email (inbound) trigger needs Haraka with qflows's plugin (`scripts/haraka/`
    R=$PWD H=/opt/qflows-haraka DOMAIN=mail.example.com
    mkdir -p $H && cd $H && npm init -y >/dev/null
    npm install --omit=dev https://github.com/haraka/Haraka/archive/refs/tags/v3.3.4.tar.gz mongodb@^3.5.5
-   cp -r $R/scripts/haraka/{plugins,config,dkim} .
+   cp -r $R/setup/haraka/{plugins,config,dkim} .
    for f in aliases connection.ini http.ini log.ini outbound.ini outbound.bounce_message outbound.bounce_message_html \
             outbound.bounce_message_image smtp.ini tls.ini; do cp -n node_modules/haraka/config/$f config/; done
    sed -i "s|@DOMAIN@|$DOMAIN|g; s|@MONGO_DB@|qflows-db|g" config/{nfn.ini,me}
@@ -210,7 +213,7 @@ The Email (inbound) trigger needs Haraka with qflows's plugin (`scripts/haraka/`
    ```
 6. The app: `MAIL_INBOUND_DOMAIN='mail.example.com'` in `DATA_DIR/config/app.env`, then `docker compose restart app daemon`. The Inbound mail tab checks port 25 on `host.docker.internal`.
 
-After an update of the app, copy `scripts/haraka/plugins/nfn.js` to `/opt/qflows-haraka/plugins/` again and restart Haraka.
+After an update of the app, copy `setup/haraka/plugins/nfn.js` to `/opt/qflows-haraka/plugins/` again and restart Haraka.
 
 ### By hand (other systems)
 
