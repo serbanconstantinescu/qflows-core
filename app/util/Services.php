@@ -5,7 +5,7 @@
     the list (services(): hook app:services) and who may see / manage them (allowed())
     in Docker (docker()): read-only, the status from each service's check, start / stop / restart with docker compose on the host
     the installation's services: their status (systemd: `systemctl show`, which any user may read; a service not yet made a unit:
-    its script's PID file) and start / stop / restart (`systemctl`, allowed to this app's user for these units only by the polkit rule of scripts/setup_daemon.sh)
+    its script's PID file) and start / stop / restart (`systemctl`, allowed to this app's user for these units only by the polkit rule of scripts/daemon.sh)
 */
 
 namespace util;

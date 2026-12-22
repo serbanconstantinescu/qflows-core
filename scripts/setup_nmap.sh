@@ -27,7 +27,7 @@
 #    (169.254.169.254 too) and multicast
 #  - unprivileged by default (TCP connect scans, -sV, -sC); --privileged (NMAP_MCP_PRIVILEGED=true): CAP_NET_RAW and CAP_NET_ADMIN for SYN, UDP and
 #    OS detection scans (-sS, -sU, -O)
-#install also (the polkit rule of scripts/setup_daemon.sh lets the Services page control the unit): the server in mcp.json
+#install also (the polkit rule of scripts/daemon.sh lets the Services page control the unit): the server in mcp.json
 #(scripts/nmap/mcp-server.json, its url with the port; an entry changed by hand is written again), a test; uninstall takes it out of mcp.json first.
 #Run as root:
 #   sudo scripts/setup_nmap.sh install [--host=<ip>] [--port=<n>] [--clients=<cidr,...>|any] [--new-key] [--allow=<cidr,...>|any] [--max-hosts=<n>]

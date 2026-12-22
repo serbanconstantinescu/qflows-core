@@ -8,7 +8,7 @@
 #  - the app's setup (app/v sys::install as the app's user: the account, its owner, app.env),
 #  - Haraka (setup_haraka.sh install),
 #  - MongoDB's users and authorization (setup_mongo.sh secure),
-#  - the background services (setup_daemon.sh install)
+#  - the background services (daemon.sh install)
 #  - CLD: 2026-11-22T14:00:00+02:00: tc-lib-pdf, the PDF document step's library (scripts/tc-lib-pdf.sh install as the app's user, into app/pkgs/tc-lib-pdf; not in git),
 #    when it is not there yet (run again: kept; scripts/tc-lib-pdf.sh install updates it)
 #  - the web browser of the AI steps after the background services:
@@ -324,7 +324,7 @@ code_update() {
     as_user git -C "$BASE" submodule update -q --init --recursive
 }
 
-#CLD: 2026-11-29T12:00:00Z: the daemon's unit is this installation's (one per server, written by its scripts/setup_daemon.sh); another installation runs its daemon by hand
+#CLD: 2026-11-29T12:00:00Z: the daemon's unit is this installation's (one per server, written by its scripts/daemon.sh); another installation runs its daemon by hand
 own_daemon() {
     [ -f "/etc/systemd/system/$DAEMON.service" ] && [[ $(head -n1 "/etc/systemd/system/$DAEMON.service") == "#written by $BASE/scripts/"* ]]
 }
@@ -965,10 +965,10 @@ installer() {
     fi
 
     step "The background services"
-    # the daemon's unit (qflows-daemon) and the polkit rule: scripts/setup_daemon.sh install; Haraka's unit is
+    # the daemon's unit (qflows-daemon) and the polkit rule: scripts/daemon.sh install; Haraka's unit is
     #setup_haraka.sh's (above), the web browser's setup_playwright.sh's (below). CLD: 2026-11-29T12:00:00Z: one installation per server has them: another
     #installation's unit is left as it is (this one's daemon then runs by hand)
-    "$SCRIPTS/setup_daemon.sh" install || echo "! the daemon's unit was not installed (above): run the daemon by hand, or sudo $SCRIPTS/setup_daemon.sh install once fixed"
+    "$SCRIPTS/daemon.sh" install || echo "! the daemon's unit was not installed (above): run the daemon by hand, or sudo $SCRIPTS/daemon.sh install once fixed"
     #the services running before reconnect with the new MongoDB users
     [ "$MONGO_CHANGED" -eq 0 ] || systemctl try-restart qflows-daemon.service $([ "$OPT_MAIL" -eq 1 ] && echo qflows-haraka.service) || true
 

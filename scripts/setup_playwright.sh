@@ -10,7 +10,7 @@
 #    link-local addresses (169.254.169.254 too) are refused, the browser reaches only the public internet (Playwright's --blocked-origins is not
 #    a security boundary: a second layer only)
 #  - the @playwright/mcp package and the Chromium its Playwright was built for (in /opt/playwright/browsers), with its system libraries
-#install also (the polkit rule of scripts/setup_daemon.sh lets the Services page control the unit): the server in mcp.json
+#install also (the polkit rule of scripts/daemon.sh lets the Services page control the unit): the server in mcp.json
 #(scripts/playwright/mcp-server.json, its url with the port; an entry changed by hand is written again), a test; uninstall takes it out of mcp.json first.
 #Run as root:
 #   sudo scripts/setup_playwright.sh install [--version=<x.y.z>] [--port=<n>]   install / update, start at boot, start now

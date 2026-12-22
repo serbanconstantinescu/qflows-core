@@ -14,7 +14,7 @@
 	--worker-memory-limit=     PHP memory_limit of the workers (e.g. 1024M, -1 = none); default: php.ini. A job over it is a PHP fatal error: its executions end as error
 	--debug                    DEBUG messages in the logs
     CLD: 2026-11-23T14:00:00Z: each option also in app.env as DAEMON_<OPTION> (e.g. DAEMON_MAX_WORKER_MEMORY=512, DAEMON_DEBUG=true; config.php app.daemon); the command line wins.
-    app/v.php daemon::settings     the settings the daemon starts with (scripts/setup_daemon.sh status)
+    app/v.php daemon::settings     the settings the daemon starts with (scripts/daemon.sh status)
 */
 namespace commands;
 

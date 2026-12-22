@@ -6,15 +6,14 @@
 #written by another installation is left as it is
 #the polkit rule, 49-qflows-services.rules: the app's user (the web server's PHP: the Services page) may start / stop / restart
 #the installation's units, qflows-<name>.service (the daemon, the web browser's qflows-playwright, Haraka's qflows-haraka, ...).
-#The other services write their own units (scripts/setup_haraka.sh, scripts/setup_playwright.sh install) and the rule again (rule).
+#The other services write their own units (scripts/setup_haraka.sh, scripts/setup_playwright.sh install); the rule covers them by their name.
 #CLD: 2026-11-23T14:00:00Z: the daemon's settings are in app.env, DAEMON_<OPTION> (DAEMON_MAX_WORKER_MEMORY, DAEMON_WORKER_MEMORY_LIMIT, DAEMON_DEBUG, ...: app.env.example),
 #not in the unit: changed, the daemon is restarted (restart, or the Services page); install is needed once
-# commands, as the other scripts
+#CLD: 2026-12-22T21:00:00Z: without a command: status; the rule is written by install only (no rule command)
 #Run as root:
-#   sudo scripts/setup_daemon.sh install                    the unit and the rule, start at boot, start now (a daemon started by hand: stopped first)
-#   sudo scripts/setup_daemon.sh start | stop | restart | uninstall
-#   sudo scripts/setup_daemon.sh rule                       the polkit rule written again
-#   scripts/setup_daemon.sh status                          the installation's services, the rule and the daemon's settings (app/v.php daemon::settings)
+#   sudo scripts/daemon.sh install                    the unit and the rule, start at boot, start now (a daemon started by hand: stopped first)
+#   sudo scripts/daemon.sh start | stop | restart | uninstall
+#   scripts/daemon.sh [status]                        the installation's services, the rule and the daemon's settings (app/v.php daemon::settings)
 #polkit must be installed (minimal systems leave it out: dnf install polkit).
 
 set -euo pipefail
@@ -29,12 +28,12 @@ UNIT=$UNIT_DIR/$SERVICE.service
 POLKIT_RULE=/etc/polkit-1/rules.d/49-qflows-services.rules
 
 usage() {
-    echo "usage: sudo $0 {install | start | stop | restart | status | rule | uninstall}"
+    echo "usage: sudo $0 {install | start | stop | restart | status | uninstall}   (without a command: status)"
     exit "${1:-1}"
 }
 
-command="${1:-}"
-[ -n "$command" ] && shift || true
+command="${1:-status}"
+[ "$#" -gt 0 ] && shift
 while [ "$#" -gt 0 ]; do
     case $1 in
         -h|--help) usage 0 ;;
@@ -194,12 +193,6 @@ case "$command" in
         need_own
         systemctl "$command" "$SERVICE"
         ;;
-    rule)
-        need_root
-        need_polkit
-        need_own
-        write_rule
-        ;;
     status)
         for u in "$SERVICE.service" $(other_units); do
             if [ "$(systemctl show "$u" -p LoadState --value 2>/dev/null)" = "loaded" ]; then
@@ -227,6 +220,9 @@ case "$command" in
             echo "- $u: left (its own script removes it: scripts/setup_haraka.sh / setup_playwright.sh uninstall); without the rule the Services page no longer controls it"
         done
         echo "Removed the daemon's unit and the rule"
+        ;;
+    -h|--help)
+        usage 0
         ;;
     *)
         usage
