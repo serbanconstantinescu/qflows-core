@@ -27,6 +27,12 @@
 #                               the update changes too stops it before anything changes. The rest runs from the new code. Every step can be run again
 #   ./install.sh status         the commits here and on the remote; changes nothing (as root or as the app's user)
 #
+# CLD: 2026-12-22T23:00:00Z: Node.js alone (was a script of its own), also on a machine without the app (e.g. the network scanner's, scripts/nmap.sh), on any distribution:
+#   sudo ./install.sh node [--version=<major>] [--tarball]
+#     dnf: the newest nodejs module stream (--version: that one; one already installed is switched to it), or the distribution's own nodejs without streams;
+#     apt-get: the distribution's (below Node.js 20 it stops and says to use --tarball); --tarball (or neither of them): the official build from nodejs.org
+#     (the newest LTS, or the newest of --version) in /usr/local. A Node.js already there, 20 or newer, is kept (and said) without these options
+#
 # it sets up the server too, run from anywhere:
 #  - on AlmaLinux / RHEL 9:
 #    it installs the packages that are missing (EPEL; Remi's PHP 8.5 with the app's extensions; nginx; MongoDB 8.3; Redis; certbot; Node.js: the newest stream of the distribution),
@@ -55,6 +61,11 @@ PHP_PACKAGES="php$PHPV php$PHPV-runtime php$PHPV-php-cli php$PHPV-php-common php
 #sqlsrv would need Microsoft's ODBC driver), Firebird, ODBC. Oracle's pdo_oci needs Oracle's Instant Client: not in these repositories
 PHP_DB_PACKAGES="php$PHPV-php-pgsql php$PHPV-php-pdo-dblib php$PHPV-php-pdo-firebird php$PHPV-php-odbc"
 MONGODB_VERSION="8.3"
+#Node.js: the oldest the services run on (supergateway: 20); the node command's --version, --tarball
+NODE_MIN=20
+NODE_DIST=https://nodejs.org/dist
+NODE_VERSION=""
+NODE_TARBALL=0
 MONGOD_CONF=/etc/mongod.conf
 LOCAL_MONGO="mongodb://127.0.0.1:27017"
 SYSTEM_PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
@@ -422,6 +433,141 @@ EOF
 }
 
 # ---------------------------------------------------------------------------------------------------------------
+#CLD: 2026-12-22T23:00:00Z: Node.js and npm, system-wide (install.sh node; the installer, when an option needs them): the web browser, Haraka and the network scanner run on them,
+#the scanner also on a machine without the app (this file alone is enough there). NODE_VERSION (--version): a major version, empty: any from NODE_MIN on, the newest installed
+
+#the major version of the node in the PATH, or 0
+node_major() {
+    local v
+    v=$(node -v 2>/dev/null || true)
+    v=${v#v}
+    echo "${v%%.*}" | grep -E '^[0-9]+$' || echo 0
+}
+
+#node and npm are there, new enough
+node_ok() {
+    command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 && [ "$(node_major)" -ge "$NODE_MIN" ]
+}
+
+#where node comes from: a package (rpm / dpkg), nodejs.org's build, or unknown
+node_source() {
+    local bin
+    bin=$(command -v node 2>/dev/null) || { echo "not installed"; return; }
+    if rpm -qf "$bin" >/dev/null 2>&1; then
+        echo "package $(rpm -qf "$bin")"
+    elif dpkg -S "$(readlink -f "$bin")" >/dev/null 2>&1; then
+        echo "package $(dpkg -S "$(readlink -f "$bin")" | cut -d: -f1)"
+    elif [ "$bin" = /usr/local/bin/node ]; then
+        echo "nodejs.org's build in /usr/local"
+    else
+        echo "$bin"
+    fi
+}
+
+#the distribution's Node.js with dnf: the newest module stream, or --version's
+node_dnf() {
+    local streams stream
+    # || true: no module streams (dnf fails) is not an error
+    streams=$(dnf -q module list nodejs 2>/dev/null | awk '$1 == "nodejs" && $2 ~ /^[0-9]+$/ { print $2 }' | sort -n -u || true)
+    if [ -z "$streams" ]; then
+        [ -z "$NODE_VERSION" ] || { echo "the distribution has no nodejs module streams: --version=$NODE_VERSION needs --tarball"; exit 1; }
+        dnf -y install nodejs npm
+        return
+    fi
+    stream=${NODE_VERSION:-$(echo "$streams" | tail -1)}
+    echo "$streams" | grep -qx "$stream" || { echo "nodejs:$stream is not a stream of this distribution (it has $(echo $streams)): --tarball for nodejs.org's"; exit 1; }
+    if rpm -q nodejs >/dev/null 2>&1; then
+        [ "$(node_major)" = "$stream" ] || dnf -y module switch-to "nodejs:$stream"
+    else
+        dnf -y module reset nodejs
+        dnf -y module enable "nodejs:$stream"
+    fi
+    dnf -y install nodejs npm
+}
+
+#the distribution's Node.js with apt-get
+node_apt() {
+    [ -z "$NODE_VERSION" ] || { echo "--version=$NODE_VERSION: only with --tarball on this distribution"; exit 1; }
+    apt-get update
+    apt-get install -y nodejs npm
+}
+
+#nodejs.org's build into /usr/local: the newest LTS, or the newest of --version's major. Checked against its SHASUMS256.txt; the global packages there stay
+node_tarball() {
+    local arch index version tmp file
+    case "$(uname -m)" in
+        x86_64) arch=x64 ;;
+        aarch64) arch=arm64 ;;
+        ppc64le) arch=ppc64le ;;
+        s390x) arch=s390x ;;
+        *) echo "nodejs.org has no Linux build for $(uname -m)"; exit 1 ;;
+    esac
+    #index.json: one release a line, the newest first
+    index=$(curl -fsSL "$NODE_DIST/index.json")
+    if [ -n "$NODE_VERSION" ]; then
+        version=$(echo "$index" | grep -o "\"version\":\"v$NODE_VERSION\.[0-9.]*\"" | head -1 | cut -d'"' -f4 || true)
+    else
+        version=$(echo "$index" | grep -v '"lts":false' | grep -o '"version":"v[0-9.]*"' | head -1 | cut -d'"' -f4 || true)
+    fi
+    [ -n "$version" ] || { echo "no Node.js ${NODE_VERSION:-LTS} release found in $NODE_DIST/index.json"; exit 1; }
+    file="node-$version-linux-$arch.tar.gz"
+    tmp=$(mktemp -d)
+    curl -fsSL -o "$tmp/$file" "$NODE_DIST/$version/$file"
+    curl -fsSL -o "$tmp/SHASUMS256.txt" "$NODE_DIST/$version/SHASUMS256.txt"
+    (cd "$tmp" && grep "  $file\$" SHASUMS256.txt | sha256sum -c --quiet -) || { rm -rf "$tmp"; echo "$file: its checksum does not match SHASUMS256.txt"; exit 1; }
+    #npm and corepack replaced whole (no files of the old version left); the global packages stay
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/include/node
+    tar -xzf "$tmp/$file" -C /usr/local --strip-components=1 --no-same-owner --no-wildcards-match-slash --exclude='node-v*/CHANGELOG.md' --exclude='node-v*/LICENSE' --exclude='node-v*/README.md'
+    rm -rf "$tmp"
+    #a package's node is no longer the one in the PATH
+    if [ -x /usr/bin/node ]; then
+        echo "! /usr/bin/node ($(/usr/bin/node -v)) is still installed: /usr/local/bin/node comes first in the services' PATH; remove the package if nothing else needs it"
+    fi
+}
+
+#installs it; one already there, new enough, is kept unless --version or --tarball asks for another
+install_node() {
+    #the system's only, never a user's own (nvm)
+    unset NVM_DIR NVM_BIN NVM_INC NPM_CONFIG_PREFIX npm_config_prefix
+    if [ "$NODE_TARBALL" -eq 0 ] && [ -z "$NODE_VERSION" ] && node_ok; then
+        echo "Node.js $(node -v) and npm $(npm -v) are installed ($(node_source)): kept"
+        return 0
+    fi
+    [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo $0 node"; exit 1; }
+    if [ "$NODE_TARBALL" -eq 1 ]; then
+        node_tarball
+    elif command -v dnf >/dev/null 2>&1; then
+        node_dnf
+    elif command -v apt-get >/dev/null 2>&1; then
+        node_apt
+    else
+        echo "neither dnf nor apt-get: nodejs.org's build"
+        node_tarball
+    fi
+    hash -r
+    command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 || { echo "node or npm not found after the install"; exit 1; }
+    node_ok || { echo "Node.js $(node -v) is older than $NODE_MIN: sudo $0 node --tarball"; exit 1; }
+    echo "Node.js $(node -v), npm $(npm -v) ($(node_source)); global packages in $(npm root -g)"
+}
+
+#the node command: its options
+node_command() {
+    while [ "$#" -gt 0 ]; do
+        case $1 in
+            --version=*) NODE_VERSION="${1#*=}" ;;
+            --tarball) NODE_TARBALL=1 ;;
+            -h|--help) usage 0 ;;
+            *) echo "unknown option: $1"; usage 1 ;;
+        esac
+        shift
+    done
+    if [ -n "$NODE_VERSION" ]; then
+        [[ $NODE_VERSION =~ ^[0-9]+$ ]] && [ "$NODE_VERSION" -ge "$NODE_MIN" ] || { echo "--version: a major version, $NODE_MIN or newer (e.g. 24)"; exit 1; }
+    fi
+    install_node
+}
+
+# ---------------------------------------------------------------------------------------------------------------
 installer() {
     [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo bash $0"; exit 1; }
     [ -t 0 ] || { echo "it asks questions: run it in a terminal"; exit 1; }
@@ -463,7 +609,13 @@ installer() {
         missing+=("MongoDB")
     fi
     rpm -q --quiet redis && found+=("Redis") || missing+=("Redis")
-    command -v node >/dev/null 2>&1 && found+=("Node.js $(node -v 2>/dev/null)") || missing+=("Node.js")
+    if node_ok; then
+        found+=("Node.js $(node -v)")
+    elif command -v node >/dev/null 2>&1; then
+        missing+=("Node.js $NODE_MIN or newer (here: $(node -v 2>/dev/null))")
+    else
+        missing+=("Node.js")
+    fi
     rpm -q --quiet certbot && found+=("certbot") || missing+=("certbot")
     echo "Found: $( [ "${#found[@]}" -gt 0 ] && (IFS=,; echo "${found[*]}" | sed 's/,/, /g') || echo nothing)."
     [ "${#missing[@]}" -eq 0 ] || echo "Missing (installed when needed): $(IFS=,; echo "${missing[*]}" | sed 's/,/, /g')."
@@ -638,7 +790,7 @@ installer() {
     for m in "${missing[@]}"; do
         case $m in
             certbot) [ "$OPT_LE" -eq 1 ] && to_install+=("$m") ;;
-            Node.js) { [ "$OPT_BROWSER" -eq 1 ] || [ "$OPT_MAIL" -eq 1 ]; } && to_install+=("$m") ;;
+            Node.js*) { [ "$OPT_BROWSER" -eq 1 ] || [ "$OPT_MAIL" -eq 1 ]; } && to_install+=("$m") ;;
             MongoDB) [ "$OPT_LOCAL_MONGO" -eq 1 ] && to_install+=("$m") ;;
             *) to_install+=("$m") ;;
         esac
@@ -752,17 +904,7 @@ installer() {
     fi
     [ "$OPT_LE" -eq 0 ] || install_packages certbot
     if [ "$OPT_BROWSER" -eq 1 ] || [ "$OPT_MAIL" -eq 1 ]; then
-        if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
-            #the newest Node.js stream of the distribution
-            # || true: no module streams (dnf fails) is not an error: the distribution's own nodejs then
-            stream=$(dnf -q module list nodejs 2>/dev/null | awk '$1 == "nodejs" && $2 ~ /^[0-9]+$/ { print $2 }' | sort -n | tail -1 || true)
-            if [ -n "$stream" ]; then
-                dnf -y module reset nodejs
-                dnf -y module enable "nodejs:$stream"
-            fi
-            dnf -y install nodejs npm
-        fi
-        echo "Node.js $(node -v)"
+        install_node
     fi
     systemctl enable --now redis
     #the default pool is off: each app has its own (below)
@@ -1056,7 +1198,7 @@ status() {
 }
 
 usage() {
-    echo "usage: sudo bash $0 [update | status]   (no command: install, or add an option)"
+    echo "usage: sudo bash $0 [update | status | node [--version=<major>] [--tarball]]   (no command: install, or add an option)"
     exit "${1:-1}"
 }
 
@@ -1065,6 +1207,7 @@ main() {
         "") installer ;;
         update) update ;;
         status) status ;;
+        node) shift; node_command "$@" ;;
         -h|--help) usage 0 ;;
         *) usage 1 ;;
     esac

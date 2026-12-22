@@ -303,7 +303,7 @@ EOF
 write_unit() {
     local dir="$1" node
     node=$(PATH=/usr/local/bin:/usr/bin:/bin command -v node || true)
-    [ -n "$node" ] || { echo "no system-wide node (/usr/bin/node): Haraka's unit not written (sudo $BASE/scripts/setup_node.sh install)"; exit 1; }
+    [ -n "$node" ] || { echo "no system-wide node (/usr/bin/node): Haraka's unit not written (sudo $BASE/install.sh node)"; exit 1; }
     cat > "$UNIT" <<EOF
 #written by $SELF
 [Unit]

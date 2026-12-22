@@ -76,7 +76,7 @@ as_app() {
 system_node() {
     unset NVM_DIR NVM_BIN NVM_INC NPM_CONFIG_PREFIX npm_config_prefix
     export PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
-    command -v node >/dev/null && command -v npm >/dev/null || { echo "Node.js and npm are needed (system-wide): sudo $BASE/scripts/setup_node.sh install"; exit 1; }
+    command -v node >/dev/null && command -v npm >/dev/null || { echo "Node.js and npm are needed (system-wide): sudo $BASE/install.sh node"; exit 1; }
     case "$(npm root -g)" in
         /root/*|/home/*) echo "npm installs global packages into $(npm root -g), a user's own folder: use a system-wide Node.js"; exit 1 ;;
     esac

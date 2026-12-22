@@ -9,7 +9,7 @@
 #    are not seen by another account's
 #CLD: 2026-12-16T12:00:00Z: the address it listens on: --host, else NMAP_MCP_HOST, else 127.0.0.1 (one of this machine's addresses, or 0.0.0.0 / ::
 #    for all), so it can run on another machine than the app. On a machine without the app, the scripts folder in a user's home is enough
-#    (nmap.sh and nmap/: <home>/scripts).
+#    (nmap.sh and nmap/: <home>/scripts), with install.sh next to it for Node.js (sudo <home>/install.sh node).
 #  - its files in the home (the home's user's, private; written as that user, not root; the unit stays in /etc/systemd/system):
 #    - the settings (NMAP_MCP_*): app.env when the app is there, else nmap.env, written by each install with the settings it used (the options are
 #      kept for the next run); an option overrides them
@@ -125,12 +125,12 @@ as_app() {
 system_node() {
     unset NVM_DIR NVM_BIN NVM_INC NPM_CONFIG_PREFIX npm_config_prefix
     export PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
-    command -v node >/dev/null && command -v npm >/dev/null || { echo "Node.js and npm are needed (system-wide): sudo $BASE/scripts/setup_node.sh install"; exit 1; }
+    command -v node >/dev/null && command -v npm >/dev/null || { echo "Node.js and npm are needed (system-wide): sudo $BASE/install.sh node"; exit 1; }
     case "$(command -v node)" in
-        /root/*|/home/*) echo "node is $(command -v node), a user's own: use a system-wide Node.js (sudo $BASE/scripts/setup_node.sh install)"; exit 1 ;;
+        /root/*|/home/*) echo "node is $(command -v node), a user's own: use a system-wide Node.js (sudo $BASE/install.sh node)"; exit 1 ;;
     esac
     #supergateway's oldest
-    [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] || { echo "Node.js $(node -v): supergateway needs 20 or newer (sudo $BASE/scripts/setup_node.sh install --version=<major>)"; exit 1; }
+    [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] || { echo "Node.js $(node -v): supergateway needs 20 or newer (sudo $BASE/install.sh node --version=<major>)"; exit 1; }
 }
 
 #loopback: only this machine reaches it
