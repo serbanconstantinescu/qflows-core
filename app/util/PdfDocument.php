@@ -1,7 +1,7 @@
 <?php
 
 /*
-    CLD: 2026-11-22T12:00:00+02:00: a PDF of a design of the PDF designer (models\PdfDesign), made with tc-lib-pdf (app/pkgs/tc-lib-pdf, installed by scripts/tc-lib-pdf.sh,
+    CLD: 2026-11-22T12:00:00+02:00: a PDF of a design of the PDF designer (models\PdfDesign), made with tc-lib-pdf (app/pkgs/tc-lib-pdf, installed by install.sh pdf,
     loaded only here); from the template service of the stand-alone page designer (tc-lib-pdf's quirks handled the same way)
 
     render($design, $vars, $options)   [ pdf (the bytes), pages ]; $design normalized (PdfDesign::normalize), $vars the variables of the expressions;
@@ -43,7 +43,7 @@ class PdfDocument {
 
     public static function render(array $design, array $vars, array $options = []) {
 	if (!self::available())
-	    throw new \RuntimeException('tc-lib-pdf is not installed: run scripts/tc-lib-pdf.sh install');
+	    throw new \RuntimeException('tc-lib-pdf is not installed: run install.sh pdf');
 	require_once self::AUTOLOAD;
 	$r = new self();
 	$r->options = $options + [ 'aid' => null, 'project' => null, 'title' => '', 'mode' => '' ];

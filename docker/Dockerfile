@@ -13,7 +13,7 @@ ARG QFLOWS_REPO=https://github.com/serbanconstantinescu/qflows-core.git
 ARG QFLOWS_BRANCH=main
 # docker.sh sets it to the branch's head: a new commit rebuilds from the clone on (the layers above stay cached)
 ARG QFLOWS_COMMIT=
-#CLD: 2026-11-22T14:00:00+02:00: the tc-lib-pdf version of the PDF document step (scripts/tc-lib-pdf.sh install --version); empty: its newest release
+#CLD: 2026-11-22T14:00:00+02:00: the tc-lib-pdf version of the PDF document step (install.sh pdf --version); empty: its newest release
 ARG TCLIBPDF_VERSION=
 
 ENV BASE=/srv/qflows \
@@ -35,18 +35,18 @@ RUN dnf -y install epel-release dnf-plugins-core \
 
 RUN groupadd -g ${NFN_GID} nfn && useradd -u ${NFN_UID} -g nfn -d ${BASE} -M -s /sbin/nologin nfn
 
-# the code, root's (the app cannot change it): app, public_html, scripts and setup of the clone, without git's folders
+# the code, root's (the app cannot change it): app, public_html, scripts, setup and install.sh of the clone, without git's folders
 RUN git init -q /tmp/src && cd /tmp/src \
  && git remote add origin "${QFLOWS_REPO}" \
  && git fetch -q --depth 1 origin "${QFLOWS_COMMIT:-${QFLOWS_BRANCH}}" && git checkout -q FETCH_HEAD \
  && git submodule -q update --init --depth 1 \
  && echo "qflows: $(git rev-parse HEAD)" \
- && mkdir -p ${BASE} && mv app public_html scripts setup ${BASE}/ \
+ && mkdir -p ${BASE} && mv app public_html scripts setup install.sh ${BASE}/ \
  && find ${BASE} -name .git -prune -exec rm -rf {} + \
  && cd / && rm -rf /tmp/src
 
-# tc-lib-pdf, the PDF document step's library: downloaded from GitHub into app/pkgs/tc-lib-pdf, its fonts built (scripts/tc-lib-pdf.sh, as root: root's files, as the code's)
-RUN ${BASE}/scripts/tc-lib-pdf.sh install ${TCLIBPDF_VERSION:+--version=${TCLIBPDF_VERSION}}
+# tc-lib-pdf, the PDF document step's library: downloaded from GitHub into app/pkgs/tc-lib-pdf, its fonts built (install.sh pdf, as root: root's files, as the code's)
+RUN bash ${BASE}/install.sh pdf ${TCLIBPDF_VERSION:+--version=${TCLIBPDF_VERSION}}
 
 # php.ini: qflows's (setup/php.ini) with the image's time zone and the app's tmp/; the pool: docker/fpm-pool.conf (TCP :9000, the user nfn)
 RUN cp ${BASE}/setup/php.ini ${PHP_ETC}/php.ini

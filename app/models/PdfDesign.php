@@ -2,7 +2,7 @@
 
 /*
     CLD: 2026-11-22T12:00:00+02:00: a PDF document designed with the PDF designer (app.PdfDesigner), stored as JSON in the config of the PDF document step (NodeAppPdf);
-    util\PdfDocument turns it into a PDF with tc-lib-pdf (app/pkgs/tc-lib-pdf, scripts/tc-lib-pdf.sh)
+    util\PdfDocument turns it into a PDF with tc-lib-pdf (app/pkgs/tc-lib-pdf, install.sh pdf)
 
     {
 	page: { format: A4 | A5 | LETTER | LEGAL, orientation: P | L, margins: { top, bottom, left, right, header, footer }, font, size, indent, showHeader, showFooter },
@@ -11,7 +11,7 @@
     }
 
     margins   in pt (1/72 in): top = where the body starts, bottom = where it stops, header = from the top edge, footer = from the bottom edge
-    font      FONTS (built by scripts/tc-lib-pdf.sh), size the base size in pt; indent the step of Tab (pt)
+    font      FONTS (built by install.sh pdf), size the base size in pt; indent the step of Tab (pt)
     header / body / footer   HTML in the tags / attributes / styles tc-lib-pdf prints (TAGS, ATTRS, STYLES), with
 	{{ expression }}                       its value, HTML-escaped ({{ html(x) }}, {{ x.html }}, {{ markdown2html(x) }}: as HTML; util\EmailHtml::fill)
 	{{#if expression}} … {{else}} … {{/if}} shown when the expression's value is not empty (null, false, 0, '', [])
@@ -30,7 +30,7 @@ namespace models;
 class PdfDesign {
     //page sizes in pt (portrait)
     const FORMATS = [ 'A4' => [ 595.28, 841.89 ], 'A5' => [ 419.53, 595.28 ], 'LETTER' => [ 612.0, 792.0 ], 'LEGAL' => [ 612.0, 1008.0 ] ];
-    //the fonts of scripts/tc-lib-pdf.sh (tc-font-mirror: dejavu, freefont, core); core fonts: Western European text only (cp1252: no ș ț)
+    //the fonts of install.sh pdf (tc-font-mirror: dejavu, freefont, core); core fonts: Western European text only (cp1252: no ș ț)
     const FONTS = [
 	'dejavusans' => 'DejaVu Sans',
 	'dejavuserif' => 'DejaVu Serif',

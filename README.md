@@ -69,6 +69,7 @@ sudo /home/<user>/install.sh update    # the code updated to what is pushed, the
 sudo /home/<user>/install.sh nginx     # only nginx and the app's site (below)
 sudo /home/<user>/install.sh mongo     # only MongoDB's users and sign-in (below)
 sudo /home/<user>/install.sh node      # only Node.js (below)
+/home/<user>/install.sh pdf            # only tc-lib-pdf, the PDF document step's library: installed or updated, as the app's user (below)
 ```
 
 `update` asks nothing and runs on any distribution. It fetches and checks every repository first (the app's, with its submodules, and MultiTenant's when it has its own) and only fast-forwards: a remote that cannot be reached, a commit made here, or a file changed here that the update changes too stops it before anything changes. A file that already has the update's content (a script copied by hand) does not stop it. A setting belongs in `app.env`, which git does not track. After the code it starts again from the new code for the rest: `sys::plugins`, tc-lib-pdf when it is missing, the indexes, the data migrations, the role of Haraka's MongoDB user, then PHP-FPM and the daemon restarted. Every step can be run again.
@@ -87,6 +88,7 @@ The setup in the browser (every address of the site while `app.env` is missing) 
 | `sudo ./install.sh mongo` | MongoDB users `nfn_admin`, `nfn_app`, `nfn_haraka`; their passwords into `app.env` (`MONGO_URI`, `HARAKA_MONGO_URI`) and, with Haraka, `haraka/config/nfn.ini`; then sign-in required (`/etc/mongod.conf`, mongod restarted) and the app's services restarted. `mongo users`, `mongo auth`: one of the two halves; `install.sh status` shows whether sign-in is on | `app.env`; MongoDB on this machine with authorization still off |
 | `sudo scripts/daemon.sh install` | The workflow daemon's unit `qflows-daemon`, started, and the polkit rule that lets the Services page start / stop / restart the installation's units (`qflows-<name>`). One installation per server has the units: another one (e.g. a development copy) runs its daemon and browser by hand. Also `start`, `stop`, `restart`, `status` (the default: all the installation's services and the daemon's settings), `uninstall`. The daemon's settings are `DAEMON_<OPTION>` in `app.env` (see `app.env.example`): changed, restart it | polkit |
 | `sudo ./install.sh node` | A system-wide Node.js and npm (20 or newer), for the web browser, Haraka and the network scanner: the distribution's (dnf: the newest `nodejs` module stream, or `--version=<major>`; apt-get), or nodejs.org's build into `/usr/local` (`--tarball`). One already there, new enough, is kept. On a machine without the app (the network scanner's), `install.sh` alone is enough | dnf or apt-get, or `curl` and `tar` |
+| `./install.sh pdf` (as the app's user) | tc-lib-pdf, the PDF document step's library, at its newest release (or `--version=<x.y.z>`) into `app/pkgs/tc-lib-pdf`, with its fonts; `install.sh status` shows the version. The installer and `update` install it only when it is missing: run this to update it | `php`, `git`, `tar`; GitHub reachable |
 | `sudo scripts/playwright.sh install` | The AI steps' web browser (Playwright MCP, its Chromium) as the unit `qflows-playwright`, and its entry in `mcp.json`. Also `start`, `stop`, `restart`, `status` (the default), `uninstall` | system-wide Node.js |
 
 They can be run again: nothing already installed is overwritten (`haraka.sh` updates qflows's plugin). `install.sh mongo` too, while MongoDB does not require sign-in: it creates its users again with new passwords; once authorization is on, it stops.
@@ -112,6 +114,7 @@ What `install.sh`, `docker.sh` and the scripts fill in or copy (`scripts/` holds
 - `playwright/`: the web browser's entry in `mcp.json` (`mcp-server.json`; the MCP servers, next to `app.env`: `./v mcpserver::list`) and its `@playwright/mcp` version (`version`), on servers and in Docker
 - `nginx/site.conf`, `fpm-pool.conf`, `logrotate.conf`: the servers' nginx site, PHP-FPM pool and log rotation, written by `install.sh`
 - `haraka/`: qflows's Haraka plugin and configuration, copied by `haraka.sh install` into `<app>/haraka` (`dkim/dkim_key_gen.sh`: DKIM keys)
+- `tc-lib-pdf.php`: downloads tc-lib-pdf and the packages it needs, for `install.sh pdf`
 - `nmap/`: the network scanner's wrapper, patch, Python packages and entry in `mcp.json`, used by `nmap.sh install`
 
 ### With Docker Compose

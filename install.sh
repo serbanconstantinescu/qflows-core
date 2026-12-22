@@ -9,8 +9,8 @@
 #  - Haraka (haraka.sh install),
 #  - MongoDB's users and authorization (the mongo command below),
 #  - the background services (daemon.sh install)
-#  - CLD: 2026-11-22T14:00:00+02:00: tc-lib-pdf, the PDF document step's library (scripts/tc-lib-pdf.sh install as the app's user, into app/pkgs/tc-lib-pdf; not in git),
-#    when it is not there yet (run again: kept; scripts/tc-lib-pdf.sh install updates it)
+#  - CLD: 2026-11-22T14:00:00+02:00: tc-lib-pdf, the PDF document step's library (the pdf command below, as the app's user, into app/pkgs/tc-lib-pdf; not in git),
+#    when it is not there yet (run again: kept; install.sh pdf updates it)
 #  - the web browser of the AI steps after the background services:
 #    scripts/playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
 #  - CLD: 2026-12-19T12:00:00+02:00: last, what an update does after the code (finish): the indexes, the data migrations, the role of Haraka's MongoDB user,
@@ -42,6 +42,9 @@
 #   sudo ./install.sh mongo           the users with random passwords (app.env, Haraka's nfn.ini, .mongodb-admin), then sign-in required, the app's services restarted
 #   sudo ./install.sh mongo users | auth      one of the two. mongod itself: systemctl; sign-in on or off: status
 #   mm (/mm/index.php) signs in as nfn_admin, with the password in <app>/.mongodb-admin (the database field empty)
+#
+# CLD: 2026-12-23T02:00:00Z: tc-lib-pdf alone (was scripts/tc-lib-pdf.sh), the PDF document step's library, from the copy in the app's home:
+#   ./install.sh pdf [--version=<x.y.z>]      installed, or updated to its newest release (or that version), with its fonts, from GitHub; as the app's user (or root)
 #
 # it sets up the server too, run from anywhere:
 #  - on AlmaLinux / RHEL 9:
@@ -875,6 +878,76 @@ mongo_status() {
 }
 
 # ---------------------------------------------------------------------------------------------------------------
+#CLD: 2026-12-23T02:00:00Z: tc-lib-pdf (github.com/tecnickcom/tc-lib-pdf), the library of the PDF document step (util\PdfDocument), without Composer in app/pkgs/tc-lib-pdf
+#(not in git): install.sh pdf; the installer and the update when it is missing, Docker's app image
+
+#installs / updates it: $1 = the version (empty: the newest release). setup/tc-lib-pdf.php downloads the packages; fonts/: the families of tc-font-mirror converted by
+#tc-lib-pdf-font's own util/bulk_convert.php (licences checked, LICENSE + README per family): core = the 14 standard PDF fonts (cp1252: no ș ț), pdfa = their embeddable
+#copies (PDF/A). Built next to it in app/pkgs/.tc-lib-pdf.new, tested, then swapped in (a step running meanwhile keeps the old files)
+install_pdf() {
+    local dest="$BASE/app/pkgs/tc-lib-pdf" old="$BASE/app/pkgs/.tc-lib-pdf.old" families="core pdfa dejavu freefont" fontpkg f rc=0
+    for f in php tar git; do
+        command -v "$f" >/dev/null 2>&1 || { echo "$f is not installed"; exit 1; }
+    done
+    #not local: the trap needs it
+    PDF_NEW="$BASE/app/pkgs/.tc-lib-pdf.new"
+    rm -rf "$PDF_NEW" "$old"
+    mkdir -p "$PDF_NEW"
+    trap 'rm -rf "$PDF_NEW"' EXIT
+    echo "tc-lib-pdf ${1:-(latest)} and its packages:"
+    php -d memory_limit=1G "$SETUP_DIR/tc-lib-pdf.php" fetch "$PDF_NEW" "${1:-}"
+
+    echo "fonts: $families"
+    #only the families wanted, as bulk_convert.php converts every folder of its input
+    mkdir -p "$PDF_NEW/.font-src"
+    for f in $families; do
+        [ -d "$PDF_NEW/.font-mirror/$f" ] || { echo "error: tc-font-mirror has no $f"; exit 1; }
+        mv "$PDF_NEW/.font-mirror/$f" "$PDF_NEW/.font-src/$f"
+    done
+    rm -rf "$PDF_NEW/.font-mirror"
+    #bulk_convert.php wants a Composer autoloader next to it: ours, for the run only
+    fontpkg=$PDF_NEW/tc-lib-pdf-font
+    mkdir -p "$fontpkg/vendor/composer"
+    echo "<?php require '$PDF_NEW/autoload.php';" > "$fontpkg/vendor/autoload.php"
+    echo '{"packages":[]}' > "$fontpkg/vendor/composer/installed.json"
+    php -d memory_limit=1G "$fontpkg/util/bulk_convert.php" --indir="$PDF_NEW/.font-src" --outpath="$PDF_NEW/fonts" > "$PDF_NEW/.fonts.log" 2>&1 || rc=$?
+    grep -v '+++ OK' "$PDF_NEW/.fonts.log" | sed '/^\s*$/d' || true
+    [ "$rc" -eq 0 ] || { echo "error: the fonts were not all converted"; exit 1; }
+    rm -f "$PDF_NEW/.fonts.log"
+    rm -rf "$fontpkg/vendor" "$PDF_NEW/.font-src"
+
+    #a test: a one-page PDF with DejaVu Sans (Romanian diacritics)
+    php -r 'require $argv[1] . "/autoload.php"; $p = new \Com\Tecnick\Pdf\Tcpdf("mm"); $f = $p->font->insert($p->pon, "dejavusans", "", 10);
+        $p->addPage(); $p->page->addContent($f["out"]); $p->addHTMLCell("<p>Test ăâîșț</p>", 15, 15, 100);
+        $s = $p->getOutPDFString(); if (strncmp($s, "%PDF-", 5) !== 0) exit(1); echo "test: a PDF of ", strlen($s), " bytes\n";' "$PDF_NEW" \
+        || { echo "error: the test PDF failed"; exit 1; }
+
+    [ "$(id -u)" -ne 0 ] || chown -R "$APP_USER:$APP_USER" "$PDF_NEW"
+    [ ! -d "$dest" ] || mv "$dest" "$old"
+    mv "$PDF_NEW" "$dest"
+    rm -rf "$old"
+    trap - EXIT
+    echo "installed in $dest:"
+    sed 's/^/  /' "$dest/VERSIONS"
+}
+
+#the pdf command: its option; as the app's user, or root (the files get the app's owner)
+pdf_command() {
+    local version=""
+    while [ "$#" -gt 0 ]; do
+        case $1 in
+            --version=*) version="${1#*=}" ;;
+            -h|--help) usage 0 ;;
+            *) echo "unknown option: $1"; usage 1 ;;
+        esac
+        shift
+    done
+    app_here pdf
+    [ "$(id -u)" -eq 0 ] || [ "$(id -un)" = "$APP_USER" ] || { echo "run it as $APP_USER (or root)"; exit 1; }
+    install_pdf "$version"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
 installer() {
     [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo bash $0"; exit 1; }
     [ -t 0 ] || { echo "it asks questions: run it in a terminal"; exit 1; }
@@ -1408,10 +1481,11 @@ installer() {
         MONGO_CHANGED=1
     fi
 
-    # tc-lib-pdf (the PDF document step): downloaded and its fonts built by scripts/tc-lib-pdf.sh, as the app's user; when it is there, kept
+    # tc-lib-pdf (the PDF document step): downloaded and its fonts built as the app's user; when it is there, kept
     if [ ! -f "$BASE/app/pkgs/tc-lib-pdf/autoload.php" ]; then
         step "tc-lib-pdf (the PDF document step)"
-        as_user "$SCRIPTS/tc-lib-pdf.sh" install || echo "! tc-lib-pdf was not installed (above): $SCRIPTS/tc-lib-pdf.sh install as $APP_USER, once fixed"
+        #a process of its own, as the mongo command
+        as_user bash "$BASE/install.sh" pdf || echo "! tc-lib-pdf was not installed (above): $BASE/install.sh pdf as $APP_USER, once fixed"
     fi
 
     step "The background services"
@@ -1478,10 +1552,10 @@ update() {
     #the update keeps the steps they had in the app; one set to "enabled": false stays off
     echo "== plugins"
     as_app sys::plugins
-    #tc-lib-pdf (the PDF document step; not in git) when it is missing; there already: kept (scripts/tc-lib-pdf.sh install updates it)
+    #tc-lib-pdf (the PDF document step; not in git) when it is missing; there already: kept (install.sh pdf updates it)
     if [ ! -f "$BASE/app/pkgs/tc-lib-pdf/autoload.php" ]; then
         echo "== tc-lib-pdf"
-        as_user "$SCRIPTS/tc-lib-pdf.sh" install || echo "   not installed (above): the PDF document step fails until $SCRIPTS/tc-lib-pdf.sh install runs as $APP_USER"
+        as_user bash "$BASE/install.sh" pdf || echo "   not installed (above): the PDF document step fails until $BASE/install.sh pdf runs as $APP_USER"
     fi
     finish
     echo "Done"
@@ -1504,11 +1578,12 @@ status() {
     else
         echo "$DAEMON: not this installation's (its daemon runs by hand)"
     fi
+    echo "tc-lib-pdf: $(sed -n 's/^tc-lib-pdf //p' "$BASE/app/pkgs/tc-lib-pdf/VERSIONS" 2>/dev/null | grep . || echo 'not installed (install.sh pdf)')"
     mongo_status
 }
 
 usage() {
-    echo "usage: sudo bash $0 [update | status | nginx [--server-name=<host>] [--dry-run] | mongo [users | auth] | node [--version=<major>] [--tarball]]   (no command: install, or add an option)"
+    echo "usage: sudo bash $0 [update | status | nginx [--server-name=<host>] [--dry-run] | mongo [users | auth] | node [--version=<major>] [--tarball] | pdf [--version=<x.y.z>]]   (no command: install, or add an option)"
     exit "${1:-1}"
 }
 
@@ -1519,6 +1594,7 @@ main() {
         status) status ;;
         nginx) shift; nginx_command "$@" ;;
         mongo) shift; mongo_command "$@" ;;
+        pdf) shift; pdf_command "$@" ;;
         node) shift; node_command "$@" ;;
         -h|--help) usage 0 ;;
         *) usage 1 ;;

@@ -2,7 +2,7 @@
 
 /*
     PDF document - CLD: 2026-11-22T12:00:00+02:00: a document designed in the step (the PDF designer: models\PdfDesign, app.PdfDesigner) filled with the variables
-    ({{ }}, conditions, repeating rows) and made a PDF by util\PdfDocument (tc-lib-pdf, installed by scripts/tc-lib-pdf.sh), saved in the project's Files (models\File,
+    ({{ }}, conditions, repeating rows) and made a PDF by util\PdfDocument (tc-lib-pdf, installed by install.sh pdf), saved in the project's Files (models\File,
     GridFS; metadata: project, aid, source `pdf`, workflow). No credential.
     The variable (default `file`) gets { id, filename, size, contentType, pages } (Send email: Attachments {{ file.id }}).
 */

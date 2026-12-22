@@ -789,7 +789,7 @@ return [
     'project {:name}' => 'proiectul {:name}',
     'qflows does not know the price of this model: what it spends is not counted in the monthly budget' => 'qflows nu cunoaște prețul acestui model: ce cheltuie nu este numărat în bugetul lunar',
     'skipped (not valid): row {:rows}' => [ 'omis (nevalid): rândul {:rows}', 'omise (nevalide): rândurile {:rows}', 'omise (nevalide): rândurile {:rows}' ],
-    'tc-lib-pdf is not installed on the server (scripts/tc-lib-pdf.sh install)' => 'tc-lib-pdf nu este instalat pe server (scripts/tc-lib-pdf.sh install)',
+    'tc-lib-pdf is not installed on the server (install.sh pdf)' => 'tc-lib-pdf nu este instalat pe server (install.sh pdf)',
     'this month {:cost}, {:n} request(s) on its own key' => 'luna aceasta {:cost}, {:n} cerere/cereri cu cheia proprie',
     'with the credentials\' secrets.' => 'cu secretele credențialelor.',
     'without the credentials\' secrets.' => 'fără secretele credențialelor.',

@@ -26,7 +26,7 @@ app.env
 # plugins kept in their own repositories, cloned into app/plugins/ (each its own git repository): MultiTenant (serbanconstantinescu/qflows-multitenant), ProjectChat (no repository yet); ITOps and SAP: in this repository since 0.99.1038 (ITOps split into its vendors' plugins), RegionalRO and RegionalEU since 0.99.1039 (split into theirs)
 /app/plugins/MultiTenant/
 /app/plugins/ProjectChat/
-# tc-lib-pdf and its fonts: downloaded and built by scripts/tc-lib-pdf.sh
+# tc-lib-pdf and its fonts: downloaded and built by install.sh pdf
 /app/pkgs/tc-lib-pdf/
 /app/pkgs/.tc-lib-pdf.*
 *.key

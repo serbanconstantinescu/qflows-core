@@ -915,7 +915,7 @@ class WorkflowController extends \sys\SignedInController {
 	if ($error !== null)
 	    $resp->sendJSON([ 'error' => $error ], true, 422);
 	if (!\util\PdfDocument::available())
-	    $resp->sendJSON([ 'error' => \V::t('tc-lib-pdf is not installed on the server (scripts/tc-lib-pdf.sh install)') ], true, 503);
+	    $resp->sendJSON([ 'error' => \V::t('tc-lib-pdf is not installed on the server (install.sh pdf)') ], true, 503);
 	try {
 	    $r = \util\PdfDocument::render($design, $vars, [ 'aid' => $wf->aid, 'project' => $wf->project, 'title' => (string)$wf->name ]);
 	} catch (\Exception $e) {
