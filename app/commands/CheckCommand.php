@@ -6818,6 +6818,23 @@ class CheckCommand extends \sys\BaseController {
 		in_array('insert_rows', $tools, true) && in_array('run_workflow', $tools, true) && in_array('update_workflow', $tools, true),
 		str_contains((string)$results['v']['content'], 'secret-value'),
 		!str_contains((string)$results['q']['content'], 'Assistant settings'), str_contains($system, 'Privacy:') ]);
+
+	    //CLD: 2026-12-22T12:00:00+02:00: a project's conversations: the shared ones for who may change its workflows, the others for their person only; a person deleted: the shared ones stay
+	    $C = \models\assistant\AssistantConversation::class;
+	    [ $ann, $bob ] = [ new \MongoDB\BSON\ObjectId(), new \MongoDB\BSON\ObjectId() ];
+	    $pid = $this->project->_id;
+	    $made = [ (string)$C::start($account->_id, $pid, $ann, 'shared', true), (string)$C::start($account->_id, $pid, $bob, 'private', false) ];
+	    try {
+		$sees = fn($uid, $shared) => array_values(array_intersect($made, array_map(fn($c) => (string)$c['_id'], $C::listFor($account->_id, $pid, $uid, $shared))));
+		$this->check('access: Assistant conversations: shared with who may change the workflows, a Viewer\'s for them only', [ [ $made[0] ], [ $made[0] ], [ $made[1] ], [] ],
+		    [ $sees($ann, true), $sees(new \MongoDB\BSON\ObjectId(), true), $sees($bob, false), $sees($ann, false) ]);
+		foreach([ $ann, $bob ] as $uid)
+		    $C::afterModelDelete($om->create('User', [ '_id' => $uid ]));
+		$this->check('access: Assistant conversations: a person deleted: their shared ones stay', [ true, false ], array_map(fn($id) => $C::byId($id, $account->_id) !== null, $made));
+	    } finally {
+		foreach($made as $id)
+		    $om->deleteOne('AssistantConversation', [ '_id' => $id, 'aid' => $account->_id ]);
+	    }
 	} finally {
 	    $account->mcp_projects = $mcpBefore;
 	    $account->save();

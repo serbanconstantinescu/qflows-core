@@ -2,7 +2,8 @@
 
 /*
     the conversations with the Assistant (models\assistant\AssistantConversation; the answers: util\assistant\Agent, a daemon job per message, as the person who wrote it):
-	a project's   the Assistant page of the current project, for its members: their own conversations only (listed in the sidebar's Assistant: layouts/main_aside.php)
+	a project's   the Assistant page of the current project (listed in the sidebar's Assistant: layouts/main_aside.php): shared by the people who may change the project's workflows
+	              (Workflow::update in the project); a person who may not has their own, seen only by them
 	a workflow's  the designer's panel (views/assistant/_designer_panel.php): one per workflow, for the people who may change it (Workflow::update), the canvas in focus
     /conversation/<action>:
 	index        GET ?conversation=   the page: the conversation (js/app.assistant.js), none: a new one
@@ -13,7 +14,7 @@
 	revert       POST { conversation, checkpoint }   a workflow change put back (util\assistant\Drafts::revert)
 	canvas       POST { conversation, message, status: applied | declined }   a workflow's: what became of the canvas an answer built (the designer put it on its canvas, or not)
 	save_table   POST { conversation, message, part, name }   a result's table saved as a new data table of the project
-	remove       POST { conversation }   a project's deleted; a workflow's emptied (a new conversation)
+	remove       POST { conversation }   a project's deleted (who started it, or Project::update); a workflow's emptied (a new conversation)
 	rename       GET | POST ?conversation=   a project's title: the dialog (the page's breadcrumb, the sidebar's menu), saved through app.pjax (title)
 	mentions     GET ?q=&conversation= | &wf=   the @-mention picker (util\assistant\Mentions::search), in the conversation's project (else the current one)
     The Assistant's settings of the account are the conversations': none without a provider and model (Assistant settings).
@@ -33,6 +34,7 @@ class ConversationController extends \sys\SignedInController {
 	$settings = \V::app()->om->findOne('AssistantSettings', [ 'aid' => $this->account->_id ]);
 	$this->render('index', [
 	    'project' => $project,
+	    'shared' => $project->checkAccess(\V::app()->user->_id, 'Workflow::update'),
 	    'current' => $current ? $this->shown($current) : null,
 	    'ready' => $settings && \util\ai\ChatLoop::isReady($settings),
 	    'readsData' => \models\assistant\AssistantSettings::readsData($this->account->_id),
@@ -65,7 +67,8 @@ class ConversationController extends \sys\SignedInController {
 	    $conv = $this->find($body['conversation']);
 	} else {
 	    $project = $this->currentProjectOrError();
-	    $conv = $this->find(AssistantConversation::start($this->account->_id, $project->_id, \V::app()->user->_id, $text));
+	    $conv = $this->find(AssistantConversation::start($this->account->_id, $project->_id, \V::app()->user->_id, $text, $project->checkAccess(\V::app()->user->_id, 'Workflow::update')));
+	    $this->listChanged($conv);
 	}
 	$context = [];
 	foreach(array_slice(is_array($body['context'] ?? null) ? $body['context'] : [], 0, \util\assistant\Mentions::MAX_MENTIONS) as $c)
@@ -76,7 +79,7 @@ class ConversationController extends \sys\SignedInController {
 	//one request at a time: taken only while the conversation is idle
 	if (!AssistantConversation::set($conv, [ 'state' => 'working', 'stop' => false, 'pending' => null, 'job' => null, 'asker' => \V::app()->user->_id ] + $fields,
 	    [ 'state' => [ '$in' => [ 'idle', null ] ] ]))
-	    $this->fail('The Assistant is still answering' . (!empty($conv['wf']) ? ' (someone else\'s request, maybe)' : '') . ': wait for it, or stop it.', 409);
+	    $this->fail('The Assistant is still answering' . (!empty($conv['wf']) || !empty($conv['shared']) ? ' (someone else\'s request, maybe)' : '') . ': wait for it, or stop it.', 409);
 	AssistantConversation::add($conv, $m);
 	$this->queue($conv);
 	$resp->sendJSON([ 'ok' => true, 'conversation' => $this->shown($this->find($conv['_id'])) ]);
@@ -176,11 +179,13 @@ class ConversationController extends \sys\SignedInController {
     public function remove($req, $resp) {
 	$body = $this->post($req);
 	$conv = $this->find($body['conversation'] ?? '');
+	if (!$this->canRemove($conv))
+	    $this->fail('Only the person who started this conversation, or who may change the project, deletes it.', 403);
 	if (($conv['state'] ?? '') === 'working' && $this->jobRuns($conv))
 	    $this->fail('The Assistant is still answering: stop it first.', 409);
 	AssistantConversation::remove($conv);
-	if (!empty($conv['wf']))
-	    Agent::changed($conv);
+	Agent::changed($conv);
+	$this->listChanged($conv);
 	$resp->sendJSON([ 'ok' => true ]);
     }
 
@@ -200,6 +205,7 @@ class ConversationController extends \sys\SignedInController {
 		$error = 'At most ' . AssistantConversation::TITLE_MAX . ' characters.';
 	    else {
 		AssistantConversation::set($conv, [ 'title' => $title ]);
+		Agent::changed($conv);
 		$this->addToast('success', \V::t('OK'), \V::t('Conversation renamed'));
 		$this->addEvent('sidebar::refresh');
 		$this->addEvent('object::updated', [ 'object' => 'AssistantConversation', 'oid' => (string)$conv['_id'], 'title' => $title, 'label' => \V::app()->html->escape($title) ]);
@@ -232,18 +238,23 @@ class ConversationController extends \sys\SignedInController {
 	\V::app()->response->sendJSON([ 'ok' => false, 'error' => $message ], true, $status);
     }
 
-    //conversation $id when the signed-in person may see it: their own (a project's), or a workflow's they may change; none: 404 ($orFail false: null)
+    //conversation $id when the signed-in person may see it: a workflow's they may change; a project's (they still see the project) that is shared, when they may change its workflows,
+    //or their own that is not; none: 404 ($orFail false: null)
     private function find($id, $orFail = true) {
 	$conv = AssistantConversation::byId((string)$id, $this->account->_id);
 	if ($conv && !empty($conv['wf'])) {
 	    $wf = \V::app()->om->findOne('Workflow', [ '_id' => $conv['wf'], 'aid' => $this->account->_id ]);
 	    if (!$wf || !\V::app()->user->can('Workflow::update', [ 'object' => $wf ]))
 		$conv = null;
-	} elseif ($conv && (string)($conv['uid'] ?? '') !== (string)\V::app()->user->_id) {
-	    $conv = null;
+	} elseif ($conv) {
+	    $me = \V::app()->user->_id;
+	    $project = \V::app()->om->findOne('Project', [ '_id' => $conv['project'], 'aid' => $this->account->_id ]);
+	    if (!$project || !$project->checkAccess($me, 'Project::read')
+		|| !(!empty($conv['shared']) ? $project->checkAccess($me, 'Workflow::update') : (string)($conv['uid'] ?? '') === (string)$me))
+		$conv = null;
 	}
 	if (!$conv && $orFail)
-	    $this->fail('This conversation is not yours, or no longer there.', 404);
+	    $this->fail('You may not see this conversation, or it is no longer there.', 404);
 	return $conv;
     }
 
@@ -263,6 +274,19 @@ class ConversationController extends \sys\SignedInController {
 	if (!$project)
 	    $this->fail('The project is no longer there.', 404);
 	return $project;
+    }
+
+    //CLD: 2026-12-22T12:00:00+02:00: whether the signed-in person may delete conversation $conv (one they see): a workflow's (emptied) any of its people; a project's who started it, or who may change
+    //the project (Project::update)
+    private function canRemove(array $conv) {
+	return !empty($conv['wf']) || (string)($conv['uid'] ?? '') === (string)\V::app()->user->_id
+	    || \V::app()->user->can('Project::update', [ 'object' => $this->projectOf($conv) ]);
+    }
+
+    //CLD: 2026-12-22T12:00:00+02:00: a shared conversation is new or gone: the project's other open pages render their sidebar's list again (app.live: sidebar::changed)
+    private function listChanged(array $conv) {
+	if (!empty($conv['shared']))
+	    \util\Daemon::push('sidebar::changed', [ 'aid' => $conv['aid'], 'project' => $conv['project'] ]);
     }
 
     //the job answering conversation $conv queued (it is `working`)
@@ -296,7 +320,7 @@ class ConversationController extends \sys\SignedInController {
 	}
     }
 
-    //conversation $conv as the pages show it: { id, title, wf, state, asker, mine (the person asked the request being answered), messages }; a canvas that was
+    //conversation $conv as the pages show it: { id, title, wf, state, asker, mine (the person asked the request being answered), canRemove, messages }; a canvas that was
     //applied or declined without its steps; a `working` one whose job failed is released first
     private function shown(array $conv) {
 	if (($conv['state'] ?? '') === 'working' && !$this->jobRuns($conv)) {
@@ -313,6 +337,6 @@ class ConversationController extends \sys\SignedInController {
 	}
 	$me = (string)\V::app()->user->_id;
 	return [ 'id' => (string)$conv['_id'], 'title' => (string)($conv['title'] ?? ''), 'wf' => isset($conv['wf']) ? (string)$conv['wf'] : null, 'state' => (string)($conv['state'] ?? 'idle'),
-	    'mine' => (string)($conv['asker'] ?? '') === $me, 'messages' => $messages ];
+	    'mine' => (string)($conv['asker'] ?? '') === $me, 'canRemove' => $this->canRemove($conv), 'messages' => $messages ];
     }
 }

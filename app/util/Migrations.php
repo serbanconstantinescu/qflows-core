@@ -40,6 +40,8 @@ class Migrations {
 	[ 'id' => 'executionMessages', 'version' => '0.99.1026', 'label' => 'the executions\' logs moved to execution_messages (a record per line)', 'method' => 'executionMessages' ],
 	//CLD: 2026-12-14T10:00:00+02:00: the saved views' Yes / No conditions on a switch / checkbox column saved with an empty value (the grid sent "" for the Yes it showed)
 	[ 'id' => 'dataViewBooleans', 'version' => '0.99.1045', 'label' => 'the data tables\' saved views: an empty value of a switch / checkbox column\'s condition set to Yes (true)', 'method' => 'dataViewBooleans' ],
+	//CLD: 2026-12-22T12:00:00+02:00: the project's Assistant conversations shared with the people who may change its workflows (models\assistant\AssistantConversation: shared)
+	[ 'id' => 'sharedConversations', 'version' => '0.99.1065', 'label' => 'the projects\' Assistant conversations shared, but those of people who may not change the project\'s workflows', 'method' => 'sharedConversations' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -522,5 +524,22 @@ class Migrations {
 	    $lines += count($out);
 	}
 	return "moved the logs of {$moved} executions ({$lines} lines)";
+    }
+
+    //CLD: 2026-12-22T12:00:00+02:00: `shared` set on every project conversation without one: true when the person who started it may change the project's workflows (Workflow::update), as a new one
+    protected static function sharedConversations($dryRun) {
+	$om = \V::app()->om;
+	$shared = $private = 0;
+	$projects = [];
+	foreach($om->find('AssistantConversation', [ 'wf' => null, 'shared' => null ], [ 'arrays' => true, 'projection' => [ '_id' => 1, 'aid' => 1, 'project' => 1, 'uid' => 1 ] ]) as $c) {
+	    $id = (string)($c['project'] ?? '');
+	    if (!array_key_exists($id, $projects))
+		$projects[$id] = $om->findById('Project', $id);
+	    $is = $projects[$id] && (string)$projects[$id]->aid === (string)$c['aid'] && $projects[$id]->checkAccess($c['uid'] ?? null, 'Workflow::update');
+	    $is ? $shared++ : $private++;
+	    if (!$dryRun)
+		$om->updateOne('AssistantConversation', [ '_id' => $c['_id'], 'aid' => $c['aid'] ], [ '$set' => [ 'shared' => (bool)$is ] ]);
+	}
+	return ($dryRun ? 'would share' : 'shared') . " {$shared} conversations, {$private} left to their person";
     }
 }

@@ -2,11 +2,12 @@
 
 /*
     a conversation with the Assistant (controllers\ConversationController, util\assistant\Agent), one document each, of two kinds:
-	project    one person's (uid), in one project: only they see it (the Assistant page, sidebar: Assistant)
+	project    of a project, started by a person (uid) (the Assistant page, sidebar: Assistant). Started by someone who may change the project's workflows (Workflow::update in the
+	           project): `shared`, everyone who may sees it and writes in it; by anyone else (a Viewer): only they see it
 	workflow   the one of a workflow (wf; one per workflow), shared by the people who may change it (Workflow::update): the designer's panel, the canvas in focus
     Each request runs as the person who wrote it (asker): their permissions apply to every tool, only they run or skip its changes.
     Read as arrays and written through ObjectManager's inserts and updates (not save(): never in the audit log; its text is what the people and the model wrote).
-    Fields: project, uid (project: its person), wf (workflow: its workflow), title, state (idle | working: a job answers | waiting: a call waits for Run / Skip), job (the job answering),
+    Fields: project, uid (project: who started it), shared (project: see above), wf (workflow: its workflow), title, state (idle | working: a job answers | waiting: a call waits for Run / Skip), job (the job answering),
 	stop (someone asked it to stop), asker (who wrote the request being answered, or the last one),
 	messages: [ { id, role: user | assistant, at, ... } ] (the newest MAX_MESSAGES)
 	    user:      uid, by (their name), text, context: [ { kind, id, label } ] (the @-mentions)
@@ -16,7 +17,7 @@
 	pending (state waiting: the model's conversation of the turn as JSON, the round, the results so far, the calls asked, the decisions), integrations ({ key => credential id or '' }: the integrations and MCP servers in use),
 	seen ({ workflow id => draft_rev }: the drafts the model read), checkpoints ([ { id, wf, name, nodes, at } ]: the drafts before the Assistant changed them, for Revert),
 	created_at, updated_at
-    Removed with its project, its person (project) or its workflow (workflow): sys\Boot
+    Removed with its project, its person (a project's that is not shared) or its workflow (workflow): sys\Boot
 */
 
 namespace models\assistant;
@@ -25,6 +26,8 @@ class AssistantConversation extends \sys\BaseModel {
     protected static $collection = 'assistant_conversations';
     public static $indexes = [
 	[ [ 'aid' => 1, 'project' => 1, 'uid' => 1, 'updated_at' => -1 ], [] ],
+	//CLD: 2026-12-22T12:00:00+02:00: the shared ones of a project, the latest first (listFor)
+	[ [ 'aid' => 1, 'project' => 1, 'shared' => 1, 'updated_at' => -1 ], [] ],
 	//one per workflow
 	[ [ 'aid' => 1, 'wf' => 1 ], [ 'unique' => true, 'partialFilterExpression' => [ 'wf' => [ '$type' => 'objectId' ] ] ] ],
 	//removed with their project, person or workflow
@@ -48,6 +51,7 @@ class AssistantConversation extends \sys\BaseModel {
 	return [
 	    [ 'key' => 'project', 'type' => 'object', 'object' => 'Project', 'label' => 'Project', 'help' => false ],
 	    [ 'key' => 'uid', 'type' => 'object', 'object' => 'User', 'label' => 'User', 'help' => false ],
+	    [ 'key' => 'shared', 'type' => 'checkbox', 'label' => 'Shared', 'help' => false ],
 	    [ 'key' => 'wf', 'type' => 'object', 'object' => 'Workflow', 'label' => 'Workflow', 'help' => false ],
 	    [ 'key' => 'title', 'type' => 'text', 'label' => 'Title', 'help' => false ],
 	    [ 'key' => 'state', 'type' => 'text', 'label' => 'State', 'default' => 'idle', 'help' => false ],
@@ -60,10 +64,10 @@ class AssistantConversation extends \sys\BaseModel {
 	return [ 'state' => 'idle', 'messages' => [], 'integrations' => (object)[], 'seen' => (object)[], 'checkpoints' => [], 'updated_at' => new \MongoDB\BSON\UTCDateTime() ];
     }
 
-    //a new conversation of user $uid in project $project (of account $aid), titled after its first message => its id
-    public static function start($aid, $project, $uid, $title) {
+    //a new conversation of user $uid in project $project (of account $aid), titled after its first message; $shared: with those who may change the project's workflows => its id
+    public static function start($aid, $project, $uid, $title, $shared) {
 	$title = trim(preg_replace('/\s+/u', ' ', (string)$title));
-	return \V::app()->om->insertOne('AssistantConversation', \V::app()->om->create('AssistantConversation', [ 'aid' => $aid, 'project' => $project, 'uid' => $uid,
+	return \V::app()->om->insertOne('AssistantConversation', \V::app()->om->create('AssistantConversation', [ 'aid' => $aid, 'project' => $project, 'uid' => $uid, 'shared' => (bool)$shared,
 	    'title' => mb_strlen($title) > self::TITLE_MAX ? mb_substr($title, 0, self::TITLE_MAX - 1) . '…' : $title ] + self::fresh()));
     }
 
@@ -88,13 +92,14 @@ class AssistantConversation extends \sys\BaseModel {
 	return \V::app()->om->findOne('AssistantConversation', [ '_id' => (string)$id, 'aid' => $aid ], [ 'arrays' => true ]);
     }
 
-    //user $uid's conversations in project $project, newest first: [ { _id, title, state, updated_at } ]
-    public static function listFor($aid, $project, $uid) {
+    //the conversations of project $project that user $uid sees, newest first: their own that are not shared and, when they may change the project's workflows ($shared), the shared ones:
+    //[ { _id, uid, shared, title, state, updated_at } ]
+    public static function listFor($aid, $project, $uid, $shared) {
 	return \V::app()->om->aggregate('AssistantConversation', [
-	    [ '$match' => [ 'aid' => $aid, 'project' => $project, 'uid' => $uid ] ],
+	    [ '$match' => [ 'aid' => $aid, 'project' => $project, '$or' => array_merge([ [ 'uid' => $uid, 'shared' => [ '$ne' => true ] ] ], $shared ? [ [ 'shared' => true ] ] : []) ] ],
 	    [ '$sort' => [ 'updated_at' => -1 ] ],
 	    [ '$limit' => self::LIST_LIMIT ],
-	    [ '$project' => [ 'title' => 1, 'state' => 1, 'updated_at' => 1 ] ],
+	    [ '$project' => [ 'uid' => 1, 'shared' => 1, 'title' => 1, 'state' => 1, 'updated_at' => 1 ] ],
 	], [ 'typeMap' => \sys\Mongo::TYPEMAP ]);
     }
 
@@ -130,12 +135,12 @@ class AssistantConversation extends \sys\BaseModel {
 	    \V::app()->om->deleteOne('AssistantConversation', [ '_id' => $conv['_id'], 'aid' => $conv['aid'] ]);
     }
 
-    //the conversations of a project or a person deleted ($o: the deleted model; hook model:after-delete)
+    //the conversations of a project deleted, or of a person (the shared ones stay: they are the project's) ($o: the deleted model; hook model:after-delete)
     public static function afterModelDelete($o, $data = null) {
 	$name = method_exists($o, 'getObjectName') ? $o->getObjectName() : '';
 	if (!in_array($name, [ 'Project', 'User' ], true) || empty($o->_id))
 	    return;
-	\V::app()->om->acrossAccounts(fn() => \V::app()->om->deleteMany('AssistantConversation', [ $name === 'Project' ? 'project' : 'uid' => $o->_id ]));
+	\V::app()->om->acrossAccounts(fn() => \V::app()->om->deleteMany('AssistantConversation', $name === 'Project' ? [ 'project' => $o->_id ] : [ 'uid' => $o->_id, 'shared' => [ '$ne' => true ] ]));
     }
 
     //the conversation of a workflow goes with it (hook workflow:before-delete)

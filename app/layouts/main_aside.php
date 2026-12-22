@@ -101,18 +101,32 @@ $sharedWorkflows = array_map(fn($w) => [
     'name' => (string)$w->name,
 ], array_values($sharedWfs));
 
-//CLD: 2026-12-12T13:00:00+02:00: the person's conversations with the Assistant in this project (private: AssistantConversation::listFor), the latest first: the first
-//$chatsShown, the others (up to its LIST_LIMIT) behind Show all; each with Rename (the dialog) and Delete (app.js: .qf-chat-remove)
+//CLD: 2026-12-22T12:00:00+02:00: the project's conversations with the Assistant that the person sees (AssistantConversation::listFor: the shared ones when they may change the project's workflows, else
+//their own), the latest first: the first $chatsShown, the others (up to its LIST_LIMIT) behind Show all; a shared one with an icon, someone else's with who started it in its tooltip;
+//each with Rename (the dialog) and Delete (app.js: .qf-chat-remove; who started it, or who may change the project)
 $chatsShown = 10;
 $chats = [];
-foreach (\models\assistant\AssistantConversation::listFor($crtAccount->_id, $crtProject->_id, $user->_id) as $i => $c)
+$convs = \models\assistant\AssistantConversation::listFor($crtAccount->_id, $crtProject->_id, $user->_id, $user->can('Workflow::update', [ 'object' => $wfTemplate ]));
+$canRemoveChats = $user->can('Project::update', [ 'object' => $crtProject ]);
+$starters = [];
+$starterIds = array_values(array_filter(array_column($convs, 'uid'), fn($id) => (string)$id !== (string)$user->_id));
+if ($starterIds)
+    foreach (\V::app()->om->find('User', [ '_id' => [ '$in' => $starterIds ], 'aid' => $crtAccount->_id ], [ 'arrays' => true, 'projection' => [ 'name' => 1 ] ]) as $u)
+	$starters[(string)$u['_id']] = (string)($u['name'] ?? '');
+foreach ($convs as $i => $c) {
+    $title = (string)($c['title'] ?? '') !== '' ? (string)$c['title'] : \V::t('A conversation');
+    $starter = $starters[(string)($c['uid'] ?? '')] ?? '';
     $chats[] = [
 	'id' => (string)$c['_id'],
 	'url' => \V::app()->createUrl('/conversation/index', [ 'conversation' => $c['_id'] ]),
 	'renameUrl' => \V::app()->createUrl('/conversation/rename', [ 'conversation' => $c['_id'] ]),
-	'title' => (string)($c['title'] ?? '') !== '' ? (string)$c['title'] : \V::t('A conversation'),
+	'title' => $title,
+	'tooltip' => $starter !== '' ? $title . "\n" . \V::t('Started by {:name}', [ 'name' => $starter ]) : $title,
+	'shared' => !empty($c['shared']),
+	'canRemove' => $canRemoveChats || (string)($c['uid'] ?? '') === (string)$user->_id,
 	'more' => $i >= $chatsShown,
     ];
+}
 $chatsMore = max(0, count($chats) - $chatsShown);
 
 //the Settings view; the plugins add theirs (layout:settings-menu), the system logs after them
@@ -241,12 +255,14 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 		    <?php foreach ($chats as $chat): ?>
 		    <?php // the hidden ones: .collapse on the item, its row inside (d-flex is !important: it would keep them shown) ?>
 		    <li class="nav-item<?= $chat['more'] ? ' collapse qf-chats-more' : '' ?>"><div class="d-flex align-items-center">
-			<a href="<?= \V::app()->html->escape($chat['url']) ?>" class="nav-link flex-fill text-truncate" title="<?= \V::app()->html->escape($chat['title']) ?>"><?= \V::app()->html->escape($chat['title']) ?></a>
+			<a href="<?= \V::app()->html->escape($chat['url']) ?>" class="nav-link flex-fill text-truncate" title="<?= \V::app()->html->escape($chat['tooltip']) ?>"><?php if ($chat['shared']): ?><i class="bi bi-people me-1"></i><?php endif; ?><?= \V::app()->html->escape($chat['title']) ?></a>
 			<div class="dropdown flex-shrink-0 sidebar-item-menu">
 			    <a href="#" class="px-2 py-1 d-block text-body-secondary" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="<?= \V::t('Actions') ?>"><i class="bi bi-three-dots-vertical small"></i></a>
 			    <ul class="dropdown-menu dropdown-menu-end py-0 bg-white">
 				<a class="dropdown-item px-2" href="<?= \V::app()->html->escape($chat['renameUrl']) ?>"><i class="bi bi-pencil me-2"></i><?= \V::t('Rename…') ?></a>
+				<?php if ($chat['canRemove']): ?>
 				<a class="dropdown-item text-danger px-2 qf-chat-remove" href="#" data-conversation="<?= \V::app()->html->escape($chat['id']) ?>"><i class="bi bi-trash me-2"></i><?= \V::t('Delete') ?></a>
+				<?php endif; ?>
 			    </ul>
 			</div>
 		    </div></li>

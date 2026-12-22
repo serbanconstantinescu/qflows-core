@@ -5,8 +5,8 @@
     their permissions apply to every tool), on the account's Assistant (util\ai\ChatLoop: the provider, the model, the monthly budget or the System credits: reserved at the start,
     settled at the end).
 	The model's turns and the tool calls (util\assistant\Tools) build the answer (one assistant message: its text, a card per tool call, charts, the workflow changes:
-	util\assistant\Drafts); each step is saved and announced (assistant::changed, util\Daemon::push to the person, or to the project's pages for a workflow's conversation,
-	which only the people who may change the workflow read): the page shows the work as it goes.
+	util\assistant\Drafts); each step is saved and announced (assistant::changed, util\Daemon::push to the person, or to the project's pages for a shared conversation (a
+	project's shared one, a workflow's), which only the people who may see it read): the page shows the work as it goes.
 	A workflow's conversation has its workflow in focus (util\assistant\Canvas): the designer's canvas goes with the request, set_workflow changes it (the answer's `canvas`
 	part: the designer puts it on the canvas), the step types are in the system prompt, the model is reminded of the connection errors it left.
 	Every tool is offered; each call that changes something waits for the asker (Run / Skip: the conversation is `waiting`, the model's conversation saved in `pending`;
@@ -64,9 +64,9 @@ class Agent {
 	return \models\Job::submit(self::JOB, [ 'aid' => $conv['aid'], 'project' => $conv['project'], 'conversation' => (string)$conv['_id'] ], [ 'delete_on_done' => true ]);
     }
 
-    //tell the pages that conversation $conv changed (the person's; a workflow's: the project's pages, which read it with their access checks); $every: at most this often (s)
+    //tell the pages that conversation $conv changed (the person's; a shared one, a workflow's: the project's pages, which read it with their access checks); $every: at most this often (s)
     public static function changed(array $conv, $every = 0) {
-	\util\Daemon::push('assistant::changed', [ 'aid' => $conv['aid'] ] + (empty($conv['wf']) ? [ 'user' => $conv['uid'] ] : [ 'project' => $conv['project'] ]),
+	\util\Daemon::push('assistant::changed', [ 'aid' => $conv['aid'] ] + (empty($conv['wf']) && empty($conv['shared']) ? [ 'user' => $conv['uid'] ] : [ 'project' => $conv['project'] ]),
 	    [ 'conversation' => (string)$conv['_id'] ], $every);
     }
 
@@ -77,6 +77,9 @@ class Agent {
 	    return;
 	$project = \V::app()->om->findOne('Project', [ '_id' => $conv['project'], 'aid' => $conv['aid'] ]);
 	$user = $project ? (self::$check['user'] ?? self::signIn($conv['asker'] ?? $conv['uid'] ?? '', $project)) : null;
+	//a shared conversation: the asker must still be allowed to change the project's workflows
+	if ($user && !empty($conv['shared']) && !$project->checkAccess($user->_id, 'Workflow::update'))
+	    $user = null;
 	//a workflow's conversation: the workflow, which the asker must still be allowed to change
 	$wf = $user && !empty($conv['wf']) ? \V::app()->om->findOne('Workflow', [ '_id' => $conv['wf'], 'aid' => $conv['aid'] ]) : null;
 	if ($wf && !\V::app()->user->can('Workflow::update', [ 'object' => $wf ]))
@@ -458,8 +461,8 @@ class Agent {
 	foreach(array_slice($messages, -self::MAX_HISTORY) as $m) {
 	    if (($m['role'] ?? '') === 'user') {
 		$labels = array_map(fn($c) => '@' . ($c['label'] ?? ''), (array)($m['context'] ?? []));
-		//a workflow's conversation is shared: who wrote each message
-		$by = $this->wf && (string)($m['by'] ?? '') !== '' ? "[from {$m['by']}]\n" : '';
+		//a shared conversation (a workflow's too): who wrote each message
+		$by = ($this->wf || !empty($this->conv['shared'])) && (string)($m['by'] ?? '') !== '' ? "[from {$m['by']}]\n" : '';
 		$text = $by . ($labels ? implode(' ', $labels) . "\n" : '') . (string)($m['text'] ?? '');
 		$role = 'user';
 	    } else {
@@ -513,6 +516,9 @@ class Agent {
 	//a workflow's conversation: the canvas in focus; shared by the people who may change the workflow (each message says who wrote it)
 	$focus = $this->canvas ? "\n\n" . Canvas::prompt((string)$this->wf->name)
 	    . "\nThis conversation belongs to the workflow and is shared by the people who may change it: a message from someone else says so ([from <name>]); you act as the one who wrote the latest message." : '';
+	//a project's shared conversation: the same
+	if (!empty($this->conv['shared']))
+	    $focus .= "\n\nThis conversation is shared by the people who may change the project: a message from someone else, or an earlier one, says who wrote it ([from <name>]); you act as the one who wrote the latest message.";
 	return <<<TXT
 You are the Assistant of the qflows project `{$project}`, talking with {$person} on {$today}. You answer their questions from the project's data and build or change its workflows, with your tools, as them: you can do only what they may do.
 

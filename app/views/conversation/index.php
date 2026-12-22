@@ -1,5 +1,5 @@
 <?php
-//the Assistant of the project (ConversationController::index): a conversation (js/app.assistant.js; the person's conversations are in the sidebar); not set up: a note, with the
+//the Assistant of the project (ConversationController::index): a conversation (js/app.assistant.js; the conversations are in the sidebar; $shared: those of who may change the project's workflows, seen by all of them); not set up: a note, with the
 //Assistant settings link for who may change the account; the header has Expand sidebar (shown while it is collapsed) and the breadcrumbs, as the other pages
 
 //CLD: 2026-12-12T13:00:00+02:00: no box and no heading (as a workflow's page): the header has the conversation's title in the breadcrumbs (who may rename it: a link with a
@@ -25,6 +25,7 @@ if ($ready)
 	    'remove' => 'assistant-remove',
 	    'conversation' => $current,
 	    'readsData' => $readsData,
+	    'shared' => $shared,
 	    'uid' => (string)\V::app()->user->_id,
 	    'project' => (string)$project->name,
 	]),
@@ -39,7 +40,7 @@ if ($ready)
     ]]))->render() ?>
     <div class="spacer"></div>
     <?php if ($ready): ?>
-    <button type="button" id="assistant-remove" class="btn btn-sm btn-outline-danger py-0<?= $current ? '' : ' d-none' ?>" title="<?= \V::app()->html->escape(\V::t('Delete this conversation')) ?>"><i class="bi bi-trash me-1"></i><?= \V::t('Delete') ?></button>
+    <button type="button" id="assistant-remove" class="btn btn-sm btn-outline-danger py-0<?= $current && $current['canRemove'] ? '' : ' d-none' ?>" title="<?= \V::app()->html->escape(\V::t('Delete this conversation')) ?>"><i class="bi bi-trash me-1"></i><?= \V::t('Delete') ?></button>
     <?php endif; ?>
 </div>
 <?php if (!$ready): ?>

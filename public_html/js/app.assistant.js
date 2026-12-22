@@ -3,7 +3,7 @@ if (!window.app)
 
 /*!
  * the Assistant (models\assistant\AssistantConversation, ConversationController; the answers are built by util\assistant\Agent, a daemon job), in two places:
- *   the Assistant page of a project (views/conversation/index.php): the person's own conversations
+ *   the Assistant page of a project (views/conversation/index.php): its conversations, shared by the people who may change its workflows; a person who may not: their own
  *   the designer's panel (views/assistant/_designer_panel.php: app.assistant.panel): the workflow's conversation, shared by the people who may change it, the canvas in focus:
  *     the canvas goes with each request (unsaved changes included); an answer's `canvas` part (set_workflow) goes on the canvas of the person who asked (asked first when they
  *     changed it meanwhile), then the server is told (canvas: applied / declined); anyone else, or later, can apply it with Apply. Undo puts the steps back (and Ctrl+Z).
@@ -13,7 +13,7 @@ if (!window.app)
  * Run / Skip.
  *
  * app.assistant.start(o): o = { root (element id), base (/conversation), pageUrl (the page: a new conversation), conversation (as
- *   ConversationController::shown, or null), load (read it at once), readsData, project (its name), uid (the viewer), wf (the designer: the workflow's id), designer (fn: its
+ *   ConversationController::shown, or null), load (read it at once), readsData, shared (the page: its conversations are), project (its name), uid (the viewer), wf (the designer: the workflow's id), designer (fn: its
  *   app.Workflow), compact, crumb (the page: the id of the header's title crumb), remove (the id of the header's button: the page's Delete, the panel's New conversation) }
  * app.assistant.panel(panel, o): the designer's panel: open / closed as last time (localStorage), the top-bar buttons (.btn-assistant-toggle) toggle it, .wfa-close closes it;
  *   the conversation started in its .wf-assistant-chat (when the panel has one: the draft, who may change it, set up)
@@ -106,7 +106,7 @@ window.app.assistant = (function() {
 	function render() {
 	    const c = state.conv;
 	    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-	    removeBtn?.classList.toggle('d-none', !c || (o.wf && !c.messages.length));
+	    removeBtn?.classList.toggle('d-none', !c || (o.wf ? !c.messages.length : !c.canRemove));
 	    for (const ch of state.charts)
 		ch.destroy();
 	    state.charts = [];
@@ -145,6 +145,7 @@ window.app.assistant = (function() {
 		    <p class="mb-0"><i class="bi bi-people me-1"></i>${app.utils.t('Everyone who may change this workflow sees this conversation. Canvas changes are saved automatically: Undo (Ctrl+Z) puts them back.')}</p>
 		    ${o.readsData ? '' : `<p class="mb-0 mt-2">${app.utils.t('This account lets the Assistant see the project\'s structure only (Assistant settings): no rows, files or integrations.')}</p>`}</div>`;
 	    return `<div class="text-muted small text-center mt-4"><i class="bi bi-stars fs-3 d-block mb-2"></i>${app.utils.t('Ask about the project\'s data, or describe a workflow to build or change.')}
+		${o.shared ? `<br><i class="bi bi-people me-1"></i>${app.utils.t('Everyone who may change this project\'s workflows sees this conversation, with what the Assistant reads for you.')}` : ''}
 		${o.readsData ? '' : '<br>' + app.utils.t('This account lets the Assistant see the project\'s structure only (Assistant settings): no rows, files or integrations.')}</div>`;
 	}
 
@@ -164,7 +165,7 @@ window.app.assistant = (function() {
 
 	function userHtml(m) {
 	    const ctx = (m.context || []).map((x) => `<span class="badge text-bg-light border me-1"><i class="bi ${KIND_ICONS[x.kind] || 'bi-at'} me-1"></i>${esc(x.label)}</span>`).join('');
-	    //someone else's (a workflow's conversation): their name
+	    //someone else's (a shared conversation): their name
 	    const by = m.uid && m.uid !== o.uid && m.by ? `<span class="text-muted me-1" style="font-size: .75rem">${esc(m.by)}</span>` : '';
 	    return `<div class="d-flex flex-column align-items-end mb-3">
 		${ctx || by ? `<div class="mb-1">${by}${ctx}</div>` : ''}
@@ -348,7 +349,11 @@ window.app.assistant = (function() {
 		return;
 	    try {
 		const data = await call(`view?conversation=${encodeURIComponent(state.conv.id)}`, null, 'GET');
+		const renamed = data.conversation.title !== state.conv.title;
 		state.conv = data.conversation;
+		//by someone else (a shared conversation)
+		if (renamed)
+		    showTitle();
 		state.error = '';
 		if (!waiting())
 		    state.decisions = {};
