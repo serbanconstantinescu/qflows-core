@@ -40,14 +40,16 @@ $rowTpl = '
 ';
 echo "<div class='list-group'>";
 foreach($tasks as $t) {
-    $created = \util\Format::datetime($t->created_at ?? null);
-    $due = \util\Format::datetime($t->due_at);
+    //CLD: 2026-12-22T22:45:00Z: relative times (the exact one on hover), overdue in red
+    $created = \util\Format::timeagoHtml($t->created_at ?? null);
+    $due = \util\Format::timeagoHtml($t->due_at);
+    $overdue = $due !== '' && \util\Format::toDateTime($t->due_at)->getTimestamp() <= time();
     echo \util\VString::insert($rowTpl, [
 	'id' => \V::app()->html->escape((string)$t->_id),
 	'title' => \V::app()->html->escape((string)$t->title),
 	'where' => \V::app()->html->escape(trim(($projects[(string)$t->project] ?? '') . ' / ' . ($names[(string)$t->wf] ?? ''), ' /')),
-	'due' => $due !== '' ? '<span class="badge text-bg-warning">' . \V::t('due {:date}', [ 'date' => \V::app()->html->escape($due) ]) . '</span>' : '',
-	'created' => $created !== '' ? \util\VString::insert('<span class="text-muted small">{:v}</span>', [ 'v' => \V::app()->html->escape($created) ]) : '',
+	'due' => $due !== '' ? '<span class="badge ' . ($overdue ? 'text-bg-danger' : 'text-bg-warning') . '">' . ($overdue ? \V::t('overdue: {:date}', [ 'date' => $due ]) : \V::t('due {:date}', [ 'date' => $due ])) . '</span>' : '',
+	'created' => $created !== '' ? \util\VString::insert('<span class="text-muted small">{:v}</span>', [ 'v' => \V::t('created {:date}', [ 'date' => $created ]) ]) : '',
     ]);
 }
 echo "</div></div>";

@@ -5,7 +5,7 @@
 	$form (util\FormSchema, normalized),
 	$url (POST: JSON { answers }),
 	$submitLabel;
-    the server's answer: { ok, message } (the form gives way to the message) or { error, errors: { key: message } } (shown at the fields)
+    the server's answer: { ok, message, links } (the form gives way to the message; links: [ { label, url } ], optional: buttons below it, the first one the main one) or { error, errors: { key: message } } (shown at the fields)
 */
 
 $id = 'qflows-fill-' . bin2hex(random_bytes(4));
@@ -55,6 +55,17 @@ echo \util\VString::insert($tpl, [
 		done.className = 'alert alert-success mb-0';
 		done.textContent = answer.message || app.utils.t('Sent.');
 		root.appendChild(done);
+		if (answer.links) {
+		    const links = app.utils.el('div', 'd-flex flex-wrap gap-2 mt-3');
+		    answer.links.forEach((l, i) => {
+			const a = app.utils.el('a', 'btn text-truncate mw-100 ' + (i ? 'btn-secondary' : 'btn-primary'));
+			a.href = l.url;
+			a.textContent = l.label;
+			links.appendChild(a);
+		    });
+		    root.appendChild(links);
+		    links.firstChild.focus();
+		}
 		return;
 	    }
 	    Object.keys(answer.errors || {}).forEach((key) => {

@@ -291,7 +291,11 @@ class ServerTools {
 		    $messages[] = (string)$m;
 	    throw new \ErrorException("not saved:\n- " . implode("\n- ", $messages ?: [ 'invalid workflow' ]));
 	}
+	//CLD: 2026-12-22T22:45:00Z: a new or renamed workflow: the open pages' sidebars show it (app.live: sidebar::changed; the Assistant, MCP and the AI steps have no page of their own to refresh)
+	$listed = !$wf->exists() || array_key_exists('name', $wf->updated());
 	$wf->save();
+	if ($listed)
+	    \util\Daemon::push('sidebar::changed', [ 'aid' => $wf->aid, 'project' => $wf->project ]);
 	//the errors in the steps' settings, first (WorkflowSpec::problems has the connections only)
 	$stepProblems = array_map(fn($i) => array_filter([ 'level' => $i['level'], 'step' => $i['node'] ?? null, 'message' => $i['message'] ], fn($v) => $v !== null), $wf->stepIssues);
 	//absolute url from V::createAbsoluteUrl (app.env BASE_URL, always https://)

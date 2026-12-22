@@ -1351,8 +1351,10 @@ window.app.Workflow = (function() {
 			return;
 		    node.config = Object.assign({}, node.config || {}, resp.config);
 		    //the step's editor, if open, shows the new values
-		    if (this.editor && this.editor.nodeId === node.wfid)
+		    if (this.editor && this.editor.nodeId === node.wfid) {
 			this.editor.form.setData(Object.assign({}, node.config, this.nodeDefs[node.fqname].isNote ? {} : { __title: node.title }));
+			this.editor.before = null;
+		    }
 		    this.render();
 		})
 		.fail(() => console.error('Wf: cannot get the starting config of', node.fqname));
@@ -1672,7 +1674,8 @@ window.app.Workflow = (function() {
 	/* ---------------- Step editor ---------------- */
 	//steps are edited in a dialog:
 	//opened by a double click on the step, its toolbar's pencil, or when a step is added. OK applies the values to the step (saved with the workflow),
-	//Cancel / Escape leaves it unchanged, Delete removes the step. Read-only (a version): the values only, Close
+	//Cancel leaves it unchanged, Delete removes the step. Read-only (a version): the values only, Close
+	//CLD: 2026-12-22T22:45:00Z: with changes, Escape and the X ask first and a click outside does not close it (they dropped the changes without a word)
 	closeEditor() {
 	    if (!this.editor)
 		return;
@@ -1790,7 +1793,7 @@ window.app.Workflow = (function() {
 			<div class="modal-footer">
 			    ${readonly ? `<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">${app.utils.t('Close')}</button>` : `
 			    <button type="button" class="btn btn-outline-danger me-auto btn-editor-delete"><i class="bi bi-trash me-1"></i>${def.isNote ? app.utils.t('Delete note') : app.utils.t('Delete step')}</button>
-			    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">${app.utils.t('Cancel')}</button>
+			    <button type="button" class="btn btn-secondary btn-editor-cancel">${app.utils.t('Cancel')}</button>
 			    <button type="button" class="btn btn-primary btn-editor-ok"><i class="bi bi-check me-1"></i>${app.utils.t('OK')}</button>`}
 			</div>
 		    </div>
@@ -1853,6 +1856,26 @@ window.app.Workflow = (function() {
 	    if (readonly)
 		return;
 
+	    //the values before the person's first click, key or text in the dialog (editor.before): what the designers and lists fill in by themselves while it opens is not a change
+	    let outside = false;
+	    [ 'pointerdown', 'keydown', 'beforeinput' ].forEach((type) => el.addEventListener(type, (e) => {
+		outside = type === 'pointerdown' && e.target === el;
+		if (this.editor && this.editor.modal === modal && !this.editor.before)
+		    this.editor.before = JSON.stringify(form.getData());
+	    }, true));
+	    //closeEditor (OK, Cancel, Delete, ...) has cleared this.editor: it closes without asking
+	    el.addEventListener('hide.bs.modal', (e) => {
+		if (e.target !== el || !this.editor || this.editor.modal !== modal || !this.editor.before || JSON.stringify(form.getData()) === this.editor.before)
+		    return;
+		if (outside) {
+		    e.preventDefault();
+		    //Bootstrap's own sign that the dialog stays
+		    el.classList.add('modal-static');
+		    setTimeout(() => el.classList.remove('modal-static'), 300);
+		} else if (!window.confirm(app.utils.t('Discard the changes to this step?')))
+		    e.preventDefault();
+	    });
+
 	    const save = () => {
 		if (!form.validate()) {
 		    //a problem in the step's settings while a field of the form is selected: show them
@@ -1881,6 +1904,7 @@ window.app.Workflow = (function() {
 		save();
 	    });
 	    el.querySelector('.btn-editor-ok').addEventListener('click', save);
+	    el.querySelector('.btn-editor-cancel').addEventListener('click', () => this.closeEditor());
 	    el.querySelector('.btn-editor-delete').addEventListener('click', () => {
 		this.closeEditor();
 		this.deleteNode(node.wfid);

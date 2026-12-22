@@ -66,9 +66,6 @@ window.app.Overview = (function() {
 	}
 
 	onLive(data, type) {
-	    const mine = app.live.claims();
-	    if (type === 'tasks::changed' && mine && data.project && data.project !== mine.project)
-		return;
 	    if (type === 'execution::changed') {
 		if (data.test || this.seen.get(data.execution) === data.state)
 		    return;
@@ -105,6 +102,7 @@ window.app.Overview = (function() {
 		    <button type="button" class="btn btn-sm btn-outline-secondary ov-refresh" title="${app.utils.t('Refresh')}"><i class="bi bi-arrow-clockwise"></i></button>
 		    <span class="small text-muted ov-status"></span>
 		</div>
+		<div class="ov-elsewhere"></div>
 		<div class="ov-body"></div>`;
 	    this.root.querySelectorAll('[data-period]').forEach((b) => b.addEventListener('click', () => {
 		this.period = b.dataset.period;
@@ -152,6 +150,9 @@ window.app.Overview = (function() {
 	    this.charts = [];
 	    const body = this.root.querySelector('.ov-body');
 	    const span = PERIODS[d.period];
+	    this.root.querySelector('.ov-elsewhere').innerHTML = d.tasksElsewhere ? `<div class="alert alert-info d-flex flex-wrap align-items-center gap-2 py-2"><i class="bi bi-person-check"></i>
+		<span>${app.utils.tn('{:n} task in another project is waiting for you.', '{:n} tasks in other projects are waiting for you.', d.tasksElsewhere)}</span>
+		<a class="alert-link" href="/task/list">${app.utils.t('My tasks')}</a></div>` : '';
 	    if (!d.workflowsVisible) {
 		body.innerHTML = `<div class="row g-3">${this.tile(app.utils.t('Open tasks'), app.formatter.compact(d.tiles.tasks.open),
 		    d.tiles.tasks.overdue ? `<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>${app.utils.t('{:n} overdue', { n: d.tiles.tasks.overdue })}</span>` : app.utils.t('none overdue'), '/task/list')}</div>`;

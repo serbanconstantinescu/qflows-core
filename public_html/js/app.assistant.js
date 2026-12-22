@@ -344,13 +344,23 @@ window.app.assistant = (function() {
 	// ---------------------------------------------------------------------------------
 	//the conversation
 
+	//CLD: 2026-12-22T22:45:00Z: the workflows (id and name) the conversation made or changed; a new or renamed one: the sidebar rendered again (also without live events)
+	const workflowsOf = (conv) => new Set((conv.messages || []).flatMap((m) => m.parts || []).filter((p) => p.type === 'diff').map((p) => p.wf + ' ' + p.name));
+
+	function setConversation(conv) {
+	    const known = state.conv && state.conv.messages && state.conv.id === conv.id ? workflowsOf(state.conv) : null;
+	    state.conv = conv;
+	    if (known && [ ...workflowsOf(conv) ].some((w) => !known.has(w)))
+		app.sidebar?.reload(false);
+	}
+
 	async function refresh() {
 	    if (!state.conv || !root.isConnected)
 		return;
 	    try {
 		const data = await call(`view?conversation=${encodeURIComponent(state.conv.id)}`, null, 'GET');
 		const renamed = data.conversation.title !== state.conv.title;
-		state.conv = data.conversation;
+		setConversation(data.conversation);
 		//by someone else (a shared conversation)
 		if (renamed)
 		    showTitle();
@@ -386,7 +396,7 @@ window.app.assistant = (function() {
 	    try {
 		const data = await call(action, Object.assign({ conversation: state.conv && state.conv.id }, body));
 		if (data.conversation)
-		    state.conv = data.conversation;
+		    setConversation(data.conversation);
 		state.busy = false;
 		render();
 		schedule();

@@ -1180,7 +1180,7 @@ J;
 	    foreach($rows->find([ 'aid' => $exe->aid, 'created_at' => [ '$gte' => $since ] ], $map) as $row)
 		$rows->replaceOne([ '_id' => $row['_id'] ], self::shiftDates($row, $seconds));
 	}
-	$files = $db->selectCollection(\models\File::_bucket() . '.files');
+	$files = $db->selectCollection(\models\File::_bucket()->getBucketName() . '.files');
 	foreach($files->find([ 'metadata.aid' => $exe->aid, 'metadata.created_at' => [ '$gte' => $since ] ], $map) as $doc)
 	    $files->replaceOne([ '_id' => $doc['_id'] ], self::shiftDates($doc, $seconds));
     }

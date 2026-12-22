@@ -149,7 +149,8 @@ class WfTask extends \sys\BaseModel {
 	return in_array((string)$user->_id, $users, true) || in_array((string)($member['role'] ?? ''), $roles, true) || in_array((string)($user->role ?? ''), $roles, true);
     }
 
-    //the open tasks user $user may complete in project $project (newest first)
+    //the open tasks user $user may complete in project $project (null: every project)
+    //CLD: 2026-12-22T22:45:00Z: the most urgent first: by due date (the overdue ones on top), then those without one, the newest first
     public static function openFor($user, $aid, $project) {
 	$tasks = [];
 	$query = [ 'aid' => $aid, 'state' => 'open' ];
@@ -159,6 +160,8 @@ class WfTask extends \sys\BaseModel {
 	    if ($t->isFor($user))
 		$tasks[] = $t;
 	}
+	$due = fn($t) => $t->due_at instanceof \MongoDB\BSON\UTCDateTime ? (int)(string)$t->due_at : PHP_INT_MAX;
+	usort($tasks, fn($a, $b) => $due($a) <=> $due($b));
 	return $tasks;
     }
 
