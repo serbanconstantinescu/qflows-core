@@ -13,6 +13,15 @@ if (\V::app()->user->can('DataTable::create'))
 	'import' => \V::app()->createUrl('/datatable/import'),
     ]);
 
+$emptyJs = \util\JSON::encode((new \sys\html\EmptyState([
+    'icon' => 'bi-table',
+    'text' => \V::t('Data tables keep rows that workflows read, add and change, such as requests, customers or invoices. You can edit them here too.'),
+    'buttons' => $createBtn === '' ? [] : [
+	[ 'label' => \V::t('Empty table…'), 'icon' => 'bi-table', 'href' => \V::app()->createUrl('/datatable/create') ],
+	[ 'label' => \V::t('From a CSV or Excel file…'), 'icon' => 'bi-upload', 'href' => \V::app()->createUrl('/datatable/import') ],
+    ],
+]))->render());
+
 $dataUrl = \V::app()->createUrl('', [ 'data' => 1 ]);
 //Share, with DataTable::share (not in a personal project); the second list: the tables shared with this project (open only: the rest is their project's)
 $shareUrl = '/share/manage?object=DataTableDef&id={{item._id}}';
@@ -32,6 +41,7 @@ $script = "
     new app.GridView(container, {
 	filter: false,
 	create: '{$createBtn}',
+	emptyLayout: {$emptyJs},
 	title: `<h5 class='h5 mb-0'>{$listTitle}</h5>`,
 	dataUrl: '{$dataUrl}',
 

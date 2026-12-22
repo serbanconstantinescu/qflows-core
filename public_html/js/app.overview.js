@@ -95,7 +95,7 @@ window.app.Overview = (function() {
 
 	build() {
 	    this.root.innerHTML = `
-		<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+		<div class="d-flex flex-wrap align-items-center gap-2 mb-3 ov-toolbar">
 		    <div class="btn-group btn-group-sm ov-periods" role="group" aria-label="${app.utils.t('Period')}">
 			${Object.keys(PERIODS).map((p) => `<button type="button" class="btn btn-outline-secondary" data-period="${p}">${app.utils.escapeHtml(p)}</button>`).join('')}
 		    </div>
@@ -153,9 +153,11 @@ window.app.Overview = (function() {
 	    this.root.querySelector('.ov-elsewhere').innerHTML = d.tasksElsewhere ? `<div class="alert alert-info d-flex flex-wrap align-items-center gap-2 py-2"><i class="bi bi-person-check"></i>
 		<span>${app.utils.tn('{:n} task in another project is waiting for you.', '{:n} tasks in other projects are waiting for you.', d.tasksElsewhere)}</span>
 		<a class="alert-link" href="/task/list">${app.utils.t('My tasks')}</a></div>` : '';
+	    //no workflow yet: how to start; no figures (nor their period), but the open tasks when there are some
+	    this.root.querySelector('.ov-toolbar').classList.toggle('d-none', !!d.start);
 	    if (!d.workflowsVisible) {
-		body.innerHTML = `<div class="row g-3">${this.tile(app.utils.t('Open tasks'), app.formatter.compact(d.tiles.tasks.open),
-		    d.tiles.tasks.overdue ? `<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>${app.utils.t('{:n} overdue', { n: d.tiles.tasks.overdue })}</span>` : app.utils.t('none overdue'), '/task/list')}</div>`;
+		body.innerHTML = (d.start ? this.start(d.start) : '') + (d.start && !d.tiles.tasks.open ? '' : `<div class="row g-3">${this.tile(app.utils.t('Open tasks'), app.formatter.compact(d.tiles.tasks.open),
+		    d.tiles.tasks.overdue ? `<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>${app.utils.t('{:n} overdue', { n: d.tiles.tasks.overdue })}</span>` : app.utils.t('none overdue'), '/task/list')}</div>`);
 		return;
 	    }
 	    const t = d.tiles;
@@ -213,6 +215,20 @@ window.app.Overview = (function() {
 	    this.workflows();
 	    this.problems();
 	    this.recent();
+	}
+
+	//CLD: 2026-12-23T00:00:00Z: the starting points of a project without workflows (`start`: SiteController::overview)
+	start(s) {
+	    const cards = [
+		[ 'bi-diagram-3', app.utils.t('Create a workflow'), app.utils.t('Start with a trigger, such as a form, a schedule or a webhook, then add the steps that follow.'), app.utils.t('New workflow'), '/workflow/create', true ],
+		s.assistant === 'ready' ? [ 'bi-stars', app.utils.t('Ask the Assistant'), app.utils.t('Say in your own words what should happen. The Assistant builds the draft, and you check and publish it.'), app.utils.t('New chat'), '/conversation/index' ] : null,
+		s.assistant === 'setup' ? [ 'bi-stars', app.utils.t('Set up the Assistant'), app.utils.t('It builds workflows from a description. It needs an AI provider and a model first.'), app.utils.t('Assistant settings'), '/assistant/settings' ] : null,
+		[ 'bi-book', app.utils.t('Follow the guide'), app.utils.t('Build, run and publish a first workflow in about ten minutes.'), app.utils.t('Open the guide'), '/docs/index?s=getting-started&p=quick-start' ],
+	    ].filter(Boolean);
+	    return `<h6 class="mb-3">${app.utils.t('This project has no workflows yet. Here is how to start:')}</h6><div class="row g-3 mb-3">`
+		+ cards.map(([ icon, title, text, label, href, post ], i) => `<div class="col-12 col-md-6 col-xl-4"><div class="card bg-body h-100"><div class="card-body d-flex flex-column align-items-start">
+		    <i class="bi ${icon} fs-3 text-primary"></i><h6 class="mt-2 mb-1">${title}</h6><div class="small text-muted mb-3">${text}</div>
+		    <a href="${app.utils.escapeHtml(href)}"${post ? ' data-method="post"' : ''} class="btn btn-sm mt-auto ${i ? 'btn-outline-secondary' : 'btn-primary'}">${label}</a></div></div></div>`).join('') + '</div>';
 	}
 
 	tile(label, value, sub, href) {

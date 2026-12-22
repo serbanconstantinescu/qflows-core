@@ -17,7 +17,11 @@ echo \util\VString::insert('<div class="main-body p-4"><div class="d-flex align-
     'all' => \V::app()->user->can('Account::update') ? '<a class="btn btn-sm btn-outline-secondary" href="/agent/conversations"><i class="bi bi-chat-left-text me-1"></i>' . \V::t('All conversations') . '</a>' : '',
 ]);
 if (!$agents) {
-    echo \util\VString::insert("<div class='text-muted'>{:text}</div></div>", [ 'text' => \V::t('No agents for you yet. An agent is a published workflow that starts with a Chat trigger.') ]);
+    echo (new \sys\html\EmptyState([
+	'icon' => 'bi-robot',
+	'text' => \V::t('Agents are workflows you can chat with. To make one, start a workflow with a Chat trigger and publish it.'),
+	'buttons' => \V::app()->user->can('Workflow::create') ? [ [ 'label' => \V::t('New workflow'), 'icon' => 'bi-diagram-3', 'href' => '/workflow/create', 'post' => true ] ] : [],
+    ]))->render(), '</div>';
     return;
 }
 $rowTpl = '

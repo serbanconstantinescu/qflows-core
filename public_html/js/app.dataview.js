@@ -789,6 +789,15 @@ window.app.BaseDataView = (function() {
 	    this.container = container;
 	    container._dataView = this;
 
+	    //a button of the empty list that stands for a control of the grid (its Create menu, Upload): that one clicked; its own click stops here (it would close the menu again)
+	    container.addEventListener('click', (e) => {
+		const btn = e.target.closest('[data-empty-click]');
+		if (!btn)
+		    return;
+		e.stopPropagation();
+		container.querySelector(btn.dataset.emptyClick)?.click();
+	    });
+
 	    this.schema = new Schema(this, options.schema);
 	}
 
@@ -922,7 +931,10 @@ window.app.BaseDataView = (function() {
 	    itemsContainer.prepend(this.spinner);
 	}
 
+	//CLD: 2026-12-23T00:00:00Z: a search or a filter that finds nothing says so; the list's own emptyLayout (what it is for, how to start: sys\html\EmptyState) only when it has nothing at all
 	renderEmpty() {
+	    if (/[?&]__(search|filter)/.test(this.widgetsUrl('')))
+		return `<div class="p-4 text-center text-body-secondary">${app.utils.t('Nothing found for this search or filter.')}</div>`;
 	    const emptyTpl = app.template.compile(this.emptyLayout);
 	    return emptyTpl({ text: this.emptyText });
 	}

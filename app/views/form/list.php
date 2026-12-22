@@ -14,7 +14,11 @@ $header = \util\VString::insert('<div class="main-header py-2 px-3">{:expand}{:c
 echo $header;
 echo \util\VString::insert("<div class='main-body p-4'><h5 class='mb-3'>{:title}</h5>", [ 'title' => \V::t('Forms') ]);
 if (!$forms) {
-    echo \util\VString::insert("<div class='text-muted'>{:text}</div></div>", [ 'text' => \V::t('No published forms: add a Form trigger to a workflow and publish it.') ]);
+    echo (new \sys\html\EmptyState([
+	'icon' => 'bi-ui-checks',
+	'text' => \V::t('Forms start workflows: people fill them in here or on a public page. To make one, start a workflow with a Form trigger and publish it.'),
+	'buttons' => \V::app()->user->can('Workflow::create') ? [ [ 'label' => \V::t('New workflow'), 'icon' => 'bi-diagram-3', 'href' => '/workflow/create', 'post' => true ] ] : [],
+    ]))->render(), '</div>';
     return;
 }
 $rowTpl = '

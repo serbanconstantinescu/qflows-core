@@ -358,6 +358,7 @@ class SiteController extends \sys\BaseController {
     //the figures of the Overview dashboard (public_html/js/app.overview.js), JSON, for the current project and ?period=24h|7d|30d|90d:
     //tiles (executions, success rate, run time p50 / p95, running now, open tasks; with the previous period), executions per hour / day (completed, error), by trigger,
     //CLD: 2026-12-22T22:45:00Z: tasksElsewhere: the user's open tasks in the other projects when they have none in this one (a new member starts in their empty personal project); else 0;
+    //start: while the project has no workflow, for who may create one: how to start (assistant: 'ready', 'setup' - may set it up -, or null)
     //per workflow (runs, success, p50 / p95, last run, runs per bucket), failing steps, stuck work (long runs, late wake-ups, overdue tasks), recent executions.
     //Only the workflows the user may read (Workflow::read); without any, only the user's open tasks. Buckets and durations in ms; moments (at, since) as ISO 8601
     //(app.formatter.timeAgo takes them)
@@ -413,6 +414,11 @@ class SiteController extends \sys\BaseController {
 	$overdueTasks = array_values(array_filter($tasks, fn($t) => (self::msOf($t->due_at) ?? PHP_INT_MAX) < $now * 1000));
 	$out['tiles']['tasks'] = [ 'open' => count($tasks), 'overdue' => count($overdueTasks) ];
 	if (!$workflows) {
+	    if ($user->can('Workflow::create', [ 'object' => $om->create('Workflow', [ 'aid' => $project->aid, 'project' => $project->_id ]) ])) {
+		$settings = $om->findOne('AssistantSettings', [ 'aid' => $project->aid ]);
+		$ready = $settings && \util\ai\ChatLoop::isReady($settings);
+		$out['start'] = [ 'assistant' => $ready ? 'ready' : ($user->can('Account::update') ? 'setup' : null) ];
+	    }
 	    $resp->sendJSON($out);
 	}
 

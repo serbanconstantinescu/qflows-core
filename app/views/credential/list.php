@@ -39,6 +39,12 @@ if (\V::app()->user->can('Credential::create')) {
     $createBtn = "<div class=\"dropdown d-inline-block\"><button class=\"btn btn-primary btn-sm dropdown-toggle\" data-bs-toggle=\"dropdown\" aria-expanded=\"false\">" . \V::app()->html->escape(\V::t('Create')) . "</button><ul class=\"dropdown-menu dropdown-menu-end pt-0 overflow-y-auto\" style=\"z-index:1030; max-height:60vh; min-width:16rem\">{$searchBox}{$items}{$noMatch}</ul></div>";
 }
 
+$emptyJs = \util\JSON::encode((new \sys\html\EmptyState([
+    'icon' => 'bi-key',
+    'text' => \V::t('Credentials hold the sign-ins and keys that steps use to connect to other systems, stored encrypted. Variables are values that all the project\'s workflows can use.'),
+    'buttons' => $createBtn === '' ? [] : [ [ 'label' => \V::t('Create the first one'), 'icon' => 'bi-plus-lg', 'click' => '.dropdown-toggle:has(+ .dropdown-menu .cred-type-search)' ] ],
+]))->render());
+
 //the grid gets the type's label: what each label can do
 $typeInfo = [];
 foreach(\V::app()->om->getVariants('Credential') as $name => $class)
@@ -72,6 +78,7 @@ $script = "
     app.credentialTypes = {$typeInfo};
     new app.GridView(container, {
 	create: '{$createBtn}',
+	emptyLayout: {$emptyJs},
 	title: `<h5 class='h5 mb-0'>{$listTitle}</h5>`,
 	dataUrl: '/credential/list?data=1',
 

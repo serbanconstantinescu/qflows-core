@@ -7,6 +7,12 @@ $createBtn = '';
 if (\V::app()->user->can('KnowledgeBase::create') && $settings->ready())
     $createBtn = \V::app()->html->link('Create', \V::app()->createUrl('/knowledge/create'), [ 'class' => 'btn btn-primary btn-sm', 'escape' => false ]);
 
+$emptyJs = \util\JSON::encode((new \sys\html\EmptyState([
+    'icon' => 'bi-journal-bookmark',
+    'text' => \V::t('A knowledge base holds your documents, web pages and texts, so that workflows and AI steps answer from your own content.'),
+    'buttons' => $createBtn === '' ? [] : [ [ 'label' => \V::t('Create the first one'), 'icon' => 'bi-plus-lg', 'href' => \V::app()->createUrl('/knowledge/create') ] ],
+]))->render());
+
 $dataUrl = \V::app()->createUrl('', [ 'data' => 1 ]);
 
 //CLD: 2026-12-20T18:00:00+02:00: the list's heading translated (\V::t)
@@ -17,6 +23,7 @@ $script = "
     new app.GridView(container, {
 	filter: false,
 	create: '{$createBtn}',
+	emptyLayout: {$emptyJs},
 	title: `<h5 class='h5 mb-0'>{$listTitle}</h5>`,
 	dataUrl: '{$dataUrl}',
 

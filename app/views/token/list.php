@@ -10,6 +10,11 @@ if (\V::app()->user->can('McpToken::create')) {
 	[ 'class' => 'btn btn-primary btn-sm', 'escape' => false ]
     );
 }
+$emptyJs = \util\JSON::encode((new \sys\html\EmptyState([
+    'icon' => 'bi-plug',
+    'text' => \V::t('AI clients such as Claude can use this project\'s workflows and data through its MCP server. Each one signs in with a token.'),
+    'buttons' => $createBtn === '' ? [] : [ [ 'label' => \V::t('Create token'), 'icon' => 'bi-plus-lg', 'href' => \V::app()->createUrl('/token/create') ] ],
+]))->render());
 $deleteAction = '';
 if (\V::app()->user->can('McpToken::delete'))
     $deleteAction = "<a href='/token/delete/{{item._id}}' class='btn btn-sm btn-icon d-inline px-1 py-0 mx-1 row-action-btn' data-confirm='" . \V::app()->html->escape(\V::t('Revoke this token? Clients using it stop working.')) . "' data-method='post' title='" . \V::app()->html->escape(\V::t('Revoke')) . "'><i class='bi bi-trash'></i></a>";
@@ -29,6 +34,7 @@ $script = "
     const container = document.getElementById('obj-list');
     new app.GridView(container, {
 	create: `{$createBtn}`,
+	emptyLayout: {$emptyJs},
 	title: `<h5 class='h5 mb-0'>{$listTitle}</h5>`,
 	dataUrl: '/token/list?data=1',
 

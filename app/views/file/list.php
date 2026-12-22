@@ -28,6 +28,12 @@ if (\V::app()->user->can('File::create')) {
     $createBtn .= '<input id="file-input" type="file" hidden multiple accept="' . implode(',', array_map(fn($ext) => '.' . $ext, array_keys(\models\File::$extensions))) . '">';
 }
 
+$emptyJs = \util\JSON::encode((new \sys\html\EmptyState([
+    'icon' => $folder ? 'bi-folder2-open' : 'bi-files',
+    'text' => $folder ? \V::t('This folder is empty.') : \V::t('Files hold what workflows read and make: attachments, downloads, reports, PDFs.'),
+    'buttons' => $createBtn === '' ? [] : [ [ 'label' => \V::t('Upload files, or drop them here'), 'icon' => 'bi-upload', 'click' => '#btn-upload' ] ],
+]))->render());
+
 //schema and filtering
 $sf = \util\WidgetsUtil::getSchema('File');
 //CLD: 2026-11-27T10:00:00+02:00: the name opens the folder, or the file's page (preview, download; link: app.GridView), no View row action
@@ -51,6 +57,7 @@ $script = "
 
     new app.GridView(fileList, {
 	create: '{$createBtn}',
+	emptyLayout: {$emptyJs},
 	title: `<h5 class='h5 mb-0'>` + {$title} + `</h5>`,
 	dataUrl: {$dataUrl},
 	sort: {},
