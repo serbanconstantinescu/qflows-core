@@ -1,62 +1,19 @@
 #!/bin/bash
 
-# qflows's installer, as root.
-# It asks the initial data (the public address, the database, the outgoing email, the first account)
-# the options (nginx, the web browser of the AI steps, inbound email, MongoDB's users and sign-in),
-# checks everything it needs first, then runs the parts in order:
-#  - the nginx site (nginx_site; a self-signed certificate when there is none),
-#  - the app's setup (app/v sys::install as the app's user: the account, its owner, app.env),
-#  - Haraka (haraka.sh install),
-#  - MongoDB's users and authorization (the mongo command below),
-#  - the background services (daemon.sh install)
-#  - CLD: 2026-11-22T14:00:00+02:00: tc-lib-pdf, the PDF document step's library (the pdf command below, as the app's user, into app/pkgs/tc-lib-pdf; not in git),
-#    when it is not there yet (run again: kept; install.sh pdf updates it)
-#  - the web browser of the AI steps after the background services:
-#    scripts/playwright.sh install (its Chromium, its service, its server in mcp.json), which also adds it later;
-#  - CLD: 2026-12-19T12:00:00+02:00: last, what an update does after the code (finish): the indexes, the data migrations, the role of Haraka's MongoDB user,
-#    PHP-FPM and the daemon restarted
+# qflows's installer, its update and the parts of it that run alone: install.sh help lists the commands and their options. Details: at each part's code.
+#   curl -fsSLO https://raw.githubusercontent.com/serbanconstantinescu/qflows-core/main/install.sh && sudo bash install.sh
 #
-# Run again: an app already set up keeps its settings and account (only the options are asked);
-#   what is already done is left as it is. Its code is updated from git first, when asked (as the update command below does it),
-#   then the installer starts again from the new code
+# install (AlmaLinux / Rocky / RHEL 9), from any folder. It asks everything about the server first and shows what it will do, then in this order:
+#   the missing packages; the app's user, its home and the app's clone in it; PHP-FPM, php.ini, logrotate; nginx and the certificate; the app's setup (its database, email
+#   and first account asked here); Haraka; MongoDB's users and sign-in; tc-lib-pdf; the daemon; the web browser; the indexes, the data migrations and the restart (finish).
+#   The firewall is not touched; SELinux enforcing is set to permissive when allowed (nginx and PHP-FPM serve the home folder).
+#   Run again: an app already set up keeps its settings and account (only the options are asked), what is done is left as it is; its code is updated first, when asked
 #
-# CLD: 2026-12-19T12:00:00+02:00: the update of an installation, from the copy in its home, no questions, on any distribution:
-#   sudo ./install.sh update    the code updated to what is pushed: the repository with its submodules, the MultiTenant plugin's own repository when it
-#                               has it; then the plugins (sys::plugins), tc-lib-pdf when it is missing, and the finish above. The repositories are fetched
-#                               and checked first and only fast-forwarded: a remote that cannot be reached, a local commit or a file changed here that
-#                               the update changes too stops it before anything changes. The rest runs from the new code. Every step can be run again
-#   ./install.sh status         the commits here and on the remote, the daemon, MongoDB's sign-in; changes nothing (as root or as the app's user)
+# update, on any distribution: the repositories (the app's with its submodules, MultiTenant's own) are fetched and checked first and only fast-forwarded: a remote that
+#   cannot be reached, a local commit, or a file changed here that the update changes too stops it before anything changes. The rest runs from the new code; every step
+#   can be run again
 #
-# CLD: 2026-12-22T23:00:00Z: Node.js alone (was a script of its own), also on a machine without the app (e.g. the network scanner's, scripts/nmap.sh), on any distribution:
-#   sudo ./install.sh node [--version=<major>] [--tarball]
-#     dnf: the newest nodejs module stream (--version: that one; one already installed is switched to it), or the distribution's own nodejs without streams;
-#     apt-get: the distribution's (below Node.js 20 it stops and says to use --tarball); --tarball (or neither of them): the official build from nodejs.org
-#     (the newest LTS, or the newest of --version) in /usr/local. A Node.js already there, 20 or newer, is kept (and said) without these options
-#
-# CLD: 2026-12-22T23:50:00Z: nginx and the app's site alone (was scripts/setup_nginx.sh), from the copy in the app's home, on any distribution:
-#   sudo ./install.sh nginx [--server-name=<host>] [--dry-run]
-#     nginx (when missing), the site written from setup/nginx/site.conf (after a change of it, of BASE_URL or of the daemon's port), nginx started at boot and now
-#     --server-name: the site's host (default: BASE_URL's in app.env); --dry-run: the changes shown only (also without root)
-#
-# CLD: 2026-12-23T00:10:00Z: MongoDB's users and sign-in alone (was scripts/setup_mongo.sh), from the copy in the app's home; MongoDB on this machine, sign-in still off:
-#   sudo ./install.sh mongo           the users with random passwords (app.env, Haraka's nfn.ini, .mongodb-admin), then sign-in required, the app's services restarted
-#   sudo ./install.sh mongo users | auth      one of the two. mongod itself: systemctl; sign-in on or off: status
-#   mm (/mm/index.php) signs in as nfn_admin, with the password in <app>/.mongodb-admin (the database field empty)
-#
-# CLD: 2026-12-23T02:00:00Z: tc-lib-pdf alone (was scripts/tc-lib-pdf.sh), the PDF document step's library, from the copy in the app's home:
-#   ./install.sh pdf [--version=<x.y.z>]      installed, or updated to its newest release (or that version), with its fonts, from GitHub; as the app's user (or root)
-#
-# it sets up the server too, run from anywhere:
-#  - on AlmaLinux / RHEL 9:
-#    it installs the packages that are missing (EPEL; Remi's PHP 8.5 with the app's extensions; nginx; MongoDB 8.3; Redis; certbot; Node.js: the newest stream of the distribution),
-#    creates the app's user and its home, clones the app (the repository, with its submodules) there,
-#    writes the PHP-FPM pool, php.ini and logrotate (setup/),
-#    the certificate (Let's Encrypt, else self-signed),
-#    then the steps above.
-#  The firewall is not touched;
-#  SELinux enforcing: set to permissive when allowed (nginx and PHP-FPM serve the home folder)
-#
-# sudo bash install.sh        (e.g. curl -fsSLO https://raw.githubusercontent.com/serbanconstantinescu/qflows-core/main/install.sh)
+# the others run on any distribution too, from the copy in the app's home; node also on a machine without the app (the network scanner's: scripts/nmap.sh)
 
 set -euo pipefail
 
@@ -579,8 +536,8 @@ node_command() {
         case $1 in
             --version=*) NODE_VERSION="${1#*=}" ;;
             --tarball) NODE_TARBALL=1 ;;
-            -h|--help) usage 0 ;;
-            *) echo "unknown option: $1"; usage 1 ;;
+            -h|--help) usage ;;
+            *) bad_usage "unknown option: $1" ;;
         esac
         shift
     done
@@ -696,8 +653,8 @@ nginx_command() {
         case $1 in
             --server-name=*) host="${1#*=}" ;;
             --dry-run) dry_run=1 ;;
-            -h|--help) usage 0 ;;
-            *) echo "unknown option: $1"; usage 1 ;;
+            -h|--help) usage ;;
+            *) bad_usage "unknown option: $1" ;;
         esac
         shift
     done
@@ -742,7 +699,8 @@ conf_put() {
 
 #qflows's users with random passwords (setup/mongo_users.js; run again: made again), while MongoDB does not require sign-in: nfn_admin (root, for operators),
 #nfn_app (readWrite on the app's database), nfn_haraka (role nfnHaraka: only what inbound mail needs). Their URIs into app.env and Haraka's nfn.ini (when installed),
-#each kept first as <file>.bak-<time> and readable by its owner only; the operators' into <app>/.mongodb-admin. The passwords are never printed
+#each kept first as <file>.bak-<time> and readable by its owner only; the operators' into <app>/.mongodb-admin. The passwords are never printed.
+#mm (/mm/index.php) signs in as nfn_admin, with the password in <app>/.mongodb-admin (the database field empty)
 mongo_make_users() {
     local users ts db app_uri haraka_uri haraka_comment admin_pw app_pw haraka_pw haraka_ini="$BASE/haraka/config/nfn.ini"
     db=$(env_value MONGO_DB)
@@ -845,10 +803,10 @@ mongo_command() {
     local part="${1:-all}"
     case $part in
         all|users|auth) ;;
-        -h|--help) usage 0 ;;
-        *) echo "unknown: $part"; usage 1 ;;
+        -h|--help) usage ;;
+        *) bad_usage "unknown: mongo $part" ;;
     esac
-    [ "$#" -le 1 ] || usage 1
+    [ "$#" -le 1 ] || bad_usage "unknown option: $2"
     [ "$(id -u)" -eq 0 ] || { echo "run it as root: sudo $0 mongo$([ "$part" = all ] || echo " $part")"; exit 1; }
     app_here mongo
     [ -f "$ENV_FILE" ] || { echo "no app.env: set the app up first (sudo $0, or the setup in the browser)"; exit 1; }
@@ -937,8 +895,8 @@ pdf_command() {
     while [ "$#" -gt 0 ]; do
         case $1 in
             --version=*) version="${1#*=}" ;;
-            -h|--help) usage 0 ;;
-            *) echo "unknown option: $1"; usage 1 ;;
+            -h|--help) usage ;;
+            *) bad_usage "unknown option: $1" ;;
         esac
         shift
     done
@@ -1583,21 +1541,67 @@ status() {
 }
 
 usage() {
-    echo "usage: sudo bash $0 [update | status | nginx [--server-name=<host>] [--dry-run] | mongo [users | auth] | node [--version=<major>] [--tarball] | pdf [--version=<x.y.z>]]   (no command: install, or add an option)"
-    exit "${1:-1}"
+    cat <<'EOF'
+qflows's installer, on a server.  Usage: install.sh [command] [options]
+
+Commands:
+  install      set up the server and the app, or add an option later: asks first, then
+               installs what is missing (AlmaLinux, Rocky, RHEL 9).
+               The default without a command
+  update       update the code to the newest version, then the plugins, indexes and
+               migrations, and restart; asks nothing
+  status       the version here and on GitHub, the daemon, tc-lib-pdf, MongoDB's sign-in
+
+  One part only (install runs these too):
+  nginx        nginx and the app's site
+      --server-name=<host>   the site's host (default: BASE_URL's in app.env)
+      --dry-run              only show the changes (no root needed)
+  mongo        MongoDB's users with random passwords, then sign-in required
+  mongo users  only the users
+  mongo auth   only the sign-in
+  node         Node.js 20 or newer; one already there is kept
+      --version=<major>      install this version, e.g. 24
+      --tarball              nodejs.org's build instead of the distribution's
+  pdf          tc-lib-pdf, for the PDF document step: install or update
+      --version=<x.y.z>      install this version (default: the newest)
+
+  help         this text
+
+Run as root; status and pdf also as the app's user.
+The services have their own scripts, in scripts/: daemon.sh, haraka.sh, playwright.sh, nmap.sh
+EOF
+    exit 0
+}
+
+#a wrong command or option: $1 says which
+bad_usage() {
+    echo "$1 (install.sh help)"
+    exit 1
+}
+
+#the commands without options
+no_options() {
+    case "${1:-}" in
+        "") ;;
+        -h|--help) usage ;;
+        *) bad_usage "unknown option: $1" ;;
+    esac
 }
 
 main() {
-    case "${1:-}" in
-        "") installer ;;
-        update) update ;;
-        status) status ;;
-        nginx) shift; nginx_command "$@" ;;
-        mongo) shift; mongo_command "$@" ;;
-        pdf) shift; pdf_command "$@" ;;
-        node) shift; node_command "$@" ;;
-        -h|--help) usage 0 ;;
-        *) usage 1 ;;
+    local command="${1:-install}"
+    [ "$#" -eq 0 ] || shift
+    case "$command" in
+        install) no_options "$@"; installer ;;
+        update) no_options "$@"; update ;;
+        status) no_options "$@"; status ;;
+        nginx) nginx_command "$@" ;;
+        mongo) mongo_command "$@" ;;
+        node) node_command "$@" ;;
+        pdf) pdf_command "$@" ;;
+        help|-h|--help) usage ;;
+        -*) bad_usage "unknown option: $command" ;;
+        *) bad_usage "unknown command: $command" ;;
     esac
 }
 

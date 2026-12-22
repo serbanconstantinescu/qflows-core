@@ -64,12 +64,15 @@ The firewall is not changed: open 80 and 443 (and 25 for inbound email). Run it 
 ### Updating
 
 ```sh
-sudo /home/<user>/install.sh update    # the code updated to what is pushed, then the plugins, the indexes, the migrations and the restart
-/home/<user>/install.sh status         # the commits here and on the remote; changes nothing
-sudo /home/<user>/install.sh nginx     # only nginx and the app's site (below)
-sudo /home/<user>/install.sh mongo     # only MongoDB's users and sign-in (below)
-sudo /home/<user>/install.sh node      # only Node.js (below)
-/home/<user>/install.sh pdf            # only tc-lib-pdf, the PDF document step's library: installed or updated, as the app's user (below)
+sudo /home/<user>/install.sh update    # the code to the newest version, then the plugins, indexes and migrations, and the restart
+/home/<user>/install.sh status         # the version here and on GitHub, the daemon, tc-lib-pdf, MongoDB's sign-in; changes nothing
+/home/<user>/install.sh help           # every command and its options
+
+# one part only (below)
+sudo /home/<user>/install.sh nginx     # nginx and the app's site
+sudo /home/<user>/install.sh mongo     # MongoDB's users and sign-in
+sudo /home/<user>/install.sh node      # Node.js
+/home/<user>/install.sh pdf            # tc-lib-pdf, for the PDF document step (as the app's user)
 ```
 
 `update` asks nothing and runs on any distribution. It fetches and checks every repository first (the app's, with its submodules, and MultiTenant's when it has its own) and only fast-forwards: a remote that cannot be reached, a commit made here, or a file changed here that the update changes too stops it before anything changes. A file that already has the update's content (a script copied by hand) does not stop it. A setting belongs in `app.env`, which git does not track. After the code it starts again from the new code for the rest: `sys::plugins`, tc-lib-pdf when it is missing, the indexes, the data migrations, the role of Haraka's MongoDB user, then PHP-FPM and the daemon restarted. Every step can be run again.
