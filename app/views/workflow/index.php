@@ -69,6 +69,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 
 \V::app()->cs->addPageScript("
 +function() {
+    //CLD: 2026-12-23T01:30:00+02:00: null until the steps' definitions are here (nodeDefs): the page's buttons, links and autosave may ask for it before
     let designer = null;
 
     //Run + Executions panel: Run starts the saved workflow at its trigger step (runs in the daemon); the panel lists the latest executions and shows one (summary, log,
@@ -167,7 +168,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
     //Publish and Duplicate act on the saved draft: with changes not saved yet, done once they are saved (autosave);
     //stopImmediatePropagation: the data-confirm handler is on the document too
     $('.btn-duplicate-wf, .btn-publish-draft').on('click', (e) => {
-	if (exec.dirty || designer.hasPendingChange()) {
+	if (exec.dirty || (designer && designer.hasPendingChange())) {
 	    e.preventDefault();
 	    e.stopImmediatePropagation();
 	    e.stopPropagation();
@@ -205,7 +206,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	    return nodes;
 	},
 	busy() {
-	    return this.sending !== null || this.queued !== null || designer.hasPendingChange();
+	    return this.sending !== null || this.queued !== null || (designer !== null && designer.hasPendingChange());
 	},
 
 	onCommit(snapshot) {
@@ -295,7 +296,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	},
 
 	whenSaved(fn) {
-	    designer.commitNow();
+	    designer && designer.commitNow();
 	    if (!this.busy() && !exec.dirty) {
 		fn();
 		return;
@@ -390,11 +391,11 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
     //Undo / Redo
     $('.btn-undo-wf').on('click', (e) => {
 	e.preventDefault();
-	designer.undo();
+	designer && designer.undo();
     });
     $('.btn-redo-wf').on('click', (e) => {
 	e.preventDefault();
-	designer.redo();
+	designer && designer.redo();
     });
 
     //CLD: 2026-11-20T13:30:00+02:00: the breadcrumb's icon and name after the icon and name dialog saves (WorkflowController::update_name sends them)
@@ -506,6 +507,8 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	    //the debug panel lists them too
 	    debug.setIssues(issues);
 	},
+	//the step selected on the canvas (null: none): its lines in the log of the Executions panel
+	onSelect: (id) => exec.showStep(id),
 	onDataChange: (workflow) => {
 	    //console.log('index.php: data changed:', workflow);
 	    const nodes = {};
@@ -608,11 +611,11 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 
     $('.btn-zoom-fit').on('click', (e) => {
 	e.preventDefault();
-	designer.fitView();
+	designer && designer.fitView();
     });
     $('.btn-zoom-in, .btn-zoom-out').on('click', function(e) {
 	e.preventDefault();
-	designer.zoomBy(this.classList.contains('btn-zoom-in') ? 1.2 : 1 / 1.2);
+	designer && designer.zoomBy(this.classList.contains('btn-zoom-in') ? 1.2 : 1 / 1.2);
     });
 
     const NOTE_KEY = 'qflows.wf.smallScreenNote';

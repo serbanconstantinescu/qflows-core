@@ -39,7 +39,7 @@ $script = "
 	    </div>
 	    <div class='col'>
 		<div class='dropdown float-end'>
-		    <button class='btn btn-icon' data-bs-toggle='dropdown' aria-expanded='false'>
+		    <button class='btn btn-icon' data-bs-toggle='dropdown' aria-expanded='false' aria-label='" . \V::app()->html->escape(\V::t('Actions')) . "'>
 			<i class='bi bi-three-dots-vertical'></i>
 		    </button>
 		    <ul class='dropdown-menu dropdown-menu-end'>

@@ -43,7 +43,7 @@ $blockingText = implode(', ', array_map(fn($c) => $c[3]($c[1]), $blocking));
 	    <label class="form-label"><?= \V::t('Icon and project name') ?></label>
 	    <div class="d-flex gap-2">
 		<?= $project->schema['icon']->input([ 'bare' => true ]); ?>
-		<?= $project->schema['name']->input([ 'bare' => true ]); ?>
+		<?= $project->schema['name']->input([ 'bare' => true, 'input' => [ 'aria-label' => \V::t('Project name') ] ]); ?>
 	    </div>
 	</div>
 	<button class="btn btn-primary mt-2" type="submit"><?= \V::t('Save') ?></button>

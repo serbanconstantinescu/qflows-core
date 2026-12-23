@@ -623,17 +623,17 @@ window.app.BaseDataView = (function() {
 	    <div class="flex-shrink-0 d-flex align-items-center gap-2 pager-container">
 		<!--the range: "1-10", or "0" when there are no records-->
 		<div class="d-none d-sm-block" style="white-space:pre">${app.utils.t('Showing {:range} of {:n}', { range: '{{range}}', n: '{{nRecords}}' })}</div>
-    		<select class="form-select form-select-sm w-auto nav-page-size">
+    		<select class="form-select form-select-sm w-auto nav-page-size" aria-label="${app.utils.t('Rows per page')}">
     		    <option value="5">5/pg</option>
     		    <option value="10">10/pg</option>
     		    <option value="25">25/pg</option>
     		    <option value="50">50/pg</option>
     		</select>
-		<button type="button" class="btn btn-icon btn-sm d-inline nav-page-prev">
+		<button type="button" class="btn btn-icon btn-sm d-inline nav-page-prev" title="${app.utils.t('Previous page')}">
 		    <i class="bi bi-chevron-left"></i>
 		</button>
-		<input type="number" class="form-control form-control-sm d-inline nav-page-number" style="width:4rem" value="{{crtPage}}" min="1" max="{{nPages}}">
-		<button type="button" class="btn btn-icon btn-sm d-inline nav-page-next">
+		<input type="number" class="form-control form-control-sm d-inline nav-page-number" style="width:4rem" value="{{crtPage}}" min="1" max="{{nPages}}" aria-label="${app.utils.t('Page')}">
+		<button type="button" class="btn btn-icon btn-sm d-inline nav-page-next" title="${app.utils.t('Next page')}">
 		    <i class="bi bi-chevron-right"></i>
 		</button>
 	    </div>
@@ -1206,6 +1206,7 @@ window.app.GridView = (function() {
         		    menuBtn.setAttribute("data-bs-toggle", "dropdown");
         		    menuBtn.setAttribute("aria-expanded", "false");
         		    menuBtn.innerHTML = '<i class="bi bi-three-dots-vertical"></i>';
+        		    menuBtn.setAttribute("aria-label", app.utils.t('Menu of column {:name}', { name: col.label || colName }));
         		    menuWrap.appendChild(menuBtn);
 
         		    const menuList = app.utils.el("ul", "dropdown-menu dropdown-menu-end");
@@ -1381,6 +1382,13 @@ window.app.GridView = (function() {
         		gridBody.appendChild(tr);
     	    });
         	}
+
+	//CLD: 2026-12-23T01:30:00+02:00: on touch screens the row actions are always shown (no hover: _data_widgets.scss) over the right edge: their column as wide as they are, so the
+	//last column can be scrolled out from under them
+	if (window.matchMedia('(hover: none)').matches) {
+	    const width = Math.max(48, ...[...gridBody.querySelectorAll('.row-actions')].map((el) => el.offsetWidth));
+	    this.container.querySelector('.header-row').lastElementChild.style.width = width + 'px';
+	}
 
     	if (this.gridOptions.createRowUrl) {
     	    const addTr = document.createElement("tr");

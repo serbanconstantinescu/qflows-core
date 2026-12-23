@@ -90,6 +90,9 @@ window.app.WfExecutions = (function() {
 	    this.traceOpen = new Map();
 	    this.traceKeys = new Set();
 	    this.traceToShow = null;
+	    //CLD: 2026-12-23T01:30:00+02:00: the step selected on the canvas (showStep): its log lines are marked; the first one to be scrolled to once the details are shown
+	    this.step = null;
+	    this.stepToShow = false;
 	    //the variables: entries shown of an open object / list, a text shown in full (key => count; 1 for a text)
 	    this.varMore = new Map();
 	    //the elements its listeners are on (removed by destroy)
@@ -503,7 +506,7 @@ window.app.WfExecutions = (function() {
 	    const earlier = (e.log_total || 0) - (e.log || []).length;
 	    //CLD: 2026-12-13T10:00:00Z: Download: the whole log as a text file (urls.log: WorkflowController::execution_log)
 	    const download = this.o.urls.log && e.log_total ? `<a class='debug-icon-btn ms-auto' href='${app.utils.escapeHtml(this.o.urls.log + (this.o.urls.log.includes('?') ? '&' : '?') + 'execution=' + encodeURIComponent(e.id))}' download title='${app.utils.tn('Download the whole log ({:n} line)', 'Download the whole log ({:n} lines)', e.log_total)}'><i class='bi bi-download'></i></a>` : '';
-	    const log = (earlier > 0 ? `<div class='small' style='color: var(--qflows-debug-muted)'>${app.utils.tn('{:n} earlier line not shown', '{:n} earlier lines not shown', earlier)}</div>` : '') + (e.log || []).map((l) => `<div class='debug-log-line'><span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml((l.time || '').slice(11))}</span> ${l.title ? `<span class='tag'>[${app.utils.escapeHtml(l.title)}]</span>` : ''}${app.utils.escapeHtml(l.message)}</div>`).join('');
+	    const log = (earlier > 0 ? `<div class='small' style='color: var(--qflows-debug-muted)'>${app.utils.tn('{:n} earlier line not shown', '{:n} earlier lines not shown', earlier)}</div>` : '') + (e.log || []).map((l) => `<div class='debug-log-line' data-node='${app.utils.escapeHtml(l.node ?? '')}'><span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml((l.time || '').slice(11))}</span> ${l.title ? `<span class='tag'>[${app.utils.escapeHtml(l.title)}]</span>` : ''}${app.utils.escapeHtml(l.message)}</div>`).join('');
 	    //Delete: an execution of the draft that has finished (asked again in place: Yes / No)
 	    const del = this.deletable(e) ? `<span class='exec-delete ms-auto flex-shrink-0'><button type='button' class='debug-icon-btn btn-exec-delete' title='${app.utils.t('Delete this execution')}'><i class='bi bi-trash'></i></button></span>` : '';
 	    //Kill: one that is new / running / waiting (Kill? Yes / No; kept over the 2 s refresh while asked: askKill)
@@ -527,6 +530,7 @@ window.app.WfExecutions = (function() {
 		<div class='debug-panel-title mt-2 mb-1'>${app.utils.t('Variables')}</div>
 		${this.varsHtml(e)}`;
 	    box.scrollTop = top;
+	    this.markStep();
 	    this.loadTraces(e);
 	    if (this.traceToShow) {
 		const el = box.querySelector(`details[data-trace='${CSS.escape(this.traceToShow)}']`);
@@ -535,6 +539,26 @@ window.app.WfExecutions = (function() {
 		    this.traceToShow = null;
 		}
 	    }
+	}
+
+	//step `id` selected on the canvas (null: none): its lines in the log marked, the first one shown
+	showStep(id) {
+	    this.step = id;
+	    this.stepToShow = id !== null;
+	    if (this.isOpen() && this.detail)
+		this.markStep();
+	}
+
+	//the scroll is once per selection: the details are drawn again while the execution runs
+	markStep() {
+	    const lines = [ ...this.el.querySelectorAll('.exec-detail .debug-log-line') ].filter((l) => {
+		const mark = this.step !== null && l.dataset.node === this.step;
+		l.classList.toggle('exec-step-line', mark);
+		return mark;
+	    });
+	    if (this.stepToShow && lines.length)
+		lines[0].scrollIntoView({ block: 'nearest' });
+	    this.stepToShow = false;
 	}
 
 	/* ---------------- the variables ---------------- */

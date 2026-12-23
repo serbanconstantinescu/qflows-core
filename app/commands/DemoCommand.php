@@ -327,7 +327,7 @@ class DemoCommand extends \sys\BaseController {
 	$version = $this->publish($wfs['Expense approval'], [ [ 'First version: form, manager approval, emails', 20 ], [ 'Record each request and decision in the expenses table', 11 ],
 	    [ 'Remind finance after 3 days without a decision', 3 ] ]);
 	foreach(self::RUNS as [ $who, $amount, $category, $reason, $decision, $comment, $hours ]) {
-	    $exe = $this->formRun($wfs['Expense approval'], $version, $who, [ 'amount' => $amount, 'category' => $category, 'reason' => $reason ]);
+	    $exe = $this->formRun($wfs['Expense approval'], $version, $who, [ 'amount' => $amount, 'category' => $category, 'reason' => $reason ], $hours);
 	    if ($decision !== null)
 		$exe = $this->answer($exe, 'approve', [ 'decision' => $decision, 'comment' => $comment ], 'maria');
 	    $this->done($exe, $hours, "Expense approval: {$this->names[$who]}, {$amount} EUR");
@@ -344,15 +344,16 @@ class DemoCommand extends \sys\BaseController {
 	    $at = (new \DateTimeImmutable('monday this week 08:00'))->modify('-' . (($weeks - 1) * 7) . ' days');
 	    if ($at > new \DateTimeImmutable())
 		$at = $at->modify('-7 days');
-	    $exe = $this->scheduleRun($wfs['Weekly pending expenses report'], $v, $at);
-	    $this->done($exe, max(1, (int)round((time() - $at->getTimestamp()) / 3600)), 'Weekly pending expenses report: ' . $at->format('D j M'));
+	    $hours = max(1, (int)round((time() - $at->getTimestamp()) / 3600));
+	    $exe = $this->scheduleRun($wfs['Weekly pending expenses report'], $v, $at, $hours);
+	    $this->done($exe, $hours, 'Weekly pending expenses report: ' . $at->format('D j M'));
 	}
 
 	//onboarding: started by Elena (HR)
 	$v = $this->publish($wfs['New hire onboarding'], [ [ 'IT, manager and HR tasks side by side, then the welcome email', 25 ] ]);
 	foreach(self::HIRES as [ $hname, $email, $role, $startIn, $manager, $done, $hours ]) {
 	    $exe = $this->formRun($wfs['New hire onboarding'], $v, 'elena', [ 'name' => $hname, 'email' => $email, 'role' => $role,
-		'start_date' => date('Y-m-d', strtotime(($startIn >= 0 ? '+' : '') . $startIn . ' days')), 'manager' => (string)$u[$manager]->email ]);
+		'start_date' => date('Y-m-d', strtotime(($startIn >= 0 ? '+' : '') . $startIn . ' days')), 'manager' => (string)$u[$manager]->email ], $hours);
 	    $answers = [ 'it' => [ 'ready' => true, 'notes' => 'Laptop, badge and accounts ready.' ], 'manager' => [ 'plan' => 'Day 1: welcome and tour. Days 2-5: shadowing the team, first customer calls.' ],
 		'hr' => [ 'signed' => true, 'notes' => 'Contract signed, payroll set up.' ] ];
 	    foreach($done as $node => $who)
@@ -364,7 +365,7 @@ class DemoCommand extends \sys\BaseController {
 	if ($suppliers) {
 	    $v = $this->publish($wfs['Supplier check'], [ [ 'ANAF for Romanian codes, VIES for the EU ones', 9 ] ]);
 	    foreach(self::SUPPLIER_RUNS as [ $codes, $decision, $hours ]) {
-		$exe = $this->formRun($wfs['Supplier check'], $v, 'aisha', [ 'codes' => $codes ]);
+		$exe = $this->formRun($wfs['Supplier check'], $v, 'aisha', [ 'codes' => $codes ], $hours);
 		if ($decision !== null)
 		    $exe = $this->answer($exe, 'review', $decision, 'maria');
 		$this->done($exe, $hours, 'Supplier check: ' . str_replace("\n", ', ', $codes));
@@ -626,7 +627,7 @@ J;
 	//the alerts as Wazuh posts them; decided by Maria (on call)
 	$v = $this->publish($wfs['Security alert playbook (simulated)'], [ [ 'Critical alerts to the on-call person, the others logged', 6 ] ]);
 	foreach(self::ALERTS as $i => [ $rule, $level, $description, $agent, $srcip, $groups, $decision, $comment, $hours ]) {
-	    $exe = $this->webhookRun($wfs['Security alert playbook (simulated)'], $v, self::wazuhAlert($i, $rule, $level, $description, $agent, $srcip, $groups, $hours));
+	    $exe = $this->webhookRun($wfs['Security alert playbook (simulated)'], $v, self::wazuhAlert($i, $rule, $level, $description, $agent, $srcip, $groups, $hours), $hours);
 	    if ($decision !== null)
 		$exe = $this->answer($exe, 'ask', [ 'decision' => $decision, 'comment' => $comment ], 'maria');
 	    $this->done($exe, $hours, "Security alert playbook: level {$level} from {$srcip}");
@@ -638,10 +639,11 @@ J;
 	    $at = (new \DateTimeImmutable('today 07:00'))->modify("-{$days} days");
 	    if ($at > new \DateTimeImmutable())
 		$at = $at->modify('-1 day');
-	    $exe = $this->scheduleRun($wfs['Certificate expiry watch'], $v, $at);
+	    $hours = max(1, (int)round((time() - $at->getTimestamp()) / 3600));
+	    $exe = $this->scheduleRun($wfs['Certificate expiry watch'], $v, $at, $hours);
 	    if ($days === 1)
 		$exe = $this->answer($exe, 'renew', [ 'action' => 'known', 'comment' => 'expired.badssl.com is a test host: its certificate expired on purpose.' ], 'tom');
-	    $this->done($exe, max(1, (int)round((time() - $at->getTimestamp()) / 3600)), 'Certificate expiry watch: ' . $at->format('D j M'));
+	    $this->done($exe, $hours, 'Certificate expiry watch: ' . $at->format('D j M'));
 	}
 	return $wfs;
     }
@@ -797,7 +799,7 @@ J;
 	$v = $this->publish($wfs['Foreign-currency invoice'], [ [ 'EUR lines in RON at the BNR rate; checked and turned into a PDF by ANAF, never uploaded', 8 ] ]);
 	//issued by Daniel (sales)
 	foreach(self::INVOICES as [ $cui, $number, $lines, $hours ]) {
-	    $exe = $this->formRun($wfs['Foreign-currency invoice'], $v, 'daniel', [ 'cui' => $cui, 'number' => $number, 'lines' => $lines ]);
+	    $exe = $this->formRun($wfs['Foreign-currency invoice'], $v, 'daniel', [ 'cui' => $cui, 'number' => $number, 'lines' => $lines ], $hours);
 	    $this->done($exe, $hours, "Foreign-currency invoice: NW-{$number} for {$cui}");
 	}
 	return $wfs;
@@ -923,14 +925,15 @@ J;
 	$decisions = [ [ 'go', 'Fits our ERP integration team; ask for the documents.' ], [ 'no-go', 'Too large for us alone: look for a partner next time.' ] ];
 	foreach(array_values($raw) as $i => $n) {
 	    $notice = \plugins\TED\util\Ted::notice($n, 'eng');
-	    $exe = \models\wf\WfExecution::startFor($wf->forVersion($v), 'eu-ted-notice', [ 'started_at' => new UTCDateTime(), 'vars' => [ 'notice' => $notice ] ], 'ted');
+	    $hours = [ 20, 12, 3, 1 ][$i] ?? 1;
+	    $exe = \models\wf\WfExecution::startFor($wf->forVersion($v), 'eu-ted-notice', [ 'started_at' => new UTCDateTime(), 'vars' => [ 'notice' => $notice ] ], 'ted', self::pastId($hours));
 	    $exe->log('ted', "TED notice {$notice['publicationNumber']}: " . mb_substr((string)$notice['title'], 0, 200));
 	    $exe->save();
 	    $exe->run();
 	    $exe = \V::app()->om->findById('WfExecution', (string)$exe->_id);
 	    if (isset($decisions[$i]))
 		$exe = $this->answer($exe, 'decide', [ 'decision' => $decisions[$i][0], 'comment' => $decisions[$i][1] ], 'maria');
-	    $this->done($exe, [ 20, 12, 3, 1 ][$i] ?? 1, "EU tender alerts: {$notice['publicationNumber']}");
+	    $this->done($exe, $hours, "EU tender alerts: {$notice['publicationNumber']}");
 	}
 	if (!$raw)
 	    $this->lines[] = 'EU tender alerts: TED has no notice for these filters now: no tenders seeded';
@@ -1047,7 +1050,7 @@ J;
     }
 
     //a run as FormController starts it: sent by user $who with $answers, run here
-    private function formRun($wf, $version, $who, array $answers) {
+    private function formRun($wf, $version, $who, array $answers, $hours) {
 	$token = '';
 	foreach((array)$wf->nodes as $n) {
 	    if (($n['fqname'] ?? '') === 'trigger::form') {
@@ -1057,7 +1060,7 @@ J;
 	}
 	$person = [ 'id' => (string)$this->u[$who]->_id, 'name' => $this->names[$who], 'email' => (string)$this->u[$who]->email ];
 	$exe = \models\wf\WfExecution::startFor($wf->forVersion($version), 'form', [ 'form' => $token, 'user' => $person['id'], 'received_at' => new UTCDateTime(),
-	    'vars' => [ 'form' => $answers, 'form_user' => $person ] ], $node ?? 'form');
+	    'vars' => [ 'form' => $answers, 'form_user' => $person ] ], $node ?? 'form', self::pastId($hours));
 	$exe->log($node ?? 'form', 'form sent by ' . $person['name']);
 	$exe->save();
 	$exe->run();
@@ -1065,14 +1068,14 @@ J;
     }
 
     //a scheduled run at $at (as NodeTriggerSchedule::runScheduled), run now
-    private function scheduleRun($wf, $version, \DateTimeImmutable $at) {
+    private function scheduleRun($wf, $version, \DateTimeImmutable $at, $hours) {
 	$node = null;
 	foreach((array)$wf->nodes as $n) {
 	    if (($n['fqname'] ?? '') === 'trigger::schedule')
 		$node = (string)$n['wfid'];
 	}
 	$when = $at->format('Y-m-d\TH:i:00P');
-	$exe = \models\wf\WfExecution::startFor($wf->forVersion($version), 'schedule', [ 'scheduled_at' => $when, 'started_at' => new UTCDateTime(), 'vars' => [ 'schedule_time' => $when ] ], $node);
+	$exe = \models\wf\WfExecution::startFor($wf->forVersion($version), 'schedule', [ 'scheduled_at' => $when, 'started_at' => new UTCDateTime(), 'vars' => [ 'schedule_time' => $when ] ], $node, self::pastId($hours));
 	$exe->log($node, 'scheduled run ' . $when);
 	$exe->save();
 	$exe->run();
@@ -1080,7 +1083,7 @@ J;
     }
 
     //a run of a webhook (as HookController starts it) with JSON $body, from the Wazuh manager's address
-    private function webhookRun($wf, $version, array $body) {
+    private function webhookRun($wf, $version, array $body, $hours) {
 	$node = null;
 	$token = '';
 	foreach((array)$wf->nodes as $n) {
@@ -1095,7 +1098,7 @@ J;
 	    'headers' => [ 'content-type' => 'application/json', 'user-agent' => 'Wazuh-Integratord/4.14' ], 'content_type' => 'application/json', 'body' => $body, 'raw' => $raw,
 	    'ip' => '192.0.2.5', 'received_at' => $received->toDateTime()->format(DATE_ATOM) ] ];
 	$exe = \models\wf\WfExecution::startFor($wf->forVersion($version), 'webhook', [ 'method' => 'POST', 'contentType' => 'application/json', 'query' => '[]', 'body' => $raw,
-	    'received_at' => $received, 'vars' => $vars ], $node);
+	    'received_at' => $received, 'vars' => $vars ], $node, self::pastId($hours));
 	$exe->log($node, 'webhook POST received');
 	$exe->save();
 	$exe->run();
@@ -1119,6 +1122,12 @@ J;
 	$exe->log(null, 'task completed by ' . $this->names[$who]);
 	$exe->run();
 	return $om->findById('WfExecution', (string)$exe->_id);
+    }
+
+    //CLD: 2026-12-23T01:30:00+02:00: the id of a run that is to be $hours old: the Overview and the Executions panel take a run's place in time from its id, which cannot change
+    //later (its variables, log, tasks and emails refer to it)
+    private static function pastId($hours) {
+	return sprintf('%08x', time() - $hours * 3600) . bin2hex(random_bytes(8));
     }
 
     //a run finished: moved $hours back, its line kept
@@ -1163,12 +1172,13 @@ J;
 	return new UTCDateTime((new \DateTime("-{$days} days"))->setTime($hour, $minute)->getTimestamp() * 1000);
     }
 
-    //a run made now, moved $seconds back: its dates, its tasks', the rows and files made since it started (runs are made one after another: they are its own)
+    //a run made now, moved $seconds back: its dates, its tasks', its log's, the rows and files made since it started (runs are made one after another: they are its own)
     private function backdate($exe, $seconds) {
 	$db = \V::app()->mongo->selectDatabase(MONGO_DB);
 	$map = [ 'typeMap' => [ 'root' => 'array', 'document' => 'array', 'array' => 'array' ] ];
 	$since = $exe->created_at;
-	foreach([ \models\wf\WfExecution::_collection() => [ '_id' => $exe->_id ], \models\wf\WfTask::_collection() => [ 'execution' => $exe->_id ] ] as $c => $q) {
+	foreach([ \models\wf\WfExecution::_collection() => [ '_id' => $exe->_id ], \models\wf\WfTask::_collection() => [ 'execution' => $exe->_id ],
+	    \models\wf\WfExecutionMessage::_collection() => [ 'execution' => $exe->_id ], \models\ExecutionLog::_collection() => [ 'execution' => (string)$exe->_id ] ] as $c => $q) {
 	    $coll = $db->selectCollection($c);
 	    foreach($coll->find($q, $map) as $doc)
 		$coll->replaceOne([ '_id' => $doc['_id'] ], self::shiftDates($doc, $seconds));

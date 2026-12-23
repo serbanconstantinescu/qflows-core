@@ -5148,4 +5148,7 @@ status = total > 10 ? \'big\' : \'small\';',
     'Follow the guide' => 'Urmați ghidul',
     'Build, run and publish a first workflow in about ten minutes.' => 'Construiți, rulați și publicați un prim flux în aproximativ zece minute.',
     'Open the guide' => 'Deschide ghidul',
+    'Project name' => 'Numele proiectului',
+    'Rows per page' => 'Rânduri pe pagină',
+    'Menu of column {:name}' => 'Meniul coloanei {:name}',
 ];

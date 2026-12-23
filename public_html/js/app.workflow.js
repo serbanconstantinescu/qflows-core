@@ -351,6 +351,7 @@ window.app.Workflow = (function() {
     		    btn.style.left = (p.x + 14 + (outs.labels ? String(outs.labels[i]).length * 5 + 6 : 0))+'px';
 		    btn.style.top = (p.y-10)+'px';
     		    btn.innerHTML = '<i class="bi bi-plus-lg"></i>';
+    		    btn.title = app.utils.t('Add a step');
     		    btn.addEventListener('click', (e)=>{
     			e.preventDefault();
         		e.stopPropagation();
@@ -518,6 +519,8 @@ window.app.Workflow = (function() {
 
 	    this.workflow = [];
 	    this.selectedId = null;
+	    //the step last told to options.onSelect
+	    this.toldStep = null;
 	    //problems per node from the server (options.issues): { wfid: { level: 'error'|'warning', messages: [...] } }
 	    this.nodeIssues = {};
 	    //errors in the steps' settings from the server (options.stepIssues; the draft is saved with them): { wfid: { config: JSON of the
@@ -1636,6 +1639,13 @@ window.app.Workflow = (function() {
 
 	    if (typeof this.options.onDataChange === 'function')
 		this.options.onDataChange(this.workflow);
+	    //CLD: 2026-12-23T01:30:00+02:00: the page is told of the step selected (null: none; a connection is none) when it is another one: the Executions panel marks its log lines
+	    const step = this.workflow.some((n) => n.isNode && n.wfid === this.selectedId) ? this.selectedId : null;
+	    if (step !== this.toldStep) {
+		this.toldStep = step;
+		if (this.options.onSelect)
+		    this.options.onSelect(step);
+	    }
 	    //undo / redo, autosave
 	    this.scheduleCommit();
 
@@ -2184,7 +2194,7 @@ window.app.Workflow = (function() {
 		return;
 
 	    const btnPalette = $(`
-		<button type="button" class="btn btn-sm btn-success btn-palette position-absolute top-0 start-0 mt-4 ms-4" style="z-index: 20">
+		<button type="button" class="btn btn-sm btn-success btn-palette position-absolute top-0 start-0 mt-4 ms-4" style="z-index: 20" title="${app.utils.t('Add a step')}">
 		    <i class="bi bi-plus-lg"></i>
 		</button>
 	    `);

@@ -161,7 +161,7 @@ $roleName = (string)\V::app()->om->findById('Role', $user->role)->name;
 <!-- header -->
 <div class="sidebar-header p-2">
     <div>
-	<a href="<?= \V::app()->createUrl('/' . \V::app()->config('default.controller')) ?>" no-pjax class="d-inline text-decoration-none py-1 pe-2">
+	<a href="<?= \V::app()->createUrl('/' . \V::app()->config('default.controller')) ?>" no-pjax class="d-inline text-decoration-none py-1 pe-2" aria-label="<?= \V::app()->html->escape(\V::t('Home')) ?>">
 	    <img src="/img/app-logo.svg" style="height:1rem">
 	</a>
 	<?php if (!$otherProjects): ?>

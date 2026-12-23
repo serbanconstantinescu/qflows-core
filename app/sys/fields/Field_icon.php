@@ -48,7 +48,7 @@ class Field_icon extends Field {
 	$inner = "
 	<div class='dropdown' id='{$fieldId}'>
     	    <input type='hidden' name='{$this->key}' value='{$value}'>
-	    <button class='btn btn-outline-secondary dropdown-toggle bg-white' type='button' data-bs-toggle='dropdown' aria-expanded='false'>
+	    <button class='btn btn-outline-secondary dropdown-toggle bg-white' type='button' data-bs-toggle='dropdown' aria-expanded='false' aria-label='" . \V::app()->html->escape($this->getLabel()) . "'>
 		{$icon_html}
 	    </button>
 	    <div class='dropdown-menu p-2' style='width: 15rem;'>

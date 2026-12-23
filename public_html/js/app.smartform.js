@@ -1450,6 +1450,13 @@ window.app.smartform = (function() {
     	    this._updateAddButtonState();
 	}
 
+	//CLD: 2026-12-23T01:30:00+02:00: a cell's control has no label of its own: named by its column, for screen readers
+	_nameControl(cell, compSchema) {
+	    const control = cell.matches('input, select, textarea') ? cell : cell.querySelector('input:not([type=hidden]), select, textarea');
+	    if (control && !control.labels?.length && !control.hasAttribute('aria-label'))
+		control.setAttribute('aria-label', compSchema.label || compSchema.placeholder || compSchema.key || '');
+	}
+
 	_buildRowElement(row, index) {
     	    if (this.schema.layout === 'rows')
     		return this._buildFlatRow(row);
@@ -1479,6 +1486,7 @@ window.app.smartform = (function() {
     		fieldInstance.setValue(row.data[compSchema.key], true);
     		if (this.isGridReadOnly() || row.readOnly) fieldInstance._forceDisabled = true;
     		const cell = fieldInstance.renderBare();
+    		this._nameControl(cell, compSchema);
     		fieldInstance._applyEditableState();
     		fieldInstance.applyConditions(rowApi.getContext());
     		row.fieldInstances[compSchema.key] = fieldInstance;
@@ -1504,7 +1512,7 @@ window.app.smartform = (function() {
     		const delBtn = document.createElement('button');
     		delBtn.type = 'button';
     		delBtn.className = 'btn btn-sm btn-outline-danger';
-    		//delBtn.textContent = 'Remove';
+    		delBtn.title = app.utils.t('Remove');
     		const delIcon = app.utils.el('i', 'bi bi-trash');
     		delBtn.appendChild(delIcon);
     		delBtn.addEventListener('click', () => this.removeRow(row.id));
@@ -1532,6 +1540,7 @@ window.app.smartform = (function() {
     		fieldInstance.setValue(row.data[compSchema.key], true);
     		if (this.isGridReadOnly() || row.readOnly) fieldInstance._forceDisabled = true;
     		cell.appendChild(fieldInstance.renderBare());
+    		this._nameControl(cell, compSchema);
     		fieldInstance._applyEditableState();
     		fieldInstance.applyConditions(rowApi.getContext());
     		row.fieldInstances[compSchema.key] = fieldInstance;
