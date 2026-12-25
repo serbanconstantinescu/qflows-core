@@ -9,7 +9,7 @@ namespace sys;
     The language: the signed-in user's (User language), else the account's (Account language): sys\Boot::after_user_login; before signing in, and on public pages, the
     browser's (Accept-Language); outside the web (daemon, console) English unless the code chooses one (with(): e.g. an email in its recipient's language).
     The languages offered: app.languages (code => name in that language). The execution log and the audit log are written in English
-    CLD: 2026-12-21T10:00:00+02:00: the browser's texts (app.utils.t / tn in public_html/js, app.i18n.js): the same catalogs; the page loads the entries its scripts use from
+    CLD: 2026-12-21T10:00:00+02:00: the browser's texts (app.utils.t / tn in public_html/js, app.utils.js): the same catalogs; the page loads the entries its scripts use from
     LangController::js (jsCatalog), cached by the browser under jsVersion
 */
 class Translate {

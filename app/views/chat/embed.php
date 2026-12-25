@@ -9,6 +9,6 @@ echo \util\VString::insert('<div id="{:id}" class="d-flex flex-column" style="he
 $tr = \V::app()->translate;
 if ($tr->lang !== \sys\Translate::DEFAULT)
     \V::app()->cs->addPageScriptFile(\V::app()->createUrl('/lang/js', [ 'l' => $tr->lang, 'v' => $tr->jsVersion($tr->lang) ]), []);
-foreach([ 'app.i18n.js', 'app.js', 'app.agentchat.js' ] as $asset)
+foreach([ 'app.utils.js', 'app.js', 'app.agentchat.js' ] as $asset)
     \V::app()->cs->addPageScriptFile('/js/' . $asset . '?' . @filemtime(BASE . '/public_html/js/' . $asset), []);
 \V::app()->cs->addPageScript('AgentChat.start(' . \util\JSON::encode([ 'root' => $id, 'embed' => $token, 'greeting' => $greeting, 'title' => $title ]) . ');');

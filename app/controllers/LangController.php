@@ -2,7 +2,7 @@
 
 namespace controllers;
 
-//CLD: 2026-12-21T10:00:00+02:00: the browser's translations (sys\Translate::jsCatalog): /lang/js?l=<lang>&v=<version> sets window.app.i18n (app.i18n.js reads it), a year in the
+//CLD: 2026-12-21T10:00:00+02:00: the browser's translations (sys\Translate::jsCatalog): /lang/js?l=<lang>&v=<version> sets window.app.i18n (app.utils.js reads it), a year in the
 //browser's cache (a new version, a new address: layouts/_scripts.php). Public: the sign-in pages use it too; a language not offered: none (English)
 class LangController extends \sys\BaseController {
 

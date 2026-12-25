@@ -3,7 +3,7 @@
 //register some js before hook-call
 $js_assets = [
     //CLD: 2026-12-21T10:00:00+02:00: first: app.utils.t / tn, which the others may use as they load
-    'app.i18n.js',
+    'app.utils.js',
     'app.formatter.js',
     'app.pjax.js',
     'app.fieldhelper.js',
