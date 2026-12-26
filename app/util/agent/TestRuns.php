@@ -37,6 +37,9 @@ class TestRuns {
 	    throw new \ErrorException('the execution has not finished');
 	if (!empty($exe->test_run))
 	    throw new \ErrorException('this execution is itself a test');
+	//CLD: 2026-12-26T14:00:00+02:00: what the steps before gave is recorded with the other execution
+	if (!empty($exe->only_step) || !empty($exe->retry_of))
+	    throw new \ErrorException('this execution is only a part of a run: use one that ran from the start');
 	$nodes = is_array($exe->nodes) ? $exe->nodes : [];
 	$input = is_array($exe->input) ? $exe->input : [];
 	$vars = \models\AuditLog::withoutSecrets(is_array($input['vars'] ?? null) ? $input['vars'] : [], '', PHP_INT_MAX);
@@ -107,7 +110,7 @@ class TestRuns {
 	foreach((is_array($nodes) ? $nodes : []) as $n) {
 	    if (!is_array($n) || (string)($n['fqname'] ?? '') === 'core::note')
 		continue;
-	    unset($n['geometry']);
+	    unset($n['geometry'], $n['pinned']);
 	    $list[(string)($n['wfid'] ?? '')] = self::sorted($n);
 	}
 	ksort($list);

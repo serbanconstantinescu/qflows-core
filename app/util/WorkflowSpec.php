@@ -155,7 +155,8 @@ class WorkflowSpec {
 	foreach($nodes as $n) {
 	    if (!empty($n['isNode']))
 		$steps[] = array_filter([ 'id' => (string)$n['wfid'], 'type' => (string)$n['fqname'], 'title' => (string)($n['title'] ?? ''),
-		    'config' => is_array($n['config'] ?? null) && $n['config'] ? $n['config'] : null, 'parent' => !empty($n['parentId']) ? (string)$n['parentId'] : null ], fn($v) => $v !== null);
+		    'config' => is_array($n['config'] ?? null) && $n['config'] ? $n['config'] : null, 'parent' => !empty($n['parentId']) ? (string)$n['parentId'] : null,
+		    'disabled' => !empty($n['disabled']) ? true : null, 'retry' => $n['retry'] ?? null ], fn($v) => $v !== null);
 	}
 	foreach($nodes as $e) {
 	    if (empty($e['isEdge']))
@@ -221,6 +222,8 @@ class WorkflowSpec {
 	    $title = trim((string)($s['title'] ?? ''));
 	    $nodes[$id] = [ 'wfid' => $id, 'isNode' => true, 'parentId' => null, 'fqname' => $fq, 'title' => $title !== '' ? mb_substr($title, 0, 100) : (string)$def['label'],
 		'config' => $config, 'geometry' => $prev !== null && !$relayout && is_array($prev['geometry'] ?? null) ? $prev['geometry'] : null,
+		//CLD: 2026-12-26T12:00:00+02:00: the step's options: not given, those it had; its pinned result stays
+		'disabled' => $s['disabled'] ?? $prev['disabled'] ?? null, 'retry' => $s['retry'] ?? $prev['retry'] ?? null, 'pinned' => $prev['pinned'] ?? null,
 		'__parent' => isset($s['parent']) && $s['parent'] !== '' ? (string)$s['parent'] : null ];
 	}
 	foreach($nodes as $id => &$n) {
@@ -268,7 +271,7 @@ class WorkflowSpec {
 	}
 
 	self::layout($nodes, $edges, $defs);
-	return $nodes + $edges;
+	return \models\Workflow::cleanOptions($nodes) + $edges;
     }
 
     //positions of the steps without one, levels top-down (the top, then inside each loop); a level of new steps only is laid out in columns by the longest path from its starts,
@@ -428,6 +431,14 @@ class WorkflowSpec {
 			'parent' => [
 			    'type' => 'string',
 			    'description' => 'The id of the loop this step is inside'
+			],
+			'disabled' => [
+			    'type' => 'boolean',
+			    'description' => 'Switched off: a run passes over the step, on its first output. Not given: as it was'
+			],
+			'retry' => [
+			    'type' => 'object',
+			    'description' => 'Retry on failure of an app step: { tries: 2-10, wait: seconds between them, 0-3600 }; tries 1: off. Not given: as it was. An operation that sends or creates something may be done twice'
 			],
 		    ],
 		    'required' => [ 'id', 'type' ]

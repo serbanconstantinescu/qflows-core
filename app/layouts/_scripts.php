@@ -19,6 +19,7 @@ $js_assets = [
     'app.workflow.js',
     'app.wfexecutions.js',
     'app.wfdebug.js',
+    'app.wfsteptools.js',
     //the designer's Tests panel
     'app.wftests.js',
     //the Assistant: its page and the designer's panel

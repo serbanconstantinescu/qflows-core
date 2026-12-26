@@ -320,6 +320,39 @@ class Workflow extends \sys\BaseModel {
 	return $valid;
     }
 
+    //CLD: 2026-12-26T12:00:00+02:00: the steps' own options (WfNode::DEFINITION: disabled, retry, pinned) as they may be: those the step's type has, in their limits; the others removed
+    public static function cleanOptions($nodes) {
+	if (!is_array($nodes))
+	    return $nodes;
+	$classes = \models\wf\WfNode::nodeClasses();
+	foreach($nodes as &$n) {
+	    if (!is_array($n) || empty($n['isNode']) || !isset($classes[$n['fqname'] ?? '']))
+		continue;
+	    $class = \V::app()->om->getObjectClass($classes[$n['fqname']]);
+	    if (array_key_exists('disabled', $n) && !(filter_var($n['disabled'], FILTER_VALIDATE_BOOLEAN) && $class::canDisable()))
+		unset($n['disabled']);
+	    elseif (isset($n['disabled']))
+		$n['disabled'] = true;
+	    if (array_key_exists('retry', $n)) {
+		$tries = min(\models\wf\WfNode::RETRY_TRIES, (int)($n['retry']['tries'] ?? 0));
+		if ($tries < 2 || !$class::canRetry())
+		    unset($n['retry']);
+		else
+		    $n['retry'] = [ 'tries' => $tries, 'wait' => max(0, min(\models\wf\WfNode::RETRY_WAIT, (int)($n['retry']['wait'] ?? 0))) ];
+	    }
+	    if (array_key_exists('pinned', $n) && (!is_array($n['pinned']) || !is_array($n['pinned']['variables'] ?? null) || !$class::canPin()
+		|| strlen(\util\JSON::encode($n['pinned'])) > \models\wf\WfNode::PINNED_MAX))
+		unset($n['pinned']);
+	}
+	unset($n);
+	return $nodes;
+    }
+
+    //CLD: 2026-12-26T12:00:00+02:00: steps $nodes without their pinned results (kept with the draft only: not in a version, an export, a template)
+    public static function withoutPins($nodes) {
+	return is_array($nodes) ? array_map(fn($n) => is_array($n) ? array_diff_key($n, [ 'pinned' => true ]) : $n, $nodes) : $nodes;
+    }
+
     //the problems in the steps' settings, as validateFlow() issues: [ [ 'level' => 'error', 'node' => wfid, 'message' => '<step title>: ...' ], ... ]
     //$normalize: each step's config as normalized by its config form goes back into `nodes`
     public function validateSteps($normalize = false) {
@@ -332,6 +365,9 @@ class Workflow extends \sys\BaseModel {
 		continue;
 	    $def = $defs[$data['fqname'] ?? ''] ?? null;
 	    if (empty($def))
+		continue;
+	    //CLD: 2026-12-26T12:00:00+02:00: a step switched off does not run: its settings are checked when it is on again
+	    if (!empty($data['disabled']))
 		continue;
 
 	    $node = \V::app()->om->create($def['objectName'], $data);
@@ -374,6 +410,8 @@ class Workflow extends \sys\BaseModel {
 	//CLD: 2026-11-28T10:00:00Z: the steps changed: the next revision (unless the designer's save took it already: WorkflowController::save), who and when
 	$changed = $this->exists() ? $this->updated() : [];
 	$this->draftSaved = array_key_exists('nodes', $changed);
+	if ($this->draftSaved || !$this->exists())
+	    $this->nodes = self::cleanOptions($this->nodes);
 	if ($this->draftSaved) {
 	    if (!array_key_exists('draft_rev', $changed))
 		$this->draft_rev = (int)$this->draft_rev + 1;
@@ -505,7 +543,7 @@ class Workflow extends \sys\BaseModel {
 	return \util\JSON::encode(self::canonicalNodes($this->nodes)) === \util\JSON::encode(self::canonicalNodes($version->nodes));
     }
 
-    //steps and connections $nodes as draftMatches compares them (also sys::draftDiff): keyed by wfid, without their geometry, every map's keys sorted, lists in their order
+    //steps and connections $nodes as draftMatches compares them (also sys::draftDiff): keyed by wfid, without their geometry and pinned results, every map's keys sorted, lists in their order
     public static function canonicalNodes($nodes) {
 	$sorted = function($v) use (&$sorted) {
 	    if (!is_array($v))
@@ -518,7 +556,7 @@ class Workflow extends \sys\BaseModel {
 	foreach((is_array($nodes) ? $nodes : []) as $i => $n) {
 	    if (!is_array($n))
 		continue;
-	    unset($n['geometry']);
+	    unset($n['geometry'], $n['pinned']);
 	    $byId[(string)($n['wfid'] ?? $i)] = $sorted($n);
 	}
 	ksort($byId, SORT_STRING);
@@ -528,7 +566,7 @@ class Workflow extends \sys\BaseModel {
     //CLD: 2026-11-30T12:00:00Z: the draft's places on the canvas into $version when the draft differs from it only by them (draftMatches), so that the version
     //shows the layout the draft has; the version's steps otherwise stay as published. Autosave and Publish of an unchanged draft
     public function layoutToVersion($version) {
-	$nodes = is_array($this->nodes) ? $this->nodes : [];
+	$nodes = is_array($this->nodes) ? self::withoutPins($this->nodes) : [];
 	if (!$this->draftMatches($version) || \util\JSON::encode($nodes) === \util\JSON::encode(is_array($version->nodes) ? $version->nodes : []))
 	    return;
 	\V::app()->om->updateOne('WfVersion', [ '_id' => $version->_id, 'aid' => $this->aid ], [ '$set' => [ 'nodes' => $nodes ] ]);
@@ -585,7 +623,8 @@ class Workflow extends \sys\BaseModel {
 		    continue;
 		$seen[$prev] = true;
 		$queue[] = $prev;
-		if ($class = self::nodeClassFrom($defs, $byId[$prev]))
+		//CLD: 2026-12-26T12:00:00+02:00: a step switched off sets none
+		if (empty($byId[$prev]['disabled']) && ($class = self::nodeClassFrom($defs, $byId[$prev])))
 		    self::addVariables($vars, $class::outputVariables($byId[$prev]['config'] ?? []), $byId[$prev], $nodes, $depth);
 	    }
 	}
@@ -822,6 +861,11 @@ class Workflow extends \sys\BaseModel {
 	foreach($def as $id => $d) {
 	    if (!empty($d['isNote']))
 		continue;
+	    //CLD: 2026-12-26T12:00:00+02:00: keep in sync with validateFlow() in app.workflow.js
+	    if (!empty($nodes[$id]['disabled'])) {
+		self::addIssue($issues, 'warning', $id, 'Switched off: a run passes over it, on its first output');
+		continue;
+	    }
 	    if ($d['outputs'] > 1) {
 		for ($p = 0; $p < $d['outputs']; $p++) {
 		    if (empty($outputsUsed[$id][$p]))

@@ -11,6 +11,7 @@ class NodeAppWait extends \models\wf\WfNode {
     //the step picker: in Flow
     public static $category = 'flow';
     public static $inputs = 1;
+    public static $retries = false;
     public static $outputs = 1;
 
     //model field definitions with rules (WfNode::configForm(), a sys\NestedModel)

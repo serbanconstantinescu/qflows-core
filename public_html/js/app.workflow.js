@@ -17,6 +17,8 @@ if (!window.app)
 	applySaved(sent, nodes),
 	setStepIssues(issues),
 	destroy(),
+	copySelected(), deleteSelected(), toggleSelected(): the steps selected (Shift + click, Shift + drag on the canvas, Ctrl+A), as Ctrl+C / Ctrl+X / Delete and the bar at the bottom
+	setPinned(id, pinned): the pinned result of a step (null: none)
 	setRun(run): an execution shown on the canvas (WorkflowController::runStatus; null: none)
 //app.Workflow.current: the designer of the page (e.g. for the Assistant). A new one destroys the previous one: its listeners on the document removed, its editor / picker closed
 //the designer's state and functions are the class's fields and methods;
@@ -35,6 +37,8 @@ window.app.Workflow = (function() {
     //options.onCommit(snapshot) is told of each new current state (the page saves it); options.onHistoryChange({ canUndo, canRedo }) for the buttons
     const HISTORY_DELAY = 400;
     const HISTORY_MAX = 100;
+    //CLD: 2026-12-26T14:00:00+02:00: the mark of steps copied to the clipboard (copyText)
+    const COPIED = 'qflows-steps';
 
     //the designer of the page
     let current = null;
@@ -46,6 +50,7 @@ window.app.Workflow = (function() {
 	sleep: { icon: 'bi-pause-fill', title: app.utils.t('Waiting (until its time comes)') },
 	wait: { icon: 'bi-hourglass-split', title: app.utils.t('Waiting for its other inputs') },
 	fail: { icon: 'bi-x-lg', title: app.utils.t('Failed') },
+	skip: { icon: 'bi-slash-lg', title: app.utils.t('Switched off: passed over') },
 	stopped: { icon: 'bi-stop-fill', title: app.utils.t('Stopped (the execution was killed here)') },
     };
 
@@ -70,7 +75,12 @@ window.app.Workflow = (function() {
 
 	getId(t) {
 	    t = t || 'node';
-	    return `${t}-${sequence}-${Math.floor(Math.random()*1000)}`
+	    //CLD: 2026-12-26T14:00:00+02:00: not one of the canvas (several steps are pasted at once)
+	    let id;
+	    do {
+		id = `${t}-${sequence}-${Math.floor(Math.random()*1000)}`;
+	    } while ((this.d.workflow || []).some((e) => e.wfid === id));
+	    return id;
 	}
     }
 
@@ -93,6 +103,16 @@ window.app.Workflow = (function() {
 	    }
 	    this.geometry = geometry;
 	    this.config = config || {};
+	}
+
+	//CLD: 2026-12-26T14:00:00+02:00: the step's own options, set only when it has them (WfNode::DEFINITION): disabled (switched off), retry { tries, wait }, pinned { port, variables, from, at }
+	setOptions(o) {
+	    [ 'disabled', 'retry', 'pinned' ].forEach((k) => {
+		if (o[k])
+		    this[k] = o[k];
+		else
+		    delete this[k];
+	    });
 	}
 
 	getDescendants(){
@@ -166,11 +186,11 @@ window.app.Workflow = (function() {
 		this.geometry.h = d.minHeightFor(this);
     	    const isDropTarget = d.dragState && d.dragState.dropTargetId === this.wfid && d.dragState.node.wfid !== this.wfid;
     	    const el = document.createElement('div');
-    	    const isSelected = this.wfid === d.selectedId;
+    	    const isSelected = d.selected.has(this.wfid);
 
     	    //CLD: 2026-11-11T21:05:00+02:00: loops are .wf-loop, not .container: Bootstrap's .container max-width (1320px and less) capped a wide loop, its box
     	    //overflowing centred, shifted left with its ports, while edges start at the loop's real right edge
-    	    el.className = 'node' + (def.isContainer ? ' wf-loop' : '') + (def.isNote ? ' note' : '') + (isSelected ? ' selected' : '') + (isDropTarget ? ' drop-target' : '');
+    	    el.className = 'node' + (def.isContainer ? ' wf-loop' : '') + (def.isNote ? ' note' : '') + (isSelected ? ' selected' : '') + (isDropTarget ? ' drop-target' : '') + (this.disabled ? ' is-off' : '');
     	    el.style.left = this.geometry.x + 'px';
     	    el.style.top = this.geometry.y + 'px';
     	    el.style.width = this.geometry.w + 'px';
@@ -241,6 +261,20 @@ window.app.Workflow = (function() {
 		(el.querySelector('.node-box') || el).appendChild(marker);
 	    }
 
+	    //CLD: 2026-12-26T14:00:00+02:00: its options at the bottom-left: switched off, retried on failure, a pinned result
+	    const flags = [];
+	    if (this.disabled)
+		flags.push([ 'bi-slash-circle', app.utils.t('Switched off: a run passes over it, on its first output') ]);
+	    if (this.retry)
+		flags.push([ 'bi-arrow-repeat', app.utils.t('When it fails: {:tries} tries, {:wait} s apart', { tries: Number(this.retry.tries), wait: Number(this.retry.wait) }) ]);
+	    if (this.pinned)
+		flags.push([ 'bi-pin-angle-fill', app.utils.t('Pinned result: runs of the draft use it, the step does not run') ]);
+	    if (flags.length) {
+		const box = app.utils.el('div', 'node-flags');
+		box.innerHTML = flags.map(([ icon, title ]) => `<i class="bi ${icon}" title="${app.utils.escapeHtml(title)}"></i>`).join('');
+		(el.querySelector('.node-box') || el).appendChild(box);
+	    }
+
 	    //the execution shown (setRun): a badge at the top-right corner of the step (RUN_STATUS), its box outlined (.run-<status>)
 	    const run = d.run && d.run.nodes[this.wfid];
 	    const runDef = run && RUN_STATUS[run.status];
@@ -252,12 +286,16 @@ window.app.Workflow = (function() {
 		(el.querySelector('.node-box') || el).appendChild(badge);
 	    }
 
-    	    if(isSelected && !d.options.readonly) {
+    	    //one step selected; several have the bar at the bottom (renderSelectionBar)
+    	    if(isSelected && d.selected.size === 1 && !d.options.readonly) {
     		const toolbar = app.utils.el('div', 'node-toolbar');
     		//type="button": the canvas is inside a <form>, so a plain button also submitted it (app.pjax then posted the page and closed the dialogs)
     		toolbar.innerHTML = `
         	<div class="btn-group btn-group-sm shadow-sm bg-white border rounded-2">
         	    <button type="button" class="btn btn-light tool-edit" title="${app.utils.t('Edit step')}"><i class="bi bi-pencil"></i></button>
+        	    ${d.options.onRunStep && def.canRunAlone ? `<button type="button" class="btn btn-light tool-run" title="${app.utils.t('Run only this step')}"><i class="bi bi-play"></i></button>` : ''}
+        	    ${d.options.onPinStep && def.canPin ? `<button type="button" class="btn btn-light tool-pin${this.pinned ? ' active' : ''}" title="${this.pinned ? app.utils.t('Pinned result…') : app.utils.t('Pin its result…')}"><i class="bi bi-pin-angle"></i></button>` : ''}
+        	    ${def.canDisable ? `<button type="button" class="btn btn-light tool-off${this.disabled ? ' active' : ''}" title="${this.disabled ? app.utils.t('Switch on') : app.utils.t('Switch off')}"><i class="bi bi-power"></i></button>` : ''}
         	    <button type="button" class="btn btn-light text-danger tool-delete" title="${app.utils.t('Delete step')}"><i class="bi bi-trash"></i></button>
         	</div>
     		`;
@@ -266,6 +304,13 @@ window.app.Workflow = (function() {
         	    e.stopPropagation();
         	    d.openEditor(this.wfid);
     		});
+    		const tool = (name, fn) => toolbar.querySelector('.tool-' + name)?.addEventListener('click', (e) => {
+        	    e.stopPropagation();
+        	    fn();
+    		});
+    		tool('run', () => d.options.onRunStep(this));
+    		tool('pin', () => d.options.onPinStep(this));
+    		tool('off', () => d.toggleSelected());
     		toolbar.querySelector('.tool-delete').addEventListener('click', (e)=>{
         	    e.stopPropagation();
         	    d.deleteNode(this.wfid);
@@ -321,6 +366,13 @@ window.app.Workflow = (function() {
     	    el.addEventListener('click', (e)=>{
     		if(d.dragMoved)
     		    return;
+    		//CLD: 2026-12-26T14:00:00+02:00: with Shift, Ctrl or Cmd: added to the steps selected, or taken off them
+    		if (e.shiftKey || e.ctrlKey || e.metaKey) {
+    		    const ids = d.selectedSteps().map((n) => n.wfid);
+    		    d.select(ids.includes(this.wfid) ? ids.filter((id) => id !== this.wfid) : [ ...ids, this.wfid ]);
+    		    d.render();
+    		    return;
+    		}
     		//a second click on the same step within 400 ms (a double click) opens its editor; the first one re-renders the canvas, so the
     		//browser's dblclick never reaches the new element
     		const now = Date.now();
@@ -605,6 +657,21 @@ window.app.Workflow = (function() {
 	    this.render();
 	}
 
+	//CLD: 2026-12-26T14:00:00+02:00: what is selected: `selected`, the ids (steps, or one connection); selectedId: the last one, setting it selects that one only
+	get selectedId() {
+	    return this.lastSelected || null;
+	}
+	set selectedId(id) {
+	    this.select(id ? [ id ] : []);
+	}
+	select(ids) {
+	    this.selected = new Set(ids);
+	    this.lastSelected = ids.length ? ids[ids.length - 1] : null;
+	}
+	selectedSteps() {
+	    return this.workflow.filter((n) => n.isNode && this.selected.has(n.wfid));
+	}
+
 	//the designer of the page (null when there is none)
 	static get current() {
 	    return current;
@@ -745,7 +812,7 @@ window.app.Workflow = (function() {
 	    this.closeEditor();
 	    this.unlisten.splice(0).forEach((f) => f());
 	    if (this.wrapEl)
-		$(this.wrapEl).find('.btn-palette, .wf-empty').remove();
+		$(this.wrapEl).find('.btn-palette, .wf-empty, .wf-selection-bar, .wf-marquee').remove();
 	    if (current === this)
 		current = null;
 	}
@@ -845,7 +912,15 @@ window.app.Workflow = (function() {
 		//a second finger on the canvas is a pinch (setupPinch), not a new pan
 		if (this.pinchState)
 		    return;
+		//CLD: 2026-12-26T14:00:00+02:00: Shift + drag selects the steps it goes over
+		if (e.shiftKey && e.button === 0) {
+		    this.startMarquee(e);
+		    return;
+		}
+		const several = this.selected.size > 1;
 		this.selectedId=null;
+		if (several)
+		    this.render();
 		//pointerId: only this pointer's moves pan (with two fingers down, the other one's moves came here too)
 		const pointerId = e.pointerId;
 		panState = {startX:e.clientX, startY:e.clientY, ox:this.canvas.pan.x, oy:this.canvas.pan.y};
@@ -1037,9 +1112,281 @@ window.app.Workflow = (function() {
 		    return;
 		if((e.key==='Delete'||e.key==='Backspace')) {
     		    if(this.selectedId)
-    			this.deleteNode(this.selectedId);
+    			this.deleteSelected();
 		}
 	    });
+
+	    //CLD: 2026-12-26T14:00:00+02:00: Ctrl+A: all the steps; Escape: none
+	    this.listen(document, 'keydown', (e) => {
+		if (!this.ownsKeys(e))
+		    return;
+		if (e.key === 'Escape' && this.selected.size) {
+		    this.select([]);
+		    this.render();
+		} else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key || '').toLowerCase() === 'a') {
+		    e.preventDefault();
+		    this.select(this.workflow.filter((n) => n.isNode).map((n) => n.wfid));
+		    this.render();
+		}
+	    });
+	    //no text of the page selected by Shift + click / drag on the canvas, nor left selected: Ctrl+C would copy it instead of the steps
+	    this.listen(this.wrapEl, 'mousedown', (e) => {
+		if (!this.ownsKeys(e))
+		    return;
+		window.getSelection()?.removeAllRanges();
+		if (e.shiftKey)
+		    e.preventDefault();
+	    });
+	    //the browser's own clipboard events (Ctrl+C / X / V, no permission asked): steps go from a workflow to another, also in another tab. Text selected on the page is
+	    //copied as usual
+	    const copy = (e) => {
+		if (!this.ownsKeys(e) || String(window.getSelection() || '') !== '' || !this.selectedSteps().length)
+		    return;
+		e.preventDefault();
+		e.clipboardData.setData('text/plain', this.copyText());
+		if (e.type === 'cut' && !this.options.readonly) {
+		    //a loop with the steps inside it, which were copied
+		    this.select(this.selectedDeep().map((n) => n.wfid));
+		    this.deleteSelected();
+		}
+	    };
+	    this.listen(document, 'copy', copy);
+	    this.listen(document, 'cut', copy);
+	    this.listen(document, 'paste', (e) => {
+		if (!this.ownsKeys(e) || this.options.readonly)
+		    return;
+		if (this.paste(e.clipboardData.getData('text/plain')))
+		    e.preventDefault();
+	    });
+	    //where the pointer is on the canvas (paste); null: not on it
+	    this.pointerAt = null;
+	    this.listen(this.wrapEl, 'pointermove', (e) => { this.pointerAt = { x: e.clientX, y: e.clientY }; });
+	    this.listen(this.wrapEl, 'pointerleave', () => { this.pointerAt = null; });
+	}
+
+	//whether a key or clipboard event is for the canvas: not one of a field, the inspector or a dialog, nor after the page was left
+	ownsKeys(e) {
+	    if (!this.wrapEl || !document.body.contains(this.wrapEl) || document.querySelector('.modal.show'))
+		return false;
+	    const t = e.target && e.target.closest ? e.target : document.body;
+	    return !t.isContentEditable && !t.closest('input, textarea, select, .inspector, .modal, .active-picker');
+	}
+
+	/* ---------------- Several steps ---------------- */
+	//CLD: 2026-12-26T14:00:00+02:00: Shift + drag on the canvas: the steps the rectangle touches, with those selected before
+	startMarquee(e) {
+	    const before = this.selectedSteps().map((n) => n.wfid);
+	    const from = this.toWorld(e.clientX, e.clientY);
+	    const r = this.wrapEl.getBoundingClientRect();
+	    const box = app.utils.el('div', 'wf-marquee');
+	    this.wrapEl.appendChild(box);
+	    const pointerId = e.pointerId;
+	    let to = from;
+	    const move = (ev) => {
+		if (ev.pointerId !== pointerId)
+		    return;
+		to = this.toWorld(ev.clientX, ev.clientY);
+		Object.assign(box.style, { left: Math.min(e.clientX, ev.clientX) - r.left + 'px', top: Math.min(e.clientY, ev.clientY) - r.top + 'px',
+		    width: Math.abs(ev.clientX - e.clientX) + 'px', height: Math.abs(ev.clientY - e.clientY) + 'px' });
+	    };
+	    const end = (ev) => {
+		if (ev.pointerId !== pointerId)
+		    return;
+		document.removeEventListener('pointermove', move);
+		document.removeEventListener('pointerup', end);
+		document.removeEventListener('pointercancel', end);
+		box.remove();
+		const [ x1, x2 ] = [ Math.min(from.x, to.x), Math.max(from.x, to.x) ];
+		const [ y1, y2 ] = [ Math.min(from.y, to.y), Math.max(from.y, to.y) ];
+		//a loop only when the rectangle holds it whole: else its steps could not be chosen inside it
+		const hit = this.workflow.filter((n) => {
+		    if (!n.isNode)
+			return false;
+		    const g = n.geometry;
+		    return this.nodeDefs[n.fqname].isContainer ? g.x >= x1 && g.y >= y1 && g.x + g.w <= x2 && g.y + g.h <= y2
+			: g.x < x2 && g.x + g.w > x1 && g.y < y2 && g.y + g.h > y1;
+		}).map((n) => n.wfid);
+		this.select([ ...new Set([ ...before, ...hit ]) ]);
+		this.render();
+	    };
+	    document.addEventListener('pointermove', move);
+	    document.addEventListener('pointerup', end);
+	    document.addEventListener('pointercancel', end);
+	}
+
+	//the steps selected, with those inside the loops among them
+	selectedDeep() {
+	    const all = new Set(this.selectedSteps());
+	    this.selectedSteps().forEach((n) => { if (this.nodeDefs[n.fqname].isContainer) n.getDescendants().forEach((c) => all.add(c)); });
+	    return [ ...all ];
+	}
+
+	//all of them moved together (startNodeDrag, on one of several selected)
+	startGroupDrag(e) {
+	    const moved = this.selectedDeep().map((n) => ({ n, x: n.geometry.x, y: n.geometry.y }));
+	    const move = (ev) => {
+		const dx = (ev.clientX - e.clientX) / this.canvas.zoom, dy = (ev.clientY - e.clientY) / this.canvas.zoom;
+		if (Math.abs(dx) > 2 || Math.abs(dy) > 2)
+		    this.dragMoved = true;
+		if (!this.dragMoved)
+		    return;
+		moved.forEach((m) => { m.n.geometry.x = m.x + dx; m.n.geometry.y = m.y + dy; });
+		this.render();
+	    };
+	    const end = () => {
+		document.removeEventListener('pointermove', move);
+		document.removeEventListener('pointerup', end);
+		document.removeEventListener('pointercancel', end);
+		if (this.dragMoved)
+		    this.relevel(moved.map((m) => m.n));
+		//after the click of this drag (startNodeDrag)
+		setTimeout(() => this.render(), 0);
+	    };
+	    document.addEventListener('pointermove', move);
+	    document.addEventListener('pointerup', end);
+	    document.addEventListener('pointercancel', end);
+	}
+
+	//steps `list` were placed together: each one in the loop it is on now (one inside a loop of the list stays in it), the connections that would cross a loop's border removed
+	relevel(list) {
+	    const ids = new Set(list.map((n) => n.wfid));
+	    list.forEach((n) => {
+		if (n.parentId && ids.has(n.parentId))
+		    return;
+		n.parentId = this.findContainerFor(n, ids);
+		if (n.parentId)
+		    this.growContainers(n);
+	    });
+	    const level = {};
+	    this.workflow.forEach((n) => { if (n.isNode) level[n.wfid] = n.parentId || null; });
+	    this.workflow = this.workflow.filter((c) => c.isNode || !(ids.has(c.fromNode) || ids.has(c.toNode)) || level[c.fromNode] === level[c.toNode]);
+	}
+
+	//switched off (all of them when one is on), or on again
+	toggleSelected() {
+	    if (this.options.readonly)
+		return;
+	    const steps = this.selectedSteps().filter((n) => this.nodeDefs[n.fqname].canDisable);
+	    const off = steps.some((n) => !n.disabled);
+	    steps.forEach((n) => n.setOptions({ disabled: off, retry: n.retry, pinned: n.pinned }));
+	    this.render();
+	}
+
+	deleteSelected() {
+	    if (this.options.readonly)
+		return;
+	    [ ...this.selected ].forEach((id) => this.removeNode(id));
+	    this.select([]);
+	    this.render();
+	}
+
+	setPinned(id, pinned) {
+	    const n = this.workflow.find((e) => e.wfid === id);
+	    if (!n || this.options.readonly)
+		return;
+	    n.setOptions({ disabled: n.disabled, retry: n.retry, pinned: pinned });
+	    this.render();
+	}
+
+	//the steps selected (those inside a loop with it) and the connections between them, as text for the clipboard; their pinned results stay here
+	copyText() {
+	    const steps = this.selectedDeep();
+	    const ids = new Set(steps.map((n) => n.wfid));
+	    const edges = this.workflow.filter((e) => e.isEdge && ids.has(e.fromNode) && ids.has(e.toNode));
+	    return JSON.stringify({ format: COPIED, nodes: [ ...steps, ...edges ].map((n) => { const c = JSON.parse(JSON.stringify(n)); delete c.pinned; return c; }) });
+	}
+
+	copySelected() {
+	    const n = this.selectedSteps().length;
+	    navigator.clipboard.writeText(this.copyText())
+		.then(() => app.utils.toastText('success', app.utils.t('Copied'), app.utils.tn('{:n} step copied: paste it here or in another workflow (Ctrl+V)', '{:n} steps copied: paste them here or in another workflow (Ctrl+V)', n)))
+		.catch(() => app.utils.toastText('error', app.utils.t('Not copied'), app.utils.t('The browser does not allow it: use Ctrl+C')));
+	}
+
+	//steps copied from a workflow (copyText) added here under new ids, at the pointer (else in the middle of the canvas), selected; whether `text` was steps.
+	//A trigger only when the workflow has none; a step type this server does not have is left out
+	paste(text) {
+	    let data = null;
+	    try {
+		data = JSON.parse(text);
+	    } catch (err) {}
+	    if (!data || data.format !== COPIED || !Array.isArray(data.nodes))
+		return false;
+	    const num = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
+	    const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+	    let trigger = this.workflow.some((n) => n.isNode && this.nodeDefs[n.fqname].type === 'trigger');
+	    const left = [];
+	    const steps = data.nodes.filter((n) => {
+		if (!n || !n.isNode || typeof n.fqname !== 'string' || !isMap(n.geometry))
+		    return false;
+		const def = this.nodeDefs[n.fqname];
+		if (!def || def.unavailable || (def.type === 'trigger' && trigger)) {
+		    left.push(String(n.title || n.fqname));
+		    return false;
+		}
+		trigger = trigger || def.type === 'trigger';
+		return true;
+	    });
+	    if (left.length)
+		app.utils.toastText('info', app.utils.t('Not pasted'), app.utils.t('{:steps}: the workflow has its trigger already, or the step type is not available here', { steps: left.join(', ') }));
+	    if (!steps.length)
+		return true;
+
+	    const minX = Math.min(...steps.map((n) => num(n.geometry.x))), minY = Math.min(...steps.map((n) => num(n.geometry.y)));
+	    const maxX = Math.max(...steps.map((n) => num(n.geometry.x) + num(n.geometry.w))), maxY = Math.max(...steps.map((n) => num(n.geometry.y) + num(n.geometry.h)));
+	    const r = this.wrapEl.getBoundingClientRect();
+	    const at = this.pointerAt ? this.toWorld(this.pointerAt.x, this.pointerAt.y) : this.toWorld(r.left + r.width / 2, r.top + r.height / 2);
+	    const dx = Math.round(at.x - (minX + maxX) / 2), dy = Math.round(at.y - (minY + maxY) / 2);
+	    const ids = {};
+	    const added = steps.map((n) => {
+		const g = n.geometry;
+		const title = String(n.title || this.nodeDefs[n.fqname].label).slice(0, 100);
+		const step = new WfNode(this, null, n.fqname, new Geometry(num(g.x) + dx, num(g.y) + dy, num(g.w), num(g.h)), title, isMap(n.config) ? n.config : {});
+		step.setOptions({ disabled: n.disabled === true, retry: isMap(n.retry) ? { tries: num(n.retry.tries), wait: num(n.retry.wait) } : null });
+		ids[n.wfid] = step;
+		this.workflow.push(step);
+		return step;
+	    });
+	    steps.forEach((n, i) => { added[i].parentId = n.parentId && ids[n.parentId] ? ids[n.parentId].wfid : null; });
+	    data.nodes.forEach((e) => {
+		if (e && e.isEdge && ids[e.fromNode] && ids[e.toNode])
+		    this.workflow.push(new WfEdge(this, null, ids[e.fromNode].wfid, num(e.fromPort), ids[e.toNode].wfid, num(e.toPort), typeof e.branch === 'string' ? e.branch : null));
+	    });
+	    this.relevel(added);
+	    //values of its own (e.g. a webhook's address)
+	    added.forEach((n) => this.initNodeConfig(n));
+	    this.select(added.map((n) => n.wfid));
+	    this.render();
+	    return true;
+	}
+
+	//the bar at the bottom of the canvas while several steps are selected
+	renderSelectionBar() {
+	    const steps = this.selectedSteps();
+	    let bar = this.wrapEl.querySelector('.wf-selection-bar');
+	    if (steps.length < 2) {
+		if (bar)
+		    bar.remove();
+		return;
+	    }
+	    if (!bar) {
+		bar = app.utils.el('div', 'wf-selection-bar position-absolute bottom-0 start-50 translate-middle-x mb-3 d-flex align-items-center gap-1 px-2 py-1 bg-body border rounded-3 shadow-sm text-nowrap');
+		bar.addEventListener('pointerdown', (e) => e.stopPropagation());
+		bar.addEventListener('click', (e) => {
+		    const b = e.target.closest('button');
+		    if (!b)
+			return;
+		    e.preventDefault();
+		    e.stopPropagation();
+		    ({ copy: () => this.copySelected(), off: () => this.toggleSelected(), del: () => this.deleteSelected(), none: () => { this.select([]); this.render(); } })[b.dataset.do]();
+		});
+		this.wrapEl.appendChild(bar);
+	    }
+	    const allOff = !steps.some((n) => this.nodeDefs[n.fqname].canDisable && !n.disabled);
+	    const btn = (what, icon, label, cls) => `<button type="button" class="btn btn-sm btn-light ${cls || ''}" data-do="${what}"><i class="bi ${icon} me-1"></i>${label}</button>`;
+	    bar.innerHTML = `<span class="small text-body-secondary px-1">${app.utils.tn('{:n} step', '{:n} steps', steps.length)}</span>` + btn('copy', 'bi-copy', app.utils.t('Copy'))
+		+ (this.options.readonly ? '' : btn('off', 'bi-power', allOff ? app.utils.t('Switch on') : app.utils.t('Switch off')) + btn('del', 'bi-trash', app.utils.t('Delete'), 'text-danger'))
+		+ `<button type="button" class="btn-close ms-1" style="font-size: .7rem" data-do="none" aria-label="${app.utils.t('Select none')}" title="${app.utils.t('Select none')}"></button>`;
 	}
 
 	/* ---------------- Undo / redo, autosave ---------------- */
@@ -1094,8 +1441,7 @@ window.app.Workflow = (function() {
 	    this.closeEditor();
 	    this.workflow = [];
 	    this.loadNodes(JSON.parse(this.history[at]));
-	    if (this.selectedId && !this.workflow.some((n) => n.wfid === this.selectedId))
-		this.selectedId = null;
+	    this.select([ ...this.selected ].filter((id) => this.workflow.some((n) => n.wfid === id)));
 	    this.render();
 	    clearTimeout(this.historyTimer);
 	    this.historyTimer = null;
@@ -1142,13 +1488,17 @@ window.app.Workflow = (function() {
 
 	/* ---------------- Mutations ---------------- */
 	deleteNode(id){
+	    this.removeNode(id);
+	    this.selectedId = null;
+	    this.render();
+	}
+
+	removeNode(id) {
 	    // deleting a loop container releases its children rather than deleting them
 	    this.workflow.filter(n=>n.parentId===id).forEach(n=>n.parentId=null);
 
 	    this.workflow = this.workflow.filter(n=>n.wfid!==id);
 	    this.workflow = this.workflow.filter(e=>e.fromNode!==id && e.toNode!==id);
-	    this.selectedId = null;
-	    this.render();
 	}
 
 	/* ---------------- Dragging nodes ---------------- */
@@ -1197,6 +1547,11 @@ window.app.Workflow = (function() {
 
 	    e.stopPropagation();
 	    this.dragMoved = false;
+	    //one of several selected: all of them
+	    if (this.selected.size > 1 && this.selected.has(node.wfid)) {
+		this.startGroupDrag(e);
+		return;
+	    }
 	    const def = this.nodeDefs[node.fqname];
 	    const descendants = def.isContainer ? node.getDescendants() : [];
 
@@ -1355,7 +1710,7 @@ window.app.Workflow = (function() {
 		    node.config = Object.assign({}, node.config || {}, resp.config);
 		    //the step's editor, if open, shows the new values
 		    if (this.editor && this.editor.nodeId === node.wfid) {
-			this.editor.form.setData(Object.assign({}, node.config, this.nodeDefs[node.fqname].isNote ? {} : { __title: node.title }));
+			this.editor.form.setData(Object.assign({}, node.config, this.nodeDefs[node.fqname].isNote ? {} : { __title: node.title }, node.retry ? { __tries: node.retry.tries, __wait: node.retry.wait } : {}));
 			this.editor.before = null;
 		    }
 		    this.render();
@@ -1538,6 +1893,11 @@ window.app.Workflow = (function() {
 		const d = def[id];
 		if (d.isNote)
 		    return;
+		//CLD: 2026-12-26T14:00:00+02:00: keep in sync with Workflow::validateFlow
+		if (nodes[id].disabled) {
+		    add('warning', id, app.utils.t('Switched off: a run passes over it, on its first output'));
+		    return;
+		}
 		if (d.outputs > 1) {
 		    for (let p = 0; p < d.outputs; p++) {
 			if (!(outputsUsed[id] || {})[p])
@@ -1561,7 +1921,7 @@ window.app.Workflow = (function() {
 	    //the server's errors in the settings of steps not changed since loaded
 	    this.workflow.forEach((n) => {
 		const s = this.serverStepIssues[n.wfid];
-		if (s && s.config === JSON.stringify(n.config ?? null))
+		if (s && !n.disabled && s.config === JSON.stringify(n.config ?? null))
 		    issues.unshift(...s.issues);
 	    });
 
@@ -1632,6 +1992,8 @@ window.app.Workflow = (function() {
     		});
 	    });
 
+	    this.renderSelectionBar();
+
 	    //the empty-canvas button (setupPickerButton) while there are no steps
 	    const emptyEl = this.wrapEl.querySelector('.wf-empty');
 	    if (emptyEl)
@@ -1640,7 +2002,7 @@ window.app.Workflow = (function() {
 	    if (typeof this.options.onDataChange === 'function')
 		this.options.onDataChange(this.workflow);
 	    //CLD: 2026-12-23T01:30:00+02:00: the page is told of the step selected (null: none; a connection is none) when it is another one: the Executions panel marks its log lines
-	    const step = this.workflow.some((n) => n.isNode && n.wfid === this.selectedId) ? this.selectedId : null;
+	    const step = this.workflow.some((n) => n.isNode && n.wfid === this.selectedId) && this.selected.size === 1 ? this.selectedId : null;
 	    if (step !== this.toldStep) {
 		this.toldStep = step;
 		if (this.options.onSelect)
@@ -1775,6 +2137,12 @@ window.app.Workflow = (function() {
 	    const advanced = own.filter((f) => f.advanced && !f.limit);
 	    const last = [ onError, ...own.filter((f) => f.limit), timeout ].filter((f) => f).map((f) => Object.assign(f, { width: 3 }));
 	    last.forEach((f, i) => advanced.push(Object.assign(f, { newRow: i === 0 })));
+	    //CLD: 2026-12-26T14:00:00+02:00: Retry on failure (the step's `retry`, not its settings)
+	    if (def.canRetry)
+		advanced.push({ type: 'number', key: '__tries', label: app.utils.t('Tries'), default: 1, min: 1, max: 10, step: 1, width: 3, newRow: true, helpText: app.utils.t('More than 1: tried again when it fails') },
+		    { type: 'number', key: '__wait', label: app.utils.t('Seconds between tries'), default: 5, min: 0, max: 3600, step: 1, width: 3, showIf: { key: '__tries', operator: 'gt', value: 1 } },
+		    { type: 'paragraph', width: 6, showIf: { key: '__tries', operator: 'gt', value: 1 },
+			text: app.utils.t('If a failed try did reach the service, an operation that sends, creates or charges something is done twice.') });
 	    if (advanced.length)
 		fields.push({ type: 'section', label: app.utils.t('Advanced…'), collapsed: true, openIfChanged: true, fields: advanced });
 	    if (readonly)
@@ -1814,7 +2182,7 @@ window.app.Workflow = (function() {
 	    const expression = (this.options.exprUrl && !readonly) ? { url: this.options.exprUrl, params: () => ({ node: node.wfid, nodes: JSON.stringify(this.workflow) }) } : null;
 	    const form = new app.smartform(el.querySelector('.wf-editor-form'), { fields: fields, expression: expression });
 	    const formEl = form.render();
-	    form.setData(Object.assign({}, node.config || {}, def.isNote ? {} : { __title: node.title }));
+	    form.setData(Object.assign({}, node.config || {}, def.isNote ? {} : { __title: node.title }, node.retry ? { __tries: node.retry.tries, __wait: node.retry.wait } : {}));
 
 	    //a step with a form or an email (Form trigger, Human task, Send Email; user's choice): the dialog is the form / email designer; the step's other settings (name, ...)
 	    //are in the designer's right panel, shown when no field of the form is selected (the same inputs: data and checks); stacked there (the panel is narrow)
@@ -1898,6 +2266,9 @@ window.app.Workflow = (function() {
 		if (!def.isNote)
 		    node.title = data.__title;
 		delete data.__title;
+		node.setOptions({ disabled: node.disabled, pinned: node.pinned, retry: data.__tries > 1 ? { tries: Math.round(data.__tries), wait: Math.round(data.__wait ?? 5) } : null });
+		delete data.__tries;
+		delete data.__wait;
 		//outputs that follow the config (Switch cases): connections stay with their output
 		const before = this.outPortsOf(node).labels || [];
 		node.config = data;
@@ -2393,6 +2764,7 @@ window.app.Workflow = (function() {
 		if (n.title) {
 		    node = new WfNode(this, n.wfid, n.fqname, n.geometry, n.title, n.config);
 		    node.parentId = n.parentId || null;
+		    node.setOptions(n);
 		} else {
 		    node = new WfEdge(this, n.wfid, n.fromNode, n.fromPort, n.toNode, n.toPort, n.branch);
 		}

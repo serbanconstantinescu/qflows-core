@@ -15,7 +15,7 @@
 namespace commands;
 
 class CheckCommand extends \sys\BaseController {
-    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop' ];
+    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop', 'runs' ];
     //not run unless named in --only (demo: an account made and deleted, public services called)
     const SLOW = [ 'steps', 'demo' ];
 
@@ -4958,6 +4958,224 @@ class CheckCommand extends \sys\BaseController {
 	    \V::app()->var('rt.account', $realAccount);
 	    $this->stopAiServer($aiServer);
 	}
+    }
+
+    //CLD: 2026-12-26T12:00:00+02:00: how a run goes on or not: a failed one continued from its step (nothing twice, also in a loop, after a Merge, with other steps), Retry on failure,
+    //a step switched off, a pinned result (drafts only, not in a version or an export), one step alone, the Workflow failed trigger (published runs, never by its own)
+    private function suiteRuns() {
+	$om = \V::app()->om;
+	$F = \commands\tests\FlakyStep::class;
+	$om->registry['NodeCheckFlaky'] = [ 'class' => $F, 'wfNode' => 'app::check-flaky' ];
+	(new \ReflectionProperty(\models\wf\WfNode::class, 'nodeClasses'))->setValue(null, null);
+	\models\wf\WfNode::resetCache();
+	$n = [ self::class, 'node' ];
+	$e = [ self::class, 'edge' ];
+	$flaky = fn($id, $variable = '', $more = [], $parent = null) => $more + $n($id, 'app::check-flaky', [ 'variable' => $variable ], $parent);
+	$again = fn($exe) => $om->findOne('WfExecution', [ '_id' => $exe->_id ]);
+	$run = function($name, $elements, $fails = [], $vars = []) use ($F) {
+	    $F::$ran = [];
+	    $F::$fails = $fails;
+	    return $this->runFlow($name, $elements, $vars);
+	};
+	//continued and run here: [ the new run, the steps it ran ]
+	$go = function($exe, $wf = null) use ($F, $again) {
+	    $F::$ran = [];
+	    $new = $again($again($exe)->continued($wf));
+	    $new->run();
+	    return $new;
+	};
+	$refused = function(callable $fn) {
+	    try {
+		$fn();
+		return 'ok';
+	    } catch (\ErrorException $x) {
+		return $x->getMessage();
+	    }
+	};
+
+	//three branches in one pass: the first finished, the second fails, the third not run yet
+	$branches = [ $n('m', 'trigger::manual'), $flaky('a', 'va'), $flaky('b', 'vb'), $flaky('c', 'vc'), $flaky('a2'), $flaky('b2'), $flaky('c2'),
+	    $e('e1', 'm', 'a'), $e('e2', 'm', 'b'), $e('e3', 'm', 'c'), $e('e4', 'a', 'a2'), $e('e5', 'b', 'b2'), $e('e6', 'c', 'c2') ];
+	$exe = $run('retry branches', $branches, [ 'b' => 1 ], [ 'keep' => 5 ]);
+	$this->check('a step fails beside others: what ran, the failed step', [ 'error', [ 'a', 'b' ], 'b', 'flaky b' ], [ $exe->state, $F::$ran, $exe->failed_step, $exe->error ]);
+	$new = $go($exe);
+	$ran = $F::$ran;
+	sort($ran);
+	$this->check('continued: each remaining step once, the finished one not again, its variables kept', [ 'end', [ 'a2', 'b', 'b2', 'c', 'c2' ], 5, 'real a', 'real b', (string)$exe->_id, 'error', (string)$new->_id ],
+	    [ $new->state, $ran, $new->getVariable('keep'), $new->getVariable('va'), $new->getVariable('vb'), $new->retry_of, $again($exe)->state, $again($exe)->retried_by ]);
+	$this->check('continued: only a failed run', 'only a run that failed can be continued', $refused(fn() => $again($new)->continued()));
+
+	//fails again, then continued from that run
+	$exe = $run('retry twice', [ $n('m', 'trigger::manual'), $flaky('a'), $flaky('b'), $e('e1', 'm', 'a'), $e('e2', 'a', 'b') ], [ 'b' => 2 ]);
+	$second = $go($exe);
+	$third = $go($second);
+	$this->check('continued twice', [ 'error', 'end', [ 'b' ] ], [ $second->state, $third->state, $F::$ran ]);
+
+	//a loop: the pass goes on at its failed step, the passes done stay
+	$loop = [ $n('m', 'trigger::manual'), $n('L', 'core::loop', [ 'list' => '{{ [1, 2, 3] }}', 'collect' => '{{ item }}' ]), $flaky('s', '', [], 'L'), $flaky('t', '', [], 'L'), $flaky('z'),
+	    $e('e1', 'm', 'L'), $e('e2', 's', 't'), $e('e3', 'L', 'z') ];
+	$exe = $run('retry loop', $loop, [ 't' => 1 ]);
+	$first = $F::$ran;
+	$new = $go($exe);
+	$this->check('continued inside a loop: the failed step of the pass, then the other passes', [ [ 's', 't' ], 'end', [ 't', 's', 't', 's', 't', 'z' ], [ 1, 2, 3 ] ], [ $first, $new->state, $F::$ran, $new->getVariable('loop')['results'] ]);
+
+	//a loop that fails itself (its Collect), continued with the corrected workflow
+	$bad = $loop;
+	$bad[1] = $n('L', 'core::loop', [ 'list' => '{{ [1, 2, 3] }}', 'collect' => '{{ nothere.x.y() }}' ]);
+	$exe = $run('retry loop collect', $bad);
+	$new = $exe->state === 'error' ? $go($exe, $this->workflow('fixed', $loop)) : null;
+	$this->check('continued at a loop\'s failed Collect, with the corrected steps', [ 'error', 'L', 'end', [ 1, 2, 3 ], [ 's', 't', 's', 't', 'z' ] ], [ $exe->state, $exe->failed_step, $new?->state, $new?->getVariable('loop')['results'] ?? null, $F::$ran ]);
+
+	//a Merge that got one of its two branches
+	$exe = $run('retry merge', [ $n('m', 'trigger::manual'), $flaky('a'), $flaky('b'), $flaky('b2'), $n('mg', 'core::merge'), $flaky('z'),
+	    $e('e1', 'm', 'a'), $e('e2', 'm', 'b'), $e('e3', 'a', 'mg'), $e('e4', 'b', 'b2'), $e('e5', 'b2', 'mg'), $e('e6', 'mg', 'z') ], [ 'b2' => 1 ]);
+	$new = $go($exe);
+	$this->check('continued before a Merge: it still waits for the branch, once', [ 'end', [ 'b2', 'z' ] ], [ $new->state, $F::$ran ]);
+
+	//with the steps as they are now
+	$exe = $run('retry now', [ $n('m', 'trigger::manual'), $flaky('a', 'va'), $flaky('b', 'vb'), $e('e1', 'm', 'a'), $e('e2', 'a', 'b') ], [ 'b' => 1 ]);
+	$new = $go($exe, $this->workflow('now', [ $n('m', 'trigger::manual'), $flaky('a', 'va'), $flaky('b', 'other'), $flaky('added'), $e('e1', 'm', 'a'), $e('e2', 'a', 'b'), $e('e3', 'b', 'added') ]));
+	$this->check('continued with other steps: their settings, a step added after', [ 'end', [ 'b', 'added' ], 'real b', null ], [ $new->state, $F::$ran, $new->getVariable('other'), $new->getVariable('vb') ]);
+	$this->check('continued with other steps: refused when the failed one is gone or another', [ 'the step `b` is no longer in the workflow', 'the step `b` is not the same one now' ],
+	    [ $refused(fn() => $again($exe)->continued($this->workflow('gone', [ $n('m', 'trigger::manual') ]))), $refused(fn() => $again($exe)->continued($this->workflow('type', [ $n('m', 'trigger::manual'), $n('b', 'app::set') ]))) ]);
+
+	//Retry on failure
+	$retry = fn($tries, $wait = 0) => [ 'retry' => [ 'tries' => $tries, 'wait' => $wait ] ];
+	$one = fn($more, $cfg = []) => [ $n('m', 'trigger::manual'), $more + $n('b', 'app::check-flaky', $cfg), $flaky('ok'), $e('e1', 'm', 'b'), $e('e2', 'b', 'ok', 0) ];
+	$exe = $run('tries', $one($retry(3)), [ 'b' => 2 ]);
+	$this->check('Retry on failure: two failures, the third try', [ 'end', [ 'b', 'b', 'b', 'ok' ], 'try 2 of 3 failed: flaky b; again now' ], [ $exe->state, $F::$ran, self::logLine($exe, 'try 2') ]);
+	$exe = $run('tries used', $one($retry(2)), [ 'b' => 5 ]);
+	$this->check('Retry on failure: the tries used up', [ 'error', [ 'b', 'b' ], 'flaky b' ], [ $exe->state, $F::$ran, $exe->error ]);
+	$new = $go($exe);
+	$this->check('Retry on failure: a continued run has all its tries again', [ 'error', [ 'b', 'b' ] ], [ $new->state, $F::$ran ]);
+	$exe = $run('tries off', $one([]), [ 'b' => 1 ]);
+	$this->check('Retry on failure off: as before', [ 'error', [ 'b' ] ], [ $exe->state, $F::$ran ]);
+	$output = [ ...$one($retry(3), [ 'onError' => 'output' ]), $flaky('err'), $e('e3', 'b', 'err', 1) ];
+	$exe = $run('tries output', $output, [ 'b' => 2 ]);
+	$ok = $F::$ran;
+	$exe2 = $run('tries output used', $output, [ 'b' => 3 ]);
+	$this->check('Retry on failure with an error output: taken after the last try only', [ 'end', [ 'b', 'b', 'b', 'ok' ], 'end', [ 'b', 'b', 'b', 'err' ], 'output' ], [ $exe->state, $ok, $exe2->state, $F::$ran, $exe2->__nodes['b']->config['onError'] ]);
+	$t = microtime(true);
+	$exe = $run('tries wait', $one($retry(2, 1)), [ 'b' => 1 ]);
+	$this->check('Retry on failure: a short wait is waited for', [ 'end', true ], [ $exe->state, microtime(true) - $t >= 1 ]);
+	$exe = $run('tries sleep', $one($retry(2, 600)), [ 'b' => 1 ]);
+	$due = $exe->wake_at instanceof \MongoDB\BSON\UTCDateTime ? (int)(string)$exe->wake_at / 1000 - time() : 0;
+	$om->updateOne('WfExecution', [ '_id' => $exe->_id ], [ '$set' => [ 'nodes.b.retry_at' => new \MongoDB\BSON\UTCDateTime((time() - 1) * 1000) ] ]);
+	$state = $exe->state;
+	$exe = $again($exe);
+	$exe->run();
+	$this->check('Retry on failure: a long wait sleeps, then tries', [ 'sleep', true, 'end', [ 'b', 'b', 'ok' ] ], [ $state, $due > 590 && $due <= 601, $exe->state, $F::$ran ]);
+	$skip = $loop;
+	$skip[1] = $n('L', 'core::loop', [ 'list' => '{{ [1, 2] }}', 'onError' => 'skip' ]);
+	$skip[2] = $flaky('s', '', $retry(2), 'L');
+	$exe = $run('tries loop', $skip, [ 's' => 3 ]);
+	$this->check('Retry on failure in a loop that skips: an item skipped after its tries, the next one has its own', [ 'end', [ 's', 's', 's', 's', 't', 'z' ], 1 ], [ $exe->state, $F::$ran, count($exe->getVariable('loop')['errors']) ]);
+
+	//switched off
+	$off = [ 'disabled' => true ];
+	$exe = $run('off', [ $n('m', 'trigger::manual'), $flaky('a', 'va', $off), $off + $n('i', 'core::if', []), $flaky('t'), $flaky('f'), $off + $n('L', 'core::loop', [ 'list' => '{{ [1] }}' ]), $flaky('s', '', [], 'L'),
+	    $e('e1', 'm', 'a'), $e('e2', 'a', 'i'), $e('e3', 'i', 't', 0), $e('e4', 'i', 'f', 1), $e('e5', 't', 'L') ]);
+	$this->check('switched off: passed over on the first output, no variable, a loop\'s steps not run, its settings not checked', [ 'end', [ 't' ], null, 'skip' ], [ $exe?->state, $F::$ran, $exe?->getVariable('va'), $exe?->__nodes['a']->state ]);
+	$nodes = array_column([ $n('m', 'trigger::manual'), $flaky('a', 'va', $off), $flaky('b'), $e('e1', 'm', 'a'), $e('e2', 'a', 'b') ], null, 'wfid');
+	$this->check('switched off: its variables are not offered', [ false, true ], [ isset(\models\Workflow::variablesAt($nodes, 'b')['va']), isset(\models\Workflow::variablesAt(array_replace($nodes, [ 'a' => $flaky('a', 'va') ]), 'b')['va']) ]);
+
+	//pinned
+	$pin = fn($port = 0) => [ 'pinned' => [ 'port' => $port, 'variables' => [ 'va' => [ 'x' => 1 ] ] ] ];
+	$flow = [ $n('m', 'trigger::manual'), $flaky('a', 'va', $pin()), $flaky('b'), $e('e1', 'm', 'a'), $e('e2', 'a', 'b') ];
+	$exe = $run('pinned', $flow);
+	$this->check('pinned: the step does not run, its result is there', [ 'end', [ 'b' ], [ 'x' => 1 ] ], [ $exe->state, $F::$ran, $exe->getVariable('va') ]);
+	$wf = $om->findOne('Workflow', [ '_id' => $exe->wf ]);
+	$version = $om->create('WfVersion', [ 'aid' => $wf->aid, 'project' => $wf->project, 'wf' => $wf->_id, 'number' => 1, 'name' => 'x', 'nodes' => $wf->nodes ]);
+	$version->save();
+	$F::$ran = [];
+	$live = \models\wf\WfExecution::startFor($wf->forVersion($version), 'webhook');
+	$live->run();
+	$export = json_decode(\util\Transfer::export($this->project, [ $wf ], [], []), true);
+	$this->check('pinned: only on the draft: not in a version, whose run does the step, nor an export; the draft is not changed by it', [ [ 'a', 'b' ], 'real a', true, false, false, true ],
+	    [ $F::$ran, $live->getVariable('va'), isset($wf->nodes['a']['pinned']), isset($version->nodes['a']['pinned']), str_contains(json_encode($export), '"pinned"'), $wf->draftMatches($version) ]);
+	$F::$ran = [];
+	$forced = $om->create('WfExecution', [ 'aid' => $wf->aid, 'project' => $wf->project, 'wf' => $wf->_id, 'nodes' => array_values($wf->nodes), 'version' => 1, 'tokens' => [ [ 'node' => 'm', 'edge' => null ] ] ]);
+	$forced->run();
+	$this->check('pinned: never used by a published run', [ 'a', 'b' ], $F::$ran);
+	$trigger = [ 'pinned' => [ 'port' => 0, 'variables' => [ 'body' => 'p' ] ] ] + $n('m', 'trigger::manual');
+	$wf = $this->workflow('pinned trigger', [ $trigger, $flaky('b'), $e('e1', 'm', 'b') ]);
+	$wf->save();
+	$this->created[] = $wf->_id;
+	$body = function($input) use ($wf) {
+	    $x = \models\wf\WfExecution::startFor($wf, 'manual', $input);
+	    $x->run();
+	    return $x->getVariable('body');
+	};
+	$this->check('pinned: a trigger\'s only when Run starts it', [ 'p', 'given' ], [ $body([ 'pinned' => true ]), $body([ 'vars' => [ 'body' => 'given' ] ]) ]);
+	$this->check('the steps\' options kept in their limits', [ [ 'tries' => 10, 'wait' => 3600 ], [], [] ], [
+	    ($c = \models\Workflow::cleanOptions([ [ 'retry' => [ 'tries' => 99, 'wait' => 99999 ] ] + $flaky('a'), [ 'retry' => [ 'tries' => 1 ], 'disabled' => 'false', 'pinned' => 'x' ] + $flaky('b'), $off + $retry(3) + $n('m', 'trigger::manual') ]))[0]['retry'],
+	    array_intersect_key($c[1], [ 'retry' => 1, 'disabled' => 1, 'pinned' => 1 ]), array_intersect_key($c[2], [ 'retry' => 1, 'disabled' => 1 ]) ]);
+
+	//one step
+	$F::$ran = [];
+	$source = $run('step source', $loop);
+	$wf = $om->findOne('Workflow', [ '_id' => $source->wf ]);
+	$alone = function($id, $from) use ($wf, $F) {
+	    $F::$ran = [];
+	    $x = \models\wf\WfExecution::forStep($wf, $id, $from);
+	    $x->run();
+	    return $x;
+	};
+	$x = $alone('z', $source);
+	$one = [ $x->state, $F::$ran, $x->getVariable('loop')['results'] ];
+	$x = $alone('s', $source);
+	$inner = [ $x->state, $F::$ran, $x->getVariable('item') ];
+	$x = $alone('L', $source);
+	$this->check('one step: nothing after it; in a loop: the first item; a loop: its passes', [ [ 'end', [ 'z' ], [ 1, 2, 3 ] ], [ 'end', [ 's' ], 1 ], [ 'end', [ 's', 't', 's', 't', 's', 't' ] ] ], [ $one, $inner, [ $x->state, $F::$ran ] ]);
+
+	//Workflow failed
+	$publish = function($name, $elements) use ($om) {
+	    $wf = $this->workflow($name, $elements);
+	    $wf->save();
+	    $this->created[] = $wf->_id;
+	    $v = $om->create('WfVersion', [ 'aid' => $wf->aid, 'project' => $wf->project, 'wf' => $wf->_id, 'number' => $wf->nextVersionNumber(), 'name' => $name, 'nodes' => $wf->nodes ]);
+	    $v->save();
+	    $wf->version = $v->_id;
+	    $wf->status = \models\Workflow::PUBLISHED;
+	    $wf->save();
+	    return $om->findOne('Workflow', [ '_id' => $wf->_id ]);
+	};
+	$alert = $publish('alert', [ $n('t', 'trigger::failure', []), $flaky('x'), $e('e1', 't', 'x') ]);
+	$other = $publish('alert other', [ $n('t', 'trigger::failure', [ 'workflows' => [ (string)$alert->_id ] ]), $flaky('x'), $e('e1', 't', 'x') ]);
+	$slow = $publish('alert hourly', [ $n('t', 'trigger::failure', [ 'every' => '3600' ]), $flaky('x'), $e('e1', 't', 'x') ]);
+	$broken = $publish('broken', [ $n('m', 'trigger::manual'), $flaky('b'), $e('e1', 'm', 'b') ]);
+	$runs = fn($wf) => array_values(iterator_to_array($om->find('WfExecution', [ 'wf' => $wf->_id ], [ 'sort' => [ '_id' => 1 ] ]), false));
+	$fail = function($wf, $input = null, $trigger = 'webhook') use ($F) {
+	    $F::$fails = [ 'b' => 1, 'x' => 1 ];
+	    $x = \models\wf\WfExecution::startFor($wf, $trigger, $input);
+	    $x->run();
+	    return $x;
+	};
+	$x = $fail($broken->liveCopy());
+	$got = $runs($alert);
+	$v = $got[0]?->getVariable('failure');
+	$this->check('Workflow failed: a published run that fails starts it, with what failed', [ 1, 'new', 'failure', 'Check: broken', 'flaky b', 'b', (string)$x->_id, 1, 'webhook', true ],
+	    [ count($got), $got[0]?->state, $got[0]?->trigger, $v['workflow']['name'] ?? null, $v['error'] ?? null, $v['step'] ?? null, $v['execution'] ?? null, $v['version'] ?? null, $v['trigger'] ?? null, str_contains((string)($v['url'] ?? ''), (string)$x->_id) ]);
+	$this->check('Workflow failed: only the chosen workflows', 0, count($runs($other)));
+	$counts = [];
+	foreach([ [ $broken ], [ $broken->liveCopy(), [ 'caller' => [ 'execution' => (string)$x->_id, 'wait' => true ] ], 'call' ],
+	    [ $broken->liveCopy(), [ 'caller' => [ 'execution' => (string)$got[0]->_id, 'wait' => false ] ], 'call' ], [ $alert->liveCopy(), null, 'failure' ] ] as $args) {
+	    $fail(...$args);
+	    $counts[] = count($runs($alert)) + count($runs($other));
+	}
+	$this->check('Workflow failed: not for a draft, a workflow another waits for, a run of an alert, an alert itself (the last count: its own run)', [ 1, 1, 1, 2 ], $counts);
+	$fail($broken->liveCopy());
+	$fail($broken->liveCopy());
+	$hourly = count($runs($slow));
+	$om->updateOne('TriggerState', [ 'wf' => $slow->_id, 'node' => 't' ], [ '$set' => [ "data.failed.{$broken->_id}.at" => time() - 3601 ] ]);
+	$fail($broken->liveCopy());
+	$this->check('Workflow failed: once an hour per workflow, the others counted', [ 1, 2, 2, 5 ], [ $hourly, count($runs($slow)), $runs($slow)[1]?->getVariable('failure')['more'] ?? null, count($runs($alert)) ]);
+	foreach([ $alert, $other, $slow ] as $wf)
+	    foreach($runs($wf) as $x)
+		$om->deleteMany('Job', [ 'job_data.exe' => (string)$x->_id ]);
+	unset($om->registry['NodeCheckFlaky']);
+	(new \ReflectionProperty(\models\wf\WfNode::class, 'nodeClasses'))->setValue(null, null);
+	\models\wf\WfNode::resetCache();
     }
 
     private function suiteSuspend() {

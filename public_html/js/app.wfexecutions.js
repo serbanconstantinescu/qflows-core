@@ -189,6 +189,22 @@ window.app.WfExecutions = (function() {
 		this.askAgain = null;
 		this.renderDetail();
 	    }, '.btn-exec-again-no');
+	    //CLD: 2026-12-26T14:00:00+02:00: a failed run continued from the step that failed: asked in place with which steps (urls.retry: WorkflowController::execution_retry)
+	    this.on($panel, 'click', (e) => {
+		e.preventDefault();
+		this.askRetry = this.selected;
+		this.renderDetail();
+		this.find('.btn-exec-retry-go')?.focus();
+	    }, '.btn-exec-retry');
+	    this.on($panel, 'click', (e) => {
+		e.preventDefault();
+		this.retry(e.currentTarget.dataset.steps);
+	    }, '.btn-exec-retry-go');
+	    this.on($panel, 'click', (e) => {
+		e.preventDefault();
+		this.askRetry = null;
+		this.renderDetail();
+	    }, '.btn-exec-retry-no');
 	    //Save as test case
 	    this.on($panel, 'click', (e) => {
 		e.preventDefault();
@@ -252,7 +268,8 @@ window.app.WfExecutions = (function() {
 		this.baseline = serialized;
 	    this.current = serialized;
 	    this.dirty = serialized !== this.baseline;
-	    this.hasTrigger = workflow.some((n) => n.isNode && this.o.runTriggers.includes(n.fqname));
+	    //a trigger with a pinned result starts with it, whatever its type
+	    this.hasTrigger = workflow.some((n) => n.isNode && (this.o.runTriggers.includes(n.fqname) || (n.pinned && n.fqname.startsWith('trigger::'))));
 	    let tip = app.utils.t('Run (from the trigger; an Email trigger checks the mailbox now)');
 	    if (!this.o.canRun)
 		tip = app.utils.t('You may not run this workflow');
@@ -490,7 +507,7 @@ window.app.WfExecutions = (function() {
 	    }
 	    box.innerHTML = this.list.map((e) => `
 		<div class='exec-row d-flex align-items-center gap-2 px-1 rounded${e.id === this.selected ? ' exec-selected' : ''}' data-id='${app.utils.escapeHtml(e.id)}' title='${app.utils.escapeHtml(e.error || '')}' style='cursor: pointer'>
-		    ${badge(e.state)}${e.rerun_of ? ` <i class='bi bi-arrow-repeat' title='${app.utils.t('Run again with the inputs of another execution')}'></i>` : ''}
+		    ${badge(e.state)}${e.rerun_of ? ` <i class='bi bi-arrow-repeat' title='${app.utils.t('Run again with the inputs of another execution')}'></i>` : ''}${e.retry_of ? ` <i class='bi bi-skip-forward' title='${app.utils.t('Continues a failed execution')}'></i>` : ''}${e.only_step ? ` <i class='bi bi-1-circle' title='${app.utils.t('Only one step')}'></i>` : ''}
 		    <span class='exec-time'>${app.utils.escapeHtml(e.started || e.created)}</span>
 		    <span class='exec-what' style='color: var(--qflows-debug-muted)' title='${app.utils.escapeHtml(e.trigger + ' ' + versionLabel(e))}'>${app.utils.escapeHtml(e.trigger)} ${app.utils.escapeHtml(versionLabel(e))}</span>
 		    <span class='exec-duration ms-auto' style='color: var(--qflows-debug-muted)'>${app.formatter.duration(e.duration)}</span>
@@ -517,12 +534,15 @@ window.app.WfExecutions = (function() {
 	    const again = !this.againable(e) ? '' : `<span class='exec-again d-inline-flex align-items-center'>` + (this.askAgain === e.id
 		? `<span class='me-1'>${app.utils.t('Run again on the current draft? Its tools run again too.')}</span><button type='button' class='debug-icon-btn btn-exec-again-yes' title='${app.utils.t('Yes, run it again')}'><i class='bi bi-check-lg'></i></button><button type='button' class='debug-icon-btn btn-exec-again-no' title='${app.utils.t('No')}'><i class='bi bi-x-lg'></i></button>`
 		: `<button type='button' class='debug-icon-btn btn-exec-again' title='${app.utils.t('Run again with the same inputs, on the current draft')}'><i class='bi bi-arrow-repeat'></i></button>`) + `</span>`;
+	    const retry = this.retryHtml(e);
 	    //Save as test case; a test's execution says so
-	    const saveCase = this.againable(e) && this.o.urls.saveCase ? `<button type='button' class='debug-icon-btn btn-exec-save-case' title='${app.utils.t('Save as test case: its inputs and tool results')}'><i class='bi bi-clipboard-plus'></i></button>` : '';
-	    const from = e.test_run ? ', ' + app.utils.t('a test') : e.rerun_of ? `, <a href='#' class='exec-rerun-of' data-id='${app.utils.escapeHtml(e.rerun_of)}'>${app.utils.t('run again of another execution')}</a>` : '';
+	    const saveCase = this.againable(e) && !e.retry_of && this.o.urls.saveCase ? `<button type='button' class='debug-icon-btn btn-exec-save-case' title='${app.utils.t('Save as test case: its inputs and tool results')}'><i class='bi bi-clipboard-plus'></i></button>` : '';
+	    const from = e.test_run ? ', ' + app.utils.t('a test') : e.rerun_of ? `, <a href='#' class='exec-rerun-of' data-id='${app.utils.escapeHtml(e.rerun_of)}'>${app.utils.t('run again of another execution')}</a>`
+		: e.retry_of ? `, <a href='#' class='exec-rerun-of' data-id='${app.utils.escapeHtml(e.retry_of)}'>${app.utils.t('continues a failed execution')}</a>` : e.only_step ? ', ' + app.utils.t('only one step') : '';
+	    const later = e.retried_by ? `, <a href='#' class='exec-rerun-of' data-id='${app.utils.escapeHtml(e.retried_by)}'>${app.utils.t('continued in another execution')}</a>` : '';
 	    const top = box.scrollTop;
 	    box.innerHTML = `
-		<div class='mb-1 d-flex flex-wrap align-items-center gap-1'><span>${badge(e.state)} <span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml(e.trigger)} ${app.utils.escapeHtml(versionLabel(e))}, ${app.utils.t('started {:time}', { time: app.utils.escapeHtml(e.started || e.created || '-') })}${e.duration !== null ? ', ' + app.formatter.duration(e.duration) : ''}${e.wake_at ? ', ' + app.utils.t('wakes at {:time}', { time: app.utils.escapeHtml(e.wake_at) }) : ''}${from}</span></span><span class='ms-auto d-inline-flex align-items-center gap-1'>${saveCase}${again}${del}${kill}</span></div>
+		<div class='mb-1 d-flex flex-wrap align-items-center gap-1'><span>${badge(e.state)} <span style='color: var(--qflows-debug-muted)'>${app.utils.escapeHtml(e.trigger)} ${app.utils.escapeHtml(versionLabel(e))}, ${app.utils.t('started {:time}', { time: app.utils.escapeHtml(e.started || e.created || '-') })}${e.duration !== null ? ', ' + app.formatter.duration(e.duration) : ''}${e.wake_at ? ', ' + app.utils.t('wakes at {:time}', { time: app.utils.escapeHtml(e.wake_at) }) : ''}${from}${later}</span></span><span class='ms-auto d-inline-flex align-items-center gap-1'>${saveCase}${retry}${again}${del}${kill}</span></div>
 		${e.error ? `<div class='text-danger mb-1'>${app.utils.escapeHtml(e.error)}</div>` : ''}
 		${this.tracesHtml(e)}
 		<div class='debug-panel-title mt-2 mb-1 d-flex align-items-center'>${app.utils.t('Log')}${download}</div>
@@ -715,8 +735,50 @@ window.app.WfExecutions = (function() {
 	/* ---------------- run again ---------------- */
 	//a finished execution, by a user who may run the workflow
 	againable(e) {
-	    //not one of a test run
-	    return this.o.canRun && !!this.o.urls.again && !e.test_run && ![ 'new', 'run', 'sleep' ].includes(e.state);
+	    //not one of a test run, nor of one step
+	    return this.o.canRun && !!this.o.urls.again && !e.test_run && !e.only_step && ![ 'new', 'run', 'sleep' ].includes(e.state);
+	}
+
+	//CLD: 2026-12-26T14:00:00+02:00: how failed execution `e` can be continued (e.retry: WorkflowController::retryOptions): a button, asked again in place with which steps
+	retryHtml(e) {
+	    if (!e.retry || !this.o.canRun || !this.o.urls.retry || e.test_run)
+		return '';
+	    if (e.retry.problem)
+		return `<span class='d-inline-flex opacity-50' title='${app.utils.escapeHtml(app.utils.t('It cannot be continued: {:reason}', { reason: e.retry.problem }))}'><i class='bi bi-skip-forward'></i></span>`;
+	    if (this.askRetry !== e.id)
+		return `<button type='button' class='debug-icon-btn btn-exec-retry' title='${app.utils.t('Continue from the step that failed, in a new run')}'><i class='bi bi-skip-forward'></i></button>`;
+	    const now = e.retry.now || {};
+	    const label = now.version === null ? app.utils.t('the current draft') : 'v' + now.version;
+	    const go = (steps, text, title, off) => `<button type='button' class='btn btn-sm btn-outline-secondary py-0 px-2 btn-exec-retry-go' style='font-size: inherit' data-steps='${steps}' title='${app.utils.escapeHtml(title)}'${off ? ' disabled' : ''}>${app.utils.escapeHtml(text)}</button>`;
+	    return `<span class='d-inline-flex align-items-center gap-1'><span>${app.utils.t('Continue from the failed step with:')}</span>`
+		+ go('same', app.utils.t('the same steps'), app.utils.t('The steps as they were in this run'))
+		+ `<span${now.problem ? ` title='${app.utils.escapeHtml(now.problem)}'` : ''}>${go('now', label, app.utils.t('The workflow as it is now, e.g. with the step corrected'), !!now.problem)}</span>`
+		+ `<button type='button' class='debug-icon-btn btn-exec-retry-no' title='${app.utils.t('No')}'><i class='bi bi-x-lg'></i></button></span>`;
+	}
+
+	retry(steps) {
+	    const id = this.selected;
+	    this.askRetry = null;
+	    this.renderDetail();
+	    if (!id)
+		return;
+	    const url = this.o.urls.retry + (this.o.urls.retry.includes('?') ? '&' : '?') + new URLSearchParams({ execution: id, steps: steps }).toString();
+	    this.o.whenSaved(() => {
+		app.utils.post(url)
+		    .then((resp) => {
+			app.utils.toastText('success', app.utils.t('Started'), app.utils.t('Continuing from the step that failed'));
+			this.started(resp.execution);
+		    })
+		    .catch((err) => app.utils.toastText('error', app.utils.t('Not started'), err.data?.error || app.utils.t('The execution could not be continued')));
+	    });
+	}
+
+	//execution `id` was just started: shown
+	started(id) {
+	    this.open();
+	    this.select(id);
+	    this.refresh();
+	    this.ensureTimer();
 	}
 
 	//Save as test case: a finished execution that is not itself a test (the Tests panel: app.WfTests)

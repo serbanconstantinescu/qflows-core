@@ -222,12 +222,12 @@ class WorkflowController extends \sys\SignedInController {
 	$start = null;
 	$class = null;
 	$def = $wf->trigger ? (\models\wf\WfNode::getAll()[$wf->trigger['fqname']] ?? null) : null;
-	if (!empty($def['canRun'])) {
-	    foreach((is_array($wf->nodes) ? $wf->nodes : []) as $n)
-		if (($n['wfid'] ?? null) === $wf->trigger['wfid'])
-		    $start = $n;
+	//CLD: 2026-12-26T12:00:00+02:00: a trigger with a pinned result starts with it, whatever its type (WfExecution::standIn)
+	foreach((is_array($wf->nodes) ? $wf->nodes : []) as $n)
+	    if ($def && ($n['wfid'] ?? null) === $wf->trigger['wfid'] && (!empty($def['canRun']) || !empty($n['pinned'])))
+		$start = $n;
+	if ($start !== null)
 	    $class = \V::app()->om->getObjectClass($def['objectName']);
-	}
 	if ($start === null)
 	    $resp->sendJSON([ 'error' => \V::t('Run cannot start this workflow: its trigger is not started from here') ], true, 409);
 
@@ -236,7 +236,9 @@ class WorkflowController extends \sys\SignedInController {
 	    $resp->sendJSON([ 'error' => \V::t('The workflow has errors (steps\' settings or connections): fix them and save it first') ], true, 409);
 
 	try {
-	    $started = $class::startNow($wf, $start);
+	    $started = !empty($start['pinned'])
+		? [ 'executions' => [ \models\wf\WfExecution::startFor($wf, 'manual', [ 'user' => (string)\V::app()->user->_id, 'pinned' => true ], (string)$start['wfid']) ] ]
+		: $class::startNow($wf, $start);
 	} catch (\Exception $e) {
 	    $resp->sendJSON([ 'error' => $e->getMessage() ], true, 409);
 	}
@@ -582,7 +584,7 @@ class WorkflowController extends \sys\SignedInController {
 	foreach(\models\wf\WfExecutionValue::preview($exe->_id, $whole, self::VIEW_TEXT_ALL) as [ $name, $value ])
 	    $view[] = [ $name, $this->variablesView($value, [ $name ], $open, $more) ];
 	$resp->sendJSON([ 'execution' => $this->executionSummary($exe) + [ 'variables' => $view, 'log' => $log, 'log_total' => $logTotal, 'run' => $this->runStatus($exe),
-	    'traces' => array_map(fn($t) => $this->traceSummary($t, $exe), $traces), 'traces_total' => $tracesTotal ] ]);
+	    'traces' => array_map(fn($t) => $this->traceSummary($t, $exe), $traces), 'traces_total' => $tracesTotal, 'retry' => $this->retryOptions($wf, $exe) ] ]);
     }
 
     //CLD: 2026-11-22T00:00:00Z: value $v at $path (its keys) of an execution's variables, for the Executions panel: [ 'v' => scalar, 'cut' => full length of a text cut, 'more' => it can be shown in full ] or
@@ -730,6 +732,133 @@ class WorkflowController extends \sys\SignedInController {
 	$resp->sendJSON([ 'execution' => (string)$again->_id ]);
     }
 
+    //CLD: 2026-12-26T12:00:00+02:00: a failed execution continued from the step that failed (POST ?execution=<id>&steps=same|now; the Executions panel), as a new execution, queued: with the steps it had, or
+    //those of the workflow now (nowFor). Answers { execution }. Workflow::update (as Run)
+    public function execution_retry($req, $resp) {
+	if (!$req->is('post'))
+	    \V::app()->error(405, \V::t('Method not allowed'));
+	$wf = $this->findWorkflow('Workflow::update');
+	$exe = $this->findExecution($wf);
+	$eid = (string)$exe->_id;
+	$now = ($req->query['steps'] ?? 'same') === 'now' ? $this->nowFor($wf, $exe) : null;
+	if ($now && array_filter($now->issues(), fn($i) => $i['level'] == 'error'))
+	    $resp->sendJSON([ 'error' => \V::t('The workflow has errors (steps\' settings or connections): fix them and save it first') ], true, 409);
+	try {
+	    $again = $exe->continued($now);
+	} catch (\ErrorException $e) {
+	    $resp->sendJSON([ 'error' => ucfirst($e->getMessage()) ], true, 409);
+	}
+	$title = $exe->failed_step ? ' at `' . (string)($exe->__nodes[$exe->failed_step]->title ?? $exe->failed_step) . '`' : '';
+	$again->log(null, 'started by ' . (string)\V::app()->user->name . ': continues execution ' . $eid . $title . ($now ? ', with the steps of ' . ($now->runVersion ? 'v' . (int)$now->runVersion->number : 'the draft') : ''));
+	$again->queue();
+	\models\AuditLog::record('workflow.run', $wf, 'execution ' . (string)$again->_id . ', continuing ' . $eid);
+	$resp->sendJSON([ 'execution' => (string)$again->_id ]);
+    }
+
+    //the workflow as it is now for a failed execution $exe: of a published version, the version published since; else the draft
+    private function nowFor($wf, $exe) {
+	$active = is_numeric($exe->version) && $wf->status === \models\Workflow::PUBLISHED ? $wf->publishedVersion() : null;
+	return $active && (int)$active->number !== (int)$exe->version ? $wf->forVersion($active) : $wf;
+    }
+
+    //how failed execution $exe can be continued, for the Executions panel: { problem (null: it can), now: { version (null: the draft), problem } }; null: it did not fail
+    private function retryOptions($wf, $exe) {
+	if ((string)$exe->state !== 'error')
+	    return null;
+	$problem = $exe->continueProblem();
+	if ($problem !== null)
+	    return [ 'problem' => ucfirst($problem), 'now' => null ];
+	$now = $this->nowFor($wf, $exe);
+	$other = $exe->continueProblemOn($now);
+	return [ 'problem' => null, 'now' => [ 'version' => $now->runVersion ? (int)$now->runVersion->number : null, 'problem' => $other !== null ? ucfirst($other) : null ] ];
+    }
+
+    //CLD: 2026-12-26T12:00:00+02:00: one step of the draft run alone (POST ?node=<wfid>&execution=<id of an earlier run, optional: its variables>; the step's toolbar), as a new execution, queued; the step
+    //really runs. Answers { execution }. Workflow::update (as Run)
+    public function step_run($req, $resp) {
+	if (!$req->is('post'))
+	    \V::app()->error(405, \V::t('Method not allowed'));
+	$wf = $this->findWorkflow('Workflow::update');
+	[ $node, $class ] = $this->findStep($wf);
+	if (!$class::canRunAlone())
+	    $resp->sendJSON([ 'error' => \V::t('This step cannot be run alone') ], true, 409);
+	//its own settings (a loop: also those of the steps inside)
+	$ids = [ $node['wfid'] ];
+	foreach($wf->nodes as $n)
+	    if (!empty($n['isNode']) && ($n['parentId'] ?? null) === $node['wfid'])
+		$ids[] = $n['wfid'];
+	foreach($wf->validateSteps() as $i)
+	    if (in_array($i['node'], $ids, true))
+		$resp->sendJSON([ 'error' => $i['message'] ], true, 409);
+	$from = null;
+	if ((string)($req->query['execution'] ?? '') !== '') {
+	    $from = $this->findExecution($wf);
+	    if ($from->canRun())
+		$resp->sendJSON([ 'error' => \V::t('The execution has not finished') ], true, 409);
+	}
+	$exe = \models\wf\WfExecution::forStep($wf, (string)$node['wfid'], $from);
+	$input = is_array($exe->input) ? $exe->input : [];
+	$input['user'] = (string)\V::app()->user->_id;
+	$exe->input = $input;
+	$exe->log(null, 'only the step `' . (string)($node['title'] ?? '') . '`, started by ' . (string)\V::app()->user->name . ($from ? ', with the variables of execution ' . (string)$from->_id : ''));
+	$exe->queue();
+	\models\AuditLog::record('workflow.run', $wf, 'execution ' . (string)$exe->_id . ', only the step ' . (string)($node['title'] ?? $node['wfid']));
+	$resp->sendJSON([ 'execution' => (string)$exe->_id ]);
+    }
+
+    //CLD: 2026-12-26T12:00:00+02:00: what a step gave in an execution, to pin it (?node=<wfid>&execution=<id>; none: the last one it finished in): { result: { variables, port, from, at } or null, names:
+    //the variables it sets, outputs: its outputs' labels, max }. The variables are those at the end of the run: another step may have set one again. Workflow::update: the values are shown whole
+    public function step_result($req, $resp) {
+	$wf = $this->findWorkflow('Workflow::update');
+	[ $node, $class ] = $this->findStep($wf);
+	$config = is_array($node['config'] ?? null) ? $node['config'] : [];
+	$names = array_map('strval', array_keys($class::outputVariables($config)));
+	$id = (string)$node['wfid'];
+	$exe = null;
+	if ((string)($req->query['execution'] ?? '') !== '')
+	    $exe = $this->findExecution($wf);
+	else {
+	    foreach(\V::app()->om->find('WfExecution', [ 'wf' => $wf->_id, 'aid' => $wf->aid, 'test_run' => null, "nodes.{$id}.state" => 'done' ], [ 'sort' => [ '_id' => -1 ], 'limit' => 1 ]) as $e)
+		$exe = $e;
+	}
+	$result = null;
+	$ran = $exe ? ($exe->__nodes[$id] ?? null) : null;
+	if ($ran && $ran->state === 'done') {
+	    $vars = array_intersect_key(is_array($exe->variables) ? $exe->variables : [], array_flip($names));
+	    //the output it took: the first with a connection passed
+	    $ports = [];
+	    foreach($exe->__edges as $edge)
+		if ($edge->fromNode === $id && $edge->state === 'passed')
+		    $ports[] = (int)$edge->fromPort;
+	    $result = [ 'variables' => (object)$vars, 'port' => $ports ? min($ports) : 0, 'from' => (string)$exe->_id, 'at' => \util\Format::datetime($exe->start_at) ];
+	    if (strlen(\util\JSON::encode($result['variables'])) > \models\wf\WfNode::PINNED_MAX)
+		$result = [ 'variables' => null ] + $result;
+	}
+	$resp->sendJSON([ 'result' => $result, 'names' => $names, 'outputs' => $class::outLabelsFor($config) ?? [], 'max' => \models\wf\WfNode::PINNED_MAX ]);
+    }
+
+    //step ?node=<wfid> of $wf's draft: [ its data, its class ], else 404
+    private function findStep($wf) {
+	$id = (string)(\V::app()->request->query['node'] ?? '');
+	foreach((is_array($wf->nodes) ? $wf->nodes : []) as $n) {
+	    $name = !empty($n['isNode']) && (string)($n['wfid'] ?? '') === $id ? (\models\wf\WfNode::nodeClasses()[$n['fqname'] ?? ''] ?? null) : null;
+	    if ($name !== null)
+		return [ $n, \V::app()->om->getObjectClass($name) ];
+	}
+	\V::app()->error(404, \V::t('Not found'));
+    }
+
+    //execution ?execution=<id> of workflow $wf, else 400 / 404
+    private function findExecution($wf) {
+	$eid = (string)(\V::app()->request->query['execution'] ?? '');
+	if (!\util\Validator::rule('oid', $eid))
+	    \V::app()->error(400, \V::t('malformed request: not oid'));
+	$exe = \V::app()->om->findOne('WfExecution', [ '_id' => $eid, 'wf' => $wf->_id, 'aid' => $wf->aid ]);
+	if (empty($exe))
+	    \V::app()->error(404, \V::t('Not found'));
+	return $exe;
+    }
+
     //the steps and connections of an execution as the designer shows them: { nodes: { wfid: { status, runs } }, edges: { wfid: status } }, only those
     //reached. A step's status: current (a token is at it, or a loop doing its passes, while the execution runs), sleep (a Wait), wait (a Merge waiting for its other inputs),
     //done, fail, stopped (a token was at it when the execution was killed). A connection: passed (a token went through it; executions before it was recorded: both ends reached),
@@ -773,7 +902,7 @@ class WorkflowController extends \sys\SignedInController {
 		$status = 'stopped';
 	    elseif ($here && $state === 'error' && !$failed && $nodeState !== 'done')
 		$status = 'fail';
-	    elseif (in_array($nodeState, [ 'done', 'fail', 'wait', 'sleep' ], true))
+	    elseif (in_array($nodeState, [ 'done', 'fail', 'wait', 'sleep', 'skip' ], true))
 		$status = $nodeState;
 	    elseif ($nodeState === 'run')
 		$status = $running ? 'current' : ($state === 'cancel' ? 'stopped' : 'fail');
@@ -792,7 +921,7 @@ class WorkflowController extends \sys\SignedInController {
 	    $to = $nodes[(string)($e['toNode'] ?? '')]['status'] ?? null;
 	    if (isset($onEdge[$id]) && $running && $to === 'current')
 		$list[$id] = 'active';
-	    elseif ($recorded ? ($e['state'] ?? '') === 'passed' : ($from === 'done' && $to !== null))
+	    elseif ($recorded ? ($e['state'] ?? '') === 'passed' : (in_array($from, [ 'done', 'skip' ], true) && $to !== null))
 		$list[$id] = 'passed';
 	}
 	return [ 'nodes' => (object)$nodes, 'edges' => (object)$list ];
@@ -971,6 +1100,10 @@ class WorkflowController extends \sys\SignedInController {
 	    'error' => $exe->error ? (string)$exe->error : null,
 	    //the execution whose inputs it ran with
 	    'rerun_of' => $exe->rerun_of ? (string)$exe->rerun_of : null,
+	    //CLD: 2026-12-26T12:00:00+02:00: the failed execution it goes on from, the one that went on from it, the only step it ran
+	    'retry_of' => $exe->retry_of ? (string)$exe->retry_of : null,
+	    'retried_by' => $exe->retried_by ? (string)$exe->retried_by : null,
+	    'only_step' => $exe->only_step ? (string)$exe->only_step : null,
 	    //of a test run: not run again, not saved as a test case
 	    'test_run' => $exe->test_run ? (string)$exe->test_run : null,
 	];

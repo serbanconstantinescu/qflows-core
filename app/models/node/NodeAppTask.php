@@ -19,6 +19,7 @@ class NodeAppTask extends \models\wf\WfNode {
     //the step picker: in Flow
     public static $category = 'flow';
     public static $inputs = 1;
+    public static $retries = false;
     public static $outputs = 1;
     //with a time limit: done + timeout
     public static $outPorts = [

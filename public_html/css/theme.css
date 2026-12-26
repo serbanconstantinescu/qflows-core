@@ -12685,6 +12685,14 @@ html[data-theme-choice=dark] [data-theme-cycle] .theme-icon-dark {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--wf-run-current) 0%, transparent);
   }
 }
+.wf-marquee {
+  position: absolute;
+  z-index: 15;
+  pointer-events: none;
+  border: 1px solid var(--bs-primary);
+  background: color-mix(in srgb, var(--bs-primary) 10%, transparent);
+}
+
 .node {
   position: absolute;
   display: flex;
@@ -12742,8 +12750,25 @@ html[data-theme-choice=dark] [data-theme-cycle] .theme-icon-dark {
 .node .run-badge-fail {
   background: var(--wf-run-fail);
 }
-.node .run-badge-stopped {
+.node .run-badge-stopped, .node .run-badge-skip {
   background: var(--wf-run-stopped);
+}
+.node.is-off .node-box {
+  border-style: dashed;
+}
+.node.is-off .node-header, .node.is-off .node-body {
+  opacity: 0.45;
+}
+.node .node-flags {
+  position: absolute;
+  left: 9px;
+  bottom: 5px;
+  z-index: 2;
+  display: flex;
+  gap: 5px;
+  font-size: 0.8rem;
+  line-height: 1;
+  color: var(--bs-secondary-color);
 }
 .node .node-box {
   border-radius: 1.25rem;

@@ -378,6 +378,11 @@ class SysObjects {
 		'class' => 'models\node\NodeTriggerCall',
 		'wfNode' => 'trigger::call',
 	    ],
+	    //CLD: 2026-12-26T12:00:00+02:00: Workflow failed: a failed run of the project's published workflows starts it
+	    'NodeTriggerFailure' => [
+		'class' => 'models\node\NodeTriggerFailure',
+		'wfNode' => 'trigger::failure',
+	    ],
 	    'NodeAppSet' => [
 		'class' => 'models\node\NodeAppSet',
 		'wfNode' => 'app::set',

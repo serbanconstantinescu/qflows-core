@@ -48,6 +48,8 @@ class Boot {
 	\V::app()->hooks->addHook('execution:stopped', [ \models\agent\AgentConversation::class, 'afterRun' ]);
 	//CLD: 2026-11-28T10:00:00Z: a failed run, a long one completed: a toast for who it concerns (util\Toasts)
 	\V::app()->hooks->addHook('execution:stopped', [ \util\Toasts::class, 'runStopped' ]);
+	//CLD: 2026-12-26T12:00:00+02:00: a failed run starts the project's workflows with the Workflow failed trigger
+	\V::app()->hooks->addHook('execution:stopped', [ \models\node\NodeTriggerFailure::class, 'runStopped' ]);
 	//an execution's AI step traces go with it; and the conversation it answers is freed
 	\V::app()->hooks->addHook('execution:before-delete', [ \models\agent\AgentTrace::class, 'dropFor' ]);
 	\V::app()->hooks->addHook('execution:before-delete', [ \models\agent\AgentConversation::class, 'beforeExecutionDelete' ]);

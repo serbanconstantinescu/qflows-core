@@ -80,6 +80,34 @@ class WfNode extends \sys\NestedModel {
     public static $outLabels = null;
 
 
+    //CLD: 2026-12-26T12:00:00+02:00: what a step is, as designed (the rest of an execution's step is its state): besides its settings, `disabled` (switched off: a run passes over it), `retry`
+    //(Retry on failure: { tries, wait }) and, on a draft only, `pinned` (its result in runs of the draft: { port, variables, from, at })
+    const DEFINITION = [ 'wfid', 'isNode', 'parentId', 'title', 'geometry', 'fqname', 'config', 'disabled', 'retry', 'pinned' ];
+    //at most: tries (the first one too), seconds between them; a pinned result (bytes, as JSON)
+    const RETRY_TRIES = 10;
+    const RETRY_WAIT = 3600;
+    const PINNED_MAX = 262144;
+    //whether Retry on failure may be turned on (canRetry); null: the steps of type app
+    public static $retries = null;
+
+    public static function canRetry() {
+	return static::$retries ?? static::$type === 'app';
+    }
+
+    public static function canDisable() {
+	return static::$type !== 'trigger' && !static::$isNote;
+    }
+
+    //a step with a result of its own; not a loop, nor a step that only leads the way (Merge)
+    public static function canPin() {
+	return !static::$isContainer && !static::$isNote && static::$inputs < 2;
+    }
+
+    //run alone from the designer (WfExecution::forStep)
+    public static function canRunAlone() {
+	return static::canDisable() && static::$inputs < 2;
+    }
+
     public $exec = null;
 
     public $workflow = null;
@@ -147,6 +175,7 @@ class WfNode extends \sys\NestedModel {
 		    'run' => 'Run',
 		    'wait' => 'Waiting for inputs',
 		    'sleep' => 'Sleeping',
+		    'skip' => 'Passed over',
 		    'done' => 'Done',
 		    'fail' => 'Fail',
 		],
@@ -631,6 +660,11 @@ class WfNode extends \sys\NestedModel {
 		'hasInitConfig' => (new \ReflectionMethod($__class, 'initConfig'))->getDeclaringClass()->getName() !== self::class,
 		//the class has its own startNow(): Run in the designer can start the workflow at this trigger
 		'canRun' => (new \ReflectionMethod($__class, 'startNow'))->getDeclaringClass()->getName() !== self::class,
+		//CLD: 2026-12-26T12:00:00+02:00: what the designer offers for it: Retry on failure, Switch off, Pin its result, Run only this step
+		'canRetry' => $__class::canRetry(),
+		'canDisable' => $__class::canDisable(),
+		'canPin' => $__class::canPin(),
+		'canRunAlone' => $__class::canRunAlone(),
 		//scheduled step (WfNode::$scheduled): util\Scheduler queues it when its schedule matches
 		'scheduled' => !empty($__class::$scheduled),
 	    ];

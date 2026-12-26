@@ -63,7 +63,7 @@ class Transfer {
 	];
 
 	foreach($workflows as $wf)
-	    $bundle['workflows'][] = [ 'id' => (string)$wf->_id, 'name' => (string)$wf->name, 'icon' => (string)$wf->icon, 'nodes' => self::plain(is_array($wf->nodes) ? $wf->nodes : []) ];
+	    $bundle['workflows'][] = [ 'id' => (string)$wf->_id, 'name' => (string)$wf->name, 'icon' => (string)$wf->icon, 'nodes' => self::plain(is_array($wf->nodes) ? \models\Workflow::withoutPins($wf->nodes) : []) ];
 
 	foreach($credentials as $c) {
 	    $encrypted = $c->encryptedFields();

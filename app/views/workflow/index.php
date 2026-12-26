@@ -37,6 +37,10 @@ $executionKillUrl = \V::app()->createUrl('/workflow/execution_kill', [ 'id' => $
 $executionTraceUrl = \V::app()->createUrl('/workflow/execution_trace', [ 'id' => $wf->_id ]);
 $executionLogUrl = \V::app()->createUrl('/workflow/execution_log', [ 'id' => $wf->_id ]);
 $executionAgainUrl = \V::app()->createUrl('/workflow/execution_again', [ 'id' => $wf->_id ]);
+//CLD: 2026-12-26T14:00:00+02:00: a failed execution continued; one step run alone, its last result (app.wfStepTools)
+$executionRetryUrl = \V::app()->createUrl('/workflow/execution_retry', [ 'id' => $wf->_id ]);
+$stepRunUrl = \V::app()->createUrl('/workflow/step_run', [ 'id' => $wf->_id ]);
+$stepResultUrl = \V::app()->createUrl('/workflow/step_result', [ 'id' => $wf->_id ]);
 $openExecution = \util\Validator::rule('oid', (string)(\V::app()->request->query['execution'] ?? '')) ? (string)\V::app()->request->query['execution'] : '';
 $openTrace = $openExecution !== '' && \util\Validator::rule('oid', (string)(\V::app()->request->query['trace'] ?? '')) ? (string)\V::app()->request->query['trace'] : '';
 $canRun = \V::app()->user->can('Workflow::update', [ 'object' => $wf ]) ? 'true' : 'false';
@@ -106,7 +110,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
     //Run and the Executions panel: app.WfExecutions (app.wfexecutions.js), the Debug panel: app.WfDebug (app.wfdebug.js;
     //was `debug`); one bottom panel at a time, the one last open remembered (bottomPanel)
     const exec = new app.WfExecutions(document.querySelector('.exec-panel'), {
-	urls: { run: '{$runUrl}', list: '{$executionsUrl}', detail: '{$executionUrl}', del: '{$executionDeleteUrl}', delAll: '{$executionsDeleteUrl}', kill: '{$executionKillUrl}', trace: '{$executionTraceUrl}', log: '{$executionLogUrl}', again: '{$executionAgainUrl}', saveCase: '{$testsUrls['case_from_execution']}' },
+	urls: { run: '{$runUrl}', list: '{$executionsUrl}', detail: '{$executionUrl}', del: '{$executionDeleteUrl}', delAll: '{$executionsDeleteUrl}', kill: '{$executionKillUrl}', trace: '{$executionTraceUrl}', retry: '{$executionRetryUrl}', log: '{$executionLogUrl}', again: '{$executionAgainUrl}', saveCase: '{$testsUrls['case_from_execution']}' },
 	canRun: {$canRun},
 	//CLD: 2026-11-28T10:00:00Z: its executions' live events (app.live: execution::changed)
 	wf: '{$wfIdJs}',
@@ -571,6 +575,12 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	if (!wrap || wrap.dataset.page !== '{$pageToken}')
 	    return;
 	options.nodeDefs = defs;
+
+	//CLD: 2026-12-26T14:00:00+02:00: the step toolbar's Run only this step and Pin its result, on the saved draft
+	if ({$canRun}) {
+	    options.onRunStep = (step) => autosave.whenSaved(() => app.wfStepTools.run({ step, listUrl: '{$executionsUrl}', runUrl: '{$stepRunUrl}', onStarted: (id) => exec.started(id) }));
+	    options.onPinStep = (step) => autosave.whenSaved(() => app.wfStepTools.pin({ step, resultUrl: '{$stepResultUrl}', onPin: (pinned) => designer.setPinned(step.wfid, pinned) }));
+	}
 
 	designer = new app.Workflow('canvas-wrap', options);
 

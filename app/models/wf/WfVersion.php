@@ -80,8 +80,11 @@ class WfVersion extends \sys\BaseModel {
 
     public function beforeSave() {
 	parent::beforeSave();
-	if (!$this->exists())
+	if (!$this->exists()) {
 	    $this->trigger = \models\Workflow::triggerOf($this->nodes);
+	    //CLD: 2026-12-26T12:00:00+02:00: the pinned results stay with the draft
+	    $this->nodes = \models\Workflow::withoutPins($this->nodes);
+	}
     }
 
     public function __toString() {

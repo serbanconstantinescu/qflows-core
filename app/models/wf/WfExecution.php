@@ -30,6 +30,9 @@ class WfExecution extends \sys\BaseModel {
     const WAIT_RESULT = 30;
     const WAIT_POLL = 250;
 
+    //CLD: 2026-12-26T12:00:00+02:00: a step's next try (Retry on failure) due within this many seconds is waited for in the worker; a later one sleeps, as a Wait (the daemon wakes the sleeping ones once a minute)
+    const RETRY_WAIT = 30;
+
     //CLD: 2026-12-12T12:00:00Z: the log's last lines shown (the Executions panel, get_execution); all are kept (WfExecutionMessage)
     const MAX_LOG = 500;
     //CLD: 2026-12-12T12:00:00Z: a variable larger than this (bytes, as BSON) fails the run (save(): the value replaced by a note); its record holds it (a document is at most 16 MB)
@@ -231,6 +234,8 @@ class WfExecution extends \sys\BaseModel {
 	//run again outside a test, its tools and steps would really act
 	if (!empty($this->test_run))
 	    throw new \ErrorException('this execution is a test: run the tests again');
+	if (!empty($this->only_step))
+	    throw new \ErrorException('only one step was run: run that step again');
 	$trigger = \models\Workflow::triggerOf($this->nodes);
 	$now = $wf->trigger;
 	if (empty($now) || ($now['fqname'] ?? '') !== ($trigger['fqname'] ?? ''))
@@ -241,6 +246,147 @@ class WfExecution extends \sys\BaseModel {
 	    $input['caller']['wait'] = false;
 	$exe = self::startFor($wf, (string)$this->trigger, $input, (string)$now['wfid']);
 	$exe->rerun_of = (string)$this->_id;
+	return $exe;
+    }
+
+    // ------------------------------------------------------------------------------------
+    //CLD: 2026-12-26T12:00:00+02:00: a failed run continued, and one step alone. The tokens of a failed run are what was left to do (advance): the step that failed first, the steps beside it not
+    //run yet, those the finished ones led to; so nothing that finished runs twice
+
+    //why this run cannot be continued from where it failed; null: it can
+    public function continueProblem() {
+	if ($this->state !== 'error')
+	    return 'only a run that failed can be continued';
+	if (!empty($this->test_run))
+	    return 'this execution is a test: run the tests again';
+	if (!empty($this->only_step))
+	    return 'only one step was run: run it again';
+	if (!empty($this->value_lost))
+	    return 'a variable was too large to keep: run it again from the start';
+	if (!$this->tokens && !array_filter($this->__nodes, fn($n) => !empty($n->active)))
+	    return 'it is not known where it stopped: run it again from the start';
+	return null;
+    }
+
+    //why this run cannot be continued with the steps of $wf (a draft, or a forVersion copy): a step it goes on at is gone, of another type or in another loop; null: it can
+    public function continueProblemOn($wf) {
+	$now = [];
+	foreach((is_array($wf->nodes) ? $wf->nodes : []) as $n)
+	    if (!empty($n['isNode']))
+		$now[(string)($n['wfid'] ?? '')] = $n;
+	$at = array_map(fn($t) => (string)($t['node'] ?? ''), $this->tokens);
+	foreach($this->__nodes as $wfid => $n)
+	    if (!empty($n->active))
+		$at[] = (string)$wfid;
+	foreach(array_unique($at) as $wfid) {
+	    $was = $this->__nodes[$wfid] ?? null;
+	    $title = '`' . (string)($was->title ?? $wfid) . '`';
+	    if (!isset($now[$wfid]))
+		return "the step {$title} is no longer in the workflow";
+	    if (!$was || (string)$was->fqname !== (string)($now[$wfid]['fqname'] ?? '') || (string)$was->parentId !== (string)($now[$wfid]['parentId'] ?? ''))
+		return "the step {$title} is not the same one now";
+	}
+	return null;
+    }
+
+    //a new execution (saved, not queued) that goes on where this failed one stopped, with its variables: the steps it had, or those of $wf (a draft, or a forVersion copy).
+    //What this one still held (open tasks, an AI step's saved conversation, a workflow it waits for) goes to the new one. \ErrorException when it cannot be continued
+    public function continued($wf = null) {
+	$problem = $this->continueProblem() ?? ($wf ? $this->continueProblemOn($wf) : null);
+	if ($problem !== null)
+	    throw new \ErrorException($problem);
+	$this->loadValues();
+	$id = new \MongoDB\BSON\ObjectId();
+
+	//each step as this run left it; on other steps: their definition, this run's state (steps of the same type)
+	$nodes = [];
+	foreach($this->__nodes + $this->__edges as $wfid => $n)
+	    $nodes[$wfid] = $n->data();
+	if ($wf) {
+	    $was = $nodes;
+	    $nodes = [];
+	    foreach((is_array($wf->nodes) ? $wf->nodes : []) as $n) {
+		$old = $was[$n['wfid']] ?? [];
+		if (!empty($n['isEdge']) || ($old['fqname'] ?? null) === ($n['fqname'] ?? null))
+		    $n += array_diff_key($old, array_flip(!empty($n['isEdge']) ? [ 'fromNode', 'fromPort', 'toNode', 'toPort' ] : WfNode::DEFINITION));
+		$nodes[$n['wfid']] = $n;
+	    }
+	}
+	foreach($nodes as $wfid => &$n) {
+	    if (empty($n['isNode']))
+		continue;
+	    //a Merge: the connections it waits for that are gone do not count
+	    if (!empty($n['arrived']))
+		$n['arrived'] = array_values(array_filter((array)$n['arrived'], fn($e) => isset($nodes[$e])));
+	    //the failed step anew, its tries too; a loop doing its passes goes on with them
+	    if (($n['state'] ?? '') === 'fail') {
+		$n['state'] = !empty($n['active']) ? 'wait' : 'ready';
+		unset($n['tries'], $n['retry_at'], $n['start_at'], $n['end_at']);
+	    }
+	    self::takeOver($n, (string)$this->_id, $id, $this->aid);
+	}
+	unset($n);
+
+	$input = is_array($this->input) ? $this->input : [];
+	if (isset($input['caller']) && is_array($input['caller']))
+	    $input['caller']['wait'] = false;
+	$exe = \V::app()->om->create('WfExecution', [
+	    '_id' => $id,
+	    'aid' => $this->aid,
+	    'project' => $this->project,
+	    'wf' => $this->wf,
+	    'nodes' => array_values($nodes),
+	    'trigger' => $this->trigger,
+	    'input' => $input,
+	    'version' => $wf ? ($wf->runVersion ? (int)$wf->runVersion->number : null) : $this->version,
+	    'tokens' => array_map(fn($t) => [ 'node' => (string)$t['node'], 'edge' => isset($t['edge'], $nodes[$t['edge']]) ? $t['edge'] : null ], array_values($this->tokens)),
+	    'retry_of' => (string)$this->_id,
+	]);
+	foreach($this->variables as $name => $value)
+	    $exe->setVariable($name, $value);
+	$exe->save();
+	\V::app()->om->updateOne('WfExecution', [ '_id' => $this->_id, 'aid' => $this->aid ], [ '$set' => [ 'retried_by' => (string)$id ] ]);
+	return $exe;
+    }
+
+    //what step $n (its data) of execution $from waits for, given to execution $to: a task (Human task, an AI step's approval) of that execution; one that another continued run took
+    //is not waited for by two: the step starts anew. A workflow it runs reports to $to
+    private static function takeOver(array &$n, $from, $to, $aid) {
+	$task = (string)($n['task'] ?? $n['agentWait']['task'] ?? '');
+	if ($task !== '' && \util\Validator::rule('oid', $task)) {
+	    $taken = \V::app()->om->updateOne('WfTask', [ '_id' => $task, 'aid' => $aid, 'execution' => \V::app()->om->to_oid($from) ], [ '$set' => [ 'execution' => $to ] ]);
+	    if (!$taken)
+		unset($n['task'], $n['agentWait'], $n['resume_at']);
+	    elseif (!empty($n['agentWait']['file']))
+		\V::app()->om->updateOne('File', [ '_id' => $n['agentWait']['file'], 'metadata.execution' => $from ], [ '$set' => [ 'metadata.execution' => (string)$to ] ]);
+	}
+	if (!empty($n['child']))
+	    \V::app()->om->updateOne('WfExecution', [ '_id' => $n['child'], 'aid' => $aid, 'input.caller.execution' => $from ], [ '$set' => [ 'input.caller.execution' => (string)$to ] ]);
+    }
+
+    //a new execution (not saved) of step $wfid of $wf's draft alone, with the variables and input of the earlier run $from (null: none). A step inside a loop: at the first item of
+    //the loop's list, when the variables give one
+    public static function forStep($wf, $wfid, $from = null) {
+	$input = $from && is_array($from->input) ? $from->input : [];
+	unset($input['raw_file'], $input['vars'], $input['conversation']);
+	if (isset($input['caller']) && is_array($input['caller']))
+	    $input['caller']['wait'] = false;
+	$exe = self::startFor($wf, 'step', $input, $wfid);
+	$exe->only_step = (string)$wfid;
+	foreach($from ? $from->variables : [] as $name => $value)
+	    $exe->setVariable($name, $value);
+	$loop = $exe->loopOf($wfid);
+	if ($loop) {
+	    try {
+		$items = \util\Expression::render((string)$loop->cfg('list', ''), $exe->expressionVariables(), 'value');
+	    } catch (\Exception $e) {
+		$items = null;
+	    }
+	    if (is_array($items) && $items && array_is_list($items)) {
+		$exe->setVariable((string)$loop->cfg('itemVariable', 'item'), $items[0]);
+		$exe->setVariable((string)$loop->cfg('indexVariable', 'index'), 0);
+	    }
+	}
 	return $exe;
     }
 
@@ -280,6 +426,7 @@ class WfExecution extends \sys\BaseModel {
 	    [ $name, $bytes ] = $this->tooLarge;
 	    $size = number_format($bytes / 1048576, 1) . ' MB, at most ' . number_format(self::VALUE_MAX / 1048576) . ' MB';
 	    $this->setVariable($name, '(removed: ' . $size . ')');
+	    $this->value_lost = true;
 	    $this->fail(null, 'the variable `' . $name . '` is too large (' . $size . ')');
 	    return $this->save($options);
 	}
@@ -375,6 +522,38 @@ class WfExecution extends \sys\BaseModel {
 		'key' => 'rerun_of',
 		'type' => 'text',
 		'label' => 'Run again of',
+		'help' => false,
+	    ],
+	    //CLD: 2026-12-26T12:00:00+02:00: the failed execution it goes on from (continued()), and on that one the execution that did
+	    [
+		'key' => 'retry_of',
+		'type' => 'text',
+		'label' => 'Retry of',
+		'help' => false,
+	    ],
+	    [
+		'key' => 'retried_by',
+		'type' => 'text',
+		'label' => 'Retried by',
+		'help' => false,
+	    ],
+	    //CLD: 2026-12-26T12:00:00+02:00: the step (wfid) that failed; the only step it runs (forStep); a variable was too large and is not kept: it cannot be continued
+	    [
+		'key' => 'failed_step',
+		'type' => 'text',
+		'label' => 'Failed step',
+		'help' => false,
+	    ],
+	    [
+		'key' => 'only_step',
+		'type' => 'text',
+		'label' => 'Only step',
+		'help' => false,
+	    ],
+	    [
+		'key' => 'value_lost',
+		'type' => 'checkbox',
+		'label' => 'Variable not kept',
 		'help' => false,
 	    ],
 	    //the test run it belongs to (models\wf\WfTestRun): not listed with the workflow's executions
@@ -538,8 +717,12 @@ class WfExecution extends \sys\BaseModel {
 	    while ($this->canRun()) {
 		$began = microtime(true);
 		$progress = $this->advance();
-		if (!$progress)
+		if (!$progress) {
+		    //CLD: 2026-12-26T12:00:00+02:00: only a step's next try is waited for, and it is due soon
+		    if ($this->state === 'sleep' && $this->waitForRetry())
+			continue;
 		    break;
+		}
 		if ($this->state != 'run')
 		    continue;
 		$now = microtime(true);
@@ -722,11 +905,13 @@ class WfExecution extends \sys\BaseModel {
 	//loops whose pass was given up in this pass over the tokens (a step inside failed, the loop skips the item): their other tokens are dropped
 	$aborted = [];
 
-	foreach($pending as $token) {
+	foreach($pending as $at => $token) {
 	    $nodeId = $token['node'] ?? null;
 	    $node = $this->__nodes[$nodeId] ?? null;
+	    //CLD: 2026-12-26T12:00:00+02:00: a failure leaves what is left to do as the tokens (continued())
+	    $left = fn() => array_merge([ $token ], array_values(array_filter(array_slice($pending, $at + 1), fn($t) => !in_array((string)$this->loopOf($t['node'] ?? null)?->wfid, $aborted, true))), $tokens);
 	    if (empty($node))
-		return $this->fail($nodeId, 'node not found or of an unknown type');
+		return $this->fail($nodeId, 'node not found or of an unknown type', $left());
 	    if ($aborted && in_array((string)$this->loopOf($nodeId)?->wfid, $aborted, true))
 		continue;
 
@@ -735,17 +920,45 @@ class WfExecution extends \sys\BaseModel {
 	    if (!empty($loop->active)) {
 		$this->passSteps[$loop->wfid] = ($this->passSteps[$loop->wfid] ?? 0) + 1;
 		if ($this->passSteps[$loop->wfid] > \data\Constants::RUN_MAX_STEPS)
-		    return $this->fail($nodeId, 'too many steps in one pass of the loop `' . ($loop->title ?? $loop->wfid) . '` (endless cycle?)');
+		    return $this->fail($nodeId, 'too many steps in one pass of the loop `' . ($loop->title ?? $loop->wfid) . '` (endless cycle?)', $left());
 	    } elseif (++$this->steps > \data\Constants::RUN_MAX_STEPS) {
-		return $this->fail($nodeId, 'too many steps (endless loop?)');
+		return $this->fail($nodeId, 'too many steps (endless loop?)', $left());
 	    }
 
 	    $node->exec = $this;
 	    //the step making changes now (execution log)
 	    \models\ExecutionLog::$step = (string)($node->title ?? $nodeId);
+	    //CLD: 2026-12-26T12:00:00+02:00: Retry on failure: its next try is not due yet; a step that would continue on its error output does so only after its last try
+	    $retry = $this->retryOf($node);
+	    if ($node->retry_at instanceof \MongoDB\BSON\UTCDateTime && (int)(string)$node->retry_at > (int)(microtime(true) * 1000)) {
+		$tokens[] = $token;
+		continue;
+	    }
+	    $more = $retry !== null && (int)$node->tries + 1 < $retry['tries'];
+	    $config = $more && $node->cfg('onError') === 'output' ? $node->config : null;
 	    try {
-		$result = $node->receive($token['edge'] ?? null);
+		if ($config !== null)
+		    $node->config = array_merge($config, [ 'onError' => 'fail' ]);
+		try {
+		    $result = $this->standIn($node) ?? $node->receive($token['edge'] ?? null);
+		} finally {
+		    if ($config !== null)
+			$node->config = $config;
+		}
+		if ($result !== WfNode::SLEEP && $node->tries !== null)
+		    $node->tries = $node->retry_at = null;
 	    } catch (\Throwable $e) {
+		if ($more) {
+		    $node->tries = (int)$node->tries + 1;
+		    $node->retry_at = $retry['wait'] ? new \MongoDB\BSON\UTCDateTime((int)(microtime(true) * 1000) + $retry['wait'] * 1000) : null;
+		    $node->state = 'sleep';
+		    $this->log($nodeId, 'try ' . $node->tries . ' of ' . $retry['tries'] . ' failed: ' . $e->getMessage() . '; again ' . ($retry['wait'] ? 'in ' . $retry['wait'] . ' s' : 'now'));
+		    $progress = $progress || !$retry['wait'];
+		    $tokens[] = $token;
+		    continue;
+		}
+		if ($node->tries !== null)
+		    $node->tries = $node->retry_at = null;
 		$node->state = 'fail';
 		//inside a loop that skips failed items: the pass ends, the workflow goes on
 		if (!empty($loop->active) && $loop->cfg('onError', 'stop') === 'skip') {
@@ -755,7 +968,7 @@ class WfExecution extends \sys\BaseModel {
 		    $progress = true;
 		    continue;
 		}
-		return $this->fail($nodeId, $e->getMessage());
+		return $this->fail($nodeId, $e->getMessage(), $left());
 	    }
 
 	    if ($result === WfNode::SLEEP) {
@@ -771,8 +984,10 @@ class WfExecution extends \sys\BaseModel {
 
 	//loops: a pass ends when nothing runs inside the loop any more; the next one starts, or the loop continues on its output
 	$tokens = $this->stepLoops($tokens, $progress);
-	if ($this->state === 'error')
+	if ($this->state === 'error') {
+	    $this->tokens = $tokens;
 	    return false;
+	}
 
 	//nothing else can arrive: release Merge nodes still waiting for inputs (e.g. If -> two branches -> Merge); those inside a loop were released when its pass ended
 	if (empty($tokens) && ($tokens = $this->releaseMerges(null)))
@@ -825,8 +1040,8 @@ class WfExecution extends \sys\BaseModel {
 		while ($result === 'enter' && $start === null)
 		    $result = $loop->next();
 	    } catch (\Throwable $e) {
+		//CLD: 2026-12-26T12:00:00+02:00: still active: a run continued from here calls next() again
 		$loop->state = 'fail';
-		$loop->active = false;
 		$this->fail($id, $e->getMessage());
 		return $tokens;
 	    }
@@ -882,13 +1097,66 @@ class WfExecution extends \sys\BaseModel {
 		$n->arrived = [];
 	    if (!empty($n->resume_at))
 		$n->resume_at = null;
+	    if ($n->tries !== null)
+		$n->tries = $n->retry_at = null;
 	}
+    }
+
+    //CLD: 2026-12-26T12:00:00+02:00: Retry on failure of step $node: [ tries (the first one too), wait: seconds between them ]; null: off, or a step without it. A test does not wait
+    private function retryOf($node) {
+	$retry = $node->retry;
+	if (!is_array($retry) || !$node::canRetry())
+	    return null;
+	$tries = min(WfNode::RETRY_TRIES, (int)($retry['tries'] ?? 0));
+	return $tries < 2 ? null : [ 'tries' => $tries, 'wait' => empty($this->test_run) ? max(0, min(WfNode::RETRY_WAIT, (int)($retry['wait'] ?? 0))) : 0 ];
+    }
+
+    //CLD: 2026-12-26T12:00:00+02:00: the output ports of a step that does not run: switched off (its first output, no variable), or with a pinned result in a run of the draft (its variables and
+    //outputs; a trigger's only when Run started it: $input['pinned']); null: it runs. The step run alone (forStep) always runs
+    private function standIn($node) {
+	if ((string)$this->only_step === (string)$node->wfid)
+	    return null;
+	$ports = $node->outputPorts();
+	if (!empty($node->disabled) && $node::canDisable()) {
+	    $node->state = 'skip';
+	    $node->runs = (int)$node->runs + 1;
+	    $this->log($node->wfid, 'switched off: passed over');
+	    return array_slice($ports, 0, 1);
+	}
+	$pinned = $node->pinned;
+	if (!is_array($pinned) || is_numeric($this->version) || !empty($this->test_run) || !$node::canPin() || ($node::$type === 'trigger' && empty($this->input['pinned'])))
+	    return null;
+	foreach((array)($pinned['variables'] ?? []) as $name => $value)
+	    if (\util\Validator::isIdentifier((string)$name))
+		$this->setVariable((string)$name, $value);
+	$node->start_at = $node->end_at = new \MongoDB\BSON\UTCDateTime();
+	$node->state = 'done';
+	$node->runs = (int)$node->runs + 1;
+	$this->log($node->wfid, 'pinned result used, the step did not run');
+	return array_values(array_intersect($ports, [ (int)($pinned['port'] ?? 0) ])) ?: array_slice($ports, 0, 1);
+    }
+
+    //CLD: 2026-12-26T12:00:00+02:00: waits in the worker for the run's next wake when that is a step's next try within RETRY_WAIT s (saved first, as running); false: it sleeps
+    private function waitForRetry() {
+	$due = $this->wake_at instanceof \MongoDB\BSON\UTCDateTime ? (int)(string)$this->wake_at : null;
+	$retries = array_filter($this->__nodes, fn($n) => $n->state === 'sleep' && $n->retry_at instanceof \MongoDB\BSON\UTCDateTime && (int)(string)$n->retry_at === $due);
+	$ms = $due === null ? 0 : $due - (int)(microtime(true) * 1000);
+	if (!$retries || $ms > self::RETRY_WAIT * 1000)
+	    return false;
+	$this->state = 'run';
+	$this->wake_at = null;
+	if ($this->saveRunning() && $ms > 0)
+	    usleep($ms * 1000);
+	return true;
     }
 
     //tokens for the edges leaving $nodeId on the given output ports
     //each edge taken is marked passed (state, passed_at: the latest time): the designer shows the connections the execution went through
     private function tokensFrom($nodeId, array $ports) {
 	$tokens = [];
+	//CLD: 2026-12-26T12:00:00+02:00: the only step of the run (forStep): nothing after it
+	if ((string)$this->only_step !== '' && (string)$this->only_step === (string)$nodeId)
+	    return $tokens;
 	foreach($this->__edges as $edgeId => $edge) {
 	    if ($edge->fromNode == $nodeId && in_array((int)$edge->fromPort, $ports, true)) {
 		$tokens[] = [ 'node' => $edge->toNode, 'edge' => $edgeId ];
@@ -935,16 +1203,20 @@ class WfExecution extends \sys\BaseModel {
     private function earliestWake() {
 	$earliest = null;
 	foreach($this->__nodes as $node) {
-	    if ($node->state == 'sleep' && $node->resume_at instanceof \MongoDB\BSON\UTCDateTime) {
-		if ($earliest === null || (int)(string)$node->resume_at < (int)(string)$earliest)
-		    $earliest = $node->resume_at;
-	    }
+	    //the step's next try, else its own time
+	    $at = $node->retry_at ?? $node->resume_at;
+	    if ($node->state == 'sleep' && $at instanceof \MongoDB\BSON\UTCDateTime && ($earliest === null || (int)(string)$at < (int)(string)$earliest))
+		$earliest = $at;
 	}
 	return $earliest;
     }
 
-    private function fail($nodeId, $message) {
+    //CLD: 2026-12-26T12:00:00+02:00: $left: the tokens left to do (advance), null: as they are
+    private function fail($nodeId, $message, ?array $left = null) {
 	$this->state = 'error';
+	$this->failed_step = $nodeId;
+	if ($left !== null)
+	    $this->tokens = $left;
 	$this->error = (string)$message;
 	$this->end_at = new \MongoDB\BSON\UTCDateTime();
 	$this->log($nodeId, 'error: ' . $message);

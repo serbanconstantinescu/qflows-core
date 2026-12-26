@@ -68,6 +68,8 @@ class ExecutionLog extends \sys\BaseModel {
 		    'imap' => 'Mail (IMAP)',
 		    'email' => 'Email (inbound)',
 		    'file' => 'File upload',
+		    'failure' => 'Workflow failed',
+		    'step' => 'One step (designer)',
 		    'daemon' => 'Daemon',
 		    'console' => 'Console',
 		    'web' => 'Web (no user)',
