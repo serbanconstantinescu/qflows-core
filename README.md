@@ -119,6 +119,7 @@ What `install.sh`, `docker.sh` and the scripts fill in or copy (`scripts/` holds
 - `haraka/`: qflows's Haraka plugin and configuration, copied by `haraka.sh install` into `<app>/haraka` (`dkim/dkim_key_gen.sh`: DKIM keys)
 - `tc-lib-pdf.php`: downloads tc-lib-pdf and the packages it needs, for `install.sh pdf`
 - `nmap/`: the network scanner's wrapper, patch, Python packages and entry in `mcp.json`, used by `nmap.sh install`
+- `cve-mcp/`: the CVE server's patch, Python packages and entry in `mcp.json`, used by `cve-mcp.sh install`
 
 ### With Docker Compose
 

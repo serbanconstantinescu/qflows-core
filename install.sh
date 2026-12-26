@@ -1568,7 +1568,7 @@ Commands:
   help         this text
 
 Run as root; status and pdf also as the app's user.
-The services have their own scripts, in scripts/: daemon.sh, haraka.sh, playwright.sh, nmap.sh
+The services have their own scripts, in scripts/: daemon.sh, haraka.sh, playwright.sh, nmap.sh, cve-mcp.sh
 EOF
     exit 0
 }
