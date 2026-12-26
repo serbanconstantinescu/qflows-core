@@ -7,6 +7,7 @@
 	timeout; URL, values and body may hold {{ }} expressions.
 	The response goes into one variable (default `response`): { ok, status, headers, body, error, time_ms } - body parsed when it is JSON,
 	    headers by lower-case name (a list when repeated).
+    Paging (CLD: 2026-12-26T23:00:00+02:00): all the pages of a list read by the step (util\HttpPages): body = the items of all of them, or the pages; + pages, truncated.
     On error (no answer, timeout, status 400 or more) - user's choice per step (`onError`): fail the step,
 	or continue on a second output `error` (the outputs follow the setting: $outPorts)
 */
@@ -156,6 +157,96 @@ class NodeAppHttp extends \models\wf\WfNode {
 		    'hideIf' => [ 'key' => 'method', 'operator' => 'in', 'value' => [ 'GET', 'HEAD' ] ], 'showIf' => [ 'key' => 'bodyType', 'operator' => 'in', 'value' => [ 'json', 'text' ] ] ],
 	    ],
 	    self::pairsField('form', 'Form fields', 'Form field', 'Add field', [ 'hideIf' => [ 'key' => 'method', 'operator' => 'in', 'value' => [ 'GET', 'HEAD' ] ], 'showIf' => [ 'key' => 'bodyType', 'operator' => 'eq', 'value' => 'form' ] ]),
+	    ...self::pagingFields(),
+	];
+    }
+
+    //CLD: 2026-12-26T23:00:00+02:00: the settings of reading all the pages of a list (util\HttpPages), in the dialog's section Paging
+    private static function pagingFields() {
+	$ui = fn($width, $modes = null, $more = []) => [ 'section' => 'Paging', 'width' => $width, 'showIf' => $modes ? [ 'key' => 'paging', 'operator' => 'in', 'value' => $modes ]
+	    : [ 'key' => 'paging', 'operator' => 'ne', 'value' => 'none' ] ] + $more;
+	return [
+	    [
+		'key' => 'paging',
+		'type' => 'select',
+		'label' => 'Next page',
+		'required' => true,
+		'default' => 'none',
+		'choices' => \util\HttpPages::MODES,
+		'help' => 'How the service says where the next page of a list is',
+		'ui' => [ 'section' => 'Paging', 'width' => 4 ],
+	    ],
+	    [
+		'key' => 'pagingNext',
+		'type' => 'text',
+		'label' => 'Where it is in the answer',
+		'transform' => 'trim',
+		'requiredIf' => [ 'if' => 'paging', 'in' => [ 'next', 'token' ] ],
+		'help' => 'The field with the address or the cursor',
+		'ui' => $ui(4, [ 'next', 'token' ], [ 'placeholder' => 'paging.next' ]),
+	    ],
+	    [
+		'key' => 'pagingParam',
+		'type' => 'text',
+		'label' => 'Parameter',
+		'transform' => 'trim',
+		'requiredIf' => [ 'if' => 'paging', 'in' => [ 'token', 'page', 'offset' ] ],
+		'help' => 'Its name in the request',
+		'ui' => $ui(4, [ 'token', 'page', 'offset' ], [ 'placeholder' => 'page' ]),
+	    ],
+	    [
+		'key' => 'pagingIn',
+		'type' => 'select',
+		'label' => 'Sent in',
+		'required' => true,
+		'default' => 'query',
+		'choices' => [ 'query' => 'The address', 'body' => 'The body' ],
+		'help' => 'A body field may be a path: variables.after',
+		'ui' => $ui(4, [ 'token', 'page', 'offset' ], [ 'hideIf' => [ 'key' => 'method', 'operator' => 'in', 'value' => [ 'GET', 'HEAD' ] ] ]),
+	    ],
+	    [
+		'key' => 'pagingFirst',
+		'type' => 'number',
+		'label' => 'First number',
+		'validate' => [ [ 'inRange', 'lower' => 0, 'upper' => 1000000, 'skipEmpty' => true, 'message' => 'from 0 to 1000000' ] ],
+		'help' => 'Empty: 1, or 0 for an offset',
+		'ui' => $ui(4, [ 'page', 'offset' ]),
+	    ],
+	    [
+		'key' => 'pagingItems',
+		'type' => 'text',
+		'label' => 'Items',
+		'transform' => 'trim',
+		'help' => 'The field that holds the list. Empty: the answer is the list',
+		'ui' => $ui(4, null, [ 'placeholder' => 'data', 'newRow' => true ]),
+	    ],
+	    [
+		'key' => 'pagingMore',
+		'type' => 'text',
+		'label' => 'More pages',
+		'transform' => 'trim',
+		'help' => 'A field that is false on the last page, if there is one',
+		'ui' => $ui(4, null, [ 'placeholder' => 'has_more' ]),
+	    ],
+	    [
+		'key' => 'pagingMax',
+		'type' => 'number',
+		'label' => 'At most (pages)',
+		'required' => true,
+		'default' => 100,
+		'validate' => [ [ 'inRange', 'lower' => 1, 'upper' => \util\HttpPages::MAX_PAGES, 'skipEmpty' => true, 'message' => 'from 1 to ' . \util\HttpPages::MAX_PAGES ] ],
+		'ui' => $ui(4),
+	    ],
+	    [
+		'key' => 'pagingResult',
+		'type' => 'select',
+		'label' => 'Result',
+		'required' => true,
+		'default' => 'items',
+		'choices' => [ 'items' => 'One list with the items of all pages', 'pages' => 'A list with the answer of each page' ],
+		'help' => 'What the body of the response variable holds',
+		'ui' => $ui(4),
+	    ],
 	];
     }
 
@@ -192,8 +283,12 @@ class NodeAppHttp extends \models\wf\WfNode {
 
     public static function outputVariables($config) {
 	$name = is_array($config) ? (string)($config['variable'] ?? 'response') : 'response';
+	//all the pages of a list
+	$paged = is_array($config) && ($config['paging'] ?? 'none') !== 'none';
 	//the fields and their types (suggested after `response.`)
-	return \util\Validator::isIdentifier($name) ? [ $name => [ 'type' => 'object', 'info' => 'the HTTP response: { ok, status, headers, body, error, time_ms }', 'fields' => [
+	return \util\Validator::isIdentifier($name) ? [ $name => [ 'type' => 'object', 'info' => 'the HTTP response: { ok, status, headers, body, error, time_ms }', 'fields' => ($paged ? [
+	    'body' => [ 'type' => 'array', 'info' => ($config['pagingResult'] ?? 'items') === 'pages' ? 'the answer of each page' : 'the items of all pages' ],
+	    'pages' => [ 'type' => 'number', 'info' => 'how many pages were read' ], 'truncated' => [ 'type' => 'boolean', 'info' => 'stopped at the most pages: there may be more' ] ] : []) + [
 	    'ok' => [ 'type' => 'boolean' ], 'status' => [ 'type' => 'number' ], 'headers' => [ 'type' => 'object', 'info' => 'lower-case name => value (a list when repeated)' ], 'body' => [ 'type' => 'any', 'info' => 'JSON decoded, else text' ],
 	    'error' => [ 'type' => 'string' ], 'time_ms' => [ 'type' => 'number' ] ] ] ] : [];
     }
@@ -217,11 +312,27 @@ class NodeAppHttp extends \models\wf\WfNode {
 		$valid = false;
 	    }
 	}
+	//CLD: 2026-12-26T23:00:00+02:00
+	if ($this->cfg('paging', 'none') !== 'none') {
+	    if ($this->cfg('method', 'GET') === 'HEAD') {
+		$this->errors('config', 'Next page: a HEAD request has no list to read');
+		$valid = false;
+	    }
+	    if ($this->pagingInBody() && !in_array($this->cfg('bodyType', 'none'), [ 'json', 'form' ], true)) {
+		$this->errors('config', 'Sent in: the body must be JSON or a form to hold the parameter');
+		$valid = false;
+	    }
+	}
 	return $valid;
     }
 
     // ------------------------------------------------------------------------------------
     //running
+
+    //the page's parameter goes in the body (a GET has none)
+    private function pagingInBody() {
+	return $this->cfg('pagingIn', 'query') === 'body' && in_array($this->cfg('paging', 'none'), [ 'token', 'page', 'offset' ], true) && !in_array($this->cfg('method', 'GET'), [ 'GET', 'HEAD' ], true);
+    }
 
     //the variables of textOf(), set by execute()
     protected $textVars = [];
@@ -267,11 +378,8 @@ class NodeAppHttp extends \models\wf\WfNode {
 	    foreach((array)($auth['headers'] ?? []) as $name => $value)
 		$headers[strtolower($name)] = [ $name, (string)$value ];
 	}
-	//self::withQuery
-	$url = self::withQuery($url, $query, (array)($auth['query'] ?? []));
-
 	//body
-	$body = null;
+	$body = $fields = null;
 	if (!in_array($method, [ 'GET', 'HEAD' ], true)) {
 	    switch($this->cfg('bodyType', 'none')) {
 		case 'json':
@@ -296,13 +404,22 @@ class NodeAppHttp extends \models\wf\WfNode {
 	}
 
 	//public addresses only unless app.env HTTP_STEPS_ALLOW_PRIVATE
-	$response = self::request($method, $url, array_map(fn($h) => $h[0] . ': ' . $h[1], array_values($headers)), $body, (int)$this->cfg('timeout', 30),
+	$send = fn($url, $body) => self::request($method, $url, array_map(fn($h) => $h[0] . ': ' . $h[1], array_values($headers)), $body, (int)$this->cfg('timeout', 30),
 	    //a credential shared for some hosts: no redirects
 	    (!empty($cred) && $cred->hostLockedIn($this->exec->project) ? [ 'redirects' => 0 ] : []) + self::guard());
+	$paging = (string)$this->cfg('paging', 'none');
+	if ($paging === 'none')
+	    $response = $send(self::withQuery($url, $query, (array)($auth['query'] ?? [])), $body);
+	else
+	    //CLD: 2026-12-26T23:00:00+02:00: all the pages
+	    $response = \util\HttpPages::read([ 'mode' => $paging, 'next' => $this->cfg('pagingNext', ''), 'param' => $this->cfg('pagingParam', ''), 'inBody' => $this->pagingInBody(), 'first' => $this->cfg('pagingFirst'),
+		'items' => $this->cfg('pagingItems', ''), 'more' => $this->cfg('pagingMore', ''), 'max' => $this->cfg('pagingMax', 100), 'whole' => $this->cfg('pagingResult', 'items') === 'pages',
+		'url' => $url, 'query' => $query, 'auth' => (array)($auth['query'] ?? []) ] + ($fields !== null ? [ 'form' => $fields ] : ($this->cfg('bodyType', 'none') === 'json' ? [ 'json' => $body ] : [ 'body' => $body ])), $send);
 	$name = (string)$this->cfg('variable', 'response');
 	if (\util\Validator::isIdentifier($name))
 	    $this->exec->setVariable($name, $response);
-	$this->exec->log($this->wfid, "{$method} {$shownUrl} -> " . ($response['status'] ?: 'no answer') . " ({$response['time_ms']} ms)" . ($response['error'] ? ': ' . $response['error'] : ''));
+	$this->exec->log($this->wfid, "{$method} {$shownUrl} -> " . ($response['status'] ?: 'no answer') . (isset($response['pages']) ? ", {$response['pages']} pages" . ($this->cfg('pagingResult', 'items') === 'items' ? ', ' . count((array)$response['body']) . ' items' : '')
+	    . ($response['truncated'] ? ', stopped at the most pages' : '') : '') . " ({$response['time_ms']} ms)" . ($response['error'] ? ': ' . $response['error'] : ''));
 
 	if ($response['ok'])
 	    return [ 0 ];
@@ -333,7 +450,8 @@ class NodeAppHttp extends \models\wf\WfNode {
     public static function request($method, $url, array $headers, $body, $timeout, array $opts = []) {
 	$timeout = max(1, min(self::MAX_TIMEOUT, (int)$timeout));
 	$r = \util\Http::request($method, $url, $opts + [
-	    'headers' => array_merge([ 'Accept: application/json, text/plain, */*' ], $headers),
+	    //CLD: 2026-12-26T23:00:00+02:00: one Accept: the step's own replaces it
+	    'headers' => array_merge(preg_grep('/^accept:/i', $headers) ? [] : [ 'Accept: application/json, text/plain, */*' ], $headers),
 	    'body' => $body,
 	    'timeout' => $timeout,
 	    'maxBytes' => \data\Constants::HTTP_MAX_RESPONSE,

@@ -994,6 +994,19 @@ class WorkflowController extends \sys\SignedInController {
 	$resp->sendJSON([ 'deleted' => $deleted, 'kept' => $kept ]);
     }
 
+    //CLD: 2026-12-26T23:00:00+02:00: the cURL command `command` (POST) as the settings of the HTTP Request step (util\Curl): { config, notes }, or { error }. Nothing is run or saved
+    public function curl($req, $resp) {
+	if (!$req->is('post'))
+	    \V::app()->error(405, \V::t('Method not allowed'));
+	$this->findWorkflow('Workflow::update');
+	try {
+	    [ $config, $notes ] = \util\Curl::parse((string)($req->data['command'] ?? ''));
+	} catch (\ErrorException $e) {
+	    $resp->sendJSON([ 'error' => $e->getMessage() ], true, 422);
+	}
+	$resp->sendJSON([ 'config' => $config, 'notes' => $notes ]);
+    }
+
     //live help of an expression field (POST, JSON): the problems of `text` (util\Expression::check) and, with `before` (the text up to the cursor),
     //the suggestions there (util\Expression::complete); the variables are those available at step `node` (Workflow::variablesAt) of `nodes` (the designer's
     //current steps, JSON; else the saved ones). Workflow::read

@@ -1828,6 +1828,41 @@ class CheckCommand extends \sys\BaseController {
 		[ $route, $v['body']['raw_query'] ?? null ]);
 	    $this->check('HTTP Request: the credential\'s query parameter replaces the rows of its name', 'https://x.io/a?b=1&b=2&key=k',
 		\models\node\NodeAppHttp::withQuery('https://x.io/a', [ [ 'key', 'mine' ], [ 'b', '1' ], [ 'key', 'two' ], [ 'b', '2' ] ], [ 'key' => 'k' ]));
+	    //CLD: 2026-12-26T23:00:00+02:00: all the pages of a list: [ route, the ids (or the body), pages, truncated, error ]
+	    $pages = function($query, array $cfg) use ($step, $base) {
+		[ $route, $v ] = $step('http', "{$base}/items?{$query}", 'response', $cfg);
+		return [ $route, is_array($v['body'] ?? null) && array_is_list($v['body']) ? array_map(fn($i) => $i['id'] ?? count($i['data'] ?? $i), $v['body']) : ($v['body'] ?? null), $v['pages'] ?? null, $v['truncated'] ?? null, $v['error'] ?? null ];
+	    };
+	    $all = [ 'success', [ 1, 2, 3, 4, 5 ], 3, false, null ];
+	    $data = [ 'pagingItems' => 'data' ];
+	    $next = [ 'paging' => 'next', 'pagingNext' => 'paging.@odata.next' ] + $data;
+	    $token = [ 'paging' => 'token', 'pagingNext' => 'next_cursor', 'pagingParam' => 'cursor', 'pagingMore' => 'has_more' ] + $data;
+	    $page = [ 'paging' => 'page', 'pagingParam' => 'page' ] + $data;
+	    $this->check('HTTP paging: the Link header; the next address (its https:// taken as the first one\'s http://); a cursor with More pages', [ $all, $all, $all ],
+		[ $pages('as=link', [ 'paging' => 'link' ]), $pages('as=next', $next), $pages('as=token', $token) ]);
+	    $this->check('HTTP paging: page numbers and offsets, until an empty page or a 404; the first number of the settings, in place of the address\'s', [ [ 'success', [ 1, 2, 3, 4, 5 ], 4, false, null ], $all,
+		[ 'success', [ 1, 2, 3, 4, 5 ], 4, false, null ], [ 'success', [ 3, 4, 5 ], 3, false, null ] ],
+		[ $pages('as=page&page=1', $page), $pages('as=page&404=1', $page), $pages('as=offset', [ 'paging' => 'offset', 'pagingParam' => 'offset' ]), $pages('as=page&page=1', $page + [ 'pagingFirst' => 2 ]) ]);
+	    $this->check('HTTP paging: each page\'s answer; at most 2 pages: truncated', [ [ 'success', [ 2, 2, 1 ], 3, false, null ], [ 'success', [ 1, 2, 3, 4 ], 2, true, null ] ],
+		[ $pages('as=token', [ 'pagingResult' => 'pages' ] + $token), $pages('as=token', $token + [ 'pagingMax' => 2 ]) ]);
+	    $this->check('HTTP paging: a page that fails: the error output, what was read before', [ 'error', [ 1, 2, 3, 4 ], 2, false, 'page 3: HTTP status 500' ], $pages('as=link&fail=3', [ 'paging' => 'link' ]));
+	    $this->check('HTTP paging: too many requests: asked again', $all, $pages('as=link&busy=' . rawurlencode("{$dir}/busy"), [ 'paging' => 'link' ]));
+	    @unlink("{$dir}/busy");
+	    $this->check('HTTP paging: refused: another host, the same cursor twice, a parameter the service does not know, no list', [ 'page 1: the next page is at another host: not followed',
+		'page 2: the service gave the same next page twice', 'page 2: the same items as the page before: check the parameter\'s name, or set More pages',
+		'page 1: the answer is not a list: say in Items which field holds it (lists in it: data)' ],
+		[ $pages('as=next&host=example.com', $next)[4], $pages('as=token&same=1', $token)[4], $pages('as=page', [ 'pagingParam' => 'pagina' ] + $page)[4], $pages('as=page', [ 'pagingItems' => '' ] + $page)[4] ]);
+	    $post = [ 'method' => 'POST', 'bodyType' => 'json', 'body' => '{"empty": {}, "variables": {"first": 2}}', 'pagingIn' => 'body', 'pagingParam' => 'variables.after' ];
+	    $this->check('HTTP paging: the cursor in a field of the JSON body', $all, $pages('as=token', $post + $token));
+	    //the credential's parameter once in each request, also where the next address does not have it
+	    $r = \util\HttpPages::read([ 'mode' => 'link', 'url' => "{$base}/items?as=link&need=1", 'auth' => [ 'key' => 'k' ] ], fn($url, $body) => \models\node\NodeAppHttp::request('GET', $url, [], $body, 10));
+	    $this->check('HTTP paging: the credential\'s parameter with every page', [ true, 5, 3 ], [ $r['ok'], count((array)$r['body']), $r['pages'] ?? null ]);
+	    $this->check('HTTP paging: the settings checked', [ false, false, true ], array_map(fn($cfg) => $this->workflow('http paging', [ $n('m', 'trigger::manual'),
+		$n('h', 'app::http', $cfg + [ 'method' => 'POST', 'url' => $base, 'variable' => 'r' ]), $e('e1', 'm', 'h') ])->validates(),
+		[ [ 'paging' => 'token', 'pagingParam' => 'a' ], $page + [ 'pagingIn' => 'body', 'bodyType' => 'text', 'body' => 'x' ], $page + [ 'pagingIn' => 'body', 'bodyType' => 'json', 'body' => '{}' ] ]));
+	    [ , $v ] = $step('http', "{$base}/echo", 'response', [ 'headers' => [ [ 'name' => 'accept', 'value' => 'text/csv' ] ] ]);
+	    $this->check('HTTP Request: the step\'s Accept replaces the default one', 'text/csv', $v['body']['headers']['accept'] ?? null);
+	    $this->checkCurl($n, $e);
 	    [ $route, $v ] = $step('download', "{$base}/file", 'file');
 	    $this->check('Download File: allowed: the name from Content-Disposition, the size', [ 'success', 'report.csv', 8 ], [ $route, $v['filename'] ?? null, $v['size'] ?? null ]);
 	    //Read a web page: the title, the readable text (no head / script), or the HTML as it is; an error status on the error output
@@ -1846,6 +1881,50 @@ class CheckCommand extends \sys\BaseController {
 	    @unlink("{$dir}/server.err");
 	    @rmdir($dir);
 	}
+    }
+
+    //CLD: 2026-12-26T23:00:00+02:00: a cURL command as the settings of the HTTP Request step (util\Curl), each a valid step
+    private function checkCurl($n, $e) {
+	//[ the settings that are not empty, how many notes ]
+	$curl = function($command) use ($n, $e) {
+	    try {
+		[ $c, $notes ] = \util\Curl::parse($command);
+	    } catch (\ErrorException $x) {
+		return $x->getMessage();
+	    }
+	    if ($errors = $this->errorsOf('curl', [ $n('m', 'trigger::manual'), $n('h', 'app::http', $c + [ 'variable' => 'r' ]), $e('e1', 'm', 'h') ]))
+		return $errors;
+	    $c['headers'] = array_column($c['headers'], 'value', 'name');
+	    $c['query'] = array_column($c['query'], 'value', 'name');
+	    $c['form'] = array_column($c['form'], 'value', 'name');
+	    $c = array_filter($c, fn($v) => !in_array($v, [ '', [], 'none', false ], true));
+	    ksort($c);
+	    return [ $c, count($notes) ];
+	};
+	$url = 'https://api.example.com/items';
+	//the settings expected, by name
+	$is = function(array $c, $notes) { ksort($c); return [ $c, $notes ]; };
+	$this->check('cURL: a GET, its parameters as rows; flags and output left out; an address without a scheme', [ $is([ 'method' => 'GET', 'url' => $url, 'query' => [ 'q' => 'a b', 'n' => '5' ], 'headers' => [ 'Accept' => 'application/json' ] ], 0),
+	    $is([ 'method' => 'GET', 'url' => 'http://example.com/a' ], 0) ],
+	    [ $curl("$ curl -sSL --compressed -o out.json -H 'Accept: application/json' '{$url}?q=a%20b&n=5' | jq ."), $curl('curl example.com/a') ]);
+	$this->check('cURL: a JSON POST over lines, its quotes; --json', [ $is([ 'method' => 'POST', 'url' => $url, 'bodyType' => 'json', 'body' => '{"name": "it\'s", "n": 1}', 'headers' => [ 'X-Key' => 'v' ] ], 1),
+	    $is([ 'method' => 'PUT', 'url' => $url, 'bodyType' => 'json', 'body' => '{"a":1}', 'headers' => [ 'Accept' => 'application/json' ] ], 0) ],
+	    [ $curl("curl --request POST \\\n  --url {$url} \\\n  --header 'Content-Type: application/json' -H \"X-Key: v\" \\\n  --data '{\"name\": \"it'\\''s\", \"n\": 1}'"), $curl("curl -XPUT --json '{\"a\":1}' {$url}") ]);
+	$this->check('cURL: a form; a repeated name as text; JSON without a type', [ $is([ 'method' => 'POST', 'url' => $url, 'bodyType' => 'form', 'form' => [ 'a' => '1 2', 'b' => 'x&y' ] ], 0),
+	    $is([ 'method' => 'POST', 'url' => $url, 'bodyType' => 'text', 'body' => 'a=1&a=2', 'headers' => [ 'Content-Type' => 'application/x-www-form-urlencoded' ] ], 0),
+	    $is([ 'method' => 'POST', 'url' => $url, 'bodyType' => 'json', 'body' => '[1]' ], 1) ],
+	    [ $curl("curl {$url} -d a=1+2 --data-urlencode 'b=x&y'"), $curl("curl {$url} -d a=1 -d a=2"), $curl("curl -d '[1]' {$url}") ]);
+	$this->check('cURL: -u and a token kept in the headers, with a note; -G; the timeout', [ $is([ 'method' => 'GET', 'url' => $url, 'query' => [ 'a' => '1' ], 'headers' => [ 'Authorization' => 'Basic ' . base64_encode('sk_test:') ], 'timeout' => 120 ], 1),
+	    $is([ 'method' => 'DELETE', 'url' => $url, 'headers' => [ 'authorization' => 'Bearer t' ] ], 1) ],
+	    [ $curl("curl -G {$url} -u sk_test: -d a=1 -m 500"), $curl("curl -X DELETE {$url} -H 'authorization: Bearer t'") ]);
+	$this->check('cURL: a browser\'s copy, bash ($\'...\') and cmd (^)', [ $is([ 'method' => 'POST', 'url' => $url, 'bodyType' => 'json', 'body' => '{"a":"é!"}', 'headers' => [ 'accept' => '*/*' ] ], 0),
+	    $is([ 'method' => 'POST', 'url' => $url, 'query' => [ 'a' => '1', 'b' => '2' ], 'bodyType' => 'json', 'body' => '{"a":"b"}' ], 0) ],
+	    [ $curl("curl '{$url}' -H 'accept: */*' -H 'content-type: application/json' -H 'sec-fetch-mode: cors' --data-raw $'{\"a\":\"\\u00e9\\u0021\"}'"),
+		$curl("curl ^\"{$url}?a=1^&b=2^\" ^\r\n  -H ^\"content-type: application/json^\" ^\r\n  --data-raw ^\"^{^\\^\"a^\\^\":^\\^\"b^\\^\"^}^\"") ]);
+	$this->check('cURL: what the step cannot send: noted (a file, a multipart form, a proxy, a GET\'s body) or refused', [ 1, 1, 1, 1, 'Not a cURL command: it starts with curl', 'The command has no address',
+	    'The step cannot send the method OPTIONS', 'The command is cut: a quote is not closed', 'The address must start with http:// or https://' ],
+	    [ $curl("curl -d @/etc/passwd {$url}")[1], $curl("curl -F file=@a.pdf {$url}")[1], $curl("curl -x http://p:1 {$url}")[1], $curl("curl -X GET {$url} -d '{}' -H 'Content-Type: application/json'")[1],
+		$curl('wget x'), $curl('curl -s'), $curl("curl -X OPTIONS {$url}"), $curl("curl '{$url}"), $curl('curl file:///etc/passwd') ]);
     }
 
     //the fake AI server (commands/tests/AiTestServer.php, PHP's built-in server on a free port, API key check-key), started by startServer() (shared with the http suite) =>

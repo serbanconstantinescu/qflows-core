@@ -17,6 +17,8 @@ $pageToken = bin2hex(random_bytes(6));
 $nodeInitUrl = \V::app()->createUrl('/workflow/node_init', [ 'id' => $wf->_id ]);
 //the form of a step, asked when its dialog opens
 $nodeSchemaUrl = \V::app()->createUrl('/workflow/node_schema', [ 'id' => $wf->_id ]);
+//CLD: 2026-12-26T23:00:00+02:00: a cURL command as the HTTP Request step's settings
+$curlUrl = \V::app()->createUrl('/workflow/curl', [ 'id' => $wf->_id ]);
 $exprUrl = \V::app()->createUrl('/workflow/expression', [ 'id' => $wf->_id ]);
 //CLD: 2026-11-22T12:00:00+02:00: the PDF designer's preview (the PDF document step)
 $pdfPreviewUrl = \V::app()->createUrl('/workflow/pdf_preview', [ 'id' => $wf->_id ]);
@@ -531,6 +533,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	nodeInitUrl: '{$nodeInitUrl}',
 	nodeSchemaUrl: '{$nodeSchemaUrl}',
 	exprUrl: '{$exprUrl}',
+	curlUrl: '{$curlUrl}',
 	pdfPreviewUrl: '{$pdfPreviewUrl}',
     };
 

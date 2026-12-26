@@ -313,7 +313,7 @@ class Http {
     }
 
     //$location (absolute, or relative to $base) as an absolute http(s) address; null for another scheme
-    protected static function resolveUrl($base, $location) {
+    public static function resolveUrl($base, $location) {
 	$location = trim((string)$location);
 	if (preg_match('~^([a-z][a-z0-9+.-]*):~i', $location, $m))
 	    return in_array(strtolower($m[1]), [ 'http', 'https' ], true) ? $location : null;

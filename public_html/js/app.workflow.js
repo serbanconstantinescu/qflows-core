@@ -2156,6 +2156,8 @@ window.app.Workflow = (function() {
 	    //services' send steps: Content "Designed") stays a field of an extra-large dialog
 	    //CLD: 2026-11-22T12:00:00+02:00: and the PDF designer (PDF document)
 	    const isDesigner = (f) => [ 'formdesigner', 'emaildesigner', 'pdfdesigner' ].includes(f.type) && !f.showIf && !f.hideIf;
+	    //CLD: 2026-12-26T23:00:00+02:00: HTTP Request: a cURL command as its settings (setupCurl)
+	    const canCurl = node.fqname === 'app::http' && !!this.options.curlUrl && !readonly;
 	    const dialogSize = configSchema.some(isDesigner) ? 'modal-near-fullscreen' : 'modal-xl';
 	    el.tabIndex = -1;
 	    el.innerHTML = `
@@ -2165,9 +2167,20 @@ window.app.Workflow = (function() {
 			<div class="modal-header">
 			    <span class="badge d-inline-flex align-items-center gap-1 me-2" data-wf-type="${def.type}" data-wf-step="${def.type}::${def.name}" style="background:var(--type-color)"><i class="bi ${def.icon}"></i>${app.utils.escapeHtml(def.label)}</span>
 			    <h5 class="modal-title text-truncate">${app.utils.escapeHtml(def.isNote ? app.utils.t('Note') : (node.title || def.label))}</h5>
-			    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${app.utils.t('Close')}"></button>
+			    ${canCurl ? `<button type="button" class="btn btn-sm btn-light border ms-auto flex-shrink-0 btn-curl"><i class="bi bi-terminal me-1"></i>${app.utils.t('Import cURL')}</button>` : ''}
+			    <button type="button" class="btn-close${canCurl ? ' ms-2' : ''}" data-bs-dismiss="modal" aria-label="${app.utils.t('Close')}"></button>
 			</div>
-			<div class="modal-body"><div class="wf-editor-form"></div></div>
+			<div class="modal-body">${canCurl ? `
+			    <div class="wf-curl border rounded p-2 mb-3 d-none">
+				<label class="form-label" for="wf-curl-text">${app.utils.t('cURL command')}</label>
+				<textarea class="form-control font-monospace small" id="wf-curl-text" rows="5" spellcheck="false" placeholder="curl -H 'Accept: application/json' https://api.example.com/items"></textarea>
+				<div class="form-text">${app.utils.t('It replaces the method, the address, the parameters, the headers and the body. Nothing is sent now')}</div>
+				<div class="text-danger small mt-1 wf-curl-error"></div>
+				<div class="mt-2"><button type="button" class="btn btn-sm btn-primary btn-curl-import">${app.utils.t('Import')}</button>
+				    <button type="button" class="btn btn-sm btn-secondary btn-curl-close">${app.utils.t('Cancel')}</button></div>
+			    </div>
+			    <div class="alert alert-info py-2 small wf-curl-notes d-none"></div>` : ''}
+			    <div class="wf-editor-form"></div></div>
 			<div class="modal-footer">
 			    ${readonly ? `<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">${app.utils.t('Close')}</button>` : `
 			    <button type="button" class="btn btn-outline-danger me-auto btn-editor-delete"><i class="bi bi-trash me-1"></i>${def.isNote ? app.utils.t('Delete note') : app.utils.t('Delete step')}</button>
@@ -2254,6 +2267,9 @@ window.app.Workflow = (function() {
 		    e.preventDefault();
 	    });
 
+	    if (canCurl)
+		this.setupCurl(el, form);
+
 	    const save = () => {
 		if (!form.validate()) {
 		    //a problem in the step's settings while a field of the form is selected: show them
@@ -2292,6 +2308,51 @@ window.app.Workflow = (function() {
 	    });
 	}
 
+
+	//CLD: 2026-12-26T23:00:00+02:00: Import cURL in the HTTP Request dialog `el`: the button opens a box for the command; one pasted into the URL field is imported at once
+	//(WorkflowController::curl)
+	setupCurl(el, form) {
+	    const box = el.querySelector('.wf-curl'), text = box.querySelector('textarea'), error = box.querySelector('.wf-curl-error'), notes = el.querySelector('.wf-curl-notes');
+	    const button = box.querySelector('.btn-curl-import');
+	    const show = (on) => {
+		box.classList.toggle('d-none', !on);
+		error.textContent = '';
+		if (on)
+		    text.focus();
+	    };
+	    const run = () => {
+		button.disabled = true;
+		error.textContent = '';
+		app.utils.post(this.options.curlUrl, { command: text.value })
+		    .then((resp) => {
+			if (!el.isConnected)
+			    return;
+			form.setData(Object.assign({}, form.getData(), resp.config));
+			text.value = '';
+			show(false);
+			notes.classList.toggle('d-none', !resp.notes.length);
+			notes.innerHTML = resp.notes.map((n) => `<div>${app.utils.escapeHtml(n)}</div>`).join('');
+		    })
+		    .catch((err) => {
+			box.classList.remove('d-none');
+			error.textContent = err.data?.error || app.utils.t('The command could not be read');
+		    })
+		    .finally(() => { button.disabled = false; });
+	    };
+	    el.querySelector('.btn-curl').addEventListener('click', () => show(box.classList.contains('d-none')));
+	    box.querySelector('.btn-curl-close').addEventListener('click', () => show(false));
+	    button.addEventListener('click', run);
+	    const url = form.fields.find((f) => f.key === 'url');
+	    el.addEventListener('paste', (e) => {
+		const pasted = e.clipboardData.getData('text/plain');
+		if (!url || !url.el.contains(e.target) || !/^\s*(\$\s+)?curl(\.exe)?\s/i.test(pasted))
+		    return;
+		e.preventDefault();
+		e.stopPropagation();
+		text.value = pasted;
+		run();
+	    }, true);
+	}
 
 	/* ---------------- Node Picker ---------------- */
 	//grouped by the steps' category (WfNode::CATEGORIES, in their order); the items carry what the search box matches (name, label, type,
