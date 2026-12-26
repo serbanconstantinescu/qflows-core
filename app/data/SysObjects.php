@@ -178,6 +178,10 @@ class SysObjects {
 	    'McpToken' => [
 		'class' => 'models\mcp\McpToken',
 	    ],
+	    //CLD: 2026-12-26T23:30:00+02:00: the project's REST API (controllers\ApiController)
+	    'ApiToken' => [
+		'class' => 'models\api\ApiToken',
+	    ],
 
 	    'Credential' => [
 		'class' => 'models\Credential',

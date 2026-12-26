@@ -42,6 +42,8 @@ $workspaceMenu = array_filter([
     $user->can('KnowledgeBase::list') ? [ 'icon' => 'bi-journal-bookmark', 'label' => \V::t('Knowledge bases'), 'url' => '/knowledge/list' ] : null,
     $user->can('File::list') ? [ 'icon' => 'bi-files', 'label' => \V::t('Files'), 'url' => '/file/list' ] : null,
     $crtAccount->mcpEnabled($crtProject->_id) && $user->can('McpToken::list') ? [ 'icon' => 'bi-plug', 'label' => \V::t('MCP server'), 'url' => '/token/list' ] : null,
+    //CLD: 2026-12-26T23:30:00+02:00: the REST API's tokens, when the project's API is on
+    $crtAccount->apiEnabled($crtProject->_id) && $user->can('ApiToken::list') ? [ 'icon' => 'bi-braces', 'label' => \V::t('REST API'), 'url' => '/apitoken/list' ] : null,
 ]);
 
 //the project's workflows

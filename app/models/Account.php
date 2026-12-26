@@ -165,6 +165,18 @@ class Account extends \sys\BaseModel {
 		'default' => [],
 		'showInForms' => false,
 	    ],
+	    //CLD: 2026-12-26T23:30:00+02:00: the projects whose REST API is on (ids; ApiController, ApitokenController, the project menu: Account::apiEnabled); none by default. Set on the
+	    //account's settings page, tab REST API (AccountController::settings; Account::update)
+	    [
+		'key' => 'api_projects',
+		'type' => 'array',
+		'label' => 'REST API',
+		'help' => false,
+		'perm:read' => 'everybody',
+		'perm:update' => 'everybody',
+		'default' => [],
+		'showInForms' => false,
+	    ],
 	    //the integration steps whose servers may be on-premises (the GravityZone steps: plugins\Bitdefender\util\GravityZone) may connect to addresses of a private network
 	    //(util\Http `private`: never this server itself, loopback, link-local); off: public addresses only
 	    [
@@ -217,6 +229,11 @@ class Account extends \sys\BaseModel {
     //whether the MCP server of project $projectId is on in this account
     public function mcpEnabled($projectId) {
 	return $projectId && in_array((string)$projectId, array_map('strval', (array)($this->mcp_projects ?? [])), true);
+    }
+
+    //CLD: 2026-12-26T23:30:00+02:00: whether the REST API of project $projectId is on in this account
+    public function apiEnabled($projectId) {
+	return $projectId && in_array((string)$projectId, array_map('strval', (array)($this->api_projects ?? [])), true);
     }
 
     //CLD: 2026-12-04T12:00:00+02:00: date formats as choices, labeled with an example (a fixed date); the app's format first (a repeated one listed once)

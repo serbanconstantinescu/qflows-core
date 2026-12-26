@@ -95,6 +95,7 @@ class ProjectController extends \sys\SignedInController {
 	    foreach($om->find($object, [ 'aid' => $project->aid, 'shares.project' => $project->_id ]) as $o)
 		$o->removeShare($project);
 	$om->deleteMany('McpToken', $inProject);
+	$om->deleteMany('ApiToken', $inProject);
 	$om->deleteMany('ProjectInvite', $inProject);
 	$name = (string)$project->name;
 	if (!$project->delete())

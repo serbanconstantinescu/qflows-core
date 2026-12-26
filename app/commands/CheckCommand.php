@@ -15,7 +15,7 @@
 namespace commands;
 
 class CheckCommand extends \sys\BaseController {
-    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop', 'runs' ];
+    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop', 'runs', 'api' ];
     //not run unless named in --only (demo: an account made and deleted, public services called)
     const SLOW = [ 'steps', 'demo' ];
 
@@ -5036,6 +5036,223 @@ class CheckCommand extends \sys\BaseController {
 	    [ $this->account, $this->project ] = [ $realAccount, $realProject ];
 	    \V::app()->var('rt.account', $realAccount);
 	    $this->stopAiServer($aiServer);
+	}
+    }
+
+    //CLD: 2026-12-26T23:30:00+02:00: the REST API (/api/v1, controllers\ApiController) with real calls to this installation's web server (skipped when it cannot be reached): the token
+    //(none, wrong, expired, its scopes, its user's role in the project), the switch per project, workflows and runs (started, followed, stopped, continued), data table rows, files. The runs it queues are run here
+    private function suiteApi() {
+	$om = \V::app()->om;
+	$aid = $this->account->_id;
+	$pid = $this->project->_id;
+	$n = [ self::class, 'node' ];
+	$e = [ self::class, 'edge' ];
+	$owner = $om->findOne('Role', [ 'aid' => $aid, 'iname' => 'owner' ]);
+	$member = $om->findOne('Role', [ 'aid' => $aid, 'iname' => 'member' ]);
+	$user = $owner ? $om->findOne('User', [ 'aid' => $aid, 'role' => $owner->_id, 'state' => 'active' ]) : null;
+	if (!$user || !$member) {
+	    echo "  skipped: the account has no owner or no member role\n";
+	    return;
+	}
+	$before = (array)($this->account->api_projects ?? []);
+	$tokens = [];
+	$other = null;
+	$table = null;
+	$folder = null;
+	$membersBefore = $this->project->members;
+	$token = function(array $scopes, $uid, $expires = null) use ($om, $aid, $pid, &$tokens) {
+	    $t = $om->create('ApiToken', [ 'aid' => $aid, 'project' => $pid, 'name' => 'Check: ' . uniqid(), 'user' => $uid, 'scopes' => $scopes, 'expires_at' => $expires ]);
+	    $secret = $t->generate();
+	    $t->save([ 'validate' => false ]);
+	    $tokens[] = $t;
+	    return $secret;
+	};
+	$secret = '';
+	//[ status, the answer (decoded JSON, else the text), headers ]; $body: an array as JSON, a string as it is, [ '@' => fields ] multipart
+	$call = function($method, $path, $body = null, $with = null, array $headers = []) use (&$secret) {
+	    $url = \V::app()->createAbsoluteUrl('/api/v1') . $path;
+	    $host = (string)parse_url($url, PHP_URL_HOST);
+	    $with ??= $secret;
+	    if ($with !== '')
+		$headers[] = 'Authorization: Bearer ' . $with;
+	    $ch = curl_init($url);
+	    $got = [];
+	    curl_setopt_array($ch, [ CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_RESOLVE => [ "{$host}:443:127.0.0.1" ],
+		CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0, CURLOPT_HEADERFUNCTION => function($ch, $line) use (&$got) {
+		    [ $k, $v ] = array_pad(explode(':', $line, 2), 2, '');
+		    $got[strtolower(trim($k))] = trim($v);
+		    return strlen($line);
+		} ]);
+	    if (is_array($body) && isset($body['@']))
+		curl_setopt($ch, CURLOPT_POSTFIELDS, $body['@']);
+	    elseif ($body !== null) {
+		curl_setopt($ch, CURLOPT_POSTFIELDS, is_string($body) ? $body : json_encode($body ?: (object)[]));
+		if (!preg_grep('/^content-type/i', $headers))
+		    $headers[] = 'Content-Type: application/json';
+	    }
+	    curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+	    $text = (string)curl_exec($ch);
+	    $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+	    curl_close($ch);
+	    return [ $status, json_decode($text, true) ?? $text, $got ];
+	};
+	$publish = function($name, array $elements) use ($om) {
+	    $wf = $this->workflow($name, $elements);
+	    $wf->save();
+	    $this->created[] = $wf->_id;
+	    $version = $om->create('WfVersion', [ 'aid' => $wf->aid, 'project' => $wf->project, 'wf' => $wf->_id, 'number' => 1, 'name' => (string)$wf->name, 'nodes' => $wf->nodes ]);
+	    $version->save();
+	    $wf->status = \models\Workflow::PUBLISHED;
+	    $wf->version = $version->_id;
+	    $wf->live_trigger = $wf->trigger;
+	    $wf->save();
+	    return $om->findOne('Workflow', [ '_id' => $wf->_id ]);
+	};
+	//what the daemon would do
+	$work = fn($id) => $om->findOne('WfExecution', [ '_id' => $id ])->run();
+	try {
+	    $this->account->api_projects = [];
+	    $this->account->save();
+	    $secret = $token([ 'read', 'run', 'data' ], $user->_id);
+	    [ $status, $answer ] = $call('GET', '/workflows');
+	    if ($status === 0) {
+		echo "  skipped: the REST API (this installation's web server cannot be reached from here)\n";
+		return;
+	    }
+	    $this->check('api: off unless the account turns it on for the project', [ 403, true ], [ $status, str_contains((string)($answer['error'] ?? ''), 'is off') ]);
+	    $this->account->api_projects = [ (string)$pid ];
+	    $this->account->save();
+
+	    //tokens
+	    $today = new \MongoDB\BSON\UTCDateTime(strtotime('today') * 1000);
+	    $yesterday = new \MongoDB\BSON\UTCDateTime(strtotime('yesterday') * 1000);
+	    $statuses = fn(array $calls) => array_map(fn($c) => $call(...$c)[0], $calls);
+	    $this->check('api: no token, a wrong one, an MCP one, one expired yesterday: 401; one whose last day is today', [ 401, 401, 401, 401, 200 ], $statuses([ [ 'GET', '', null, '' ],
+		[ 'GET', '', null, 'qfa_' . str_repeat('0', 40) ], [ 'GET', '', null, 'nfn_' . str_repeat('0', 40) ], [ 'GET', '', null, $token([ 'read' ], $user->_id, $yesterday) ], [ 'GET', '', null, $token([ 'read' ], $user->_id, $today) ] ]));
+	    [ , $info ] = $call('GET', '');
+	    $this->check('api: what a token is for', [ (string)$pid, [ 'read', 'run', 'data' ], null ], [ $info['project']['id'] ?? null, $info['scopes'] ?? null, $info['expires_at'] ?? null ]);
+	    $this->check('api: a page of another site, an unknown address, a wrong method (and the right one)', [ 403, 404, 405, 'GET' ],
+		[ $call('GET', '', null, null, [ 'Origin: https://evil.example' ])[0], $call('GET', '/nothing')[0], ($wrong = $call('DELETE', '/workflows'))[0], $wrong[2]['allow'] ?? '' ]);
+	    $fresh = $om->create('ApiToken', [ 'aid' => $aid, 'project' => $pid, 'name' => 'Check: form ' . uniqid(), 'user' => $user->_id, 'scopes' => [], 'expires_at' => $yesterday ]);
+	    $valid = $fresh->validates();
+	    $this->check('api: a new token needs a scope and a last day that is not over', [ false, true, true ], [ $valid, !empty($fresh->errors()['scopes']), !empty($fresh->errors()['expires_at']) ]);
+
+	    //workflows and runs
+	    $manual = $publish('api manual', [ $n('m', 'trigger::manual'), $n('s', 'app::set', [ 'variable' => 'twice', 'value' => '{{ x * 2 }}' ]), $e('e1', 'm', 's') ]);
+	    $called = $publish('api call', [ $n('c', 'trigger::call', [ 'inputs' => [ [ 'name' => 'n', 'type' => 'number', 'required' => true ] ], 'outputs' => [ [ 'name' => 'n' ] ] ]) ]);
+	    $draft = $this->workflow('api draft', [ $n('m', 'trigger::manual') ]);
+	    $draft->save();
+	    $this->created[] = $draft->_id;
+	    $mid = '/workflows/' . $manual->_id;
+	    [ $status, $list ] = $call('GET', '/workflows?limit=200');
+	    $byId = array_column($list['workflows'] ?? [], null, 'id');
+	    $this->check('api: the workflows, which can be started', [ 200, true, true, false ], [ $status, $byId[(string)$manual->_id]['startable'] ?? null, $byId[(string)$called->_id]['startable'] ?? null, $byId[(string)$draft->_id]['startable'] ?? null ]);
+	    [ , $one ] = $call('GET', '/workflows/' . rawurlencode('Check: api call'));
+	    $this->check('api: one by name: its inputs, outputs and steps, without their settings', [ [ [ 'name' => 'n', 'type' => 'number', 'required' => true, 'default' => null ] ], [ 'n' ], [ [ 'id', 'type', 'title' ] ] ],
+		[ $one['inputs'] ?? null, $one['outputs'] ?? null, array_map('array_keys', $one['steps'] ?? []) ]);
+
+	    [ $status, $run ] = $call('POST', $mid . '/runs', [ 'inputs' => [ 'x' => 21 ] ]);
+	    $this->check('api: started: queued', [ 202, 'new', false, 'api' ], [ $status, $run['state'] ?? null, $run['finished'] ?? null, $run['trigger'] ?? null ]);
+	    $work($run['id']);
+	    [ $status, $run ] = $call('GET', '/runs/' . $run['id']);
+	    $this->check('api: the run when it is over', [ 200, 'end', true, 42, (string)$manual->_id ], [ $status, $run['state'], $run['finished'], $run['variables']['twice'] ?? null, $run['workflow']['id'] ]);
+	    [ , $log ] = $call('GET', '/runs/' . $run['id'] . '/log?limit=1');
+	    [ , $rest ] = $call('GET', '/runs/' . $run['id'] . '/log?after=' . ($log['lines'][0]['id'] ?? ''));
+	    $this->check('api: its log, a part and what came after', [ 1, true, true, false, true ], [ count($log['lines']), $log['more'], str_contains($log['lines'][0]['message'], 'over the REST API'), $rest['more'],
+		count($rest['lines']) > 0 && !in_array($log['lines'][0]['id'], array_column($rest['lines'], 'id'), true) ]);
+	    [ , $runs ] = $call('GET', '/runs?state=end&workflow=' . $manual->_id);
+	    $this->check('api: the runs of a workflow in a state', [ 1, [ $run['id'] ] ], [ $runs['total'] ?? null, array_column($runs['runs'] ?? [], 'id') ]);
+	    $this->check('api: refused: a draft, a wrong input name, a required input missing, one of another type, inputs as a list, wait as text, an unknown state', [ 409, 422, 422, 422, 422, 422, 422 ], $statuses([
+		[ 'POST', '/workflows/' . $draft->_id . '/runs', [] ], [ 'POST', $mid . '/runs', [ 'inputs' => [ 'a b' => 1 ] ] ], [ 'POST', '/workflows/' . $called->_id . '/runs', [] ],
+		[ 'POST', '/workflows/' . $called->_id . '/runs', [ 'inputs' => [ 'n' => 'many' ] ] ], [ 'POST', $mid . '/runs', [ 'inputs' => [ 1, 2 ] ] ], [ 'POST', $mid . '/runs', [ 'wait' => 'long' ] ],
+		[ 'GET', '/runs?state=gone' ] ]));
+	    $this->check('api: bodies: not JSON, a list, another type, too large; no body at all', [ 400, 400, 415, 413, 202 ], $statuses([ [ 'POST', $mid . '/runs', '{"a":' ], [ 'POST', $mid . '/runs', '[1]' ],
+		[ 'POST', $mid . '/runs', 'a=1', null, [ 'Content-Type: text/plain' ] ], [ 'POST', $mid . '/runs', '{"inputs":{"x":"' . str_repeat('a', 1100000) . '"}}' ], [ 'POST', $mid . '/runs' ] ]));
+	    [ , $run ] = $call('POST', '/workflows/' . $called->_id . '/runs', [ 'inputs' => [ 'n' => '7' ] ]);
+	    $work($run['id']);
+	    $this->check('api: a Called by a workflow one: the outputs, cast', [ 'end', [ 'n' => 7 ] ], [ ($run = $call('GET', '/runs/' . $run['id'])[1])['state'], $run['outputs'] ]);
+
+	    [ , $run ] = $call('POST', $mid . '/runs', [ 'inputs' => [ 'x' => 1 ] ]);
+	    [ $status, $stopped ] = $call('POST', '/runs/' . $run['id'] . '/stop');
+	    $this->check('api: stopped; again: no longer running; not continued: it did not fail', [ 200, 'cancel', 409, 409 ], [ $status, $stopped['state'] ?? null, $call('POST', '/runs/' . $run['id'] . '/stop')[0], $call('POST', '/runs/' . $run['id'] . '/continue')[0] ]);
+	    $bad = $publish('api fails', [ $n('m', 'trigger::manual'), $n('s', 'app::set', [ 'variable' => 'y', 'value' => '{{ nothere.a.b() }}' ]), $e('e1', 'm', 's') ]);
+	    [ , $run ] = $call('POST', '/workflows/' . $bad->_id . '/runs', [ 'inputs' => [ 'x' => 1 ] ]);
+	    $work($run['id']);
+	    [ , $failed ] = $call('GET', '/runs/' . $run['id']);
+	    [ $status, $again ] = $call('POST', '/runs/' . $run['id'] . '/continue', [ 'steps' => 'same' ]);
+	    $this->check('api: a failed run: its step, continued as a new run', [ 'error', 's', 202, $run['id'] ], [ $failed['state'], $failed['failed_step']['id'] ?? null, $status, $again['continues'] ?? null ]);
+
+	    //data tables
+	    $iname = 'check-api-' . uniqid();
+	    $table = $om->create('DataTableDef', [ 'aid' => $aid, 'project' => $pid, 'name' => 'Check api', 'iname' => $iname ]);
+	    $table->save();
+	    foreach([ [ 'key' => 'name', 'type' => 'text', 'required' => true ], [ 'key' => 'qty', 'type' => 'number' ] ] as $c)
+		\sys\fields\Field::create($c + [ 'label' => ucfirst($c['key']), 'objectName' => $iname, 'aid' => $aid ])->save();
+	    $om->registerDataTables();
+	    $rows = '/tables/' . $table->_id . '/rows';
+	    [ , $def ] = $call('GET', '/tables/' . rawurlencode('Check api'));
+	    [ $status, $added ] = $call('POST', $rows, [ 'rows' => [ [ 'name' => 'a', 'qty' => 1 ], [ 'name' => 'b', 'qty' => 2 ], [ 'name' => 'c', 'qty' => 3 ] ] ]);
+	    $this->check('api: a table, rows added', [ [ 'name', 'qty' ], 201, 3 ], [ array_column($def['columns'] ?? [], 'key'), $status, $added['inserted'] ?? null ]);
+	    $conditions = [ [ 'column' => 'qty', 'operator' => 'gt', 'value' => 1 ] ];
+	    [ , $page ] = $call('GET', $rows . '?sort_by=qty&sort_dir=desc&limit=1&conditions=' . rawurlencode(json_encode($conditions)));
+	    [ , $posted ] = $call('POST', '/tables/' . $table->_id . '/query', [ 'conditions' => $conditions, 'sort_by' => 'qty' ]);
+	    $this->check('api: rows by conditions, in the address and in the body', [ [ 'c' ], 2, [ 'b', 'c' ] ], [ array_column($page['rows'] ?? [], 'name'), $page['total'] ?? null, array_column($posted['rows'] ?? [], 'name') ]);
+	    $id = $added['ids'][0] ?? '';
+	    [ $status, $row ] = $call('PATCH', "{$rows}/{$id}", [ 'qty' => 10 ]);
+	    $this->check('api: a row changed: the other columns stay', [ 200, 'a', 10 ], [ $status, $row['name'] ?? null, $row['qty'] ?? null ]);
+	    $this->check('api: rows refused: no such row, column, table, a required value missing, nothing given, a wrong condition', [ 404, 422, 404, 422, 422, 422, 422 ], $statuses([ [ 'GET', "{$rows}/" . str_repeat('0', 24) ],
+		[ 'PATCH', "{$rows}/{$id}", [ 'zz' => 1 ] ], [ 'GET', '/tables/nothere/rows' ], [ 'POST', $rows, [ 'rows' => [ [ 'name' => 'd' ], [ 'qty' => 1 ] ] ] ], [ 'PATCH', "{$rows}/{$id}", [] ],
+		[ 'POST', '/tables/' . $table->_id . '/query', [ 'conditions' => [ 'x' ] ] ], [ 'GET', $rows . '?limit[]=1' ] ]));
+	    $this->check('api: a row deleted; the refused rows added nothing', [ 200, 404, 2 ], [ $call('DELETE', "{$rows}/{$id}")[0], $call('GET', "{$rows}/{$id}")[0], $call('GET', $rows)[1]['total'] ?? null ]);
+
+	    //files
+	    $folder = 'Check api ' . uniqid();
+	    $part = fn($name, $text) => [ '@' => [ 'file' => new \CURLStringFile($text, $name), 'folder' => $folder . '/in' ] ];
+	    [ $status, $file ] = $call('POST', '/files', $part('ă b.txt', 'hello'));
+	    $this->check('api: a file uploaded into a folder, made', [ 201, 'ă b.txt', $folder . '/in', 5 ], [ $status, $file['name'] ?? null, $file['folder'] ?? null, $file['size'] ?? null ]);
+	    [ $status, $text, $headers ] = $call('GET', '/files/' . $file['id'] . '/content');
+	    $this->check('api: its bytes, as a download', [ 200, 'hello', 'text/plain', true ], [ $status, $text, explode(';', $headers['content-type'] ?? '')[0], str_starts_with($headers['content-disposition'] ?? '', 'attachment') ]);
+	    [ , $files ] = $call('GET', '/files?folder=' . rawurlencode($folder . '/in'));
+	    $this->check('api: the files of a folder; none there; a type not allowed; no file', [ [ $file['id'] ], 404, 415, 422 ], [ array_column($files['files'] ?? [], 'id'), $call('GET', '/files?folder=nothere')[0], $call('POST', '/files', $part('a.exe', 'x'))[0],
+		$call('POST', '/files', [ '@' => [ 'folder' => 'x' ] ])[0] ]);
+
+	    //scopes and the user's role in the project
+	    $read = $token([ 'read' ], $user->_id);
+	    $write = $token([ 'data' ], $user->_id);
+	    $this->check('api: a token for reading: no runs, rows or files changed; one for data: does not read', [ 200, 403, 403, 403, 403, 403, 403 ], $statuses([ [ 'GET', '/workflows', null, $read ], [ 'POST', $mid . '/runs', [], $read ],
+		[ 'POST', $rows, [ 'rows' => [ [ 'name' => 'z' ] ] ], $read ], [ 'DELETE', '/files/' . $file['id'], null, $read ], [ 'POST', '/runs/' . $run['id'] . '/stop', [], $read ], [ 'GET', $rows, null, $write ],
+		[ 'POST', $mid . '/runs', [], $write ] ]));
+	    $other = $om->create('User', [ 'aid' => $aid, 'username' => 'check-api-' . uniqid(), 'email' => 'check-' . uniqid() . '@example.com', 'firstname' => 'Check', 'lastname' => 'Api', 'state' => 'active', 'role' => $member->_id ]);
+	    $other->save([ 'validate' => false ]);
+	    $theirs = $token([ 'read', 'run', 'data' ], $other->_id);
+	    $members = fn($role) => $om->updateMany('Project', [ '_id' => $pid ], [ '$set' => [ 'members' => ($role ? [ (string)$other->_id => [ 'role' => $role ] ] : []) + (array)$membersBefore ] ]);
+	    $participant = $om->findOne('Role', [ 'aid' => $aid, 'iname' => 'participant' ]);
+	    $seen = [ $statuses([ [ 'GET', '/workflows', null, $theirs ] ]) ];
+	    foreach([ $member, $participant ] as $role) {
+		$members($role->_id);
+		$seen[] = $statuses([ [ 'GET', '/workflows', null, $theirs ], [ 'GET', $rows, null, $theirs ], [ 'POST', $rows, [ 'rows' => [ [ 'name' => 'm' ] ] ], $theirs ] ]);
+	    }
+	    $om->updateMany('User', [ '_id' => $other->_id ], [ '$set' => [ 'state' => 'inactive' ] ]);
+	    $seen[] = $statuses([ [ 'GET', '', null, $theirs ] ]);
+	    $this->check('api: the user is not a member; a Member; a Participant; no longer active', [ [ 403 ], [ 200, 200, 201 ], [ 403, 403, 403 ], [ 401 ] ], $seen);
+	    $this->check('api: a file deleted', [ 200, 404 ], $statuses([ [ 'DELETE', '/files/' . $file['id'] ], [ 'GET', '/files/' . $file['id'] ] ]));
+	} finally {
+	    $om->updateMany('Project', [ '_id' => $pid ], [ '$set' => [ 'members' => $membersBefore ] ]);
+	    $this->account->api_projects = $before;
+	    $this->account->save();
+	    foreach($tokens as $t)
+		$om->deleteOne('ApiToken', [ '_id' => $t->_id ]);
+	    if ($other)
+		$om->deleteOne('User', [ '_id' => $other->_id ]);
+	    if ($table) {
+		$om->deleteMany('Field', [ 'objectName' => $table->iname ]);
+		$om->deleteMany($table->iname, [ 'aid' => $aid ]);
+		$table->delete();
+	    }
+	    if ($folder && ($top = \models\Folder::at($aid, $pid, $folder))) {
+		\models\Folder::at($aid, $pid, $folder . '/in')?->delete();
+		$top->delete();
+	    }
 	}
     }
 

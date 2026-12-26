@@ -8,9 +8,11 @@ class AccountController extends \sys\SignedInController {
     // general (the settings, Account::update) and usage (Account::usage); the first one the user may see by default
     // services (the installation's services, util\Services): without the MultiTenant plugin, for the account's owners (with it: the super-admins' page /services/index)
     // inbound (the account's inbound mail prefix, InboundMailSettings): for who may change the account, where Haraka is found
+    // api (the projects whose REST API is on, Account::api_projects): for who may change the account
     // mcpservers (the installation's MCP servers, util\mcp\Servers): without the MultiTenant plugin, for the owners (with it: /mcpservers/index)
     public function settings($req, $resp) {
 	$tabs = array_keys(array_filter([ 'general' => \V::app()->user->can('Account::update'), 'inbound' => \V::app()->user->can('Account::update') && \util\InboundMail::found(),
+	    'api' => \V::app()->user->can('Account::update'),
 	    'usage' => \V::app()->user->can('Account::usage'), 'services' => !\util\Services::adminPlugin() && \util\Services::allowed(),
 	    'mcpservers' => !\util\Services::adminPlugin() && \util\Services::allowed() ]));
 	if (!$tabs)
@@ -33,6 +35,28 @@ class AccountController extends \sys\SignedInController {
 	    }
 	    $domain = \util\InboundMail::domain();
 	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'settings', 'domain'));
+	    return;
+	}
+
+	//CLD: 2026-12-26T23:30:00+02:00: the switches, as AgentController::policy's of the MCP server: only the account's projects are kept; the owners of the personal projects name them
+	if ($tab === 'api') {
+	    $projects = [];
+	    foreach(\V::app()->om->find('Project', [ 'aid' => $this->account->_id ], [ 'sort' => [ 'name' => 1 ] ]) as $p)
+		$projects[(string)$p->_id] = $p;
+	    if ($req->is('post')) {
+		$this->account->api_projects = array_values(array_intersect(array_map('strval', (array)($req->data['api_projects'] ?? [])), array_keys($projects)));
+		if ($this->account->validates() && $this->account->save()) {
+		    $this->addEvent('sidebar::refresh');
+		    $this->addToast('success', \V::t('OK'), \V::t('Preferences saved!'));
+		} else
+		    $this->addToast('error', \V::t('Not saved'), \V::t('Check the settings marked in the form'));
+	    }
+	    $owners = [];
+	    $ownerIds = array_values(array_filter(array_map(fn($p) => $p->personal ? $p->owner : null, $projects)));
+	    if ($ownerIds)
+		foreach(\V::app()->om->find('User', [ '_id' => [ '$in' => $ownerIds ] ]) as $u)
+		    $owners[(string)$u->_id] = $u;
+	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'projects', 'owners'));
 	    return;
 	}
 

@@ -98,7 +98,10 @@ class Field_datetime extends Field {
 
 	//the date picker shows the account's format
 	$pickerFormat = json_encode($this->format == 'date' ? \V::app()->config('rt.account')->date_format : \V::app()->config('rt.account')->datetime_format);
-	\V::app()->cs->addPageScript("new app.DatePicker('#{$fieldId}', { mode: '{$this->format}', format: {$pickerFormat} });");
+	//CLD: 2026-12-26T23:30:00+02:00: the picker given the stored value: without it the form showed the date and posted an empty one, clearing it when saved
+	$value = $this->binding ? $this->cast($this->binding->data($this->key)) : null;
+	$iso = json_encode($value instanceof \MongoDB\BSON\UTCDateTime ? \util\Format::toDateTime($value)->format($this->format == 'date' ? 'Y-m-d' : 'Y-m-d\TH:i') : '');
+	\V::app()->cs->addPageScript("new app.DatePicker('#{$fieldId}', { mode: '{$this->format}', format: {$pickerFormat} }).setValue({$iso});");
 
 	return \V::app()->form->field($this->key, [
 	    'id' => $fieldId,

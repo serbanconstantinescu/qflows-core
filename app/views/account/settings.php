@@ -11,6 +11,7 @@ $this->pageTitle = \V::t('Account settings');
 $labels = [
     'general' => \V::t('Settings'),
     'inbound' => \V::t('Inbound mail'),
+    'api' => \V::t('REST API'),
     'usage' => \V::t('Usage'),
     'services' => \V::t('Services'),
     'mcpservers' => \V::t('MCP servers')

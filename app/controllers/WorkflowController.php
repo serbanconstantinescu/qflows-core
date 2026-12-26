@@ -733,14 +733,14 @@ class WorkflowController extends \sys\SignedInController {
     }
 
     //CLD: 2026-12-26T12:00:00+02:00: a failed execution continued from the step that failed (POST ?execution=<id>&steps=same|now; the Executions panel), as a new execution, queued: with the steps it had, or
-    //those of the workflow now (nowFor). Answers { execution }. Workflow::update (as Run)
+    //those of the workflow now (WfExecution::stepsNow). Answers { execution }. Workflow::update (as Run)
     public function execution_retry($req, $resp) {
 	if (!$req->is('post'))
 	    \V::app()->error(405, \V::t('Method not allowed'));
 	$wf = $this->findWorkflow('Workflow::update');
 	$exe = $this->findExecution($wf);
 	$eid = (string)$exe->_id;
-	$now = ($req->query['steps'] ?? 'same') === 'now' ? $this->nowFor($wf, $exe) : null;
+	$now = ($req->query['steps'] ?? 'same') === 'now' ? $exe->stepsNow($wf) : null;
 	if ($now && array_filter($now->issues(), fn($i) => $i['level'] == 'error'))
 	    $resp->sendJSON([ 'error' => \V::t('The workflow has errors (steps\' settings or connections): fix them and save it first') ], true, 409);
 	try {
@@ -755,12 +755,6 @@ class WorkflowController extends \sys\SignedInController {
 	$resp->sendJSON([ 'execution' => (string)$again->_id ]);
     }
 
-    //the workflow as it is now for a failed execution $exe: of a published version, the version published since; else the draft
-    private function nowFor($wf, $exe) {
-	$active = is_numeric($exe->version) && $wf->status === \models\Workflow::PUBLISHED ? $wf->publishedVersion() : null;
-	return $active && (int)$active->number !== (int)$exe->version ? $wf->forVersion($active) : $wf;
-    }
-
     //how failed execution $exe can be continued, for the Executions panel: { problem (null: it can), now: { version (null: the draft), problem } }; null: it did not fail
     private function retryOptions($wf, $exe) {
 	if ((string)$exe->state !== 'error')
@@ -768,7 +762,7 @@ class WorkflowController extends \sys\SignedInController {
 	$problem = $exe->continueProblem();
 	if ($problem !== null)
 	    return [ 'problem' => ucfirst($problem), 'now' => null ];
-	$now = $this->nowFor($wf, $exe);
+	$now = $exe->stepsNow($wf);
 	$other = $exe->continueProblemOn($now);
 	return [ 'problem' => null, 'now' => [ 'version' => $now->runVersion ? (int)$now->runVersion->number : null, 'problem' => $other !== null ? ucfirst($other) : null ] ];
     }

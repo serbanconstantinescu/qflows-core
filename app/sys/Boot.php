@@ -135,6 +135,10 @@ class Boot {
 	//POST /mcp -> McpController::serve; its callers are tokens, not browser users: no session
 	\V::app()->router->add_rule('mcp', 'mcp/serve', true);
 	\V::app()->session->noSessionFor('/mcp');
+	//CLD: 2026-12-26T23:30:00+02:00: /api/v1/... -> ApiController::serve (the project's REST API); tokens too
+	\V::app()->router->add_rule('api/v1/<path:.+>', 'api/serve', true);
+	\V::app()->router->add_rule('api/v1', 'api/serve', true);
+	\V::app()->session->noSessionFor('/api');
 
 	//the account's Assistant in the administration (the MultiTenant plugin's account page): its provider, its spending on its own key
 	\V::app()->hooks->addHook('admin:account-panels', function($account) {

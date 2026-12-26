@@ -409,6 +409,41 @@ class SysPermissions {
 	    ],
 	];
 
+	//CLD: 2026-12-26T23:30:00+02:00: access tokens of the project's REST API, as the MCP server's
+	$data['ApiToken'] = [
+	    [
+		'name' => 'ApiToken::create',
+		'scopes' => [ 'global', 'project' ],
+		'desc' => 'Create REST API tokens',
+		'defaults' => [
+		    'owner' => [ 'enabled' => true, 'scope' => 'global' ],
+		    'member' => [ 'enabled' => true, 'scope' => 'project' ]
+		]
+	    ],
+	    [
+		'name' => 'ApiToken::read',
+		'scopes' => [ 'global', 'project' ],
+		'desc' => 'View REST API tokens (also grants: list); the tokens themselves are shown only once',
+		'defaults' => [
+		    'owner' => [ 'enabled' => true, 'scope' => 'global' ],
+		    'member' => [ 'enabled' => true, 'scope' => 'project' ]
+		]
+	    ],
+	    [
+		'name' => 'ApiToken::list',
+		'alias-of' => 'ApiToken::read'
+	    ],
+	    [
+		'name' => 'ApiToken::delete',
+		'scopes' => [ 'global', 'project' ],
+		'desc' => 'Delete (revoke) REST API tokens',
+		'defaults' => [
+		    'owner' => [ 'enabled' => true, 'scope' => 'global' ],
+		    'member' => [ 'enabled' => true, 'scope' => 'project' ]
+		]
+	    ],
+	];
+
 	//and the plugins' (register)
 	$data += self::$registered;
 

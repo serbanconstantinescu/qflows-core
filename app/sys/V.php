@@ -348,7 +348,8 @@ class V {
 
 	$this->hooks->applyHook('on:before-action');
 
-	if(method_exists($instance,$action)) {
+	//CLD: 2026-12-26T23:30:00+02:00: a controller's private and protected methods are not actions (404, they were a PHP error)
+	if(method_exists($instance, $action) && (new \ReflectionMethod($instance, $action))->isPublic()) {
 	    $req = &\V::app()->request;
 	    $resp = &\V::app()->response;
 	    $instance->$action($req, $resp);

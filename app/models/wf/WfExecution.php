@@ -268,6 +268,12 @@ class WfExecution extends \sys\BaseModel {
 	return null;
     }
 
+    //its workflow $wf as it is now: for a run of a published version, the version published since; else the draft
+    public function stepsNow($wf) {
+	$active = is_numeric($this->version) && $wf->status === \models\Workflow::PUBLISHED ? $wf->publishedVersion() : null;
+	return $active && (int)$active->number !== (int)$this->version ? $wf->forVersion($active) : $wf;
+    }
+
     //why this run cannot be continued with the steps of $wf (a draft, or a forVersion copy): a step it goes on at is gone, of another type or in another loop; null: it can
     public function continueProblemOn($wf) {
 	$now = [];

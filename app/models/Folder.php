@@ -101,6 +101,17 @@ class Folder extends FileEntry {
 	return $parent;
     }
 
+    //CLD: 2026-12-26T23:30:00+02:00: the folder at $path of project $project, null when there is none (nothing is made, unlike resolve)
+    public static function at($aid, $project, $path) {
+	$folder = null;
+	foreach(array_filter(array_map('trim', explode('/', (string)$path)), fn($n) => $n !== '') as $name) {
+	    $folder = \V::app()->om->findOne('Folder', [ 'metadata.aid' => $aid, 'metadata.project' => $project, 'metadata.folder' => $folder?->_id, 'filename' => $name ]);
+	    if (!$folder)
+		return null;
+	}
+	return $folder;
+    }
+
     public function rename($name) {
 	$name = trim((string)$name);
 	$parent = $this->metadata['folder'] ?? null;

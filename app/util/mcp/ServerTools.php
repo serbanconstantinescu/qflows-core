@@ -308,6 +308,7 @@ class ServerTools {
 	return \util\agent\TestRuns::summary($run) + [ 'cases' => array_values(array_map(fn($c) => array_intersect_key($c, array_flip([ 'name', 'state', 'error', 'answer', 'tokens', 'cost', 'checks', 'notes', 'execution' ])), (array)($run['cases'] ?? []))) ];
     }
 
+    //CLD: 2026-12-26T23:30:00+02:00: the \ErrorException for what is not found or not allowed has the code 404 / 403 (the REST API's status: controllers\ApiController)
     //runs tool $name with $args on project $project as the current user; $asUser = false: for the AI steps (a workflow's own step: no web user; the workflow
     //decides, not a user's permissions): no permission checks, runs started as trigger `ai`, no audit entry (the execution log records them)
     public static function call($name, array $args, $project, $asUser = true) {
@@ -493,15 +494,7 @@ class ServerTools {
 		if (array_filter($live->issues(), fn($i) => $i['level'] == 'error'))
 		    throw new \ErrorException('the workflow has errors (steps\' settings or connections)');
 		$vars = $args['variables'] ?? [];
-		if (!is_array($vars) || ($vars && array_is_list($vars)))
-		    throw new \ErrorException('variables: an object { name: value }');
-		foreach(array_keys($vars) as $v) {
-		    if (!\util\Validator::isIdentifier((string)$v))
-			throw new \ErrorException("variables: `{$v}` is not a valid name");
-		    //the project variables' name
-		    if ((string)$v === \models\credential\CredentialVariable::EXPRESSION_NAME)
-			throw new \ErrorException('variables: `' . \models\credential\CredentialVariable::EXPRESSION_NAME . '` is the name of the project variables');
-		}
+		self::checkVariables($vars);
 		if (self::$depth >= self::MAX_DEPTH)
 		    throw new \ErrorException('workflows started from tools are nested too deep (at most ' . self::MAX_DEPTH . ')');
 		//the caller waits for the result. Called by an AI step of a running execution (a daemon worker): run here, nested (waiting for another
@@ -685,6 +678,19 @@ class ServerTools {
 	throw new \ErrorException("unknown tool `{$name}`");
     }
 
+    //the first variables of a run ($vars: { name: value }) checked; \ErrorException for a wrong name
+    public static function checkVariables($vars) {
+	if (!is_array($vars) || ($vars && array_is_list($vars)))
+	    throw new \ErrorException('variables: an object { name: value }');
+	foreach(array_keys($vars) as $v) {
+	    if (!\util\Validator::isIdentifier((string)$v))
+		throw new \ErrorException("variables: `{$v}` is not a valid name");
+	    //the project variables' name
+	    if ((string)$v === \models\credential\CredentialVariable::EXPRESSION_NAME)
+		throw new \ErrorException('variables: `' . \models\credential\CredentialVariable::EXPRESSION_NAME . '` is the name of the project variables');
+	}
+    }
+
     //whether the call may use object $o with permission $permName: always without a user ($asUser false: an AI step, the workflow's own)
     private static function allowed($asUser, $permName, $o) {
 	return !$asUser || \V::app()->user->can($permName, [ 'object' => $o ]);
@@ -705,7 +711,7 @@ class ServerTools {
 	if (!$can($permName, $t) || !$t->shareAllows($project->_id, $permName))
 	    //DataTable::update: its structure
 	    throw new \ErrorException('you may not ' . match($permName) { 'DataTable::readData' => "read the rows of table `{$t->name}`", 'DataTable::update' => "change table `{$t->name}`",
-		default => "change the rows of table `{$t->name}`" });
+		default => "change the rows of table `{$t->name}`" }, 403);
 	return $t;
     }
 
@@ -716,7 +722,7 @@ class ServerTools {
 	$query += \util\Validator::rule('oid', $ref) ? [ '_id' => $ref ] : [ 'name' => $ref ];
 	$o = $ref === '' ? null : \V::app()->om->findOne($objectName, $query);
 	if (!$o)
-	    throw new \ErrorException("no {$what} `{$ref}` in this project");
+	    throw new \ErrorException("no {$what} `{$ref}` in this project", 404);
 	return $o;
     }
 
@@ -725,7 +731,7 @@ class ServerTools {
 	$id = trim((string)$id);
 	$row = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne($t->iname, [ '_id' => $id, 'aid' => $t->aid ]) : null;
 	if (!$row)
-	    throw new \ErrorException("no row `{$id}` in table `{$t->name}`");
+	    throw new \ErrorException("no row `{$id}` in table `{$t->name}`", 404);
 	return $row;
     }
 
