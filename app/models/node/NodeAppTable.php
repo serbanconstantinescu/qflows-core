@@ -101,15 +101,15 @@ class NodeAppTable extends \models\wf\WfNode {
 		'ui' => [ 'width' => 6, 'newRow' => true, 'expression' => true, 'showIf' => [ 'key' => 'operation', 'operator' => 'in', 'value' => [ 'get', 'update', 'delete' ] ] ],
 	    ],
 	    [
-		//layout: 3 wide, on a new line
+		//CLD: 2026-12-26T11:33:59+02:00: a small select on the label's line, in the header of the conditions' grid (its headerField)
 		'key' => 'match',
 		'type' => 'select',
 		'label' => 'Rows matching',
 		'required' => true,
 		'default' => 'all',
-		'choices' => [ 'all' => 'All conditions', 'any' => 'Any condition' ],
+		'choices' => [ 'all' => 'all conditions', 'any' => 'any condition' ],
 		//a condition array (app.smartform evaluates it)
-		'ui' => [ 'width' => 3, 'newRow' => true, 'showIf' => [ 'key' => 'operation', 'operator' => 'in', 'value' => [ 'query', 'updateMany', 'deleteMany' ] ] ],
+		'ui' => [ 'inline' => true, 'showIf' => [ 'key' => 'operation', 'operator' => 'in', 'value' => self::FILTER_OPERATIONS ] ],
 	    ],
 	    //a nested list (sys\fields\Field_nested): each condition cast by filterSchema(), validated
 	    //when the operation uses it (validateIf), its expressions checked, errors as "Condition <n>: <field>: <message>"; the edit grid's columns come from filterSchema()
@@ -123,7 +123,7 @@ class NodeAppTable extends \models\wf\WfNode {
 		'default' => [],
 		'help' => 'None: every row',
 		'validateIf' => [ 'if' => 'operation', 'in' => self::FILTER_OPERATIONS ],
-		'ui' => [ 'addLabel' => 'Add condition',
+		'ui' => [ 'headerField' => 'match', 'addLabel' => 'Add condition', 'emptyText' => 'No conditions: every row',
 		    //a condition array (app.smartform evaluates it)
 		    'compact' => true, 'maxRows' => 20, 'showIf' => [ 'key' => 'operation', 'operator' => 'in', 'value' => self::FILTER_OPERATIONS ] ],
 	    ],

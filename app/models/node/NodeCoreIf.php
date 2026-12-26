@@ -20,15 +20,17 @@ class NodeCoreIf extends \models\wf\WfNode {
     public static function configSchema() {
 	return [
 	    [
+		//CLD: 2026-12-26T11:33:59+02:00: a small select on the label's line, in place of the conditions' label (their headerField)
 		'key' => 'match',
 		'type' => 'select',
 		'label' => 'True when',
 		'required' => true,
 		'default' => 'all',
 		'choices' => [
-		    'all' => 'All conditions hold',
-		    'any' => 'Any condition holds'
+		    'all' => 'all conditions hold',
+		    'any' => 'any condition holds'
 		],
+		'ui' => [ 'inline' => true ],
 	    ],
 	    //a nested list (sys\fields\Field_nested): each condition cast and validated by
 	    //conditionSchema(), its expressions checked (WfNode::expressionErrors), errors as "Condition <n>: <field>: <message>"; the editgrid's columns come from it
@@ -43,6 +45,7 @@ class NodeCoreIf extends \models\wf\WfNode {
 		'help' => 'Compared as numbers when both sides are numbers, else as text; a list "contains" one of its items, "is empty" when it has none',
 		'ui' => [
 		    'layout' => 'rows',
+		    'headerField' => 'match',
 		    'addLabel' => 'Add condition',
 		    'emptyText' => 'No conditions yet: add one below',
 		    'minRows' => 1,

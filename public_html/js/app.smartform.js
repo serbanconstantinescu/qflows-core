@@ -57,6 +57,9 @@ if (!window.app)
  *                   when that field changes (switching from one value to another clears a value the new choices do not have; a value set with no value before,
  *                   e.g. by setData, is kept and listed);
  *                   `empty`: the placeholder when that value has no choices
+ *   inline        - (select, not multiple) a small native select on the label's line, part of a sentence (InlineSelectField); for a few fixed choices
+ *   headerField   - (editgrid) the key of an `inline` select declared before it: shown in the grid's header, in place of its label
+ *                   CLD: 2026-12-26T11:33:59+02:00: both, for "Rows matching [all conditions]" (Data Table step) and "True when [...]" (If step)
  *   allowCustom   - (select) a value that is not among the choices can be typed in (app.SelectPlus `create`)
  *   createTypes   - (select) a step's credential field: the credential types that can be created on the spot, [ { type, label, icon, group } ]
  *                   (WorkflowController::node_schema); a "New" link above the select (a menu of the types when there are several), app.credentialDialog
@@ -1122,6 +1125,46 @@ window.app.smartform = (function() {
 	}
     }
 
+    //CLD: 2026-12-26T11:33:59+02:00: a select with `inline`: the label and a small native select on one line, no "Select…" entry, no required mark (it always has a value)
+    class InlineSelectField extends SelectField {
+	render() {
+	    const wrapper = app.utils.el('div', 'field-wrapper d-flex flex-wrap align-items-center gap-2 mb-3');
+	    wrapper.dataset.key = this.key || '';
+	    wrapper.dataset.type = this.schema.type || '';
+	    this.el = wrapper;
+
+	    this.labelEl = app.utils.el('label', 'form-label mb-0');
+	    this.labelEl.setAttribute('for', this.id);
+	    this.labelEl.textContent = this.label();
+	    wrapper.appendChild(this.labelEl);
+
+	    this.inputEl = this.renderInput();
+	    this._applyName(this.inputEl);
+	    wrapper.appendChild(this.inputEl);
+
+	    this.feedbackEl = app.utils.el('div', 'invalid-feedback w-auto mt-0');
+	    wrapper.appendChild(this.feedbackEl);
+
+	    this._applyEditableState();
+	    return wrapper;
+	}
+
+	renderInput() {
+	    const select = super.renderInput();
+	    select.className = 'form-select form-select-sm w-auto';
+	    select.remove(0); //the "Select…" entry
+	    this._reflectSelectValue(select);
+	    return select;
+	}
+
+	_appendRequiredMark() {
+	}
+
+	//stays native
+	_enhance() {
+	}
+    }
+
     /**
      * Layout helper: splits a set of fields into N Bootstrap columns.
      * Schema: { "type": "columns", "columns": [ { "width": 6, "fields": [...] }, ... ] }
@@ -1258,7 +1301,8 @@ window.app.smartform = (function() {
      *   "addLabel": "Add row",
      *   "compact": false,              // narrow # and actions columns, no "Actions" heading (e.g. a narrow panel)
      *   "layout": "table",             //"rows": as the data grid filter: one line of fields per row (no headings, the
-     *                                  //   placeholders say what they are), an x to remove it, a green + below to add one; "emptyText", the help under the rows
+     *                                  //   placeholders say what they are), an x to remove it, a green + below to add one; the help under the rows
+     *   "emptyText": "...",            // shown when there are no rows
      *   "default": [ { ...rowData, "__readOnly": true }, ... ]
      * }
      *
@@ -1352,6 +1396,15 @@ window.app.smartform = (function() {
     	    return wrapper;
 	}
 
+	//`headerField`: that field takes the place of the grid's label (it stays a field of the form: its value, conditions and checks)
+	setHeaderField(field) {
+	    if (!this.labelEl)
+		return;
+	    field.labelEl.className = this.labelEl.className + ' mb-0';
+	    field.el.classList.replace('mb-3', this.schema.layout === 'rows' ? 'mb-2' : 'mb-0');
+	    this.labelEl.replaceWith(field.el);
+	}
+
 	//layout `rows` (as the data grid filter): label, the rows, the help, a green + at the right
 	_renderRowsLayout() {
     	    const wrapper = app.utils.el('div', 'field-wrapper edit-grid edit-grid-rows mb-3');
@@ -1440,7 +1493,7 @@ window.app.smartform = (function() {
     		const td = document.createElement('td');
     		td.colSpan = (this.schema.components || []).length + 2;
     		td.className = 'text-muted small fst-italic text-center py-3';
-    		td.textContent = app.utils.t('No entries yet.');
+    		td.textContent = this.schema.emptyText || app.utils.t('No entries yet.');
     		tr.appendChild(td);
     		tbody.appendChild(tr);
     		return;
@@ -2585,6 +2638,10 @@ window.app.smartform = (function() {
     		} else {
         	    targetEl.appendChild(el);
     		}
+		//an edit grid with another field in its header
+		const headerField = node.headerField && fieldInstance.setHeaderField ? this.fields.find((f) => f.key === node.headerField) : null;
+		if (headerField instanceof InlineSelectField)
+		    fieldInstance.setHeaderField(headerField);
     	    });
 	}
 
@@ -2706,7 +2763,7 @@ window.app.smartform = (function() {
     };
 
     function createField(schema, api) {
-	const FieldClass = registry[schema.type];
+	const FieldClass = schema.type === 'select' && schema.inline && !schema.multiple ? InlineSelectField : registry[schema.type];
 	if (!FieldClass) {
     	    throw new Error('[form-renderer] Unknown field type: "' + schema.type + '"');
 	}
