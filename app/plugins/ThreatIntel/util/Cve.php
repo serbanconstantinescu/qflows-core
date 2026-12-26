@@ -3,7 +3,7 @@
 /*
     CLD: 2026-12-26T15:00:00+02:00: the public sources of the CVE Intelligence step, none with a credential:
 	NVD        services.nvd.nist.gov: a CVE's description, CVSS, weaknesses; the search. 5 requests in 30 s for this server's address, 50 with the installation's key
-	           (CVE_MCP_NVD_API_KEY of app.env, the CVE server's too); over the limit: asked again while the step's time allows
+	           (NVD_API_KEY of app.env); over the limit: asked again while the step's time allows
 	EPSS       api.first.org: the probability that it is exploited in the next 30 days
 	KEV        cisa.gov, else CISA's copy on GitHub: the catalog of the exploited ones, kept 6 hours in the process
 	Red Hat, Ubuntu, Microsoft   the versions that fix it, the products without a fix, those not affected
@@ -77,7 +77,7 @@ class Cve {
 
     //NVD's answer of the query $params: { totalResults, vulnerabilities }
     protected function nvd(array $params) {
-	$key = trim((string)\V::env('CVE_MCP_NVD_API_KEY', ''));
+	$key = trim((string)\V::env('NVD_API_KEY', ''));
 	while(true) {
 	    $r = $this->send('nvd', 'GET', 'rest/json/cves/2.0' . Rest::query($params), $key !== '' ? [ 'headers' => [ 'apiKey' => $key ] ] : []);
 	    if (!in_array($r['status'], [ 403, 429, 503 ], true))
