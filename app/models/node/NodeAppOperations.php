@@ -95,7 +95,8 @@ abstract class NodeAppOperations extends \models\wf\WfNode {
 		'choices' => static::OPERATIONS,
 	    ];
 	foreach(static::operationFields() as $f) {
-	    $ops = $f['ops'] ?? null;
+	    //CLD: 2026-12-26T21:00:00+02:00: a step of one operation has no `operation` setting: a condition on it would hide its fields
+	    $ops = count(static::OPERATIONS) > 1 ? $f['ops'] ?? null : null;
 	    unset($f['ops']);
 	    $f += [ 'default' => '' ];
 	    if ($ops !== null) {
@@ -116,7 +117,7 @@ abstract class NodeAppOperations extends \models\wf\WfNode {
 		'default' => static::DEFAULT_ITEMS,
 		'help' => 'Of a list: more are left out (truncated)',
 		'validate' => [ [ 'inRange', 'lower' => 1, 'upper' => static::MAX_ITEMS, 'skipEmpty' => true, 'message' => 'from 1 to ' . static::MAX_ITEMS ] ],
-		'ui' => [ 'limit' => true, 'step' => 1, 'showIf' => [ 'key' => 'operation', 'operator' => 'in', 'value' => static::LISTS ] ],
+		'ui' => [ 'limit' => true, 'step' => 1 ] + (count(static::OPERATIONS) > 1 ? [ 'showIf' => [ 'key' => 'operation', 'operator' => 'in', 'value' => static::LISTS ] ] : []),
 	    ];
 	$fields[] = [
 	    'key' => 'timeout',

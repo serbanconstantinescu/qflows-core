@@ -3053,6 +3053,19 @@ class CheckCommand extends \sys\BaseController {
 	}
 	$this->check('agent tools: every integration step (of every family) declares WRITES, of its own operations', [ true, [] ], [ $count > 50, $problems ]);
 
+	//CLD: 2026-12-26T21:00:00+02:00: a step of one operation has no `operation` setting: a condition on it would hide its settings in the designer (NodeAppOperations::configSchema)
+	$hidden = [];
+	foreach(\models\wf\WfNode::nodeClasses() as $objectName) {
+	    $class = $om->registry[$objectName]['class'];
+	    $fields = $class::configSchema();
+	    if (in_array('operation', array_column($fields, 'key'), true))
+		continue;
+	    foreach($fields as $f)
+		if (($f['ui']['showIf']['key'] ?? '') === 'operation' || ($f['requiredIf']['if'] ?? '') === 'operation')
+		    $hidden[] = "{$class}: {$f['key']}";
+	}
+	$this->check('steps without an operation setting: no setting hidden or required by it', [], $hidden);
+
 	//CLD: 2026-12-13T12:00:00+02:00: Teams, Gmail: when their plugins are on
 	$gz = $A::operations('gravityzone');
 	$fgt = $A::operations('fortigate');
