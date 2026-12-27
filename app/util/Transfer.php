@@ -298,7 +298,9 @@ class Transfer {
 		$actions = self::actionsOf($existing ? [ 'replace', 'copy', 'skip' ] : [ 'create', 'skip' ]);
 	    if ($class && empty($c['secrets']) && $om->create($type, [])->encryptedFields())
 		$notes[] = 'without its secrets (the file has none): enter them after the import';
-	    if ($class && $class::isOAuth())
+	    if ($class && $class::isOAuth() && ($c['fields']['app'] ?? '') === 'installation')
+		$notes[] = 'signs in with the app of the installation' . ($class::installationApp() ? '' : ', which this server does not have: choose your own app after the import') . '; use Connect after the import';
+	    elseif ($class && $class::isOAuth())
 		$notes[] = 'OAuth: add this server\'s redirect URI (' . $class::redirectUri() . ') to the app at the provider';
 	    $plan['credentials'][$i] = [ 'name' => (string)$c['name'], 'label' => (string)$c['name'] . ($class ? ' (' . $class::$label . ')' : ''), 'existing' => $existing,
 		'actions' => $actions, 'default' => isset($actions['create']) ? 'create' : 'skip', 'notes' => $notes ];

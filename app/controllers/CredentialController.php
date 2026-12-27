@@ -13,6 +13,8 @@ class CredentialController extends \sys\SignedInController {
     public $project = null;
     //CLD: 2026-11-19T12:00:00+02:00: the OAuth consent was started from a popup (Connect of app.credentialDialog): back() answers the opener and closes it
     private $popup = false;
+    //CLD: 2026-12-27T17:00:00+02:00: and of a new credential: the opener's word, sent back with the answer (it has no id to know it by)
+    private $nonce = '';
 
     public function _init() {
 	parent::_init();
@@ -65,8 +67,8 @@ class CredentialController extends \sys\SignedInController {
 	return iterator_to_array(\V::app()->om->find('Credential', [ 'shares.project' => $this->project->_id ], [ 'sort' => [ 'name' => 1 ] ]), false);
     }
 
-    public function create($req, $resp) {
-	$type = (string)($req->query['type'] ?? '');
+    //a new credential of $type in the project, when the user may create one, else an error page
+    private function newOrError($type) {
 	if (!\V::app()->om->isDefined($type))
 	    \V::app()->error(400, \V::t('Unknown credential type'));
 	//a type of a feature the account's tier does not have (util\Tiers)
@@ -80,9 +82,19 @@ class CredentialController extends \sys\SignedInController {
 	$cred = \V::app()->om->create($type, [ 'aid' => $this->account->_id, 'project' => $this->project->_id ]);
 	if (!\V::app()->user->can('Credential::create', [ 'object' => $cred ]))
 	    \V::app()->error(403, \V::t('Unauthorized'));
+	return $cred;
+    }
+
+    public function create($req, $resp) {
+	$cred = $this->newOrError((string)($req->query['type'] ?? ''));
 
 	//CLD: 2026-11-19T12:00:00+02:00: ?inline=1: created from a step's dialog (app.credentialDialog), answered { id, label, oauth, testable } (the step's new choice)
 	$inline = !empty($req->query['inline']);
+	//CLD: 2026-12-27T17:00:00+02:00: a type the installation has an app for: only Connect (?own=1: the form, for one's own app)
+	if (!$req->is('post') && empty($req->query['own']) && $cred::isOAuth() && $cred::installationApp()) {
+	    $this->render('connect', compact('cred', 'inline'));
+	    return;
+	}
 	if ($req->is('post') && $this->saveForm($cred, $req->data)) {
 	    if ($inline)
 		$resp->sendJSON([ 'id' => (string)$cred->_id, 'label' => $cred->choiceLabel($this->project->_id), 'oauth' => $cred::isOAuth(), 'testable' => (bool)$cred::$testable ]);
@@ -114,14 +126,18 @@ class CredentialController extends \sys\SignedInController {
     //the credential is the form model: its form fields are assigned (with the field permissions) and validated together
     private function saveForm($cred, $data) {
 	$data = is_array($data) ? $data : [];
-	$before = $cred::isOAuth() ? [ $cred->clientId, $cred->tenant ] : null;
+	$before = $cred::isOAuth() ? [ $cred->app ?: 'own', $cred->clientId, $cred->tenant ] : null;
 
 	$cred->assign($data, true);
 	if (!$cred->validates())
 	    return false;
+	if ($cred::isOAuth() && $cred->usesInstallationApp() && $before[0] !== 'installation' && !$cred::installationApp()) {
+	    $cred->errors('app', \V::t('This installation has no app for this type'));
+	    return false;
+	}
 
 	//another OAuth app: the tokens of the old one do not apply
-	if ($cred::isOAuth() && $cred->exists() && $before !== [ $cred->clientId, $cred->tenant ]) {
+	if ($cred::isOAuth() && $cred->exists() && $before !== [ $cred->app ?: 'own', $cred->clientId, $cred->tenant ]) {
 	    $cred->disconnect();
 	    $cred->email = '';
 	    $cred->status = 'new';
@@ -180,24 +196,43 @@ class CredentialController extends \sys\SignedInController {
 
     //OAuth: go to the provider's consent page
     //CLD: 2026-11-19T12:00:00+02:00: ?popup=1: opened in a popup by app.credentialDialog; the callback answers the opener (back()) instead of going to the list
+    //CLD: 2026-12-27T17:00:00+02:00: ?type=: a new credential with the installation's app, made by oauth_callback once signed in (&nonce=: with a popup)
     public function connect($req, $resp) {
 	$this->popup = !empty($req->query['popup']);
-	$cred = $this->findOrError('Credential::update');
-	$this->requireFeatureOf($cred);
-	if (!$cred::isOAuth())
-	    $this->back('danger', \V::t('Not connected'), \V::t('This credential does not sign in at a provider'));
+	$type = (string)($req->query['type'] ?? '');
+	if ($type !== '') {
+	    $nonce = (string)($req->query['nonce'] ?? '');
+	    $this->nonce = preg_match('/^[A-Za-z0-9-]{1,64}$/', $nonce) ? $nonce : '';
+	    $cred = $this->newOrError($type);
+	    if (!$cred::isOAuth() || !$cred::installationApp())
+		$this->back('danger', \V::t('Not connected'), \V::t('This installation has no app for this type'));
+	    $cred->app = 'installation';
+	} else {
+	    $cred = $this->findOrError('Credential::update');
+	    $this->requireFeatureOf($cred);
+	    if (!$cred::isOAuth())
+		$this->back('danger', \V::t('Not connected'), \V::t('This credential does not sign in at a provider'));
+	}
 
 	$state = bin2hex(random_bytes(16));
 	$verifier = \util\OAuth2::newVerifier();
+	try {
+	    $url = $cred->authUrl($state, $verifier);
+	} catch (\Exception $e) {
+	    $this->back('danger', \V::t('Not connected'), $e->getMessage());
+	}
 	\V::app()->session->setState(self::OAUTH_STATE, [
 	    'state' => $state,
 	    'verifier' => $verifier,
-	    'credential' => (string)$cred->_id,
+	    'credential' => $type === '' ? (string)$cred->_id : '',
+	    'type' => $type,
+	    'project' => (string)$this->project->_id,
+	    'nonce' => $this->nonce,
 	    'popup' => $this->popup,
 	    'expires' => time() + self::OAUTH_TTL,
 	]);
 
-	$resp->redirect($cred->authUrl($state, $verifier));
+	$resp->redirect($url);
     }
 
     //OAuth: the provider sends the user back here with ?code&state (or ?error)
@@ -205,18 +240,27 @@ class CredentialController extends \sys\SignedInController {
 	$pending = \V::app()->session->getState(self::OAUTH_STATE);
 	\V::app()->session->setState(self::OAUTH_STATE, null);
 	$this->popup = is_array($pending) && !empty($pending['popup']);
+	$this->nonce = (string)($pending['nonce'] ?? '');
 
 	$state = (string)($req->query['state'] ?? '');
 	if (!is_array($pending) || $state === '' || !hash_equals((string)$pending['state'], $state) || $pending['expires'] < time()) {
 	    $this->back('danger', \V::t('Not connected'), \V::t('The sign-in expired or did not start here; use Connect again'));
 	}
 
-	$cred = \V::app()->om->findOne('Credential', [
-	    '_id' => \V::app()->om->to_oid($pending['credential']),
-	    'project' => $this->project->_id,
-	]);
-	if (empty($cred) || !$cred::isOAuth() || !\V::app()->user->can('Credential::update', [ 'object' => $cred ])) {
-	    $this->back('danger', \V::t('Not connected'), \V::t('Credential not found'));
+	$type = (string)($pending['type'] ?? '');
+	if ($type !== '') {
+	    //the credential goes in the project it was started in
+	    if ((string)$pending['project'] !== (string)$this->project->_id)
+		$this->back('danger', \V::t('Not connected'), \V::t('The current project has changed since: use Connect again'));
+	    $cred = $this->newOrError($type);
+	    $cred->app = 'installation';
+	} else {
+	    $cred = \V::app()->om->findOne('Credential', [
+		'_id' => \V::app()->om->to_oid($pending['credential']),
+		'project' => $this->project->_id,
+	    ]);
+	    if (empty($cred) || !$cred::isOAuth() || !\V::app()->user->can('Credential::update', [ 'object' => $cred ]))
+		$this->back('danger', \V::t('Not connected'), \V::t('Credential not found'));
 	}
 
 	if (!empty($req->query['error'])) {
@@ -225,14 +269,36 @@ class CredentialController extends \sys\SignedInController {
 
 	try {
 	    $cred->exchangeCode((string)($req->query['code'] ?? ''), $pending['verifier']);
+	    if ($type !== '')
+		$cred = $this->connectedCredential($cred);
 	    $cred->status = 'new';
 	    $cred->status_message = 'signed in, not tested yet';
-	    $cred->save();
+	    if (!$cred->save())
+		throw new \Exception('the credential was not saved: ' . \util\JSON::encode($cred->errors()));
 	} catch (\Exception $e) {
 	    $cred->setStatus('error', $e->getMessage());
 	    $this->back('danger', \V::t('Not connected'), \V::t('Sign-in failed: {:error}', [ 'error' => $e->getMessage() ]));
 	}
 	$this->back('success', \V::t('Connected'), \V::t('Connected {:name}', [ 'name' => $cred->email ?: $cred->name ]), $cred);
+    }
+
+    //the new credential $cred, signed in: the project's one of the same type and account when there is one (its tokens replaced: the steps that use it go on), else itself,
+    //named after its type and account
+    private function connectedCredential($cred) {
+	$om = \V::app()->om;
+	$inProject = [ 'aid' => $this->account->_id, 'project' => $this->project->_id ];
+	$email = (string)$cred->email;
+	$same = $email === '' ? null : $om->findOne('Credential', $inProject + [ '__variant' => $cred->getObjectName(), 'app' => 'installation', 'email' => $email ]);
+	if ($same && \V::app()->user->can('Credential::update', [ 'object' => $same ])) {
+	    $same->takeTokens($cred);
+	    return $same;
+	}
+	$base = preg_replace('/ \([^)]*\)$/', '', $cred::$label) . ($email !== '' ? ", {$email}" : '');
+	$name = $base;
+	for ($i = 2; $om->findOne('Credential', $inProject + [ 'name' => $name ]); $i++)
+	    $name = "{$base} ({$i})";
+	$cred->name = $name;
+	return $cred;
     }
 
     //back to the list with a toast
@@ -241,7 +307,7 @@ class CredentialController extends \sys\SignedInController {
     //credential's new label) and closes
     private function back($type, $title, $message, $cred = null) {
 	if ($this->popup) {
-	    $result = [ 'ok' => $type === 'success', 'message' => $message ]
+	    $result = [ 'ok' => $type === 'success', 'message' => $message, 'nonce' => $this->nonce ]
 		+ ($cred ? [ 'id' => (string)$cred->_id, 'label' => $cred->choiceLabel($this->project->_id) ] : []);
 	    $this->layout = 'bare';
 	    $this->render('oauth_popup', compact('result'));

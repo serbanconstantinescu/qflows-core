@@ -10,6 +10,7 @@ class CredentialGoogleDrive extends \plugins\Google\models\credential\Credential
     public static $icon = 'bi-google';
     //gsheets, gdocs: the Google Sheets and Docs steps (their APIs accept the Drive scope)
     public static $provides = [ 'gdrive', 'gsheets', 'gdocs', 'http' ];
+    public static $appService = 'drive';
 
     public static function serviceScope() {
 	return 'https://www.googleapis.com/auth/drive';

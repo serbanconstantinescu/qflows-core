@@ -8,6 +8,9 @@ namespace plugins\Microsoft\models\credential;
 abstract class CredentialMicrosoftOAuth2 extends \models\credential\CredentialOAuth2 {
     public static $group = 'Microsoft';
     public static $icon = 'bi-microsoft';
+    //CLD: 2026-12-27T17:00:00+02:00: the installation's app (AZURE_*), for all the services unless AZURE_SERVICES names some
+    public static $appEnv = [ 'prefix' => 'AZURE', 'services' => [ 'mail', 'calendar', 'files', 'teams', 'imap' ] ];
+    public static $appHosts = [ 'graph.microsoft.com' ];
 
     //the service scopes (space separated); offline_access openid email profile are added
     abstract public static function serviceScope();
@@ -20,7 +23,8 @@ abstract class CredentialMicrosoftOAuth2 extends \models\credential\CredentialOA
 	    'key' => 'tenant',
 	    'type' => 'text',
 	    'label' => 'Tenant',
-	    'required' => true,
+	    'requiredIf' => [ 'if' => 'app', 'in' => [ 'own' ] ],
+	    'ui' => [ 'showIf' => self::OWN ],
 	    'default' => 'common',
 	    'help' => 'common (any account), organizations, or the tenant id / domain of a single-tenant app',
 	    'validate' => [
@@ -31,7 +35,7 @@ abstract class CredentialMicrosoftOAuth2 extends \models\credential\CredentialOA
     }
 
     protected function base() {
-	return 'https://login.microsoftonline.com/' . rawurlencode((string)($this->tenant ?: 'common')) . '/oauth2/v2.0';
+	return 'https://login.microsoftonline.com/' . rawurlencode($this->oauthApp()['tenant'] ?: 'common') . '/oauth2/v2.0';
     }
 
     public function authEndpoint() {

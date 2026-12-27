@@ -10,6 +10,7 @@ class CredentialGoogleDocs extends \plugins\Google\models\credential\CredentialG
     public static $label = 'Google Docs (OAuth)';
     public static $icon = 'bi-google';
     public static $provides = [ 'gdocs', 'http' ];
+    public static $appService = 'docs';
 
     public static function serviceScope() {
 	return 'https://www.googleapis.com/auth/documents';

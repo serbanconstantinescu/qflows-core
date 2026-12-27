@@ -10,6 +10,7 @@ class CredentialMicrosoftMail extends \plugins\Microsoft\models\credential\Crede
     public static $icon = 'bi-microsoft';
     public static $group = 'Email';
     public static $provides = [ 'imap' ];
+    public static $appService = 'imap';
 
     public static function serviceScope() {
 	return 'https://outlook.office.com/IMAP.AccessAsUser.All';

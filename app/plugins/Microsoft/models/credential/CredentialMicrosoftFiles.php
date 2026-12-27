@@ -9,6 +9,7 @@ class CredentialMicrosoftFiles extends \plugins\Microsoft\models\credential\Cred
     public static $label = 'OneDrive & SharePoint (Microsoft Graph)';
     public static $permissions = [ 'Files.ReadWrite.All', 'Sites.ReadWrite.All' ];
     public static $provides = [ 'msfiles', 'msexcel', 'http' ];
+    public static $appService = 'files';
 
     //the account and its OneDrive's storage
     public function test() {

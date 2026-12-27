@@ -11,6 +11,7 @@ class CredentialGoogleMail extends \plugins\Google\models\credential\CredentialG
     public static $group = 'Email';
     //gmail: the Gmail step, Gmail API (the scope https://mail.google.com/ covers it; the Google app needs the Gmail API enabled)
     public static $provides = [ 'imap', 'gmail' ];
+    public static $appService = 'mail';
 
     public static function serviceScope() {
 	return 'https://mail.google.com/';

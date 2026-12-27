@@ -9,4 +9,5 @@ class CredentialMicrosoftCalendar extends \plugins\Microsoft\models\credential\C
     public static $label = 'Outlook Calendar (Microsoft Graph)';
     public static $permissions = [ 'Calendars.ReadWrite', 'Calendars.Read.Shared' ];
     public static $provides = [ 'mscalendar', 'http' ];
+    public static $appService = 'calendar';
 }

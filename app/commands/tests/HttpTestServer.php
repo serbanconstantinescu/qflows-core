@@ -12,6 +12,7 @@
 	/items?n=&size=         CLD: 2026-12-26T23:00:00+02:00: a list of n items ({ id }) in pages, as `as` says: link (Link header, relative), next ({ data, paging: { next } }; `host`: at another host),
 	                        token ({ data, next_cursor, has_more }: cursor=, or in a JSON body variables.after), page (page=, from 1; 404=1: past the end), offset (offset=)
 	                        fail=<n>: that page answers 500; busy=<file>: 429 the first time (the file is made); a request needs key=k when `need` is given
+	/oauth/token            CLD: 2026-12-27T17:00:00+02:00: an OAuth provider's token endpoint; the code / refresh token `revoked`, `busy`, `unticked` fail so
 	/page                   a small HTML page (the Read a web page step)
 */
 
@@ -36,6 +37,25 @@ switch($path) {
     case '/loop':
 	http_response_code(302);
 	header('Location: /loop');
+	break;
+    //the token endpoint of an OAuth provider: the access token says the client and the grant
+    case '/oauth/token':
+	header('Content-Type: application/json');
+	$p = $_POST;
+	$grant = $p['code'] ?? $p['refresh_token'] ?? '';
+	if ($grant === 'revoked') {
+	    http_response_code(400);
+	    echo json_encode([ 'error' => 'invalid_grant', 'error_description' => 'Token has been expired or revoked.' ]);
+	    break;
+	}
+	if ($grant === 'busy') {
+	    http_response_code(503);
+	    echo json_encode([ 'error' => 'temporarily_unavailable' ]);
+	    break;
+	}
+	$claims = rtrim(strtr(base64_encode(json_encode([ 'email' => 'Ana@example.com' ])), '+/', '-_'), '=');
+	echo json_encode([ 'access_token' => "{$p['client_id']}/{$p['client_secret']}/{$grant}", 'refresh_token' => 'again', 'expires_in' => 3600, 'id_token' => "x.{$claims}.x",
+	    'scope' => $grant === 'unticked' ? 'openid' : 'openid files' ]);
 	break;
     case '/bytes':
 	header('Content-Type: text/plain');

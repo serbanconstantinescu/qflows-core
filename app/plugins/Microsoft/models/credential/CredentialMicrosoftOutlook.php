@@ -9,4 +9,5 @@ class CredentialMicrosoftOutlook extends \plugins\Microsoft\models\credential\Cr
     public static $label = 'Outlook Mail (Microsoft Graph)';
     public static $permissions = [ 'Mail.ReadWrite', 'Mail.Send' ];
     public static $provides = [ 'msmail', 'http' ];
+    public static $appService = 'mail';
 }

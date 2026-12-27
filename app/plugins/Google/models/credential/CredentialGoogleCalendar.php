@@ -9,6 +9,7 @@ class CredentialGoogleCalendar extends \plugins\Google\models\credential\Credent
     public static $label = 'Google Calendar (OAuth)';
     public static $icon = 'bi-google';
     public static $provides = [ 'gcalendar', 'http' ];
+    public static $appService = 'calendar';
 
     public static function serviceScope() {
 	return 'https://www.googleapis.com/auth/calendar';

@@ -371,9 +371,9 @@ class NodeAppHttp extends \models\wf\WfNode {
 	    $cred = $this->usableCredential('credential', 'http');
 	    if (empty($cred))
 		throw new \ErrorException('HTTP Request: the credential is no longer available');
-	    //a credential shared for some hosts: only there, no redirects
+	    //a credential for some hosts only (shared so, or of the installation's OAuth app): only there, no redirects
 	    if (!$cred->allowsUrlIn($this->exec->project, $url))
-		throw new \ErrorException('HTTP Request: the credential `' . $cred->name . '` is shared with this project for other hosts');
+		throw new \ErrorException('HTTP Request: the credential `' . $cred->name . '` ' . $cred->hostsMessage($this->exec->project));
 	    $auth = $cred->httpAuth();
 	    foreach((array)($auth['headers'] ?? []) as $name => $value)
 		$headers[strtolower($name)] = [ $name, (string)$value ];

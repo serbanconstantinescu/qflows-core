@@ -197,13 +197,23 @@ class Credential extends \sys\BaseModel {
     public function allowsUrlIn($projectId, $url) {
 	if (!$this->hostLockedIn($projectId))
 	    return true;
+	return self::hostIn($url, (array)($this->shareOf($projectId)['hosts'] ?? []));
+    }
+
+    //what a step says when allowsUrlIn() refuses its address
+    public function hostsMessage($projectId) {
+	return 'is shared with this project for other hosts';
+    }
+
+    //whether the host of $url is one of $hosts (a name or *.name)
+    protected static function hostIn($url, array $hosts) {
 	//parsers disagree about a backslash in the address (which host is it?)
 	if (str_contains((string)$url, '\\'))
 	    return false;
 	$host = strtolower((string)parse_url((string)$url, PHP_URL_HOST));
 	if ($host === '')
 	    return false;
-	foreach((array)($this->shareOf($projectId)['hosts'] ?? []) as $allowed) {
+	foreach($hosts as $allowed) {
 	    $allowed = (string)$allowed;
 	    if ($host === $allowed || (str_starts_with($allowed, '*.') && str_ends_with($host, substr($allowed, 1))))
 		return true;
@@ -325,7 +335,8 @@ class Credential extends \sys\BaseModel {
 	if (!$this->isHome($projectId))
 	    return \V::t('{:name} ({:type}, shared from {:project})', [ 'name' => (string)$this->name, 'type' => $type, 'project' => (string)\V::app()->om->findById('Project', $this->project) ]);
 	$account = (string)($this->email ?? '');
-	return (string)$this->name . ' (' . $type . ($account !== '' ? ', ' . $account : '') . ')';
+	//not twice: one made by Connect is named after its account
+	return (string)$this->name . ' (' . $type . ($account !== '' && !str_contains((string)$this->name, $account) ? ', ' . $account : '') . ')';
     }
 
     //CLD: 2026-11-19T12:00:00+02:00: the types providing $capability that the user can create on the spot (the "+" of a step's credential field): of the

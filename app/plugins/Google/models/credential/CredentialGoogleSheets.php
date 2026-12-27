@@ -10,6 +10,7 @@ class CredentialGoogleSheets extends \plugins\Google\models\credential\Credentia
     public static $label = 'Google Sheets (OAuth)';
     public static $icon = 'bi-google';
     public static $provides = [ 'gsheets', 'http' ];
+    public static $appService = 'sheets';
 
     public static function serviceScope() {
 	return 'https://www.googleapis.com/auth/spreadsheets';
