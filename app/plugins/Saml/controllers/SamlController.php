@@ -1,8 +1,8 @@
 <?php
 
 /*
-    the settings pages of the SAML sign-in, served at /saml/<action>, for who may change the account (Account::update, as AccountController::settings):
-	settings   the account's SAML settings (models\saml\SamlSettings; posted as JSON: `settings_json`, the form's app.smartform data), the service provider's details for the IdP,
+    the settings pages of the SAML sign-in, served at /Saml/saml/<action>, for who may change the account (Account::update, as AccountController::settings):
+	settings   the account's SAML settings (plugins\Saml\models\SamlSettings; posted as JSON: `settings_json`, the form's app.smartform data), the service provider's details for the IdP,
 		   the account's SSO users. Made (and saved, off) at the first visit: the SP's key pair and metadata exist before the IdP is set up
 	import     POST, JSON: the IdP's metadata (`url`, read here, or the pasted `xml`) read: { ok, values (the form's IdP fields), lines }; nothing saved
 	test       a sign-in at the IdP with the saved settings (on or off), whose result is shown instead of signing in (SsoController::begin, ::acs)
@@ -10,11 +10,11 @@
 	unlink     POST ?id=<user>: the user is no longer an SSO user (signs in with a password of this application: "forgot password" sets one)
 */
 
-namespace controllers;
+namespace plugins\Saml\controllers;
 
-use util\saml\Auth;
-use util\saml\SamlException;
-use util\saml\Sp;
+use plugins\Saml\util\Auth;
+use plugins\Saml\util\SamlException;
+use plugins\Saml\util\Sp;
 
 class SamlController extends \sys\SignedInController {
 
@@ -104,7 +104,7 @@ class SamlController extends \sys\SignedInController {
 	    throw new \ErrorException('SAML: the settings were not saved: ' . json_encode($s->errors()));
 	\models\AuditLog::record('saml.renew', $s, 'new service provider certificate');
 	$this->addToast('success', \V::t('OK'), \V::t('New certificate: give the IdP the new metadata (or certificate)'));
-	$this->redirect('/saml/settings');
+	$this->redirect('/Saml/saml/settings');
     }
 
     public function unlink($req, $resp) {
@@ -118,6 +118,6 @@ class SamlController extends \sys\SignedInController {
 	    $l->delete();
 	\models\AuditLog::record('saml.unlink', $user, 'no longer an SSO user');
 	$this->addToast('success', \V::t('OK'), \V::t('{:user} is no longer an SSO user: "Forgot username or password?" sets a password', [ 'user' => \V::app()->html->escape((string)$user) ]));
-	$this->redirect('/saml/settings');
+	$this->redirect('/Saml/saml/settings');
     }
 }

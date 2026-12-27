@@ -1,9 +1,9 @@
 <?php
 
-//the assertions already used for a sign-in (their ID, by account), until they expire: an assertion is accepted once (util\saml\Auth::useOnce).
+//the assertions already used for a sign-in (their ID, by account), until they expire: an assertion is accepted once (plugins\Saml\util\Auth::useOnce).
 //MongoDB removes them when they expire (expires_at, a TTL index)
 
-namespace models\saml;
+namespace plugins\Saml\models;
 
 class SamlReplay extends \sys\BaseModel {
     protected static $collection = 'saml_replays';

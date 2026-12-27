@@ -1,17 +1,17 @@
 <?php
 
 /*
-    the pages of the LDAP sign-in, served at /ldap/<action>, for who may change the account (Account::update, as AccountController::settings):
-	settings   the account's LDAP sign-in settings (models\LdapSettings; posted as JSON: `settings_json`, the form's app.smartform data) and its LDAP users
+    the pages of the LDAP sign-in, served at /Ldap/ldap/<action>, for who may change the account (Account::update, as AccountController::settings):
+	settings   the account's LDAP sign-in settings (plugins\Ldap\models\LdapSettings; posted as JSON: `settings_json`, the form's app.smartform data) and its LDAP users
 	test       POST, JSON: the settings of the form (not saved) tried: mode `connection` (connect, bind, the Base DN, a few people of the user filter) or `signin` (what the
-		   sign-in of `login` / `password` would do: util\ldap\Auth::trial); answers { ok, lines }
+		   sign-in of `login` / `password` would do: plugins\Ldap\util\Auth::trial); answers { ok, lines }
 	unlink     POST ?id=<user>: the user is no longer an LDAP user (signs in with a password of this application: "forgot password" sets one)
 */
 
-namespace controllers;
+namespace plugins\Ldap\controllers;
 
-use models\LdapSettings;
-use util\ldap\Auth;
+use plugins\Ldap\models\LdapSettings;
+use plugins\Ldap\util\Auth;
 use util\ldap\Client;
 
 class LdapController extends \sys\SignedInController {
@@ -120,6 +120,6 @@ class LdapController extends \sys\SignedInController {
 	    $l->delete();
 	\models\AuditLog::record('ldap.unlink', $user, 'no longer an LDAP user');
 	$this->addToast('success', \V::t('OK'), \V::t('{:user} is no longer an LDAP user: "Forgot username or password?" sets a password', [ 'user' => \V::app()->html->escape((string)$user) ]));
-	$this->redirect('/ldap/settings');
+	$this->redirect('/Ldap/ldap/settings');
     }
 }

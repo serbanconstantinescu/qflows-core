@@ -42,6 +42,8 @@ class Migrations {
 	[ 'id' => 'dataViewBooleans', 'version' => '0.99.1045', 'label' => 'the data tables\' saved views: an empty value of a switch / checkbox column\'s condition set to Yes (true)', 'method' => 'dataViewBooleans' ],
 	//CLD: 2026-12-22T12:00:00+02:00: the project's Assistant conversations shared with the people who may change its workflows (models\assistant\AssistantConversation: shared)
 	[ 'id' => 'sharedConversations', 'version' => '0.99.1065', 'label' => 'the projects\' Assistant conversations shared, but those of people who may not change the project\'s workflows', 'method' => 'sharedConversations' ],
+	//CLD: 2026-12-27T14:24:06+02:00: an LDAP user's old password here is removed when the user is linked (plugins\Ldap\util\Auth::sync); those linked before still had theirs
+	[ 'id' => 'ldapPasswords', 'version' => '0.99.1097', 'label' => 'the passwords here of the LDAP users removed (accounts with the LDAP sign-in on)', 'method' => 'ldapPasswords' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -541,5 +543,19 @@ class Migrations {
 		$om->updateOne('AssistantConversation', [ '_id' => $c['_id'], 'aid' => $c['aid'] ], [ '$set' => [ 'shared' => (bool)$is ] ]);
 	}
 	return ($dryRun ? 'would share' : 'shared') . " {$shared} conversations, {$private} left to their person";
+    }
+
+    //CLD: 2026-12-27T14:24:06+02:00: the passwords (temporary ones too) of the users linked to a directory, in the accounts whose LDAP sign-in is on: they sign in with the directory only. Where it is
+    //off the linked users may sign in with a password here: theirs stay
+    protected static function ldapPasswords($dryRun) {
+	$db = \V::app()->mongo->selectDatabase(\models\LdapLink::_database());
+	$users = \V::app()->mongo->selectCollection(\models\User::_database(), \models\User::_collection());
+	$n = 0;
+	foreach($db->selectCollection('ldap_settings')->distinct('aid', [ 'enabled' => true ]) as $aid) {
+	    $linked = $db->selectCollection(\models\LdapLink::_collection())->distinct('user', [ 'aid' => $aid ]);
+	    $filter = [ 'aid' => $aid, '_id' => [ '$in' => $linked ], '$or' => [ [ 'password' => [ '$nin' => [ null, '' ] ] ], [ 'must_change_password' => true ] ] ];
+	    $n += $dryRun ? $users->countDocuments($filter) : $users->updateMany($filter, [ '$unset' => [ 'password' => '', 'must_change_password' => '' ] ])->getModifiedCount();
+	}
+	return ($dryRun ? 'would remove ' : 'removed ') . Format::plural($n, 'password');
     }
 }

@@ -2,7 +2,7 @@
 
 /*
     the LDAP sign-in settings of an account, one document per account (the settings page: LdapController::settings).
-    With `enabled`, the people of the account sign in with their directory password (util\ldap\Auth):
+    With `enabled`, the people of the account sign in with their directory password (plugins\Ldap\util\Auth):
 	- the server (LdapServerTrait: servers, encryption, bind DN, base DN, ...)
 	- finding a person: userFilter ({login} = the name typed, escaped), the attributes of the name, email, first and last name (empty: the directory's usual ones: defaults())
 	- the groups (groupSource: the person's memberOf, a search of the groups, or Active Directory's nested groups) and the role they give (groupMap: the first row whose group
@@ -10,7 +10,7 @@
 	- who: an LDAP user of the account (LdapLink) signs in only with LDAP; provision = people found in the directory get a user on their first sign-in; linkExisting = a user
     of the account with the person's email becomes an LDAP user on a directory sign-in; domains / bareLogins = which account a name without a user is looked up in
 */
-namespace models;
+namespace plugins\Ldap\models;
 
 use util\ldap\Client;
 use models\credential\LdapServerTrait;

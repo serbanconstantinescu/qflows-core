@@ -1,7 +1,7 @@
 <?php
 
 //the SAML single sign-on settings of an account, one document per account (the settings page: SamlController::settings). With `enabled`,
-//the people of the account sign in at the account's identity provider (IdP: Microsoft Entra ID, Okta, Google Workspace, ADFS, Keycloak, ...), util\saml\Auth:
+//the people of the account sign in at the account's identity provider (IdP: Microsoft Entra ID, Okta, Google Workspace, ADFS, Keycloak, ...), plugins\Saml\util\Auth:
 //  - the IdP: entity ID, single sign-on URL (HTTP-Redirect binding), signing certificates (PEM, one or more: during a rollover both); filled by importing its metadata
 //  - this service provider (SP): entity ID (empty: its metadata URL), the NameID format asked, signed requests, ForceAuthn, unsolicited (IdP-initiated) responses,
 //    assertions required encrypted. Its key pair (spKey, encrypted; spCert) is made at the first save (keys()), renewed by the settings page
@@ -10,7 +10,7 @@
 //  - who: an SSO user of the account (SamlLink) signs in only with the IdP; provision = people get a user on their first sign-in; linkExisting = a user of the account with
 //    the person's email becomes an SSO user; domains = the email domains whose people "Sign in with SSO" sends to this IdP; askTfa = this application's 2FA after the IdP's
 
-namespace models\saml;
+namespace plugins\Saml\models;
 
 use util\Certificate;
 

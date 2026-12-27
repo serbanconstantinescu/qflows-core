@@ -690,27 +690,12 @@ class SysObjects {
 	    'WfTask' => [
 		'class' => 'models\wf\WfTask',
 	    ],
-	    //the LDAP sign-in: an account's settings, the users who are LDAP users
-	    'LdapSettings' => [
-		'class' => 'models\LdapSettings',
-	    ],
+	    //the users who are LDAP users (plugin Ldap) or SSO users (plugin Saml): here, so that they are known while the plugin is off (sys\Identity::lockedSource)
 	    'LdapLink' => [
 		'class' => 'models\LdapLink',
 	    ],
-	    //the SAML single sign-on: an account's settings, the users who are SSO users, the requests waiting for their response, the assertions used (not in the audit log)
-	    'SamlSettings' => [
-		'class' => 'models\saml\SamlSettings',
-	    ],
 	    'SamlLink' => [
 		'class' => 'models\saml\SamlLink',
-	    ],
-	    'SamlRequest' => [
-		'class' => 'models\saml\SamlRequest',
-		'auditLog' => false,
-	    ],
-	    'SamlReplay' => [
-		'class' => 'models\saml\SamlReplay',
-		'auditLog' => false,
 	    ],
 
 	];

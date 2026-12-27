@@ -1,21 +1,21 @@
 <?php
 
 /*
-    the public pages of the SAML sign-in, served at /sso/<action>:
-	login      "Sign in with SSO": the email asked (?email=), its account found (util\saml\Auth::accountFor), then start
+    the public pages of the SAML sign-in, served at /sso/<action> (the addresses the IdPs have; Plugin::route brings them here):
+	login      "Sign in with SSO": the email asked (?email=), its account found (plugins\Saml\util\Auth::accountFor), then start
 	start      /<account>: a request sent to the account's IdP (begin): a SamlRequest, the browser's token in a cookie, the redirect
-	acs        /<account>, POST from the IdP (no CSRF token: the response is checked instead): the response checked (util\saml\Sp::response) against the request it
+	acs        /<account>, POST from the IdP (no CSRF token: the response is checked instead): the response checked (plugins\Saml\util\Sp::response) against the request it
 		   answers (its cookie), used once, then the user signed in (SiteController::signIn; this application's 2FA only with askTfa). A test of the settings page shows
 		   what the sign-in would do instead (nothing saved)
 	metadata   /<account>: the service provider's metadata (XML), for the IdP
 */
 
-namespace controllers;
+namespace plugins\Saml\controllers;
 
-use models\saml\SamlRequest;
-use util\saml\Auth;
-use util\saml\SamlException;
-use util\saml\Sp;
+use plugins\Saml\models\SamlRequest;
+use plugins\Saml\util\Auth;
+use plugins\Saml\util\SamlException;
+use plugins\Saml\util\Sp;
 
 class SsoController extends \sys\BaseController {
     public $layout = 'bare';

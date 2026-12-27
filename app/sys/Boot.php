@@ -57,14 +57,9 @@ class Boot {
 	//a completed Email (inbound) run deletes its raw message, in every mode: the daemon runs them
 	\V::app()->hooks->addHook('execution:end', [ \models\node\NodeTriggerEmail::class, 'afterExecutionEnd' ]);
 
-	//the LDAP and SAML sign-ins: a deleted user's link; the sign-in (sys\Identity::authenticate) and who keeps a password here (password reset / change);
-	//in every mode: the check suite signs in from the console
+	//a deleted user's link to a directory or an identity provider (the plugins Ldap and Saml), also while those plugins are off
 	\V::app()->hooks->addHook('model:after-delete', [ \models\LdapLink::class, 'afterModelDelete' ]);
-	\V::app()->hooks->addHook('identity:authenticate', [ \util\ldap\Auth::class, 'onAuthenticate' ]);
-	\V::app()->hooks->addHook('identity:password-source', [ \util\ldap\Auth::class, 'onPasswordSource' ]);
 	\V::app()->hooks->addHook('model:after-delete', [ \models\saml\SamlLink::class, 'afterModelDelete' ]);
-	\V::app()->hooks->addHook('identity:authenticate', [ \util\saml\Auth::class, 'onAuthenticate' ]);
-	\V::app()->hooks->addHook('identity:password-source', [ \util\saml\Auth::class, 'onPasswordSource' ]);
 
 	//the workflow daemon, a service of the Services page (util\Services); the plugins add theirs
 	\V::app()->hooks->addHook('app:services', function(\ArrayObject $services) {

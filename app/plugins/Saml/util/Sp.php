@@ -1,6 +1,6 @@
 <?php
 
-//the SAML 2.0 Web Browser SSO profile of an account's service provider (models\saml\SamlSettings):
+//the SAML 2.0 Web Browser SSO profile of an account's service provider (plugins\Saml\models\SamlSettings):
 //  requestUrl($s, $id)                 the IdP's URL with an AuthnRequest of ID $id (HTTP-Redirect binding; signed with the SP's key when signRequests)
 //  metadata($s)                        the SP's metadata (XML): entity ID, ACS (HTTP-POST), its certificate for signing and encryption, the NameID format
 //  inResponseTo($b64)                  the request a SAMLResponse (as posted) says it answers, before it is checked (to find the request); '' for none
@@ -11,9 +11,9 @@
 //  idpMetadata($xml)                   the IdP's settings in its metadata: idpEntityId, idpSsoUrl, idpCerts (PEM), nameIdFormats; else SamlException
 //  fetch($url)                         the text at $url (https; not this machine's network: a public address only), for the metadata
 
-namespace util\saml;
+namespace plugins\Saml\util;
 
-use models\saml\SamlSettings;
+use plugins\Saml\models\SamlSettings;
 use util\Certificate;
 
 class Sp {

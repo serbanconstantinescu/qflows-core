@@ -141,8 +141,6 @@ $settingsMenu = array_filter([
     ...($user->can('Account::update') ? [
 	[ 'icon' => 'bi-stars', 'label' => \V::t('Assistant'), 'url' => '/assistant/settings' ],
 	[ 'icon' => 'bi-journal-bookmark', 'label' => \V::t('Knowledge bases'), 'url' => '/knowledge/settings' ],
-	[ 'icon' => 'bi-diagram-3', 'label' => \V::t('LDAP sign-in'), 'url' => '/ldap/settings' ],
-	[ 'icon' => 'bi-shield-lock', 'label' => \V::t('SAML single sign-on'), 'url' => '/saml/settings' ],
     ] : []),
     //the installation's services and MCP servers (util\mcp\Servers: mcp.json): only with the MultiTenant plugin, its super-admins' pages; without it tabs of the account's settings
     ...(\util\Services::adminPlugin() && \util\Services::allowed() ? [

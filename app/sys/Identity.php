@@ -47,7 +47,7 @@ class Identity {
 	if (empty($password))
 	    return false;
 
-	//the plugins' sign-in first (hook identity:authenticate: util\ldap\Auth, util\saml\Auth): a plugin that handles the name sets `handled`, then `user` (the
+	//the plugins' sign-in first (hook identity:authenticate: plugins\Ldap\util\Auth, plugins\Saml\util\Auth): a plugin that handles the name sets `handled`, then `user` (the
 	//user signed in) or `reason` (why not: shown on the login page); not handled: the password stored here, below
 	$ctx = new \ArrayObject([ 'login' => (string)$username, 'password' => (string)$password, 'handled' => false, 'user' => null, 'reason' => null ]);
 	\V::app()->hooks->applyHook('identity:authenticate', [ $ctx ]);
@@ -77,7 +77,7 @@ class Identity {
 	    //prevent login with no password
 	    if (empty($user->password))
 		continue;
-	    if (\V::app()->security->validatePasswordHash($password, $user->password))
+	    if (\V::app()->security->validatePasswordHash($password, $user->password) && self::lockedSource($user) === null)
 		$matched[] = $user;
 	}
 
@@ -94,14 +94,40 @@ class Identity {
     }
 
 
-    //the system that keeps user $user's password when it is not this application (hook identity:password-source: e.g. 'LDAP' for util\ldap\Auth's users),
+    //the system that keeps user $user's password when it is not this application (hook identity:password-source: e.g. 'LDAP' for plugins\Ldap\util\Auth's users),
     //else null; such a user has no password reset or change here
     public static function passwordSource($user) {
 	if (empty($user))
 	    return null;
 	$ctx = new \ArrayObject([ 'user' => $user, 'source' => null ]);
 	\V::app()->hooks->applyHook('identity:password-source', [ $ctx ]);
-	return $ctx['source'];
+	return $ctx['source'] ?? self::lockedSource($user);
+    }
+
+    //CLD: 2026-12-27T14:24:06+02:00: the sign-ins kept in plugins: the object of an account's settings (the plugin registers it), their collection, the users' links (core), the source's name
+    const EXTERNAL = [
+	[ 'LdapSettings', 'ldap_settings', 'LdapLink', 'LDAP' ],
+	[ 'SamlSettings', 'saml_settings', 'SamlLink', 'SSO' ],
+    ];
+
+    //CLD: 2026-12-27T14:24:06+02:00: the source ('LDAP', 'SSO') of a user linked to a directory or an identity provider whose plugin is off or missing, while the account's settings still have that
+    //sign-in on; else null. Such a user is not given a password here because a plugin is not loaded: someone removed from the directory would get in again. The way out: the plugin
+    //on again, then the account's sign-in turned off (or the user unlinked) in its settings
+    public static function lockedSource($user) {
+	if (empty($user->_id) || empty($user->aid))
+	    return null;
+	$om = \V::app()->om;
+	foreach(self::EXTERNAL as [ $settings, $collection, $link, $source ]) {
+	    //the plugin is loaded: its hooks have answered
+	    if ($om->isDefined($settings))
+		continue;
+	    if (!$om->acrossAccounts(fn() => $om->findOne($link, [ 'aid' => $user->aid, 'user' => $user->_id ])))
+		continue;
+	    $class = $om->getObjectClass($link);
+	    if (\V::app()->mongo->selectCollection($class::_database(), $collection)->countDocuments([ 'aid' => $om->to_oid($user->aid), 'enabled' => true ], [ 'limit' => 1 ]))
+		return $source;
+	}
+	return null;
     }
 
     //from cli

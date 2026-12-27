@@ -24,9 +24,9 @@ namespace util;
 class Setup {
 
     //CLD: 2026-12-13T12:00:00+02:00: the plugins kept in the core's repository (app/plugins/<Name>), listed in plugins.json by default (listPlugins); MultiTenant, of its
-    //own repository, is not. One per vendor: its steps, credentials, triggers and checks (in the step picker in this order, after the core's)
+    //own repository, is not. One per vendor: its steps, credentials, triggers and checks (in the step picker in this order, after the core's); and the sign-ins (Ldap, Saml)
     const PLUGINS = [ 'Amazon', 'ANAF', 'Atlassian', 'Bitdefender', 'BNR', 'Brevo', 'Cargus', 'Checkmk', 'ECB', 'FanCourier', 'FGO', 'Fortinet', 'GitHub', 'GitLab', 'GLPI',
-	'Google', 'HubSpot', 'Infobip', 'Mailjet', 'Microsoft', 'Namecheap', 'Nextcloud', 'Okta', 'PatchMon', 'Proxmox', 'Salesforce', 'Sameday', 'SAP', 'Shopify', 'Slack',
+	'Google', 'HubSpot', 'Infobip', 'Ldap', 'Mailjet', 'Microsoft', 'Namecheap', 'Nextcloud', 'Okta', 'PatchMon', 'Proxmox', 'Salesforce', 'Sameday', 'Saml', 'SAP', 'Shopify', 'Slack',
 	'SmartBill', 'Sophos', 'Stripe', 'Synology', 'TED', 'ThreatIntel', 'Veeam', 'VIES', 'VMware', 'Wazuh', 'Yousign', 'Zabbix', 'Zendesk' ];
 
     //CLD: 2026-12-13T12:00:00+02:00: the plugins split into others (0.99.1038: ITOps into its vendors' plugins, Hyper-V and Intune into Microsoft; 0.99.1039: RegionalRO and

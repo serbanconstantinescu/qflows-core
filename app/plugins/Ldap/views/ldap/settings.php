@@ -1,10 +1,10 @@
 <?php
 /*
-    the LDAP sign-in settings page (LdapController::settings): the settings (app.smartform of models\LdapSettings, in sections; posted as one JSON
+    the LDAP sign-in settings page (LdapController::settings): the settings (app.smartform of plugins\Ldap\models\LdapSettings, in sections; posted as one JSON
     value `settings_json`: the groups' rows are an edit grid), Test connection and Try a sign-in (LdapController::test, with the form's values: nothing saved), the LDAP users
     of the account (Unlink). The empty attribute / filter fields show the chosen directory's usual values
 */
-use models\LdapSettings;
+use plugins\Ldap\models\LdapSettings;
 
 $this->pageTitle = \V::t('LDAP sign-in');
 
@@ -28,11 +28,11 @@ foreach((array)$settings->errors() as $key => $messages)
 
 $js = \util\JSON::encode([
     'containerId' => $containerId,
-    'schema' => [ 'id' => $formId, 'action' => \V::app()->createUrl('/ldap/settings'), 'method' => 'post', 'fields' => $fields ],
+    'schema' => [ 'id' => $formId, 'action' => \V::app()->createUrl('/Ldap/ldap/settings'), 'method' => 'post', 'fields' => $fields ],
     'values' => \util\SmartForm::modelValues($settings),
     'errors' => (object)$errors,
     'defaults' => LdapSettings::DEFAULTS,
-    'testUrl' => \V::app()->createUrl('/ldap/test'),
+    'testUrl' => \V::app()->createUrl('/Ldap/ldap/test'),
 ]);
 
 \V::app()->cs->addPageScript("+function(o) {
@@ -159,7 +159,7 @@ $js = \util\JSON::encode([
 			<td class="text-break"><?= \V::app()->html->escape($l->dn) ?></td>
 			<td><?= $l->synced_at ? \V::app()->html->escape($l->schema['synced_at']->display()) : '' ?></td>
 			<td class="text-end">
-			    <a class="btn btn-sm btn-outline-danger" href="<?= \V::app()->createUrl('/ldap/unlink', [ 'id' => $u->_id ]) ?>" data-method="post"
+			    <a class="btn btn-sm btn-outline-danger" href="<?= \V::app()->createUrl('/Ldap/ldap/unlink', [ 'id' => $u->_id ]) ?>" data-method="post"
 				data-confirm="<?= \V::app()->html->escape('Unlink ' . \V::app()->html->escape($u) . '? The user then signs in with a password of this application (set with "Forgot username or password?")') ?>"><i class="bi bi-link-45deg me-1"></i><?= \V::t('Unlink') ?></a>
 			</td>
 		    </tr>

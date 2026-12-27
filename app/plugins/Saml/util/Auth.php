@@ -1,7 +1,7 @@
 <?php
 
-//the sign-in with SAML (SsoController::acs), by the accounts' settings (models\saml\SamlSettings), and the hooks of sys\Identity:
-//  signIn($s, $claims, $opt)            the user of the claims of a checked response (util\saml\Sp::response): [ 'user' => User|null, 'reason' => text|null ]. The user: the SSO
+//the sign-in with SAML (SsoController::acs), by the accounts' settings (plugins\Saml\models\SamlSettings), and the hooks of sys\Identity:
+//  signIn($s, $claims, $opt)            the user of the claims of a checked response (plugins\Saml\util\Sp::response): [ 'user' => User|null, 'reason' => text|null ]. The user: the SSO
 //                                       user of the subject (SamlLink: the NameID; the email with a transient NameID), else a user of the account with the person's email when
 //                                       Link existing users is on (linked now: its password here removed), else a new user (provision), else refused. Refreshed at each
 //                                       sign-in: first / last name, email (when no other user of the account has it), the role from the groups (groupMap, else defaultRole:
@@ -12,9 +12,9 @@
 //                                       identity:password-source ('SSO' for an SSO user: no password reset / change here)
 //  accountFor($email)                   the enabled settings for "Sign in with SSO" of $email: its SSO user's account, else the account of its email domain; null
 
-namespace util\saml;
+namespace plugins\Saml\util;
 
-use models\saml\SamlSettings;
+use plugins\Saml\models\SamlSettings;
 
 class Auth {
     const GENERIC = 'The single sign-on did not succeed';
@@ -243,6 +243,8 @@ class Auth {
 	    \models\AuditLog::record('saml.link', $user, 'linked to single sign-on: ' . $subject, [], null, $user);
 	    //signs in at the IdP only (Identity::authenticate checks the passwords of every account's users of a name); unset: an empty value keeps the password (Field_password)
 	    unset($user->password);
+	    //CLD: 2026-12-27T14:24:06+02:00: nor a temporary password to change at the sign-in (SiteController::signIn would ask for a new one, kept here)
+	    $user->must_change_password = false;
 	}
 	$link->subject = $subject;
 	$link->format = $format;

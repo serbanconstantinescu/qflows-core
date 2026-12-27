@@ -1,7 +1,7 @@
 <?php
 
 /*
-    the sign-in with LDAP (hook identity:authenticate of sys\Identity::authenticate), by the accounts' settings (models\LdapSettings).
+    the sign-in with LDAP (hook identity:authenticate of sys\Identity::authenticate), by the accounts' settings (plugins\Ldap\models\LdapSettings).
       1. The name typed is an LDAP user's (a user linked to the directory: models\LdapLink, by the user's email or the directory name) of an account with LDAP sign-in on: the
          directory decides (the person found by the user filter, else by the link's DN; the password checked by a bind as the person); refused there = refused, never the
          password stored here. The directory not answering refuses too ("try again later").
@@ -15,9 +15,11 @@
       passwordSource($user)               'LDAP' for an LDAP user (hook identity:password-source: no password reset / change here)
 */
 
-namespace util\ldap;
+namespace plugins\Ldap\util;
 
-use models\LdapSettings;
+use plugins\Ldap\models\LdapSettings;
+use util\ldap\Client;
+use util\ldap\LdapException;
 
 class Auth {
     const GENERIC = 'User or password is incorrect';
@@ -234,7 +236,7 @@ class Auth {
 			return null;
 		    }
 		    $user = $existing;
-		    $trace[] = 'User: ' . $existing . ' (linked to the directory now)';
+		    $trace[] = 'User: ' . $existing . ' (linked to the directory now; its password here removed)';
 		} elseif ($s->provision) {
 		    if ($profile['email'] === '') {
 			$trace[] = 'User: cannot be created: the entry has no email (' . $s->get('attrEmail') . ')';
@@ -317,6 +319,13 @@ class Auth {
 	    $link = $om->create('LdapLink', [ 'aid' => $s->aid, 'user' => $user->_id ]);
 	    \models\AuditLog::record('ldap.link', $user, 'linked to the directory: ' . $entry['dn'], [], null, $user);
 	}
+	//CLD: 2026-12-27T14:24:06+02:00: signs in with the directory only: no password here is left (it would work again with the LDAP sign-in turned off), nor a temporary one to change at the
+	//sign-in; also of a user linked before. unset: an empty value keeps the password (Field_password)
+	$hadPassword = !empty($user->password) || !empty($user->must_change_password);
+	if ($hadPassword) {
+	    unset($user->password);
+	    $user->must_change_password = false;
+	}
 	$link->dn = $entry['dn'];
 	$link->login = $profile['login'];
 	$link->synced_at = new \MongoDB\BSON\UTCDateTime();
@@ -337,7 +346,7 @@ class Auth {
 		$user->role = $role->_id;
 	    }
 	}
-	if ($user->modified()) {
+	if ($user->modified() || $hadPassword) {
 	    if (!$user->validates() || !$user->save())
 		\V::app()->log->error('LDAP sign-in: the user ' . $user->_id . ' was not refreshed: ' . json_encode($user->errors()));
 	}
