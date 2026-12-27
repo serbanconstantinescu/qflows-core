@@ -718,7 +718,8 @@ window.app.smartform = (function() {
     	    if (!baseValid || !this.isVisible())
     		return baseValid;
     	    const value = this.getValue();
-    	    if (value === null)
+    	    //CLD: 2026-12-27T20:07:21+02:00: an empty number may also be '' (util\SmartForm::modelValues) or undefined; '' < min is true in JS, so an optional empty number was refused
+    	    if (value === null || value === undefined || value === '')
     		return true;
     	    if (this.schema.min !== undefined && value < this.schema.min) {
     		this.setInvalid(app.utils.t('Must be at least {:n}.', { n: this.schema.min }));
