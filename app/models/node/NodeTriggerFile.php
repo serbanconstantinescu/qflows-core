@@ -161,11 +161,11 @@ class NodeTriggerFile extends \models\wf\WfNode {
 	    'type' => (string)$file->type,
 	    'size' => (int)$file->length,
 	    'folder' => $path,
-	    'uploaded_by' => $user ? [ 'id' => (string)$user->_id, 'name' => (string)$user->name, 'email' => (string)$user->email ] : null,
+	    'uploaded_by' => $user ? [ 'id' => (string)$user->_id, 'name' => (string)$user, 'email' => (string)$user->email ] : null,
 	];
 	$exe = \models\wf\WfExecution::startFor($live, 'file', [ 'file' => (string)$file->_id, 'user' => $user ? (string)$user->_id : null,
 	    'received_at' => new \MongoDB\BSON\UTCDateTime(), 'vars' => [ $variable => $value ] ], $node['wfid']);
-	$exe->log($node['wfid'], 'file uploaded: ' . $file->filename . ($user ? ' by ' . $user->name : ''));
+	$exe->log($node['wfid'], 'file uploaded: ' . $file->filename . ($user ? ' by ' . $user : ''));
 	//CLD: 2026-11-30T23:45:00Z: run in a job of its own (util\Scheduler::start, naming it: a crash of its worker ends it, DaemonCommand::reap_job), not in this one
 	$exe->queue();
     }

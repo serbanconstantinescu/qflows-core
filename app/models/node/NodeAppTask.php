@@ -7,6 +7,8 @@
     completing it (TaskController) resumes the run:
 	the answers go into one variable (default `task`), who gave them into `<variable>_user`, and the run goes on at `done`.
 	Optional time limit (Time limit unit not "none"): when it passes first, the task expires and the run goes on at `timeout`
+    CLD: 2026-12-27T12:00:00+02:00: Guests: e-mail addresses of people without a user; each gets a link of their own to the task's page (controllers\GuestController), which works for one
+    answer, until the time limit or GUEST_DAYS. Only in the projects where the account's owners turned guest links on (Account::guestsEnabled)
 */
 
 namespace models\node;
@@ -30,6 +32,10 @@ class NodeAppTask extends \models\wf\WfNode {
 	    'days' => [ 'done', 'timeout' ]
 	]
     ];
+
+    const MAX_GUESTS = 20;
+    //a guest's link works this long at most
+    const GUEST_DAYS = 30;
 
     const UNITS = [ 'none' => 'No time limit' ] + \data\Constants::TIME_UNITS;
 
@@ -99,7 +105,14 @@ class NodeAppTask extends \models\wf\WfNode {
 		'type' => 'text',
 		'label' => 'Also assigned to',
 		'help' => 'Optional: an expression giving a user (id, username or e-mail), e.g. {{ form_user.id }}',
-		'ui' => [ 'expression' => true ],
+		'ui' => [ 'expression' => true, 'width' => 6 ],
+	    ],
+	    [
+		'key' => 'guests',
+		'type' => 'text',
+		'label' => 'Guests by email',
+		'help' => 'People without a user, e.g. {{ form.email }}: each gets a link to the form, for one answer. Turned on per project in Account settings, Guest links',
+		'ui' => [ 'expression' => true, 'width' => 6 ],
 	    ],
 	    [
 		'key' => 'form',
@@ -165,6 +178,10 @@ class NodeAppTask extends \models\wf\WfNode {
 	}
 	//the users: members of the workflow's project; the roles: of its account
 	$wf = $this->workflow;
+	if ($wf && trim((string)($config['guests'] ?? '')) !== '' && ($why = self::guestsRefused($wf->aid, $wf->project)) !== null) {
+	    $this->errors('config', 'Guests by email: ' . $why);
+	    $valid = false;
+	}
 	$project = $wf ? \V::app()->om->findOne('Project', [ '_id' => $wf->project, 'aid' => $wf->aid ]) : null;
 	foreach((array)($config['users'] ?? []) as $uid) {
 	    if (!$project || !isset($project->members[(string)$uid])) {
@@ -183,6 +200,13 @@ class NodeAppTask extends \models\wf\WfNode {
 	return $valid;
     }
 
+    //why a task of project $project cannot be sent to guests; null: it can
+    private static function guestsRefused($aid, $project) {
+	if (!\V::app()->om->findById('Account', (string)$aid)?->guestsEnabled($project))
+	    return 'guest links are off in this project: the account\'s owners turn them on in Account settings, Guest links';
+	return \util\EmailSend::installationServer() === null ? 'this installation sends no email (SMTP_HOST is not set)' : null;
+    }
+
     public static function outputVariables($config) {
 	$config = is_array($config) ? $config : [];
 	$name = (string)($config['variable'] ?? 'task');
@@ -190,7 +214,8 @@ class NodeAppTask extends \models\wf\WfNode {
 	    return [];
 	return [
 	    $name => \util\SmartForm::type(\util\SmartForm::normalize($config['form'] ?? []), 'the answers of the task'),
-	    $name . '_user' => [ 'type' => 'object', 'info' => 'who completed the task', 'fields' => [ 'id' => [ 'type' => 'string' ], 'name' => [ 'type' => 'string' ], 'email' => [ 'type' => 'string' ] ] ],
+	    $name . '_user' => [ 'type' => 'object', 'info' => 'who completed the task', 'fields' => [ 'id' => [ 'type' => 'string' ], 'name' => [ 'type' => 'string' ], 'email' => [ 'type' => 'string' ],
+		'guest' => [ 'type' => 'boolean', 'info' => 'true: a guest, by their link (no id; the name is the address)' ] ] ],
 	];
     }
 
@@ -202,9 +227,11 @@ class NodeAppTask extends \models\wf\WfNode {
 	if ($task->state === 'done') {
 	    $name = (string)$this->cfg('variable', 'task');
 	    $user = $task->completed_by ? \V::app()->om->findById('User', (string)$task->completed_by) : null;
+	    $guest = (string)$task->completed_guest;
 	    $this->exec->setVariable($name, is_array($task->answers) ? $task->answers : []);
-	    $this->exec->setVariable($name . '_user', $user ? [ 'id' => (string)$user->_id, 'name' => (string)$user, 'email' => (string)$user->email ] : null);
-	    $this->exec->log($this->wfid, 'task done by ' . ($user ? (string)$user : 'someone'));
+	    $this->exec->setVariable($name . '_user', $user ? [ 'id' => (string)$user->_id, 'name' => (string)$user, 'email' => (string)$user->email, 'guest' => false ]
+		: ($guest !== '' ? [ 'id' => null, 'name' => $guest, 'email' => $guest, 'guest' => true ] : null));
+	    $this->exec->log($this->wfid, 'task done by ' . ($user ? (string)$user : ($guest !== '' ? "{$guest} (guest)" : 'someone')));
 	    $this->task = null;
 	    $this->resume_at = null;
 	    return [ 0 ];
@@ -242,6 +269,7 @@ class NodeAppTask extends \models\wf\WfNode {
 		throw new \ErrorException("Human task: no user `{$also}` (Also assigned to)");
 	    $users[] = (string)$u->_id;
 	}
+	$guests = $this->guests($vars);
 	$unit = (string)$this->cfg('timeoutUnit', 'none');
 	$due = isset(\data\Constants::TIME_UNIT_SECONDS[$unit]) ? new \MongoDB\BSON\UTCDateTime((time() + max(1, (int)$this->cfg('timeout', 1)) * \data\Constants::TIME_UNIT_SECONDS[$unit]) * 1000) : null;
 	$task = \V::app()->om->create('WfTask', [
@@ -259,14 +287,46 @@ class NodeAppTask extends \models\wf\WfNode {
 	    'state' => 'open',
 	    'due_at' => $due,
 	]);
+	$links = $guests ? $task->inviteGuests($guests, time() + self::GUEST_DAYS * 86400) : [];
 	$task->save();
+	$this->emailGuests($task, $links);
 	//CLD: 2026-11-28T10:00:00Z: the open pages of the account (My tasks, its badge, the Overview); a toast for who may complete it
 	\util\Daemon::push('tasks::changed', [ 'aid' => $task->aid ], [ 'project' => (string)$task->project ]);
 	\util\Toasts::taskOpened($task);
 	$this->task = (string)$task->_id;
 	$this->resume_at = $due;
-	$this->exec->log($this->wfid, 'task created: ' . $task->title);
+	$this->exec->log($this->wfid, 'task created: ' . $task->title . ($guests ? ', link sent to ' . implode(', ', $guests) : ''));
 	return self::SLEEP;
+    }
+
+    //the guests' addresses: an expression's list, or text separated by commas / semicolons / spaces
+    private function guests(array $vars) {
+	$value = \util\Expression::render((string)$this->cfg('guests', ''), $vars);
+	$list = is_array($value) ? array_map([ \util\Expression::class, 'toText' ], array_values($value)) : preg_split('/[\s,;]+/', \util\Expression::toText($value));
+	$list = array_values(array_unique(array_filter(array_map(fn($a) => mb_strtolower(trim($a)), $list), fn($a) => $a !== '')));
+	if (!$list)
+	    return [];
+	if (($why = self::guestsRefused($this->exec->aid, $this->exec->project)) !== null)
+	    throw new \ErrorException('Human task: ' . $why);
+	if (count($list) > self::MAX_GUESTS)
+	    throw new \ErrorException('Human task: more than ' . self::MAX_GUESTS . ' guests');
+	foreach($list as $a) {
+	    if (!\util\Validator::rule('email', $a, 'any'))
+		throw new \ErrorException("Human task: `{$a}` (Guests by email) is not an e-mail address");
+	}
+	return $list;
+    }
+
+    //$links: address => token
+    private function emailGuests($task, array $links) {
+	if (!$links)
+	    return;
+	$account = \V::app()->om->findById('Account', (string)$task->aid);
+	$project = \V::app()->om->findOne('Project', [ '_id' => $task->project, 'aid' => $task->aid ]);
+	$until = $task->guestUntil();
+	foreach($links as $email => $token)
+	    \util\EmailSend::system('task_guest', $email, [ 'title' => (string)$task->title, 'account' => (string)$account->name ?: (string)$account->hostname, 'project' => (string)$project?->name,
+		'until' => date((string)($account->datetime_format ?: 'Y-m-d H:i'), $until), 'link' => \V::app()->createAbsoluteUrl('/guest/' . $token) ], (string)$account->language);
     }
 
     //setting $key as text, trimmed, its {{ }} rendered against $vars

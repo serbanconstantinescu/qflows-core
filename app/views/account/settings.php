@@ -12,6 +12,7 @@ $labels = [
     'general' => \V::t('Settings'),
     'inbound' => \V::t('Inbound mail'),
     'api' => \V::t('REST API'),
+    'guests' => \V::t('Guest links'),
     'usage' => \V::t('Usage'),
     'services' => \V::t('Services'),
     'mcpservers' => \V::t('MCP servers')

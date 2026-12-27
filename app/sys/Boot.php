@@ -126,6 +126,8 @@ class Boot {
 	\V::app()->router->add_rule('trigger/<vendor:[a-z0-9]+>/<id:[a-f0-9]{32}>', 'trigger/receive', true);
 
 	\V::app()->router->add_rule('form/<id:[a-f0-9]{32}>', 'form/open', true);
+	//CLD: 2026-12-27T12:00:00+02:00: a guest's page of a Human task: `/guest/<40 hex token>`
+	\V::app()->router->add_rule('guest/<id:[a-f0-9]{40}>', 'guest/open', true);
 	\V::app()->router->add_rule('task/<id:[a-f0-9]{24}>', 'task/open', true);
 	//the chat page of a Chat trigger: `/agent/<32 hex token>`; its embeddable page: `/chat/<32 hex token>`, its token is the credential: no session
 	\V::app()->router->add_rule('agent/<id:[a-f0-9]{32}>', 'agent/open', true);

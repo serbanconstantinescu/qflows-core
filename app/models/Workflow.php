@@ -486,7 +486,7 @@ class Workflow extends \sys\BaseModel {
     }
 
     //the published trigger of $version (live_trigger): its step's wfid, fqname, title; for a token trigger (its class has tokenData, the token in the class's
-    //TOKEN_FORMAT, default `hex`) its token and the class's data (e.g. a form's access); null: no version, or no trigger
+    //TOKEN_FORMAT, default `hex`) its token and the class's data (e.g. a form's access); for a class with liveData, that data (a Data table row's table); null: no version, or no trigger
     public static function liveTriggerOf($version) {
 	$trigger = $version ? $version->trigger : null;
 	if (empty($trigger))
@@ -503,6 +503,8 @@ class Workflow extends \sys\BaseModel {
 	    if (\models\TriggerToken::isToken($node['config']['token'] ?? null, $format))
 		$live += [ 'token' => $node['config']['token'], 'data' => $class::tokenData($node) ];
 	}
+	if ($node && $class && method_exists($class, 'liveData'))
+	    $live['data'] = $class::liveData($node);
 	return $live;
     }
 

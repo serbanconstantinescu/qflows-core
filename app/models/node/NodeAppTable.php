@@ -253,7 +253,7 @@ class NodeAppTable extends \models\wf\WfNode {
     }
 
     //the data tables of the current project and those shared with it (named with their project), for the designer: [ id => name ]
-    protected static function tableChoices() {
+    public static function tableChoices() {
 	if (\V::app()->config('app.mode') != 'web' || \V::app()->user->isGuest || empty(\V::app()->user->crtProject))
 	    return [];
 	$choices = [];
@@ -263,6 +263,23 @@ class NodeAppTable extends \models\wf\WfNode {
 	return $choices;
     }
 
+    //the type of a row of table $id: id, the table's columns (when the table is found: its account), created_at, updated_at
+    public static function rowType($id) {
+	$row = [ 'type' => 'object', 'fields' => [ 'id' => [ 'type' => 'string' ] ] ];
+	//for a user, only a table of their current project or shared with it
+	$table = \util\Validator::rule('oid', (string)$id) && \V::app()->config('rt.account')
+	    ? (\V::app()->config('app.mode') == 'web'
+		? self::findTable((string)$id, \V::app()->config('rt.account')->_id, \V::app()->user->crtProject)
+		: \V::app()->om->findOne('DataTableDef', [ '_id' => (string)$id, 'aid' => \V::app()->config('rt.account')->_id ])) : null;
+	if ($table) {
+	    foreach($table->columns() as $key => $f)
+		$row['fields'][$key] = [ 'type' => [ 'number' => 'number', 'array' => 'array', 'object' => 'object', 'checkbox' => 'any', 'switch' => 'any' ][(string)$f->type] ?? 'string',
+		    'info' => trim((string)$f->label . ' (' . (string)$f->type . ')') ];
+	}
+	$row['fields'] += [ 'created_at' => [ 'type' => 'string', 'info' => 'ISO 8601' ], 'updated_at' => [ 'type' => 'string', 'info' => 'ISO 8601' ] ];
+	return $row;
+    }
+
     public static function outputVariables($config) {
 	$name = is_array($config) ? (string)($config['variable'] ?? 'table') : 'table';
 	$op = is_array($config) ? (string)($config['operation'] ?? 'query') : 'query';
@@ -270,19 +287,8 @@ class NodeAppTable extends \models\wf\WfNode {
 	    'updateMany' => '{ updated }', 'delete' => '{ deleted }', 'deleteMany' => '{ deleted }', 'schema' => '{ columns }' ][$op] ?? '';
 	if (!\util\Validator::isIdentifier($name))
 	    return [];
-	//the fields and their types per operation; a row's fields: id, the table's columns (when the table is found: its account), created_at, updated_at
-	$row = [ 'type' => 'object', 'fields' => [ 'id' => [ 'type' => 'string' ] ] ];
-	//for a user, only a table of their current project or shared with it
-	$table = is_array($config) && \util\Validator::rule('oid', (string)($config['table'] ?? '')) && \V::app()->config('rt.account')
-	    ? (\V::app()->config('app.mode') == 'web'
-		? self::findTable((string)$config['table'], \V::app()->config('rt.account')->_id, \V::app()->user->crtProject)
-		: \V::app()->om->findOne('DataTableDef', [ '_id' => (string)$config['table'], 'aid' => \V::app()->config('rt.account')->_id ])) : null;
-	if ($table) {
-	    foreach($table->columns() as $key => $f)
-		$row['fields'][$key] = [ 'type' => [ 'number' => 'number', 'array' => 'array', 'object' => 'object', 'checkbox' => 'any', 'switch' => 'any' ][(string)$f->type] ?? 'string',
-		    'info' => trim((string)$f->label . ' (' . (string)$f->type . ')') ];
-	}
-	$row['fields'] += [ 'created_at' => [ 'type' => 'string', 'info' => 'ISO 8601' ], 'updated_at' => [ 'type' => 'string', 'info' => 'ISO 8601' ] ];
+	//the fields and their types per operation
+	$row = self::rowType(is_array($config) ? ($config['table'] ?? '') : '');
 	$number = [ 'type' => 'number' ];
 	$fields = [
 	    'query' => [ 'rows' => [ 'type' => 'array', 'items' => $row ], 'count' => $number, 'total' => $number ],

@@ -571,6 +571,8 @@ class DatatableController extends \sys\SignedInController {
 	    }
 	    if ($over === null && $row->validates()) {
 		$row->save();
+		//CLD: 2026-12-27T12:00:00+02:00: here and below: a person's change starts the workflows with the Data table row trigger (util\RowEvents)
+		\util\RowEvents::of($dt)?->saved([ $row->_id ]);
 		$this->addToast('success', \V::t('OK'), \V::t('Row added!'));
 		$this->addEvent('object::created', [ 'object' => $dt->iname, 'oid' => (string)$row->_id ]);
 		$this->sendEvents();
@@ -608,7 +610,10 @@ class DatatableController extends \sys\SignedInController {
 	    //posted, e.g. `aid`, `created_at`)
 	    $row->assign($req->data, true);
 	    if ($row->validates()) {
+		$events = \util\RowEvents::of($dt);
+		$events?->before([ '_id' => $row->_id ]);
 		$row->save();
+		$events?->saved([ $row->_id ]);
 		$this->addToast('success', \V::t('OK'), \V::t('Row saved!'));
 		$this->addEvent('object::updated', [ 'object' => $dt->iname, 'oid' => (string)$row->_id ]);
 		$this->sendEvents();
@@ -624,7 +629,10 @@ class DatatableController extends \sys\SignedInController {
 	if (!$req->is('post'))
 	    \V::app()->error(400, \V::t('malformed request: POST required'));
 
+	$events = \util\RowEvents::of($dt);
+	$events?->beforeDelete([ '_id' => $row->_id ]);
 	$row->delete();
+	$events?->deleted();
 	$this->addToast('success', \V::t('OK'), \V::t('Row deleted!'));
 	$this->addEvent('object::deleted', [ 'object' => $dt->iname, 'oid' => (string)$row->_id ]);
 	$this->sendEvents();
@@ -647,7 +655,10 @@ class DatatableController extends \sys\SignedInController {
 	    }
 	    $query = [ '_id' => [ '$in' => array_map(fn($id) => \V::app()->om->to_oid($id), $ids) ] ];
 	}
+	$events = \util\RowEvents::of($dt);
+	$events?->beforeDelete($query);
 	$n = \V::app()->om->deleteMany($dt->iname, $query + [ 'aid' => $this->account->_id ]);
+	$events?->deleted();
 	\models\AuditLog::record('datatable.rows.delete', $dt, \util\Format::plural($n, 'row') . ' deleted');
 	$this->addToast('success', \V::t('OK'), \V::tn('{:n} row deleted', '{:n} rows deleted', $n, [ 'n' => \util\Format::number($n) ]));
 	$this->addEvent('object::deleted', [ 'object' => $dt->iname, 'oid' => null ]);
@@ -817,6 +828,14 @@ class DatatableController extends \sys\SignedInController {
 	$added = 0;
 	$updated = 0;
 	$batch = [];
+	$events = \util\RowEvents::of($dt);
+	if ($events) {
+	    //the new rows named beforehand: om->insertMany does not give their ids back
+	    foreach($plan as [ $row, $new ])
+		if ($new)
+		    $row->_id = new \MongoDB\BSON\ObjectId();
+	    $events->before([ '_id' => [ '$in' => array_values(array_map(fn($p) => $p[0]->_id, array_filter($plan, fn($p) => !$p[1]))) ] ]);
+	}
 	foreach($plan as [ $row, $new ]) {
 	    if (!$new) {
 		$row->save();
@@ -831,6 +850,7 @@ class DatatableController extends \sys\SignedInController {
 	}
 	if ($batch)
 	    $added += \V::app()->om->insertMany($iname, $batch);
+	$events?->saved(array_map(fn($p) => $p[0]->_id, $plan));
 
 	$details = \util\Format::plural($added, 'row') . ' added' . ($mode === 'update' ? ', ' . \util\Format::plural($updated, 'row') . ' updated' : '') . ' from ' . $meta['name']
 	    . ($skipped ? ', ' . count($skipped) . ' skipped' : '') . ($unread ? ", {$unread} " . ($unread > 1 ? 'values' : 'value') . ' left empty' : '');

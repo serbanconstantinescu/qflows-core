@@ -97,5 +97,25 @@ class SysEmails {
 		],
 	    ],
 	],
+	//CLD: 2026-12-27T12:00:00+02:00: a Human task sent to a guest (models\node\NodeAppTask::emailGuests), in the account's language
+	'task_guest' => [
+	    'subject' => '{{ account }} asks for your answer: {{ title }}',
+	    'email' => [
+		'preheader' => 'Open the link to answer; no account is needed',
+		'blocks' => [
+		    [
+			'type' => 'html',
+			'html' => [
+			    '<h1>{{ title }}</h1>',
+			    '<p><strong>{{ account }}</strong> ({{ project }}) asks for your answer. No account is needed.</p>',
+			    '<p><a href="{{ link }}"><strong>Open and answer</strong></a></p>',
+			    '<p>The link works for one answer, until {{ until }}. Whoever has it can answer: do not forward this email.</p>',
+			    '<p style="color: #555555">If the link does not open, copy this address into your browser:<br>{{ link }}</p>',
+			    '<p style="color: #555555">You do not know {{ account }}? Ignore this email.</p>',
+			],
+		    ],
+		],
+	    ],
+	],
     ];
 }

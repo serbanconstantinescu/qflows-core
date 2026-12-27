@@ -364,18 +364,28 @@ class ServerTools {
 		    $row->save();
 		    $ids[] = (string)$row->_id;
 		}
+		//CLD: 2026-12-27T12:00:00+02:00: here and below: a user's change starts the workflows with the Data table row trigger, an AI step's does not
+		if ($asUser)
+		    \util\RowEvents::of($t)?->saved($ids);
 		return [ 'inserted' => count($ids), 'ids' => $ids ];
 
 	    case 'update_row':
 		$t = self::table($args, $project, 'DataTable::writeData', fn($permName, $o) => self::allowed($asUser, $permName, $o));
 		$columns = $t->columns();
 		$row = self::rowFrom($t, $columns, $args['values'] ?? null, self::rowById($t, $args['id'] ?? ''), 'values: ');
+		$events = $asUser ? \util\RowEvents::of($t) : null;
+		$events?->before([ '_id' => $row->_id ]);
 		$row->save();
+		$events?->saved([ $row->_id ]);
 		return [ 'row' => $row->toValue() ];
 
 	    case 'delete_row':
 		$t = self::table($args, $project, 'DataTable::writeData', fn($permName, $o) => self::allowed($asUser, $permName, $o));
-		self::rowById($t, $args['id'] ?? '')->delete();
+		$row = self::rowById($t, $args['id'] ?? '');
+		$events = $asUser ? \util\RowEvents::of($t) : null;
+		$events?->beforeDelete([ '_id' => $row->_id ]);
+		$row->delete();
+		$events?->deleted();
 		return [ 'deleted' => 1 ];
 
 	    //the structure of the data tables

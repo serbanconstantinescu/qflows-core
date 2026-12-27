@@ -15,7 +15,7 @@
 namespace commands;
 
 class CheckCommand extends \sys\BaseController {
-    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop', 'runs', 'api' ];
+    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop', 'runs', 'api', 'rows', 'guests' ];
     //not run unless named in --only (demo: an account made and deleted, public services called)
     const SLOW = [ 'steps', 'demo' ];
 
@@ -1009,11 +1009,13 @@ class CheckCommand extends \sys\BaseController {
 		$steps = new \ReflectionMethod(\models\node\NodeTriggerFile::class, 'stepsFor');
 		$steps->setAccessible(true);
 		$started = [];
+		$by = [];
+		$uploader = $om->findOne('User', [ 'aid' => $this->account->_id, 'state' => 'active' ]);
 		//CLD: 2026-12-13T12:00:00Z: stepsFor takes the file's folder path too (since 0.99.948), as uploaded() gives it
 		foreach($steps->invoke(null, $this->account->_id, $this->project->_id, $file->type, $file->folderPath()) as [ $wf, $node ]) {
 		    if (!in_array((string)$wf->_id, $ids, true))
 			continue;
-		    \models\node\NodeTriggerFile::deliver((object)[ 'wf' => (string)$wf->_id, 'node' => (string)$node['wfid'], 'file' => (string)$fid, 'user' => '', 'aid' => $this->account->_id ]);
+		    \models\node\NodeTriggerFile::deliver((object)[ 'wf' => (string)$wf->_id, 'node' => (string)$node['wfid'], 'file' => (string)$fid, 'user' => (string)$uploader->_id, 'aid' => $this->account->_id ]);
 		    $exe = $om->findOne('WfExecution', [ 'wf' => $wf->_id, 'input.file' => (string)$fid ]);
 		    //CLD: 2026-11-30T23:45:00Z: queued by deliver (its own util\Scheduler::start job): run here, its job removed (nothing left for a daemon)
 		    if ($exe) {
@@ -1021,6 +1023,7 @@ class CheckCommand extends \sys\BaseController {
 			$exe->run();
 		    }
 		    $started[array_search((string)$wf->_id, $ids, true)] = [ $exe?->state, $exe?->trigger, $exe?->getVariable('got') ];
+		    $by[] = $exe?->getVariable('up')['uploaded_by']['name'] ?? null;
 		}
 		ksort($started);
 		$type = $filename === 'check.pdf' ? 'PDF' : 'Text';
@@ -1029,6 +1032,7 @@ class CheckCommand extends \sys\BaseController {
 		    $want[$name] = [ 'end', 'file', "{$filename}/{$type}/5" ];
 		ksort($want);
 		$this->check("{$filename}: the workflows whose step accepts it run, with the file", $want, $started);
+		$this->check("{$filename}: who uploaded it, by name", [ $uploader->firstname . ' ' . $uploader->lastname ], array_values(array_unique($by)));
 	    }
 	} finally {
 	    foreach($files as $fid) {
@@ -5472,6 +5476,218 @@ class CheckCommand extends \sys\BaseController {
 	unset($om->registry['NodeCheckFlaky']);
 	(new \ReflectionProperty(\models\wf\WfNode::class, 'nodeClasses'))->setValue(null, null);
 	\models\wf\WfNode::resetCache();
+    }
+
+    //a published copy (version 1) of a workflow of $elements, saved
+    private function published($name, array $elements) {
+	$om = \V::app()->om;
+	$wf = $this->workflow($name, $elements);
+	$wf->save();
+	$this->created[] = $wf->_id;
+	$version = $om->create('WfVersion', [ 'aid' => $wf->aid, 'project' => $wf->project, 'wf' => $wf->_id, 'number' => 1, 'name' => (string)$wf->name, 'nodes' => $wf->nodes ]);
+	$version->save();
+	$wf->status = \models\Workflow::PUBLISHED;
+	$wf->version = $version->_id;
+	$wf->save();
+	return $om->findOne('Workflow', [ '_id' => $wf->_id ]);
+    }
+
+    //CLD: 2026-12-27T12:00:00+02:00: the Data table row trigger: which writes start it (util\RowEvents; a user's through the tools, not a run's), the columns, the conditions, the rows
+    //written together, a table shared with another project
+    private function suiteRows() {
+	$om = \V::app()->om;
+	$aid = $this->account->_id;
+	$pid = $this->project->_id;
+	$n = [ self::class, 'node' ];
+	$e = [ self::class, 'edge' ];
+	$iname = 'check-rows-' . uniqid();
+	$table = $om->create('DataTableDef', [ 'aid' => $aid, 'project' => $pid, 'name' => 'CheckRows', 'iname' => $iname ]);
+	$table->save();
+	$tid = (string)$table->_id;
+	$home = null;
+	$spec = '\models\node\NodeTriggerRow::deliver';
+	try {
+	    foreach([ [ 'key' => 'name', 'type' => 'text', 'required' => true ], [ 'key' => 'qty', 'type' => 'number' ], [ 'key' => 'paid', 'type' => 'switch' ], [ 'key' => 'day', 'type' => 'date' ] ] as $c)
+		\sys\fields\Field::create($c + [ 'label' => ucfirst($c['key']), 'objectName' => $iname, 'aid' => $aid ])->save();
+	    $om->registerDataTables();
+	    $trigger = fn(array $cfg) => [ $n('t', 'trigger::row', $cfg + [ 'table' => $tid, 'events' => [ 'added', 'changed', 'deleted' ] ]) ];
+	    $row = fn(array $v) => $om->create($iname, [ 'aid' => $aid ] + $v);
+
+	    $bad = fn(array $cfg) => ($w = $this->workflow('rows bad', $trigger($cfg)))->validates() || !array_filter($w->issues(), fn($i) => $i['level'] == 'error');
+	    $this->check('rows: refused: another table, an unknown column, a condition on one; a right one', [ false, false, false, true ], [ $bad([ 'table' => str_repeat('0', 24) ]), $bad([ 'columns' => 'qty, zz' ]),
+		$bad([ 'filter' => [ [ 'column' => 'zz', 'operator' => 'eq', 'value' => '1' ] ] ]), $bad([ 'columns' => 'qty, paid', 'filter' => [ [ 'column' => 'qty', 'operator' => 'gt', 'value' => '1' ] ] ]) ]);
+	    $this->check('rows: no workflow waits for the table', null, \util\RowEvents::of($table));
+
+	    $all = $this->published('rows all', $trigger([]));
+	    $paid = $this->published('rows paid', $trigger([ 'events' => [ 'changed' ], 'columns' => 'paid', 'filter' => [ [ 'column' => 'paid', 'operator' => 'eq', 'value' => 'true' ] ] ]));
+	    $big = $this->published('rows big', $trigger([ 'events' => [ 'deleted' ], 'start' => 'together', 'filter' => [ [ 'column' => 'qty', 'operator' => 'gte', 'value' => '5' ] ] ]));
+	    $this->check('rows: the published trigger keeps its table', [ 'table' => $tid ], (array)$all->live_trigger['data']);
+	    //the runs the waiting jobs start, as [ the workflow's name => [ the variable of each ] ]; the jobs removed
+	    $names = [ (string)$all->_id => 'all', (string)$paid->_id => 'paid', (string)$big->_id => 'big' ];
+	    $deliver = function() use ($om, $aid, $spec, $tid, $names) {
+		$out = [];
+		foreach(iterator_to_array($om->find('Job', [ 'aid' => $aid, 'job_spec' => $spec, 'job_data.table' => $tid ], [ 'sort' => [ '_id' => 1 ] ]), false) as $job) {
+		    $before = array_map(fn($x) => (string)$x['_id'], $om->find('WfExecution', [ 'aid' => $aid ], [ 'arrays' => true, 'projection' => [ '_id' => 1 ] ]));
+		    //as the daemon gives it (DaemonCommand::do_job: with the job's account)
+		    \models\node\NodeTriggerRow::deliver((object)($job->job_data + [ 'aid' => $job->aid ]));
+		    $om->deleteOne('Job', [ '_id' => $job->_id ]);
+		    foreach($om->find('WfExecution', [ 'aid' => $aid, 'wf' => $om->to_oid($job->job_data['wf']) ], [ 'sort' => [ '_id' => 1 ] ]) as $exe)
+			if (!in_array((string)$exe->_id, $before, true)) {
+			    $out[$names[$job->job_data['wf']] ?? '?'][] = $exe->getVariable('change');
+			    //queued by deliver: nothing left for a daemon
+			    $om->deleteMany('Job', [ 'job_spec' => '\\util\\Scheduler::start', 'job_data.exe' => (string)$exe->_id ]);
+			}
+		}
+		return $out;
+	    };
+	    //a write as the pages make it
+	    $change = function($r, array $values) use ($table) {
+		$ev = \util\RowEvents::of($table);
+		$ev->before([ '_id' => $r->_id ]);
+		$r->assign($values);
+		$r->save();
+		$ev->saved([ $r->_id ]);
+	    };
+	    $a = $row([ 'name' => 'a', 'qty' => 1, 'day' => '2026-12-01' ]);
+	    $a->save();
+	    \util\RowEvents::of($table)->saved([ $a->_id ]);
+	    $got = $deliver();
+	    $this->check('rows: added: one run, the row with its types, of the workflow that wants it', [ [ 'all' ], 'added', 'a', 1, '2026-12-01', null, 'CheckRows' ], [ array_keys($got), $got['all'][0]['event'] ?? null, $got['all'][0]['row']['name'] ?? null,
+		$got['all'][0]['row']['qty'] ?? null, $got['all'][0]['row']['day'] ?? null, $got['all'][0]['previous'] ?? null, $got['all'][0]['table']['name'] ?? null ]);
+	    $a = $om->findOne($iname, [ '_id' => $a->_id ]);
+	    $change($a, [ 'qty' => 7 ]);
+	    $got = $deliver();
+	    $this->check('rows: changed: what it was, which columns; not the one for another column', [ [ 'all' ], 'changed', 1, 7, [ 'qty' ] ], [ array_keys($got), $got['all'][0]['event'] ?? null, $got['all'][0]['previous']['qty'] ?? null, $got['all'][0]['row']['qty'] ?? null, $got['all'][0]['changed'] ?? null ]);
+	    $change($a, [ 'qty' => 7, 'paid' => false ]);
+	    $this->check('rows: saved as it was (off is as not set): nothing', [], $deliver());
+	    $change($a, [ 'paid' => true ]);
+	    $this->check('rows: the chosen column changed and the condition is met', [ 'all', 'paid' ], (function($k) { sort($k); return $k; })(array_keys($deliver())));
+	    $change($a, [ 'paid' => false ]);
+	    $this->check('rows: changed, the condition not met', [ 'all' ], array_keys($deliver()));
+
+	    //several together
+	    $more = [];
+	    foreach([ 3, 5, 8 ] as $q) {
+		$more[] = $r = $row([ 'name' => "r{$q}", 'qty' => $q ]);
+		$r->save();
+	    }
+	    \util\RowEvents::of($table)->saved(array_map(fn($r) => $r->_id, $more));
+	    $this->check('rows: three added: a run each', [ 'r3', 'r5', 'r8' ], array_map(fn($v) => $v['row']['name'], $deliver()['all'] ?? []));
+	    $ev = \util\RowEvents::of($table);
+	    $ev->beforeDelete([ 'name' => [ '$in' => [ 'r3', 'r5', 'r8' ] ] ]);
+	    $om->deleteMany($iname, [ 'aid' => $aid, 'name' => [ '$in' => [ 'r3', 'r5', 'r8' ] ] ]);
+	    $ev->deleted();
+	    $got = $deliver();
+	    $this->check('rows: deleted: a run each as they were; together: one run with those that meet the condition', [ 3, 1, 2, [ 'r5', 'r8' ] ],
+		[ count($got['all'] ?? []), count($got['big'] ?? []), $got['big'][0]['count'] ?? null, array_map(fn($c) => $c['row']['name'], $got['big'][0]['rows'] ?? []) ]);
+
+	    //who writes
+	    $jobs = fn() => $om->count('Job', [ 'aid' => $aid, 'job_spec' => $spec, 'job_data.table' => $tid ]);
+	    $made = \util\mcp\ServerTools::call('insert_rows', [ 'table' => $tid, 'rows' => [ [ 'name' => 'ai' ] ] ], $this->project, false);
+	    \util\mcp\ServerTools::call('update_row', [ 'table' => $tid, 'id' => $made['ids'][0], 'values' => [ 'qty' => 2 ] ], $this->project, false);
+	    \util\mcp\ServerTools::call('delete_row', [ 'table' => $tid, 'id' => $made['ids'][0] ], $this->project, false);
+	    $this->check("rows: an AI step's tools start nothing", 0, $jobs());
+	    $step = $this->workflow('rows step', [ $n('m', 'trigger::manual'), $n('i', 'app::table', [ 'table' => $tid, 'operation' => 'insert', 'data' => [ [ 'column' => 'name', 'value' => 'step' ] ] ]), $e('e1', 'm', 'i') ]);
+	    $step->save();
+	    $this->created[] = $step->_id;
+	    $exe = \models\wf\WfExecution::startFor($step);
+	    $this->check('rows: the Data Table step starts nothing', [ 'end', 1, 0 ], [ $exe->run(), $om->count($iname, [ 'aid' => $aid, 'name' => 'step' ]), $jobs() ]);
+
+	    //who did it, in the variable (the job keeps the user's id)
+	    \util\RowEvents::of($table)->saved([ $a->_id ]);
+	    $user = $om->findOne('User', [ 'aid' => $aid, 'state' => 'active' ]);
+	    $om->updateMany('Job', [ 'aid' => $aid, 'job_spec' => $spec, 'job_data.table' => $tid ], [ '$set' => [ 'job_data.user' => (string)$user->_id ] ]);
+	    $this->check('rows: who did it', [ 'id' => (string)$user->_id, 'name' => $user->firstname . ' ' . $user->lastname, 'email' => (string)$user->email ], $deliver()['all'][0]['by'] ?? null);
+
+	    //a table of another project: while it is shared with the workflow's
+	    $home = $om->create('Project', [ 'aid' => $aid, 'name' => 'Check rows home', 'owner' => $this->project->owner, 'members' => [] ]);
+	    $home->save();
+	    $table->project = $home->_id;
+	    $table->save();
+	    $unshared = \util\RowEvents::of($table);
+	    $table->setShare($this->project, 'read');
+	    $this->check('rows: a table of another project: only while shared', [ null, true ], [ $unshared, \util\RowEvents::of($om->findOne('DataTableDef', [ '_id' => $table->_id ])) !== null ]);
+	    $table->removeShare($this->project);
+	    $table->project = $pid;
+	    $table->save();
+
+	    //no longer published when the job runs; a condition on a column gone: only that workflow is left out
+	    \util\RowEvents::of($table)->saved([ $a->_id ]);
+	    $om->updateMany('Workflow', [ '_id' => $all->_id ], [ '$set' => [ 'status' => \models\Workflow::DRAFT ] ]);
+	    $this->check('rows: the workflow unpublished meanwhile: no run', [], $deliver());
+	} finally {
+	    $om->deleteMany('Job', [ 'aid' => $aid, 'job_spec' => $spec, 'job_data.table' => $tid ]);
+	    $this->cleanCreated();
+	    $table->delete();
+	    $home?->delete();
+	}
+    }
+
+    //CLD: 2026-12-27T12:00:00+02:00: a Human task sent to guests: off unless the project's guest links are on, a link each (only its hash kept), one answer, until when; the page itself
+    //(controllers\GuestController) needs a web server: not here
+    private function suiteGuests() {
+	$om = \V::app()->om;
+	$aid = $this->account->_id;
+	$n = [ self::class, 'node' ];
+	$e = [ self::class, 'edge' ];
+	if (\util\EmailSend::installationServer() === null) {
+	    echo "  skipped: the installation sends no email\n";
+	    return;
+	}
+	$before = (array)($this->account->guest_projects ?? []);
+	$on = function($yes) {
+	    $this->account->guest_projects = $yes ? [ (string)$this->project->_id ] : [];
+	    $this->account->save();
+	};
+	$form = [ 'fields' => [ [ 'type' => 'text', 'key' => 'answer', 'label' => 'Answer', 'required' => true ] ] ];
+	$flow = fn(array $cfg) => [ $n('m', 'trigger::manual'), $n('t', 'app::task', $cfg + [ 'title' => 'Offer <b>{{ who }}</b>', 'form' => $form ]), $e('e1', 'm', 't') ];
+	$mails = fn() => iterator_to_array($om->find('Job', [ 'job_spec' => '\util\EmailSend::deliver', 'job_data.to' => [ '$in' => [ 'zz-a@example.com', 'zz-b@example.com' ] ] ], [ 'sort' => [ '_id' => 1 ] ]), false);
+	$start = function(array $cfg, $to = 'ZZ-a@example.com; zz-b@example.com, zz-a@example.com') use ($om, $flow) {
+	    $wf = $this->workflow('guests ' . uniqid(), $flow($cfg));
+	    $wf->save();
+	    $this->created[] = $wf->_id;
+	    $exe = \models\wf\WfExecution::startFor($wf, 'manual', [ 'vars' => [ 'who' => 'ACME', 'to' => $to ] ]);
+	    $exe->run();
+	    return [ $exe, $om->findOne('WfTask', [ 'execution' => $exe->_id ]) ];
+	};
+	try {
+	    $on(false);
+	    [ $exe, $task ] = $start([ 'guests' => '{{ to }}' ]);
+	    $this->check('guests: off in the project: the step fails, no task, no email', [ 'error', null, 0 ], [ $exe->state, $task, count($mails()) ]);
+	    $on(true);
+	    [ $exe, $task ] = $start([ 'guests' => '{{ to }}' ], 'zz-a@example.com nobody');
+	    $this->check('guests: not an address: the step fails, no task, no email', [ 'error', null, 0 ], [ $exe->state, $task, count($mails()) ]);
+	    [ $exe, $task ] = $start([ 'guests' => '{{ to }}' ], '');
+	    $this->check('guests: none: a task as before', [ 'sleep', 0, [] ], [ $exe->state, count($mails()), (array)$task?->guests ]);
+
+	    [ $exe, $task ] = $start([ 'guests' => '{{ to }}' ]);
+	    $jobs = $mails();
+	    $tokens = array_map(fn($j) => preg_match('~/guest/([a-f0-9]{40})~', (string)$j->job_data['text'], $m) ? $m[1] : '', $jobs);
+	    $this->check('guests: a link each, to one address each', [ 'sleep', [ [ 'zz-a@example.com' ], [ 'zz-b@example.com' ] ], 2 ], [ $exe->state, array_map(fn($j) => (array)$j->job_data['to'], $jobs), count(array_unique(array_filter($tokens))) ]);
+	    $this->check('guests: the title is escaped in the email', [ true, false ], [ str_contains($jobs[0]->job_data['html'], '&lt;b&gt;ACME'), str_contains($jobs[0]->job_data['html'], '<b>ACME') ]);
+	    $raw = json_encode($om->findOne('WfTask', [ '_id' => $task->_id ], [ 'arrays' => true ]));
+	    $this->check('guests: the task keeps only the hashes', [ false, true ], [ str_contains($raw, $tokens[0]), str_contains($raw, hash('sha256', $tokens[0])) ]);
+	    $found = \models\wf\WfTask::byGuestToken($tokens[1]);
+	    $this->check('guests: the task by a link; not by a wrong one, a hash or a list', [ (string)$task->_id, 'zz-b@example.com', null, null, null ], [ (string)($found[0]->_id ?? ''), $found[1] ?? null,
+		\models\wf\WfTask::byGuestToken(str_repeat('0', 40)), \models\wf\WfTask::byGuestToken(hash('sha256', $tokens[0])), \models\wf\WfTask::byGuestToken([ '$ne' => null ]) ]);
+	    $this->check('guests: the link works 30 days without a time limit', true, abs($task->guestUntil() - time() - 30 * 86400) < 120);
+
+	    $this->check('guests: one answer: the second is late', [ true, false ], [ $found[0]->complete([ 'answer' => 'yes' ], null, 'zz-b@example.com'), $task->complete([ 'answer' => 'no' ], null, 'zz-a@example.com') ]);
+	    $exe = $om->findById('WfExecution', (string)$exe->_id);
+	    $exe->run();
+	    $this->check('guests: the run goes on: the answer, who gave it', [ 'end', [ 'answer' => 'yes' ], [ 'id' => null, 'name' => 'zz-b@example.com', 'email' => 'zz-b@example.com', 'guest' => true ] ],
+		[ $exe->state, $exe->getVariable('task'), $exe->getVariable('task_user') ]);
+
+	    [ , $task ] = $start([ 'guests' => '{{ to }}', 'timeoutUnit' => 'hours', 'timeout' => 2 ]);
+	    $this->check('guests: with a time limit, until then', true, abs($task->guestUntil() - time() - 7200) < 120);
+	    $task->due_at = new \MongoDB\BSON\UTCDateTime((time() - 5) * 1000);
+	    $this->check('guests: the time limit passed: no longer', [ false, true ], [ $task->canComplete(), $task->guestUntil() < time() ]);
+	} finally {
+	    foreach($mails() as $j)
+		$om->deleteOne('Job', [ '_id' => $j->_id ]);
+	    $this->account->guest_projects = $before;
+	    $this->account->save();
+	}
     }
 
     private function suiteSuspend() {

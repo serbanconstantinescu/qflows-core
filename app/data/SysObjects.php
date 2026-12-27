@@ -387,6 +387,11 @@ class SysObjects {
 		'class' => 'models\node\NodeTriggerFailure',
 		'wfNode' => 'trigger::failure',
 	    ],
+	    //CLD: 2026-12-27T12:00:00+02:00: Data table row: rows added, changed or deleted by people start it
+	    'NodeTriggerRow' => [
+		'class' => 'models\node\NodeTriggerRow',
+		'wfNode' => 'trigger::row',
+	    ],
 	    'NodeAppSet' => [
 		'class' => 'models\node\NodeAppSet',
 		'wfNode' => 'app::set',
