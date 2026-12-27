@@ -42,6 +42,10 @@ class Plugin {
 		'class' => __NAMESPACE__ . '\\models\\node\\NodeAppFgtSystem',
 		'wfNode' => 'app::fgt-system',
 	    ],
+	    'NodeAppFgtFirmware' => [
+		'class' => __NAMESPACE__ . '\\models\\node\\NodeAppFgtFirmware',
+		'wfNode' => 'app::fgt-firmware',
+	    ],
 	    'NodeAppFgtApi' => [
 		'class' => __NAMESPACE__ . '\\models\\node\\NodeAppFgtApi',
 		'wfNode' => 'app::fgt-api',

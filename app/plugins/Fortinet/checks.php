@@ -120,6 +120,101 @@ return [
 	    $this->check('fortigate: API: the whole answer; a path outside the API refused', [ 'success', 'Deny blocked', 'error' ],
 		[ $exe?->getVariable('raw')['status'] ?? null, $exe?->getVariable('raw')['results'][0]['name'] ?? null, $err?->getVariable('route') ]);
 
+	    //CLD: 2026-12-27T21:00:00+02:00: the firmware: what is offered, the path, one version installed after a backup, never twice, the wait until the firewall is back
+	    $W = \plugins\Fortinet\models\node\NodeAppFgtFirmware::class;
+	    $row = fn($a, $b) => [ 'from' => array_combine([ 'major', 'minor', 'patch' ], explode('.', $a)), 'to' => array_combine([ 'major', 'minor', 'patch' ], explode('.', $b)) ];
+	    $table = [ $row('6.0.13', '6.2.10'), $row('6.2.10', '6.4.8'), $row('6.4.8', '7.0.5'), $row('6.0.13', '6.0.14'), $row('6.0.14', '6.2.10'), $row('7.0.5', '6.0.13') ];
+	    $this->check('fortigate: firmware: the fewest versions of the table, never past the target; none: null; versions read from texts', [ [ '6.2.10', '6.4.8', '7.0.5' ], [ '6.0.14' ], null, null, [], '7.4.10', true, true ], [
+		$W::pathOf($table, '6.0.13', '7.0.5'), $W::pathOf($table, '6.0.13', '6.0.14'), $W::pathOf($table, '7.0.5', '6.0.13'), $W::pathOf($table, '6.0.13', '7.0.6'), $W::pathOf($table, '7.0.5', '7.0.5'),
+		$W::version('v7.4.10 build2795', 'x'), str_contains($thrown(fn() => $W::version('7.4', 'x')), 'not a FortiOS version'), str_contains($thrown(fn() => $W::version('7.4.8.1', 'x')), 'not a FortiOS version') ]);
+	    $fw = function(array $more) use ($dir) {
+		file_put_contents("{$dir}/fw.json", json_encode($more));
+	    };
+	    $fwNow = fn() => json_decode((string)@file_get_contents("{$dir}/fw.json"), true);
+	    $firm = fn(array $cfg, $vars = []) => $step('app::fgt-firmware', $cfg + [ 'variable' => 'fw' ], $vars);
+	    $posts = fn(array $sent) => array_values(array_filter($sent, fn($r) => str_starts_with($r, 'POST')));
+	    $keep = function($exe) use ($om, &$files) {
+		$f = ($id = $exe?->getVariable('fw')['backup']['id'] ?? null) ? $om->findOne('File', [ '_id' => $id ]) : null;
+		if ($f)
+		    $files[] = $f;
+		return (bool)$f;
+	    };
+	    $fw([ 'version' => '7.4.4' ]);
+	    [ $exe, ] = $firm([ 'operation' => 'check' ]);
+	    $r = $exe?->getVariable('fw');
+	    $fw([ 'version' => '7.6.2' ]);
+	    [ $top, ] = $firm([ 'operation' => 'check' ]);
+	    $this->check('fortigate: firmware: check: the newer versions, the newest first, that of the branch; on the newest: none', [ 'FGT-HQ', '7.4.4', false, '7.6.2', '7.4.8', [ '7.6.2', '7.4.8', '7.4.6' ], 'IMG762', true, null ], [
+		$r['hostname'] ?? null, $r['current'] ?? null, $r['up_to_date'] ?? null, $r['latest'] ?? null, $r['latest_in_branch'] ?? null, array_column($r['available'] ?? [], 'version'), $r['available'][0]['id'] ?? null,
+		$top?->getVariable('fw')['up_to_date'] ?? null, $top?->getVariable('fw')['latest'] ?? null ]);
+	    $fw([ 'version' => '7.4.4' ]);
+	    [ $branch, ] = $firm([ 'operation' => 'path' ]);
+	    [ $latest, ] = $firm([ 'operation' => 'path', 'target' => 'latest' ]);
+	    [ $none, ] = $firm([ 'operation' => 'path', 'target' => 'version', 'targetVersion' => '7.4.7' ]);
+	    [ $down, ] = $firm([ 'operation' => 'path', 'target' => 'version', 'targetVersion' => '7.2.10' ]);
+	    [ $same, ] = $firm([ 'operation' => 'path', 'target' => 'version', 'targetVersion' => 'v7.4.4' ]);
+	    $this->check('fortigate: firmware: path: to the branch\'s newest, to the newest; no way, older: the error output; there already: none', [ [ '7.4.6', '7.4.8' ], '7.4.6', [ '7.4.6', '7.4.8', '7.6.2' ], 'error', 'error', [ true, null, 0 ] ], [
+		array_column($branch?->getVariable('fw')['steps'] ?? [], 'version'), $branch?->getVariable('fw')['next'] ?? null, array_column($latest?->getVariable('fw')['steps'] ?? [], 'version'),
+		$none?->getVariable('route'), $down?->getVariable('route'), array_values(array_intersect_key($same?->getVariable('fw') ?? [], [ 'up_to_date' => 1, 'next' => 1, 'count' => 1 ])) ]);
+
+	    //refused before anything is sent
+	    $refused = [];
+	    foreach([ '7.4.8', '7.2.10', '7.6.9', 'latest', '' ] as $to) {
+		[ $exe, $sent ] = $firm([ 'operation' => 'upgrade', 'version' => '{{ to }}' ], [ 'to' => $to ]);
+		$refused[] = [ $exe?->getVariable('route'), $posts($sent) ];
+	    }
+	    file_put_contents("{$dir}/nobackup", '1');
+	    [ $exe, $sent ] = $firm([ 'operation' => 'upgrade', 'version' => '7.4.6' ]);
+	    unlink("{$dir}/nobackup");
+	    $refused[] = [ $exe?->getVariable('route'), $posts($sent) ];
+	    $this->check('fortigate: firmware: upgrade refused, nothing sent: a version skipped, an older one, one not offered, not a version, empty; without a backup', array_merge(array_fill(0, 5, [ 'error', [] ]),
+		[ [ 'error', [ 'POST /api/v2/monitor/system/config/backup' ] ] ]), $refused);
+
+	    $fw([ 'version' => '7.4.4', 'members' => 2 ]);
+	    [ $exe, $sent ] = $firm([ 'operation' => 'upgrade', 'version' => '7.4.6', 'params' => '{"filename": "other", "source": "upload"}' ]);
+	    $r = $exe?->getVariable('fw');
+	    $this->check('fortigate: firmware: upgrade: the backup, then the image of that version (Other parameters do not change it)', [ 'end', [ 'POST /api/v2/monitor/system/config/backup', 'POST /api/v2/monitor/system/firmware/upgrade' ],
+		[ '7.4.4', '7.4.6', true, true, 2 ], true, '7.4.6' ], [ $exe?->state, $posts($sent), [ $r['from'] ?? null, $r['to'] ?? null, $r['started'] ?? null, $r['confirmed'] ?? null, $r['ha_members'] ?? null ], $keep($exe), $fwNow()['next'] ?? null ]);
+
+	    //the wait: refused twice while it restarts, then the new version, the cluster complete
+	    $fw([ 'version' => '7.4.4', 'next' => '7.4.6', 'down' => 1, 'members' => 1 ]);
+	    [ $exe, ] = $firm([ 'operation' => 'wait', 'version' => '7.4.6', 'haMembers' => '{{ 2 }}', 'waitMinutes' => 10 ]);
+	    $wake = function($exe) use ($om) {
+		$exe->save();
+		$x = $om->findOne('WfExecution', [ '_id' => $exe->_id ]);
+		$left = (int)(string)$x->__nodes['f']->resume_at - (int)(microtime(true) * 1000);
+		$x->__nodes['f']->resume_at = new \MongoDB\BSON\UTCDateTime((int)(microtime(true) * 1000) - 1000);
+		$x->run();
+		return [ $x, $left ];
+	    };
+	    $states = [ $exe?->state ];
+	    [ $exe, $left ] = $wake($exe);
+	    $states[] = $exe->state;
+	    $one = (string)self::logLine($exe, 'FortiGate Firmware: waiting');
+	    $fw([ 'members' => 2 ] + $fwNow());
+	    [ $exe, ] = $wake($exe);
+	    $states[] = $exe->state;
+	    $this->check('fortigate: firmware: wait: asleep a minute at a time while it restarts and until the cluster is complete, then the result', [ [ 'sleep', 'sleep', 'end' ], true, true, [ '7.4.6', 2 ] ], [ $states, $left > 50000 && $left <= 60000,
+		str_contains($one, '1 of 2 HA members'), [ $exe->getVariable('fw')['current'] ?? null, $exe->getVariable('fw')['ha_members'] ?? null ] ]);
+	    //the time is over
+	    $fw([ 'version' => '7.4.4' ]);
+	    [ $exe, ] = $firm([ 'operation' => 'wait', 'version' => '7.4.6', 'waitMinutes' => 1 ]);
+	    $exe->__nodes['f']->waiting = [ 'until' => 1000 ] + $exe->__nodes['f']->waiting;
+	    [ $exe, ] = $wake($exe);
+	    $this->check('fortigate: firmware: wait: still on the old version at the end: the error output, says so; nothing kept for the next visit', [ 'end', 'error', true, null ],
+		[ $exe->state, $exe->getVariable('route'), str_contains((string)self::logLine($exe, 'FortiGate Firmware wait: '), 'not on 7.4.6 after'), $exe->__nodes['f']->waiting ]);
+
+	    [ $exe, $sent ] = $firm([ 'operation' => 'upgrade', 'version' => '7.4.4' ]);
+	    $this->check('fortigate: firmware: upgrade: on that version already: nothing sent', [ 'end', [], false ], [ $exe?->state, $posts($sent), $exe?->getVariable('fw')['started'] ?? null ]);
+	    $fw([ 'version' => '7.4.4', 'drop' => true ]);
+	    [ $exe, $sent ] = $firm([ 'operation' => 'upgrade', 'version' => '7.4.6' ]);
+	    $this->check('fortigate: firmware: upgrade: the answer lost: taken as started, not confirmed, sent once', [ 'end', true, false, 1, true ], [ $exe?->state, $exe?->getVariable('fw')['started'] ?? null, $exe?->getVariable('fw')['confirmed'] ?? null,
+		count(array_filter($sent, fn($x) => str_ends_with($x, '/firmware/upgrade'))), $keep($exe) ]);
+	    $ops = \util\agent\Tools::operations('fortigate');
+	    $this->check('fortigate: firmware: no Retry on failure; AI tools: check, path (read), upgrade (changes something), not wait', [ false, false, false, true, false ], [ $W::canRetry(), $ops['fgt_firmware_check']['writes'] ?? null,
+		$ops['fgt_firmware_path']['writes'] ?? null, $ops['fgt_firmware_upgrade']['writes'] ?? null, isset($ops['fgt_firmware_wait']) ]);
+	    @unlink("{$dir}/fw.json");
+
 	    //the event trigger: its CLI, a stitch's webhook
 	    $init = \plugins\Fortinet\models\node\NodeTriggerFortiGate::initConfig();
 	    $host = (string)parse_url($init['url'], PHP_URL_HOST);

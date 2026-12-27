@@ -36,6 +36,9 @@ class FortiGate {
 	-651 => 'invalid value',
     ];
 
+    //the code of the \RuntimeException when the request got no answer (it may have reached the firewall)
+    const NO_ANSWER = 1;
+
     public static $testing = false;
 
     protected $cred;
@@ -105,7 +108,7 @@ class FortiGate {
 	$url = $this->url($path, $query);
 	$r = \util\Http::json($method, $url, $o);
 	if ($r['error'] !== null)
-	    throw new \RuntimeException($r['tooLarge'] ? 'the answer is larger than ' . (self::MAX_ANSWER >> 20) . ' MB' : 'no answer from ' . \util\Http::shown(self::baseUrl($this->cred->serverUrl)) . ": {$r['error']}");
+	    throw new \RuntimeException($r['tooLarge'] ? 'the answer is larger than ' . (self::MAX_ANSWER >> 20) . ' MB' : 'no answer from ' . \util\Http::shown(self::baseUrl($this->cred->serverUrl)) . ": {$r['error']}", $r['tooLarge'] ? 0 : self::NO_ANSWER);
 	$d = $r['data'];
 	if ($r['status'] === 401)
 	    throw new \RuntimeException('HTTP status 401: the API token is refused (wrong, expired, or this address is not a trusted host of the REST API administrator)');

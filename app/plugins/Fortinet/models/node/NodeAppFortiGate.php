@@ -1,7 +1,7 @@
 <?php
 
 /*
-    the base of the FortiGate steps (Addresses, Banned IPs, Policies, Users & VPN, System, API; not registered itself), through a FortiGate
+    the base of the FortiGate steps (Addresses, Banned IPs, Policies, Users & VPN, System, Firmware, API; not registered itself), through a FortiGate
     credential of the project (CredentialFortiGate, provides `fortigate`; plugins\Fortinet\util\FortiGate: FortiOS REST API). As NodeAppVeeam:
 	- the shape: one input, `success` (+ `error` when On error is "Continue on the `error` output")
 	- the settings every FortiGate step has: credential, operation (static::OPERATIONS), the operation's own settings (operationFields(): each shown for its operations),
@@ -33,12 +33,18 @@ abstract class NodeAppFortiGate extends \models\wf\WfNode {
     const LISTS = [];
     const MAX_ITEMS = 10000;
     const MAX_TIMEOUT = 600;
+    const MAX_BACKUP = 50 * 1024 * 1024;
 
     //the client of the run
     protected $fgt = null;
 
-    //the operation: [ result, summary for the log ]; $text($key): a setting as trimmed text, $value($key): its value ({{ }} evaluated)
+    //the operation: [ result, summary for the log ] (result self::SLEEP: not finished, run again at resume_at); $text($key): a setting as trimmed text, $value($key): its value ({{ }} evaluated)
     abstract protected function runOperation($operation, \Closure $text, \Closure $value);
+
+    //the seconds operation $operation may take
+    protected function timeoutOf($operation) {
+	return max(1, min(self::MAX_TIMEOUT, (int)$this->cfg('timeout', 60)));
+    }
 
     protected static function operationFields() {
 	return [];
@@ -175,7 +181,7 @@ abstract class NodeAppFortiGate extends \models\wf\WfNode {
 	$cred = $this->usableCredential('credential', 'fortigate');
 	if (empty($cred))
 	    throw new \ErrorException(static::$label . ': the credential is no longer available');
-	$this->fgt = $cred->client($this->exec->aid, max(1, min(self::MAX_TIMEOUT, (int)$this->cfg('timeout', 60))));
+	$this->fgt = $cred->client($this->exec->aid, $this->timeoutOf($operation));
 
 	$name = (string)$this->cfg('variable', static::$defaultVariable);
 	try {
@@ -188,6 +194,8 @@ abstract class NodeAppFortiGate extends \models\wf\WfNode {
 		return [ 1 ];
 	    throw new \ErrorException(static::$label . ": {$operation}: " . $e->getMessage());
 	}
+	if ($result === self::SLEEP)
+	    return self::SLEEP;
 	//setResult() (a tool keeps it)
 	$this->setResult($name, $result);
 	$this->exec->log($this->wfid, static::$label . " {$operation}: {$summary} (" . (int)round((microtime(true) - $start) * 1000) . ' ms)');
@@ -232,6 +240,40 @@ abstract class NodeAppFortiGate extends \models\wf\WfNode {
 	$items = array_slice($items, 0, $max);
 	return [ [ 'items' => $items, 'count' => count($items), 'total' => count($items), 'truncated' => $truncated ],
 	    \util\Format::plural(count($items), $what) . ($truncated ? ' (truncated)' : '') ];
+    }
+
+    //the configuration (global scope) saved in the project's Files, folder filesFolder; $params: added to the request's body => [ { id, filename, size, contentType }, summary ]
+    protected function backupToFiles(array $params = []) {
+	$status = $this->fgt->request('GET', '/api/v2/monitor/system/status');
+	$host = preg_replace('/[^A-Za-z0-9_.-]+/', '-', (string)($status['hostname'] ?? 'fortigate')) ?: 'fortigate';
+	$filename = $host . '-' . gmdate('Ymd-His') . '.txt';
+	$tmp = fopen('php://temp/maxmemory:' . (2 * 1024 * 1024), 'w+b');
+	try {
+	    $r = $this->fgt->raw('POST', '/api/v2/monitor/system/config/backup', [], array_replace([ 'scope' => 'global' ], $params), $tmp, self::MAX_BACKUP);
+	    if (in_array($r['status'], [ 404, 405 ], true)) {
+		ftruncate($tmp, 0);
+		rewind($tmp);
+		$r = $this->fgt->raw('GET', '/api/v2/monitor/system/config/backup', [ 'scope' => 'global' ], null, $tmp, self::MAX_BACKUP);
+	    }
+	    if ($r['status'] >= 400)
+		throw new \RuntimeException("HTTP status {$r['status']}" . ($r['status'] === 403 ? ': the REST API administrator\'s profile may not back up' : ''));
+	    rewind($tmp);
+	    $head = (string)fread($tmp, 64);
+	    if (!str_starts_with(ltrim($head), '#config-version') && !str_starts_with(ltrim($head), 'config '))
+		throw new \RuntimeException('the answer is not a FortiOS configuration');
+	    rewind($tmp);
+	    $id = \models\File::createFromStream($filename, $tmp, [ 'folder' => $this->filesFolder(), 'metadata' => [
+		'project' => $this->exec->project,
+		'aid' => $this->exec->aid,
+		'owner' => null,
+		'source' => 'fortigate',
+		'wf' => $this->exec->wf,
+		'created_at' => new \MongoDB\BSON\UTCDateTime(),
+	    ] ]);
+	} finally {
+	    fclose($tmp);
+	}
+	return [ [ 'id' => (string)$id, 'filename' => $filename, 'size' => $r['size'], 'contentType' => 'text/plain' ], "saved `{$filename}` ({$r['size']} bytes)" ];
     }
 
     // ------------------------------------------------------------------------------------

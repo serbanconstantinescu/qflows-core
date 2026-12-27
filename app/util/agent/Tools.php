@@ -150,7 +150,8 @@ class Tools {
 	foreach($steps as $class => [ , $part ]) {
 	    $step = empty($fam['alt']) ? (string)$class::$label : $fam['label'];
 	    $short = count($steps) > 1 ? trim(implode(' ', array_slice(explode(' ', $step), count((array)$common)))) : '';
-	    foreach($class::OPERATIONS as $op => $label)
+	    //CLD: 2026-12-27T21:00:00+02:00: not those a step says are no tools (NOT_TOOLS: they sleep)
+	    foreach(array_diff_key($class::OPERATIONS, array_flip(defined("{$class}::NOT_TOOLS") ? $class::NOT_TOOLS : [])) as $op => $label)
 		$ops[substr(implode('_', array_filter([ $fam['prefix'], $part, self::snake($op) ], fn($p) => $p !== '')), 0, 64)] = [ 'class' => $class, 'op' => (string)$op, 'label' => "{$step}: {$label}", 'short' => ($short !== '' ? "{$short}: " : '') . $label,
 		    'writes' => $class::writes((string)$op) ];
 	}
