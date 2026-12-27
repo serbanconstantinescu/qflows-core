@@ -74,30 +74,37 @@ class Tracer {
 	$this->save([ 'system' => $guard->onSystem(), 'prices' => $guard->prices() ]);
     }
 
-    //the values of the password fields of $credential are never kept
+    //the values of the secret fields of $credential are never kept
     public function addSecrets($credential) {
-	if (!$credential)
-	    return;
 	try {
-	    //the System AI's is not a model: the key is in its request headers
-	    if (!method_exists($credential, 'getSchema')) {
-		foreach((array)(method_exists($credential, 'httpAuth') ? ($credential->httpAuth()['headers'] ?? []) : []) as $name => $value) {
-		    $value = preg_replace('/^(Bearer|Basic)\s+/i', '', (string)$value);
-		    if (preg_match(\models\AuditLog::SECRET_KEYS, (string)$name) && strlen($value) >= 4)
-			$this->secrets[$value] = true;
-		}
-		return;
-	    }
-	    foreach($credential->getSchema() as $field) {
-		if (($field['type'] ?? '') !== 'password')
-		    continue;
-		$value = $credential->{$field['key']};
-		if (is_string($value) && strlen($value) >= 4)
-		    $this->secrets[$value] = true;
-	    }
+	    $this->secrets += self::secretsOf($credential);
 	} catch (\Throwable $e) {
 	    $this->attempt(fn() => throw $e);
 	}
+    }
+
+    //[ value => true ] of the secret fields of $credential (passwords, and those stored encrypted: an OAuth credential's tokens), for withoutSecrets()
+    public static function secretsOf($credential) {
+	$secrets = [];
+	if (!$credential)
+	    return $secrets;
+	//the System AI's is not a model: the key is in its request headers
+	if (!method_exists($credential, 'getSchema')) {
+	    foreach((array)(method_exists($credential, 'httpAuth') ? ($credential->httpAuth()['headers'] ?? []) : []) as $name => $value) {
+		$value = preg_replace('/^(Bearer|Basic)\s+/i', '', (string)$value);
+		if (preg_match(\models\AuditLog::SECRET_KEYS, (string)$name) && strlen($value) >= 4)
+		    $secrets[$value] = true;
+	    }
+	    return $secrets;
+	}
+	foreach($credential->getSchema() as $field) {
+	    if (($field['type'] ?? '') !== 'password' && empty($field['encrypt']))
+		continue;
+	    $value = $credential->{$field['key']};
+	    if (is_string($value) && strlen($value) >= 4)
+		$secrets[$value] = true;
+	}
+	return $secrets;
     }
 
     //round $n's call to the model ($ms) answered: $answer as NodeAppAi::callModel gives it
@@ -163,9 +170,21 @@ class Tracer {
 
     //$text without secrets
     public function scrub($text) {
+	return self::withoutSecrets($text, $this->secrets);
+    }
+
+    //$text without the values $secrets (secretsOf; also as written in an address, or in JSON) and without what looks like a secret
+    public static function withoutSecrets($text, array $secrets) {
 	$text = mb_scrub((string)$text, 'UTF-8');
-	if ($this->secrets)
-	    $text = str_replace(array_map('strval', array_keys($this->secrets)), \models\AuditLog::REMOVED, $text);
+	if ($secrets) {
+	    $values = [];
+	    foreach(array_map('strval', array_keys($secrets)) as $v)
+		array_push($values, $v, rawurlencode($v), urlencode($v), substr((string)json_encode($v), 1, -1));
+	    $values = array_filter(array_unique($values), fn($v) => $v !== '');
+	    //the longest first: one may be the beginning of another
+	    usort($values, fn($a, $b) => strlen($b) <=> strlen($a));
+	    $text = str_replace($values, \models\AuditLog::REMOVED, $text);
+	}
 	$text = preg_replace(\models\AuditLog::SECRET_VALUES, \models\AuditLog::REMOVED, $text) ?? \models\AuditLog::REMOVED;
 	return preg_replace(self::SECRET_ASSIGNED, '$1$2' . \models\AuditLog::REMOVED, $text) ?? \models\AuditLog::REMOVED;
     }

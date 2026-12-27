@@ -137,6 +137,12 @@ class Tools {
 	if (!$readsData)
 	    return;
 
+	//CLD: 2026-12-27T19:00:00+02:00: only here (not a tool of the MCP server or the AI steps)
+	$this->add([ 'name' => 'explain_execution', 'kind' => 'assistant', 'title' => 'Read a failed run', 'writes' => false, 'taints' => true,
+	    'description' => 'What is known of a failed execution, to say why it failed: the error, the step that failed with its settings as they were in that run, the variables it uses, its credentials\' '
+		. 'state, the end of the log, whether the step has changed since, whether the run can be continued, how the runs before it ended. Secrets are shown as ' . \models\AuditLog::REMOVED . '.',
+	    'schema' => [ 'type' => 'object', 'properties' => [ 'id' => [ 'type' => 'string', 'description' => 'The execution id' ] ], 'required' => [ 'id' ] ],
+	    'run' => fn(array $args) => [ RunReport::of((string)($args['id'] ?? ''), $project), false, [] ] ]);
 	$this->listIntegrations();
 	$this->add([ 'name' => 'list_integrations', 'kind' => 'assistant', 'title' => 'List integrations', 'writes' => false, 'taints' => false,
 	    'description' => 'The integrations (services with their own operations: CRM, ticketing, mail, cloud, IT systems, ...) and MCP servers this project can use, with the credentials to choose from '

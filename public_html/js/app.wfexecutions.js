@@ -205,6 +205,10 @@ window.app.WfExecutions = (function() {
 		this.askRetry = null;
 		this.renderDetail();
 	    }, '.btn-exec-retry-no');
+	    this.on($panel, 'click', (e) => {
+		e.preventDefault();
+		this.explain();
+	    }, '.btn-exec-explain');
 	    //Save as test case
 	    this.on($panel, 'click', (e) => {
 		e.preventDefault();
@@ -534,7 +538,7 @@ window.app.WfExecutions = (function() {
 	    const again = !this.againable(e) ? '' : `<span class='exec-again d-inline-flex align-items-center'>` + (this.askAgain === e.id
 		? `<span class='me-1'>${app.utils.t('Run again on the current draft? Its tools run again too.')}</span><button type='button' class='debug-icon-btn btn-exec-again-yes' title='${app.utils.t('Yes, run it again')}'><i class='bi bi-check-lg'></i></button><button type='button' class='debug-icon-btn btn-exec-again-no' title='${app.utils.t('No')}'><i class='bi bi-x-lg'></i></button>`
 		: `<button type='button' class='debug-icon-btn btn-exec-again' title='${app.utils.t('Run again with the same inputs, on the current draft')}'><i class='bi bi-arrow-repeat'></i></button>`) + `</span>`;
-	    const retry = this.retryHtml(e);
+	    const retry = this.retryHtml(e) + this.explainHtml(e);
 	    //Save as test case; a test's execution says so
 	    const saveCase = this.againable(e) && !e.retry_of && this.o.urls.saveCase ? `<button type='button' class='debug-icon-btn btn-exec-save-case' title='${app.utils.t('Save as test case: its inputs and tool results')}'><i class='bi bi-clipboard-plus'></i></button>` : '';
 	    const from = e.test_run ? ', ' + app.utils.t('a test') : e.rerun_of ? `, <a href='#' class='exec-rerun-of' data-id='${app.utils.escapeHtml(e.rerun_of)}'>${app.utils.t('run again of another execution')}</a>`
@@ -754,6 +758,22 @@ window.app.WfExecutions = (function() {
 		+ go('same', app.utils.t('the same steps'), app.utils.t('The steps as they were in this run'))
 		+ `<span${now.problem ? ` title='${app.utils.escapeHtml(now.problem)}'` : ''}>${go('now', label, app.utils.t('The workflow as it is now, e.g. with the step corrected'), !!now.problem)}</span>`
 		+ `<button type='button' class='debug-icon-btn btn-exec-retry-no' title='${app.utils.t('No')}'><i class='bi bi-x-lg'></i></button></span>`;
+	}
+
+	//CLD: 2026-12-27T19:00:00+02:00: why failed execution `e` failed: asked in the Assistant's panel, the execution pointed at (app.assistant.ask; options.canExplain: the Assistant is set
+	//up, may read data, and the person may change the workflow)
+	explainHtml(e) {
+	    if (e.state !== 'error' || !this.o.canExplain || e.test_run)
+		return '';
+	    return `<button type='button' class='btn btn-sm btn-outline-secondary py-0 px-2 btn-exec-explain' style='font-size: inherit' title='${app.utils.t('Ask the Assistant why it failed and what to change')}'><i class='bi bi-stars me-1'></i>${app.utils.t('Explain')}</button>`;
+	}
+
+	explain() {
+	    const e = this.detail;
+	    if (!e || e.id !== this.selected)
+		return;
+	    app.assistant.ask(app.utils.t('Why did this run fail, and what should I change?'),
+		[ { kind: 'execution', id: e.id, label: app.utils.t('Failed run, {:time}', { time: e.started || e.created || '' }) } ]);
 	}
 
 	retry(steps) {

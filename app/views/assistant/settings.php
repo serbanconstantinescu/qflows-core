@@ -207,7 +207,7 @@ $pct = $budget ? min(100, round($usage->cost / $budget * 100)) : 0;
 	    <?= $settings->schema['data_access']->input([ 'cols' => '3,9' ]) ?>
 	    <div class="form-text">
 		<?= \V::t('<strong>Structure only</strong>: the Assistant sees what the project is made of (data tables and their columns, workflows, step types, file names, variable names), and can build with it, but reads no rows, file contents, images, run results or variable values.') ?><br>
-		<?= \V::t('<strong>Structure and data</strong>: it may also read and change rows, read files and images, and run workflows, with the rights of the person asking. What it reads is sent to the Assistant\'s AI provider.') ?>
+		<?= \V::t('<strong>Structure and data</strong>: it may also read and change rows, read files and images, and run workflows, with the rights of the person asking. What it reads is sent to the Assistant\'s AI provider. The <strong>Explain</strong> button of failed runs needs this one.') ?>
 	    </div>
 	</div>
 	</div>

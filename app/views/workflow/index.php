@@ -46,6 +46,9 @@ $stepResultUrl = \V::app()->createUrl('/workflow/step_result', [ 'id' => $wf->_i
 $openExecution = \util\Validator::rule('oid', (string)(\V::app()->request->query['execution'] ?? '')) ? (string)\V::app()->request->query['execution'] : '';
 $openTrace = $openExecution !== '' && \util\Validator::rule('oid', (string)(\V::app()->request->query['trace'] ?? '')) ? (string)\V::app()->request->query['trace'] : '';
 $canRun = \V::app()->user->can('Workflow::update', [ 'object' => $wf ]) ? 'true' : 'false';
+//CLD: 2026-12-27T19:00:00+02:00: a failed execution explained by the Assistant, in its panel (as views/assistant/_designer_panel.php shows its conversation); it must be allowed to read data
+$canExplain = !$viewVersion && $canRun === 'true' && \models\assistant\AssistantSettings::readsData($wf->aid)
+    && \util\ai\ChatLoop::isReady(\V::app()->om->findOne('AssistantSettings', [ 'aid' => $wf->aid ])) ? 'true' : 'false';
 //the version being viewed (?version, read-only: its steps on the canvas)
 $activeVersion = $wf->publishedVersion();
 $isPublished = $wf->status === \models\Workflow::PUBLISHED && $activeVersion !== null;
@@ -114,6 +117,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
     const exec = new app.WfExecutions(document.querySelector('.exec-panel'), {
 	urls: { run: '{$runUrl}', list: '{$executionsUrl}', detail: '{$executionUrl}', del: '{$executionDeleteUrl}', delAll: '{$executionsDeleteUrl}', kill: '{$executionKillUrl}', trace: '{$executionTraceUrl}', retry: '{$executionRetryUrl}', log: '{$executionLogUrl}', again: '{$executionAgainUrl}', saveCase: '{$testsUrls['case_from_execution']}' },
 	canRun: {$canRun},
+	canExplain: {$canExplain},
 	//CLD: 2026-11-28T10:00:00Z: its executions' live events (app.live: execution::changed)
 	wf: '{$wfIdJs}',
 	//the triggers Run can start
@@ -604,8 +608,11 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	};
 	stepCheck.load();
 
+	//CLD: 2026-12-27T19:00:00+02:00: a link to an execution (a notice of a failed run) or to a trace of it: opened, whichever panel was open last time
+	if ('{$openExecution}' && document.querySelector('.btn-exec-toggle'))
+	    exec.openTrace('{$openExecution}', '{$openTrace}');
 	//the bottom panel open last time (after mount: the problems are known); Executions only where its button is (the draft)
-	if (bottomPanel.get() === 'exec' && document.querySelector('.btn-exec-toggle'))
+	else if (bottomPanel.get() === 'exec' && document.querySelector('.btn-exec-toggle'))
 	    exec.open();
 	else if (bottomPanel.get() === 'debug')
 	    debug.open();
@@ -614,11 +621,7 @@ $stepIssuesUrl = \V::app()->createUrl('/workflow/step_issues', array_filter([ 'i
 	    tests.open();
 	//the Executions panel closed: a run still running / waiting is shown on the canvas all the same (the draft, where the panel is)
 	if (!exec.isOpen() && document.querySelector('.btn-exec-toggle'))
-	    //a link to a trace opens it, else the live run
-	    if ('{$openExecution}')
-		exec.openTrace('{$openExecution}', '{$openTrace}');
-	    else
-		exec.showLive();
+	    exec.showLive();
     };
     nodeDefs.get(mount);
 

@@ -17,6 +17,8 @@ if (!window.app)
  *   app.Workflow), compact, crumb (the page: the id of the header's title crumb), remove (the id of the header's button: the page's Delete, the panel's New conversation) }
  * app.assistant.panel(panel, o): the designer's panel: open / closed as last time (localStorage), the top-bar buttons (.btn-assistant-toggle) toggle it, .wfa-close closes it;
  *   the conversation started in its .wf-assistant-chat (when the panel has one: the draft, who may change it, set up)
+ * CLD: 2026-12-27T19:00:00+02:00: app.assistant.ask(text, context): the designer's panel opened and `text` sent in it, pointing at `context` ([ { kind, id, label } ]); what the person was writing
+ *   stays (e.g. Explain: app.WfExecutions)
  */
 window.app.assistant = (function() {
     const POLL = 2000;
@@ -38,6 +40,8 @@ window.app.assistant = (function() {
     ];
     //the steps before each canvas change: { '<wf>:<message id>': nodes } (kept while the page lives: shared by the designer pages app.pjax loads)
     const undo = {};
+    //the designer's panel of the page: { root, show(), send(text, context) }; null: none, or no conversation in it
+    let inDesigner = null;
     const esc = (s) => app.utils.escapeHtml(s);
 
     function start(o) {
@@ -411,11 +415,18 @@ window.app.assistant = (function() {
 
 	async function send() {
 	    const text = input.value.trim();
-	    if (!text || state.busy || working() || waiting())
+	    if (!text || state.busy || working() || waiting() || !await request(text, state.context))
 		return;
+	    input.value = '';
+	    state.context = [];
+	    render();
+	}
+
+	//`text` sent, pointing at `context`; false: it was not (state.error says why)
+	async function request(text, context) {
 	    const isNew = !state.conv;
 	    state.scroll = true;
-	    const body = { message: text, context: state.context };
+	    const body = { message: text, context: context };
 	    //the designer: the workflow's conversation, with the canvas as it is now
 	    if (o.wf) {
 		body.wf = o.wf;
@@ -427,10 +438,7 @@ window.app.assistant = (function() {
 	    }
 	    const data = await act('send', body);
 	    if (!data)
-		return;
-	    input.value = '';
-	    state.context = [];
-	    render();
+		return false;
 	    //CLD: 2026-12-09T14:00:00Z: a project's conversation: its address (a new one), and the sidebar's list (layouts/main_aside.php: the latest first) rendered again
 	    if (state.conv && !o.wf && o.pageUrl) {
 		if (isNew) {
@@ -439,6 +447,7 @@ window.app.assistant = (function() {
 		}
 		app.sidebar?.reload(false);
 	    }
+	    return true;
 	}
 
 	//CLD: 2026-12-12T13:00:00+02:00: the page: the conversation's title in the header's crumb, a link to the Rename dialog (ConversationController::rename, through app.pjax),
@@ -672,10 +681,19 @@ window.app.assistant = (function() {
 	    schedule();
 	if (!o.compact)
 	    input.focus();
+	//sent from elsewhere on the page (ask); not while an answer is being written or waits for a decision
+	return (text, context) => {
+	    if (state.busy || working() || waiting()) {
+		app.utils.toastText('warning', app.utils.t('Assistant'), waiting() ? app.utils.t('Run or skip the change it is waiting for first') : app.utils.t('It is still answering: wait for it, or stop it'));
+		return;
+	    }
+	    request(text, context);
+	};
     }
 
     //the designer's panel: open or closed as last time, toggled by the top-bar buttons, closed by .wfa-close; the conversation started when the panel has its place
     function panel(el, o) {
+	inDesigner = null;
 	if (!el)
 	    return;
 	const show = (open, remember) => {
@@ -707,8 +725,15 @@ window.app.assistant = (function() {
 	    show(false, true);
 	}));
 	if (o && document.getElementById(o.root))
-	    start(Object.assign({ compact: true, designer: () => app.Workflow.current }, o));
+	    inDesigner = { root: el, show: () => show(true, true), send: start(Object.assign({ compact: true, designer: () => app.Workflow.current }, o)) };
     }
 
-    return { start, panel };
+    function ask(text, context) {
+	if (!inDesigner || !inDesigner.root.isConnected)
+	    return;
+	inDesigner.show();
+	inDesigner.send(text, context);
+    }
+
+    return { start, panel, ask };
 })();

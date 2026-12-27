@@ -6313,6 +6313,95 @@ class CheckCommand extends \sys\BaseController {
 	}
     }
 
+    //CLD: 2026-12-27T19:00:00+02:00: a failed run explained (util\assistant\RunReport, the tool explain_execution): what the model gets of it, without the secrets; only when the Assistant may
+    //read data. $ask, $scripted, $canvas: suiteAssistant's
+    private function explained($ask, $scripted, array $canvas) {
+	$om = \V::app()->om;
+	$settings = $om->findOne('AssistantSettings', [ 'aid' => $this->account->_id ]);
+	$made = !$settings;
+	$settings ??= $om->create('AssistantSettings', [ 'aid' => $this->account->_id ]);
+	$before = (string)($settings->data_access ?? 'structure');
+	$access = function($v) use ($settings) {
+	    $settings->data_access = $v;
+	    $settings->save();
+	};
+	$cred = $om->create('CredentialBearer', [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'name' => 'Check: explain ' . uniqid(), 'token' => 'tok/en+"Zq81' ]);
+	if (!$cred->validates() || !$cred->save())
+	    return $this->fail('explain: the credential was not saved: ' . json_encode($cred->errors()));
+	try {
+	    $access('data');
+	    //fails at the request: the token is also in a variable, in the address and in the log
+	    $http = [ 'method' => 'GET', 'url' => 'http://127.0.0.1:1/{{ order.id }}?t=' . rawurlencode('tok/en+"Zq81'), 'credential' => (string)$cred->_id, 'headers' => [ [ 'name' => 'X-Api-Key', 'value' => 'plain-key-77' ],
+		[ 'name' => 'X-Auth-Token', 'value' => '{{ vars.nosuch }}' ], [ 'name' => 'X-Kind', 'value' => 'order' ] ] ];
+	    $elements = [ self::node('m', 'trigger::manual'), self::node('h', 'app::http', $http), self::edge('e1', 'm', 'h') ];
+	    $vars = [ 'order' => [ 'id' => 7, 'password' => 'hunter22', 'note' => 'uses tok/en+"Zq81', 'lines' => range(1, 9), 'text' => str_repeat('x', 900) ], 'unused' => 'not-sent-value' ];
+	    $exe = $this->runFlow('explain', $elements, $vars);
+	    $exe->log('h', 'sent tok/en+"Zq81 to the server');
+	    $exe->save();
+	    //a second failure of the same workflow
+	    $earlier = $om->create('WfExecution', [ 'aid' => $exe->aid, 'project' => $exe->project, 'wf' => $exe->wf, 'nodes' => [], '_id' => new \MongoDB\BSON\ObjectId(str_repeat('0', 7) . '1' . str_repeat('0', 16)) ]);
+	    $earlier->state = 'error';
+	    $earlier->failed_step = 'h';
+	    $earlier->save();
+	    $this->check('explain: the run failed at the request', [ 'error', 'h' ], [ $exe->state, $exe->failed_step ]);
+	    $read = fn($id) => [ 'type' => 'tool_use', 'id' => 'x1', 'name' => 'explain_execution', 'input' => [ 'id' => (string)$id ] ];
+	    $explain = function($id) use ($ask, $scripted, $canvas, $read, &$sent) {
+		$r = $ask($scripted([ [ 'tool_use', [ $read($id) ] ], [ 'end_turn', [ [ 'type' => 'text', 'text' => 'The server did not answer.' ] ] ] ], $sent), 'Why did it fail?', $canvas, null, [], [],
+		    [ [ 'kind' => 'execution', 'id' => (string)$id, 'label' => 'Failed run' ] ]);
+		$messages = $sent[1][1]['messages'];
+		$result = end($messages)['content'][0];
+		$text = (string)$result['content'];
+		return [ $r, json_decode(substr($text, (int)strpos($text, '{'), (int)strrpos($text, '}') - (int)strpos($text, '{') + 1), true), $text, $result['is_error'] ?? false ];
+	    };
+	    [ $r, $d, $text, $isError ] = $explain($exe->_id);
+	    $first = \util\JSON::encode($sent[0][1]['messages']);
+	    $this->check('explain: offered, the run pointed at names the tool, not the error; the answer', [ true, true, 'The server did not answer.', null, false ],
+		[ in_array('explain_execution', array_column($sent[0][1]['tools'], 'name'), true), str_contains($first, 'explain_execution says all'), $r['reply'], $r['nodes'], $isError ]);
+	    $this->check('explain: the result is marked as untrusted', true, (bool)preg_match('/^<untrusted_\w+/', $text));
+	    $step = $d['failed_step'] ?? [];
+	    $this->check('explain: the failed step, its settings, the steps before it', [ 'h', 'app::http', 'GET', 1, true, 'the draft has it with the same settings' ],
+		[ $step['id'] ?? null, $step['type'] ?? null, $step['settings']['method'] ?? null, count($step['after'] ?? []), str_contains($step['settings']['url'] ?? '', '{{ order.id }}'), $step['since_then'] ?? null ]);
+	    $this->check('explain: no secret of the credential (as is, in an address), of a header or of a variable', [ false, false, false, false, false ],
+		array_map(fn($x) => str_contains($text, $x), [ 'Zq81', rawurlencode('tok/en+"Zq81'), 'plain-key-77', 'hunter22', 'not-sent-value' ]));
+	    $this->check('explain: a header\'s expression and the other headers stay', [ '[removed]', '{{ vars.nosuch }}', 'order' ], array_column($step['settings']['headers'] ?? [], 'value'));
+	    $order = $d['variables']['used_by_the_step']['order'] ?? [];
+	    $this->check('explain: the variable it uses, shortened; the others by name; a project variable that is missing', [ 7, 6, true, [ 'unused' ], [ 'nosuch' => 'does not exist' ] ],
+		[ $order['id'] ?? null, count($order['lines'] ?? []), str_ends_with($order['text'] ?? '', '(900 characters)'), $d['variables']['other_names'] ?? null, $d['variables']['project_variables'] ?? null ]);
+	    $this->check('explain: the credential by name; the log; it can be continued; the failures before it', [ (string)$cred->name, true, true, [ 1, 1, 1 ] ],
+		[ $d['credentials'][0]['name'] ?? null, count($d['log'] ?? []) > 1, $d['continue']['possible'] ?? null, array_map(fn($k) => $d['other_runs'][$k] ?? null, [ 'runs_before_it_looked_at', 'failed', 'failed_at_the_same_step' ]) ]);
+
+	    //the step corrected in the draft since; the credential gone
+	    $w = $om->findOne('Workflow', [ '_id' => $exe->wf ]);
+	    $nodes = $w->nodes;
+	    foreach($nodes as $i => $x)
+		if (($x['wfid'] ?? '') === 'h')
+		    $nodes[$i]['config']['method'] = 'POST';
+	    $w->nodes = $nodes;
+	    $w->save();
+	    $cred->delete();
+	    [ , $d ] = $explain($exe->_id);
+	    $this->check('explain: changed in the draft since; the credential no longer there', [ 'changed in the draft since', true ],
+		[ $d['failed_step']['since_then'] ?? null, isset($d['credentials'][0]['problem']) ]);
+
+	    //refused: a run that did not fail, one that does not exist
+	    $ok = $this->runFlow('explain ok', [ self::node('m', 'trigger::manual') ]);
+	    $ok->save();
+	    $this->check('explain: a run that did not fail, an unknown one: refused', [ true, true ], [ str_contains($explain($ok->_id)[2], 'did not fail'), str_contains($explain('000000000000000000000001')[2], 'no execution') ]);
+
+	    //Structure only
+	    $access('structure');
+	    [ , , $text ] = $explain($exe->_id);
+	    $this->check('explain: not with Structure only: neither offered nor run', [ false, false ], [ in_array('explain_execution', array_column($sent[0][1]['tools'], 'name'), true), str_contains($text, 'failed_step') ]);
+	} finally {
+	    if ($cred->exists())
+		$cred->delete();
+	    if ($made)
+		$settings->delete();
+	    else
+		$access($before);
+	}
+    }
+
     //the Assistant on a workflow's conversation (the canvas in focus) with a scripted model (util\assistant\Agent::$check, run inline as a user of the account): the request it sends,
     //set_workflow refused then fixed, the steps that keep their place, the conversation sent back, failures; the conversation cards (util\assistant\Drafts::diff,
     //util\assistant\Agent::tableOf)
@@ -6347,11 +6436,11 @@ class CheckCommand extends \sys\BaseController {
 	//$limits (budget, rates) => [ reply (the answer's last text), nodes (its canvas part's; null: the canvas was not changed), errors, warnings (the canvas's), to_fix, error
 	//(the answer failed), usage, cost, credits ]
 	$C = \models\assistant\AssistantConversation::class;
-	$ask = function($transport, $message, array $nodes, $settings = null, array $earlier = [], array $limits = []) use ($wf, $cred, $C) {
+	$ask = function($transport, $message, array $nodes, $settings = null, array $earlier = [], array $limits = [], array $context = []) use ($wf, $cred, $C) {
 	    $conv = $C::ofWorkflow($wf);
 	    $C::set($conv, [ 'messages' => $earlier, 'state' => 'working', 'pending' => null, 'stop' => false, 'checkpoints' => [], 'seen' => (object)[],
 		'canvas' => [ 'msg' => null, 'nodes' => \util\JSON::encode($nodes), 'changed' => false ] ]);
-	    $C::add($conv, [ 'id' => bin2hex(random_bytes(6)), 'role' => 'user', 'at' => new \MongoDB\BSON\UTCDateTime(), 'text' => $message, 'context' => [] ]);
+	    $C::add($conv, [ 'id' => bin2hex(random_bytes(6)), 'role' => 'user', 'at' => new \MongoDB\BSON\UTCDateTime(), 'text' => $message, 'context' => $context ]);
 	    \util\assistant\Agent::$check = [ 'user' => \V::app()->om->findOne('User', [ 'aid' => $wf->aid ]), 'settings' => $settings ?? $cred, 'transport' => $transport ] + $limits;
 	    try {
 		\util\assistant\Agent::run((object)[ 'aid' => $wf->aid, 'conversation' => (string)$conv['_id'] ]);
@@ -6543,6 +6632,7 @@ class CheckCommand extends \sys\BaseController {
 	$this->check('cut off', 'the answer was cut off: ask for a smaller part of it', $fails([ [ 'max_tokens', [ [ 'type' => 'text', 'text' => '...' ] ] ] ]));
 	$this->check('too many rounds', true, str_starts_with($fails(array_fill(0, \util\assistant\Agent::MAX_ROUNDS + 5, [ 'tool_use', [ $tool('t', [ 'steps' => [], 'connections' => 'no' ]) ] ])),
 	    'the Assistant did not finish'));
+	$this->explained($ask, $scripted, $existing);
 	$C::beforeWorkflowDelete($wf);
 
 	//the conversation cards, without the database or a model: a workflow change (util\assistant\Drafts::diff: steps added, removed, changed - not moved -, connections), a result's

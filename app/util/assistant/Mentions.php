@@ -119,6 +119,9 @@ class Mentions {
 
     private static function execution($id, $project) {
 	$e = ServerTools::call('get_execution', [ 'id' => $id ], $project, true);
+	//CLD: 2026-12-27T19:00:00+02:00: a failed one: its error comes with the tool's result (without secrets, marked as untrusted)
+	if ($e['state'] === 'error')
+	    return "- Execution {$e['execution']} of workflow `{$e['workflow']}`: it failed (explain_execution says all that is known of why)";
 	return "- Execution {$e['execution']} of workflow `{$e['workflow']}`: {$e['state']}" . ($e['error'] ? ", error: {$e['error']}" : '') . ' (get_execution for its variables and log)';
     }
 
