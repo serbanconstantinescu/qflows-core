@@ -4,8 +4,8 @@
 //  - a sign-in type (OAuth): Connect, the provider's consent in a popup (credential/connect ?popup=1; its last page sends { type: 'credential::oauth', ok, message,
 //    id, label } on BroadcastChannel 'credential::oauth' and closes: the providers' pages cut window.opener, Cross-Origin-Opener-Policy)
 //  - Create and test: the connection test (credential/test ?inline=1: { ok, message })
-//CLD: 2026-12-27T17:00:00+02:00: a type the installation has an app for has no form: Connect alone (credential/connect ?type=&nonce=: the popup's answer carries the nonce,
-//with the id and label of the credential made), or "Use your own app" (?own=1: the form)
+//CLD: 2026-12-27T20:36:04+02:00: a type that signs in through the installation's app (Google, Microsoft) has no form: Connect alone (credential/connect ?type=&nonce=: the popup's answer
+//carries the nonce, with the id and label of the credential made), or what the installation's settings lack
 //open(type, { onChoice({ value, label }) }): onChoice when it is created, and again when its label changes (connected: the signed-in account)
 window.app.credentialDialog = (function() {
     'use strict';
@@ -47,7 +47,7 @@ window.app.credentialDialog = (function() {
 
     function open(type, options) {
 	const onChoice = (options && options.onChoice) || (() => {});
-	request('/credential/create?inline=1&type=' + encodeURIComponent(type) + (options && options.own ? '&own=1' : ''))
+	request('/credential/create?inline=1&type=' + encodeURIComponent(type))
 	    .done((resp) => {
 		const el = $(resp && resp.content).filter('.modal').add($(resp && resp.content).find('.modal')).get(0);
 		if (!el)
@@ -63,7 +63,7 @@ window.app.credentialDialog = (function() {
 		    el.remove();
 		});
 		if (el.querySelector('.btn-connect-new'))
-		    bindConnect(el, modal, type, onChoice);
+		    bindConnect(el, type, onChoice);
 		else
 		    bindForm(el, modal, onChoice);
 		modal.show();
@@ -83,7 +83,7 @@ window.app.credentialDialog = (function() {
     const blocked = () => app.utils.t('The browser blocked the sign-in window: allow popups for this site, then Connect again');
 
     //the dialog of a type with the installation's app
-    function bindConnect(el, modal, type, onChoice) {
+    function bindConnect(el, type, onChoice) {
 	//random: the channel reaches the other tabs too
 	const nonce = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 	const note = el.querySelector('.connect-note');
@@ -104,11 +104,6 @@ window.app.credentialDialog = (function() {
 	el.querySelector('.btn-connect-new').addEventListener('click', (e) => {
 	    e.preventDefault();
 	    note.innerHTML = popup('/credential/connect?popup=1&type=' + encodeURIComponent(type) + '&nonce=' + encodeURIComponent(nonce)) ? '' : alertOf(false, blocked());
-	});
-	el.querySelector('.btn-own-app').addEventListener('click', (e) => {
-	    e.preventDefault();
-	    modal.hide();
-	    open(type, { onChoice: onChoice, own: true });
 	});
     }
 

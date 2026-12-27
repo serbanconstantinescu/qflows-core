@@ -44,6 +44,8 @@ class Migrations {
 	[ 'id' => 'sharedConversations', 'version' => '0.99.1065', 'label' => 'the projects\' Assistant conversations shared, but those of people who may not change the project\'s workflows', 'method' => 'sharedConversations' ],
 	//CLD: 2026-12-27T14:24:06+02:00: an LDAP user's old password here is removed when the user is linked (plugins\Ldap\util\Auth::sync); those linked before still had theirs
 	[ 'id' => 'ldapPasswords', 'version' => '0.99.1097', 'label' => 'the passwords here of the LDAP users removed (accounts with the LDAP sign-in on)', 'method' => 'ldapPasswords' ],
+	//CLD: 2026-12-27T20:36:04+02:00: one app per provider, the installation's (models\credential\CredentialOAuth2): the credentials made with that same app need no Connect
+	[ 'id' => 'installationApps', 'version' => '0.99.1099', 'label' => 'the Google / Microsoft credentials with the client ID of the installation\'s app, or never connected, moved to that app', 'method' => 'installationApps' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -557,5 +559,39 @@ class Migrations {
 	    $n += $dryRun ? $users->countDocuments($filter) : $users->updateMany($filter, [ '$unset' => [ 'password' => '', 'must_change_password' => '' ] ])->getModifiedCount();
 	}
 	return ($dryRun ? 'would remove ' : 'removed ') . Format::plural($n, 'password');
+    }
+
+    //CLD: 2026-12-27T20:36:04+02:00: the client id, secret and tenant stored in the Google / Microsoft credentials removed where the installation's app (app.env) is the same one (and tenant), or
+    //where there is no sign-in to keep. The others go on with theirs until their next Connect (their tokens work with that app only)
+    protected static function installationApps($dryRun) {
+	$om = \V::app()->om;
+	$credentials = \V::app()->mongo->selectCollection(\models\Credential::_database(), \models\Credential::_collection());
+	$tenant = fn($t) => strtolower(trim((string)$t)) ?: 'common';
+	$same = $never = $old = 0;
+	foreach($om->getVariants('Credential') as $name => $class) {
+	    if (!$class::isOAuth() || !$class::$appEnv)
+		continue;
+	    $app = $class::installationApp();
+	    foreach($credentials->find([ '__variant' => $name ], [ 'projection' => [ 'clientId' => 1, 'tenant' => 1, 'refresh_token' => 1 ], 'typeMap' => \sys\Mongo::TYPEMAP ]) as $c) {
+		$drop = [ 'app' => '' ];
+		$set = [];
+		if ((string)($c['clientId'] ?? '') !== '') {
+		    if (empty($c['refresh_token']))
+			$never++;
+		    elseif ($app && trim((string)$c['clientId']) === $app['id'] && $tenant($c['tenant'] ?? '') === $tenant($app['tenant'])) {
+			$same++;
+			$set = [ '$set' => [ 'appClientId' => $app['id'] ] ];
+		    } else {
+			$old++;
+			$drop = null;
+		    }
+		    if ($drop)
+			$drop += [ 'clientId' => '', 'clientSecret' => '', 'tenant' => '' ];
+		}
+		if (!$dryRun)
+		    $credentials->updateOne([ '_id' => $c['_id'] ], $set + [ '$unset' => $drop ?? [ 'app' => '' ] ]);
+	    }
+	}
+	return ($dryRun ? 'would move ' : 'moved ') . Format::plural($same, 'credential') . " with the installation's app, {$never} never connected; {$old} go on with an app of their own until the next Connect";
     }
 }

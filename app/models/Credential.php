@@ -268,6 +268,11 @@ class Credential extends \sys\BaseModel {
 	return false;
     }
 
+    //the fields left out of an export (util\Transfer) besides its own list
+    public static function transferSkip() {
+	return [];
+    }
+
     public function test() {
 	throw new \Exception('this credential type has no connection test');
     }

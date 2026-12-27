@@ -53,7 +53,9 @@ class CredentialController extends \sys\SignedInController {
 	}
 
 	if (!empty($req->query['data'])) {
-	    $response = $this->__data('Credential', [ 'project' => $this->project->_id ]);
+	    //CLD: 2026-12-27T20:36:04+02:00: one still on an app of its own (CredentialOAuth2::usesOldApp) says to connect it again, unless its last error is shown
+	    $response = $this->__data('Credential', [ 'project' => $this->project->_id ], [], fn($c) => $c::isOAuth() && $c->usesOldApp() && $c->status !== 'error'
+		? [ 'status_message' => \V::t('Connect again: it still uses an app of its own, not this installation\'s') ] : []);
 	    $resp->sendJSON($response);
 	}
 
@@ -77,7 +79,7 @@ class CredentialController extends \sys\SignedInController {
 	//a type this PHP cannot use (Credential::available(): e.g. a database type without its PDO driver)
 	$class = \V::app()->om->getObjectClass($type);
 	if (!$class::available())
-	    \V::app()->error(409, \V::t('This credential type is not available: the server lacks the PHP extension it needs'));
+	    \V::app()->error(409, $class::isOAuth() ? \V::t('This installation does not offer this credential type') : \V::t('This credential type is not available: the server lacks the PHP extension it needs'));
 
 	$cred = \V::app()->om->create($type, [ 'aid' => $this->account->_id, 'project' => $this->project->_id ]);
 	if (!\V::app()->user->can('Credential::create', [ 'object' => $cred ]))
@@ -90,8 +92,8 @@ class CredentialController extends \sys\SignedInController {
 
 	//CLD: 2026-11-19T12:00:00+02:00: ?inline=1: created from a step's dialog (app.credentialDialog), answered { id, label, oauth, testable } (the step's new choice)
 	$inline = !empty($req->query['inline']);
-	//CLD: 2026-12-27T17:00:00+02:00: a type the installation has an app for: only Connect (?own=1: the form, for one's own app)
-	if (!$req->is('post') && empty($req->query['own']) && $cred::isOAuth() && $cred::installationApp()) {
+	//CLD: 2026-12-27T20:36:04+02:00: a type that signs in through the installation's app: only Connect, or what app.env lacks
+	if ($cred::isOAuth() && $cred::$appEnv) {
 	    $this->render('connect', compact('cred', 'inline'));
 	    return;
 	}
@@ -126,18 +128,14 @@ class CredentialController extends \sys\SignedInController {
     //the credential is the form model: its form fields are assigned (with the field permissions) and validated together
     private function saveForm($cred, $data) {
 	$data = is_array($data) ? $data : [];
-	$before = $cred::isOAuth() ? [ $cred->app ?: 'own', $cred->clientId, $cred->tenant ] : null;
+	$before = $cred::isOAuth() ? (string)$cred->clientId : null;
 
 	$cred->assign($data, true);
 	if (!$cred->validates())
 	    return false;
-	if ($cred::isOAuth() && $cred->usesInstallationApp() && $before[0] !== 'installation' && !$cred::installationApp()) {
-	    $cred->errors('app', \V::t('This installation has no app for this type'));
-	    return false;
-	}
 
 	//another OAuth app: the tokens of the old one do not apply
-	if ($cred::isOAuth() && $cred->exists() && $before !== [ $cred->app ?: 'own', $cred->clientId, $cred->tenant ]) {
+	if ($cred::isOAuth() && $cred->exists() && $before !== (string)$cred->clientId) {
 	    $cred->disconnect();
 	    $cred->email = '';
 	    $cred->status = 'new';
@@ -206,7 +204,6 @@ class CredentialController extends \sys\SignedInController {
 	    $cred = $this->newOrError($type);
 	    if (!$cred::isOAuth() || !$cred::installationApp())
 		$this->back('danger', \V::t('Not connected'), \V::t('This installation has no app for this type'));
-	    $cred->app = 'installation';
 	} else {
 	    $cred = $this->findOrError('Credential::update');
 	    $this->requireFeatureOf($cred);
@@ -253,7 +250,6 @@ class CredentialController extends \sys\SignedInController {
 	    if ((string)$pending['project'] !== (string)$this->project->_id)
 		$this->back('danger', \V::t('Not connected'), \V::t('The current project has changed since: use Connect again'));
 	    $cred = $this->newOrError($type);
-	    $cred->app = 'installation';
 	} else {
 	    $cred = \V::app()->om->findOne('Credential', [
 		'_id' => \V::app()->om->to_oid($pending['credential']),
@@ -288,7 +284,7 @@ class CredentialController extends \sys\SignedInController {
 	$om = \V::app()->om;
 	$inProject = [ 'aid' => $this->account->_id, 'project' => $this->project->_id ];
 	$email = (string)$cred->email;
-	$same = $email === '' ? null : $om->findOne('Credential', $inProject + [ '__variant' => $cred->getObjectName(), 'app' => 'installation', 'email' => $email ]);
+	$same = $email === '' ? null : $om->findOne('Credential', $inProject + [ '__variant' => $cred->getObjectName(), 'email' => $email ]);
 	if ($same && \V::app()->user->can('Credential::update', [ 'object' => $same ])) {
 	    $same->takeTokens($cred);
 	    return $same;

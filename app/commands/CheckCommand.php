@@ -8862,8 +8862,9 @@ class CheckCommand extends \sys\BaseController {
 	    $ok([ 'operation' => 'date_format', 'value' => 'now', 'dateFormat' => 'custom' ]), $ok([ 'operation' => 'text_case', 'value' => 'a', 'timezone' => 'Mars/Base' ]) ]);
     }
 
-    //CLD: 2026-12-27T17:00:00+02:00: the OAuth credentials with the installation's app (models\credential\CredentialOAuth2, a made-up type: tests\CredentialCheckOAuth) or their own:
-    //the form, the consent address, the tokens, permissions not given, an access taken back, where a token may go, export; Google's and Microsoft's settings. The pages: not here
+    //CLD: 2026-12-27T20:36:40+02:00: the OAuth credentials with the installation's app (models\credential\CredentialOAuth2, a made-up type: tests\CredentialCheckOAuth), and those from before,
+    //with an app of their own: the form, the consent address, the tokens, permissions not given, an access taken back, where a token may go, export and import, the migration;
+    //Google's and Microsoft's settings. The pages: not here
     private function suiteOauth() {
 	$om = \V::app()->om;
 	$T = \commands\tests\CredentialCheckOAuth::class;
@@ -8894,24 +8895,28 @@ class CheckCommand extends \sys\BaseController {
 		return $e->getMessage();
 	    }
 	};
-	$keys = fn($c) => array_values(array_intersect(array_column($c->formFields(), 'key'), [ 'app', 'clientId', 'clientSecret', '__redirect' ]));
+	$keys = fn($c) => array_values(array_intersect(array_column($c->formFields(), 'key'), [ 'name', 'app', 'clientId', 'clientSecret', 'tenant', '__redirect', 'email' ]));
+	$raw = \V::app()->mongo->selectCollection(\models\Credential::_database(), \models\Credential::_collection());
+	$stored = fn($c) => array_keys(array_filter(array_intersect_key((array)$raw->findOne([ '_id' => $c->_id ], [ 'typeMap' => \sys\Mongo::TYPEMAP ]), array_flip($T::OLD_APP)), fn($v) => (string)$v !== ''));
 	try {
 	    //none
 	    $env([]);
 	    $c = $om->create('CredentialCheckOAuth', []);
-	    $f = array_column($c->formFields(), null, 'key');
-	    $this->check('oauth: no app of the installation: the form as before, the client required', [ null, [ 'clientId', 'clientSecret', '__redirect' ], true, false ], [ $T::installationApp(), $keys($c), !empty($f['clientId']['required']), isset($f['clientId']['showIf']) ]);
-	    $this->check('oauth: one\'s own app: its client is required', [ null, true ], [ $new([]), $new([ 'clientId' => 'mine', 'clientSecret' => 's' ]) !== null ]);
+	    $this->check('oauth: no app of the installation: none to use; Connect names the settings', [ null, true, true ],
+		[ $T::installationApp(), $T::available(), str_contains((string)json_encode($why(fn() => $new([])->authUrl('st', 'v'))), 'CHECKOAUTH_CLIENT_ID and CHECKOAUTH_CLIENT_SECRET in app.env') ]);
 	    $env([ 'CLIENT_ID' => 'inst', 'CLIENT_SECRET' => 'hidden-secret', 'SERVICES' => 'two' ]);
-	    $this->check('oauth: the installation\'s app does not offer this type', null, $T::installationApp());
+	    $this->check('oauth: a type the installation does not offer', [ null, false ], [ $T::installationApp(), $T::available() ]);
 
 	    //the installation's
 	    $env([ 'CLIENT_ID' => 'inst', 'CLIENT_SECRET' => 'hidden-secret', 'SERVICES' => 'Two, one' ]);
-	    $this->check('oauth: with it: the choice in the form', [ 'app', 'clientId', 'clientSecret', '__redirect' ], $keys($c));
-	    $c = $new([ 'app' => 'installation', 'clientId' => 'left', 'clientSecret' => 'over' ]);
+	    $this->check('oauth: the form: the name and the account only', [ 'name', 'email' ], $keys($c));
+	    $c = $new([]);
+	    $defs = array_column($c->getSchema(), null, 'key');
+	    $this->check('oauth: a client id, secret or tenant is neither shown nor taken from a form', array_fill(0, 3, [ 'nobody', 'nobody', false ]),
+		array_map(fn($k) => [ $defs[$k]['perm:read'] ?? null, $defs[$k]['perm:update'] ?? null, $defs[$k]['showInForms'] ?? null ], $T::OLD_APP));
 	    parse_str((string)parse_url($c->authUrl('st', 'verifier'), PHP_URL_QUERY), $q);
-	    $this->check('oauth: the consent address: the installation\'s client, PKCE; nothing of one\'s own kept', [ 'inst', 'st', 'S256', 'files openid', '', '' ],
-		[ $q['client_id'] ?? null, $q['state'] ?? null, $q['code_challenge_method'] ?? null, $q['scope'] ?? null, (string)$c->clientId, (string)$c->clientSecret ]);
+	    $this->check('oauth: the consent address: the installation\'s client, PKCE', [ 'inst', 'st', 'S256', 'files openid' ],
+		[ $q['client_id'] ?? null, $q['state'] ?? null, $q['code_challenge_method'] ?? null, $q['scope'] ?? null ]);
 	    $c->exchangeCode('code1', 'verifier');
 	    $c->save();
 	    $c = $om->findOne('Credential', [ '_id' => $c->_id ]);
@@ -8919,14 +8924,18 @@ class CheckCommand extends \sys\BaseController {
 	    $c->expires_at = 1;
 	    $this->check('oauth: refreshed with the installation\'s app', 'inst/hidden-secret/again', $c->accessToken());
 	    $this->check('oauth: the installation\'s secret is not in the credential', false, str_contains(json_encode($c->data()), 'hidden-secret') && !str_contains((string)$c->access_token, 'hidden-secret'));
-	    $this->check('oauth: a permission not given: refused, named', true, str_contains((string)json_encode($why(fn() => $new([ 'app' => 'installation' ])->exchangeCode('unticked', 'v'))), 'not all the permissions were given (files)'));
+	    $this->check('oauth: a permission not given: refused, named', true, str_contains((string)json_encode($why(fn() => $new([])->exchangeCode('unticked', 'v'))), 'not all the permissions were given (files)'));
 
 	    //where its token goes
 	    $pid = $this->project->_id;
 	    $this->check('oauth: the installation\'s token only to the provider, over https', [ true, false, false, false, false, false, true ], array_merge(array_map(fn($u) => $c->allowsUrlIn($pid, $u), [ 'https://api.provider.example/x',
 		'http://api.provider.example/x', 'https://evil.example/', 'https://api.provider.example.evil.example/', 'https://evil.example\\@api.provider.example/', '' ]), [ $c->hostLockedIn($pid) ]));
 	    $own = $new([ 'clientId' => 'mine', 'clientSecret' => 's' ]);
-	    $this->check('oauth: one\'s own: anywhere, as before; its own client', [ true, false, 'mine/s/code2' ], [ $own->allowsUrlIn($pid, 'http://any.example/'), $own->hostLockedIn($pid), (function() use ($own) { $own->exchangeCode('code2', 'v'); return $own->accessToken(); })() ]);
+	    $own->refresh_token = 'code2';
+	    $own->save();
+	    $own = $om->findOne('Credential', [ '_id' => $own->_id ]);
+	    $this->check('oauth: one from before, with an app of its own: refreshed with that one; anywhere, as before; not in the form', [ true, false, 'mine/s/code2', [ 'name', 'email' ], true ],
+		[ $own->allowsUrlIn($pid, 'http://any.example/'), $own->hostLockedIn($pid), $own->accessToken(), $keys($own), $own->validates() ]);
 	    $exe = $this->runFlow('oauth http', [ self::node('m', 'trigger::manual'), self::node('h', 'app::http', [ 'method' => 'GET', 'url' => "https://127.0.0.1:{$port}/echo", 'credential' => (string)$c->_id ]), self::edge('e1', 'm', 'h') ]);
 	    $this->check('oauth: HTTP Request to another address: refused, says why', [ 'error', true ], [ $exe?->state, str_contains((string)$exe?->error, 'it goes only to https://*.provider.example') ]);
 
@@ -8943,22 +8952,53 @@ class CheckCommand extends \sys\BaseController {
 	    $env([ 'CLIENT_ID' => 'other', 'CLIENT_SECRET' => 'x' ]);
 	    $this->check('oauth: another app of the installation: Connect again', true, str_contains((string)json_encode($why(fn() => $c->accessToken())), 'has changed: use Connect again'));
 	    $env([]);
-	    $this->check('oauth: none any more: says so; the form still has the choice', [ true, true ], [ str_contains((string)json_encode($why(fn() => $c->accessToken())), 'no longer has an app'), in_array('app', $keys($c), true) ]);
+	    $this->check('oauth: none any more: says so', true, str_contains((string)json_encode($why(fn() => $c->accessToken())), 'has no app for'));
+	    $this->check('oauth: the old app works without one of the installation', 'mine/s/code2', $om->findOne('Credential', [ '_id' => $own->_id ])->accessToken());
 
-	    //from one's own app to the installation's: its secret is gone from the database too
+	    //Connect moves one from before to the installation's app: a sign-in that fails leaves it as it was
 	    $env([ 'CLIENT_ID' => 'inst', 'CLIENT_SECRET' => 'hidden-secret' ]);
-	    $moved = $new([ 'clientId' => 'mine', 'clientSecret' => 'my-secret' ]);
-	    $had = (string)$moved->clientSecret;
-	    $moved->app = 'installation';
-	    $moved->validates();
-	    $moved->save();
-	    $this->check('oauth: changed to the installation\'s app: one\'s own secret not kept', [ 'my-secret', '' ], [ $had, (string)$om->findOne('Credential', [ '_id' => $moved->_id ])->clientSecret ]);
+	    parse_str((string)parse_url($om->findOne('Credential', [ '_id' => $own->_id ])->authUrl('st', 'v'), PHP_URL_QUERY), $q);
+	    $try = $om->findOne('Credential', [ '_id' => $own->_id ]);
+	    try {
+		$try->exchangeCode('unticked', 'v');
+	    } catch (\Exception $e) {
+		$try->setStatus('error', $e->getMessage());
+	    }
+	    $after = $om->findOne('Credential', [ '_id' => $own->_id ]);
+	    $this->check('oauth: Connect on one from before asks for the installation\'s app; refused, it goes on with its own', [ 'inst', true, 'mine/s/code2' ], [ $q['client_id'] ?? null, $after->usesOldApp(), $after->accessToken() ]);
+	    $after->exchangeCode('code3', 'v');
+	    $after->save();
+	    $now = $om->findOne('Credential', [ '_id' => $own->_id ]);
+	    $this->check('oauth: signed in, it is on the installation\'s app; its own is gone from the database', [ false, 'inst/hidden-secret/code3', 'inst', [] ], [ $now->usesOldApp(), $now->accessToken(), $now->appClientId, $stored($now) ]);
 
-	    //one stored before there was a choice
-	    $om->updateMany('CredentialCheckOAuth', [ '_id' => $own->_id ], [ '$unset' => [ 'app' => 1 ] ]);
-	    $old = $om->findOne('Credential', [ '_id' => $own->_id ]);
-	    $old->clientSecret = 's2';
-	    $this->check('oauth: a credential from before: its own app', [ false, 'mine', true ], [ $old->usesInstallationApp(), (string)$old->clientId, $old->validates() ]);
+	    //the migration: the same app and tenant, or never connected: moved; another app, or tenant: left
+	    $m = [];
+	    foreach([ 'same' => [ 'inst', 'common', 'r' ], 'never' => [ 'mine', '', null ], 'other' => [ 'mine', '', 'r' ], 'tenant' => [ 'inst', 'acme.example', 'r' ] ] as $k => [ $id, $tenant, $refresh ]) {
+		$m[$k] = $new([ 'clientId' => $id, 'clientSecret' => 's', 'tenant' => $tenant ]);
+		$m[$k]->refresh_token = $refresh;
+		$m[$k]->save();
+	    }
+	    $migrate = new \ReflectionMethod(\util\Migrations::class, 'installationApps');
+	    //only the made-up type: not the other credentials of this database
+	    $registry = $om->registry;
+	    $om->registry = array_filter($registry, fn($d, $name) => ($d['variant-of'] ?? '') !== 'Credential' || $name === 'CredentialCheckOAuth', ARRAY_FILTER_USE_BOTH);
+	    try {
+		$migrate->invoke(null, true);
+		$dry = $stored($m['same']);
+		$said = $migrate->invoke(null, false);
+	    } finally {
+		$om->registry = $registry;
+	    }
+	    $this->check('oauth: the migration: the same app or never connected: moved; another app or tenant: as it was; a dry run changes nothing',
+		[ [ 'clientId', 'clientSecret', 'tenant' ], [], [], [ 'clientId', 'clientSecret' ], [ 'clientId', 'clientSecret', 'tenant' ], 'inst/hidden-secret/r' ],
+		[ $dry, $stored($m['same']), $stored($m['never']), $stored($m['other']), $stored($m['tenant']), $om->findOne('Credential', [ '_id' => $m['same']->_id ])->accessToken() ]);
+	    $this->check('oauth: the migration says what it did', true, str_contains($said, '1 credential') && str_contains($said, '2 go on'));
+
+	    //another installation has its own app
+	    $file = \util\Transfer::export($this->project, [], [ $om->findOne('Credential', [ '_id' => $m['other']->_id ]) ], [], [], 'a long passphrase');
+	    $bundle = \util\Transfer::open($file, 'a long passphrase');
+	    $left = $bundle['credentials'][0] ?? [];
+	    $this->check('oauth: exported without the app and the tokens', [ true, [] ], [ isset($left['type']), array_values(array_intersect(array_keys(($left['fields'] ?? []) + ($left['secrets'] ?? [])), $T::transferSkip())) ]);
 
 	    //the providers
 	    $of = [];
@@ -8973,7 +9013,7 @@ class CheckCommand extends \sys\BaseController {
 	    }
 	    unset($p);
 	    if ($of)
-		$this->check('oauth: Google without Gmail and Drive unless named; Microsoft all', [ [ 'off' => [ 'drive', 'mail' ], 'on' => [ 'calendar', 'docs', 'sheets' ] ], [ 'on' => [ 'calendar', 'files', 'imap', 'mail', 'teams' ] ] ], [ $of['GOOGLE'] ?? null, $of['AZURE'] ?? null ]);
+		$this->check('oauth: Google and Microsoft: every service unless some are named', [ [ 'on' => [ 'calendar', 'docs', 'drive', 'mail', 'sheets' ] ], [ 'on' => [ 'calendar', 'files', 'imap', 'mail', 'teams' ] ] ], [ $of['GOOGLE'] ?? null, $of['AZURE'] ?? null ]);
 	} finally {
 	    foreach($saved as $c)
 		$c->delete();

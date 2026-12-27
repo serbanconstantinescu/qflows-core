@@ -1,16 +1,16 @@
 <?php
 
 //base of the Google OAuth credential types (Gmail, Drive, ...): Google endpoints, offline access, instance methods; subclasses
-//give the scopes. The credential's own OAuth client (web application) is created in Google Cloud Console > APIs & Services > Credentials
+//give the scopes. The installation's OAuth client (web application) is created in Google Cloud Console > APIs & Services > Credentials
 
 namespace plugins\Google\models\credential;
 
 abstract class CredentialGoogleOAuth2 extends \models\credential\CredentialOAuth2 {
     public static $group = 'Google';
     public static $icon = 'bi-google';
-    //CLD: 2026-12-27T17:00:00+02:00: the installation's app offers, unless GOOGLE_SERVICES says otherwise, the services Google approves without the yearly security
-    //assessment of the Gmail and Drive scopes
-    public static $appEnv = [ 'prefix' => 'GOOGLE', 'services' => [ 'calendar', 'sheets', 'docs' ] ];
+    //CLD: 2026-12-27T20:36:04+02:00: the installation's app (GOOGLE_*), for all the services unless GOOGLE_SERVICES names some (a public app needs Google's yearly security
+    //assessment for Gmail and Drive)
+    public static $appEnv = [ 'prefix' => 'GOOGLE', 'services' => [ 'mail', 'drive', 'calendar', 'sheets', 'docs' ] ];
     public static $appHosts = [ '*.googleapis.com' ];
 
     //the service scopes (space separated); openid email are added for the account address

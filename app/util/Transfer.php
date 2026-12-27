@@ -69,7 +69,7 @@ class Transfer {
 	    $encrypted = $c->encryptedFields();
 	    $item = [ 'id' => (string)$c->_id, 'name' => (string)$c->name, 'type' => $c->getObjectName(), 'fields' => [] ];
 	    foreach($c->data() as $key => $value) {
-		if (in_array($key, self::CREDENTIAL_SKIP, true) || !isset($c->schema[$key]))
+		if (in_array($key, self::CREDENTIAL_SKIP, true) || in_array($key, $c::transferSkip(), true) || !isset($c->schema[$key]))
 		    continue;
 		if (in_array($key, $encrypted, true)) {
 		    if ($sealed && $value !== null && $value !== '')
@@ -296,10 +296,10 @@ class Transfer {
 		$notes[] = 'a credential of another type (' . $existing::$label . ') has this name';
 	    } else
 		$actions = self::actionsOf($existing ? [ 'replace', 'copy', 'skip' ] : [ 'create', 'skip' ]);
-	    if ($class && empty($c['secrets']) && $om->create($type, [])->encryptedFields())
+	    if ($class && empty($c['secrets']) && array_diff($om->create($type, [])->encryptedFields(), $class::transferSkip()))
 		$notes[] = 'without its secrets (the file has none): enter them after the import';
-	    if ($class && $class::isOAuth() && ($c['fields']['app'] ?? '') === 'installation')
-		$notes[] = 'signs in with the app of the installation' . ($class::installationApp() ? '' : ', which this server does not have: choose your own app after the import') . '; use Connect after the import';
+	    if ($class && $class::isOAuth() && $class::$appEnv)
+		$notes[] = 'signs in with the app of the installation' . ($class::installationApp() ? '' : ', which this server does not have (' . implode(', ', $class::appSettings()) . ' in app.env)') . '; use Connect after the import';
 	    elseif ($class && $class::isOAuth())
 		$notes[] = 'OAuth: add this server\'s redirect URI (' . $class::redirectUri() . ') to the app at the provider';
 	    $plan['credentials'][$i] = [ 'name' => (string)$c['name'], 'label' => (string)$c['name'] . ($class ? ' (' . $class::$label . ')' : ''), 'existing' => $existing,
@@ -502,11 +502,11 @@ class Transfer {
 	    $values = (is_array($c['fields'] ?? null) ? $c['fields'] : []) + (is_array($c['secrets'] ?? null) ? $c['secrets'] : []);
 	    unset($values['name']);
 	    foreach($values as $key => $value) {
-		if (!in_array($key, self::CREDENTIAL_SKIP, true) && isset($cred->schema[$key]))
+		if (!in_array($key, self::CREDENTIAL_SKIP, true) && !in_array($key, $cred::transferSkip(), true) && isset($cred->schema[$key]))
 		    $cred->$key = $cred->schema[$key]->cast($value);
 	    }
 	    //secrets not in the file: entered after the import (only their errors are let through)
-	    $encrypted = $cred->encryptedFields();
+	    $encrypted = array_diff($cred->encryptedFields(), $cred::transferSkip());
 	    $cred->validates();
 	    $errors = array_diff_key((array)$cred->errors(), empty($c['secrets']) ? array_flip($encrypted) : []);
 	    if ($errors) {
