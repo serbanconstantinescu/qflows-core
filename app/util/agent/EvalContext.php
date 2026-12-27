@@ -15,7 +15,7 @@ use util\JSON;
 
 class EvalContext {
     //the steps that run in a test, besides the triggers and the AI steps
-    const RUNS = [ \models\node\NodeAppSet::class, \models\node\NodeAppCode::class, \models\node\NodeCoreIf::class, \models\node\NodeCoreSwitch::class, \models\node\NodeCoreMerge::class, \models\node\NodeCoreLoop::class, \models\node\NodeCoreNote::class ];
+    const RUNS = [ \models\node\NodeAppSet::class, \models\node\NodeAppFormat::class, \models\node\NodeAppCode::class, \models\node\NodeCoreIf::class, \models\node\NodeCoreSwitch::class, \models\node\NodeCoreMerge::class, \models\node\NodeCoreLoop::class, \models\node\NodeCoreNote::class ];
     const NOT_RECORDED = 'This test case has no recorded result for this tool call: the tool did not run.';
     const REFUSED = 'A test does not run tools that change something or need an approval, and this test case has no recorded result for this call: the tool did not run.';
     //arguments that say why, not what: left out when two calls are compared

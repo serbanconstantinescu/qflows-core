@@ -396,6 +396,11 @@ class SysObjects {
 		'class' => 'models\node\NodeAppSet',
 		'wfNode' => 'app::set',
 	    ],
+	    //CLD: 2026-12-27T14:00:00+02:00: Format (texts, numbers and dates converted without an expression, util\Reformat)
+	    'NodeAppFormat' => [
+		'class' => 'models\node\NodeAppFormat',
+		'wfNode' => 'app::format',
+	    ],
 	    'NodeAppCode' => [
 		'class' => 'models\node\NodeAppCode',
 		'wfNode' => 'app::code',

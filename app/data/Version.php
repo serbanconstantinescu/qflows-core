@@ -3,5 +3,5 @@
 namespace data;
 
 class Version {
-    const NUMBER = '0.99.1092';
+    const NUMBER = '0.99.1093';
 }

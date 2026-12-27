@@ -15,7 +15,7 @@
 namespace commands;
 
 class CheckCommand extends \sys\BaseController {
-    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop', 'runs', 'api', 'rows', 'guests' ];
+    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'saml', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop', 'runs', 'api', 'rows', 'guests', 'reformat' ];
     //not run unless named in --only (demo: an account made and deleted, public services called)
     const SLOW = [ 'steps', 'demo' ];
 
@@ -9084,6 +9084,84 @@ class CheckCommand extends \sys\BaseController {
 	    if ($x)
 		$x->delete();
 	}
+    }
+
+    //CLD: 2026-12-27T14:00:00+02:00: util\Reformat (texts, numbers, dates; what it refuses rather than guesses) and the Format step (a value, a list, the error output)
+    private function suiteReformat() {
+	$f = fn($op, $v, array $o = []) => \util\Reformat::run($op, $v, $o);
+	$no = function($op, $v, array $o = []) use ($f) {
+	    try {
+		return $f($op, $v, $o);
+	    } catch (\RuntimeException $e) {
+		return 'refused';
+	    }
+	};
+	$this->check('reformat: case', [ 'ȘTEFAN POP', 'ștefan pop', 'Ștefan Pop', 'Ștefan pop' ], array_map(fn($c) => $f('text_case', 'șTEFAN pop', [ 'case' => $c ]), [ 'upper', 'lower', 'title', 'sentence' ]));
+	$this->check('reformat: extra spaces; lines kept', "a b\nc", $f('text_clean', "  a \u{a0}  b \r\n c  "));
+	$this->check('reformat: replace: any case, or not; signs of regular expressions as they are; removed', [ 'x-x', 'x-A', 'a$1c', 'ac', 'a b' ],
+	    [ $f('text_replace', 'a-A', [ 'find' => 'a', 'replaceWith' => 'x' ]), $f('text_replace', 'a-A', [ 'find' => 'a', 'replaceWith' => 'x', 'matchCase' => true ]),
+	    $f('text_replace', 'a.*c', [ 'find' => '.*', 'replaceWith' => '$1' ]), $f('text_replace', 'abc', [ 'find' => 'b' ]), $f('text_replace', 'a_b', [ 'find' => '_', 'replaceWith' => '\s' ]) ]);
+	$this->check('reformat: split', [ [ 'a', 'b', 'c' ], 'a', 'c', 'b', '', [ 'x', 'y' ], [ 'l1', 'l2' ], [] ], [ $f('text_split', 'a, b,c', [ 'separator' => ',' ]), $f('text_split', 'a, b,c', [ 'separator' => ',', 'piece' => 'first' ]),
+	    $f('text_split', 'a, b,c', [ 'separator' => ',', 'piece' => 'last' ]), $f('text_split', 'a, b,c', [ 'separator' => ',', 'piece' => 'number', 'pieceNumber' => 2 ]),
+	    $f('text_split', 'a', [ 'separator' => ',', 'piece' => 'number', 'pieceNumber' => 5 ]), $f('text_split', " x \n y ", [ 'separator' => '' ]), $f('text_split', "l1\nl2", [ 'separator' => '\n' ]), $f('text_split', '', [ 'separator' => ',' ]) ]);
+	$t = 'Ana <ana.pop@example.com>, bob@example.co.uk. See https://example.com/a?b=1. Call +40 721 123 456 or (021) 312-3456 before 2026-12-31 or 31.12.2026';
+	$this->check('reformat: found in a text', [ 'ana.pop@example.com', [ 'ana.pop@example.com', 'bob@example.co.uk' ], 'https://example.com/a?b=1', [ '+40 721 123 456', '(021) 312-3456' ], '', [] ],
+	    [ $f('text_extract', $t), $f('text_extract', $t, [ 'found' => 'all' ]), $f('text_extract', $t, [ 'kind' => 'url' ]), $f('text_extract', $t, [ 'kind' => 'phone', 'found' => 'all' ]),
+	    $f('text_extract', 'none'), $f('text_extract', 'none', [ 'found' => 'all' ]) ]);
+	$this->check('reformat: shorten; when empty', [ 'abcd…', 'abcde', 'abc', 'x', 'x', 'x', 0, 'v' ], [ $f('text_shorten', 'abcdefgh', [ 'length' => 5, 'ellipsis' => true ]), $f('text_shorten', 'abcdefgh', [ 'length' => 5 ]), $f('text_shorten', 'abc', [ 'length' => 5, 'ellipsis' => true ]),
+	    $f('text_default', null, [ 'fallback' => 'x' ]), $f('text_default', '  ', [ 'fallback' => 'x' ]), $f('text_default', [], [ 'fallback' => 'x' ]), $f('text_default', 0, [ 'fallback' => 'x' ]), $f('text_default', 'v', [ 'fallback' => 'x' ]) ]);
+
+	$this->check('reformat: a number from a text', [ 1234.5, 1234.5, -1234567, 12, 7, 'refused', 'refused', null ], [ $f('number_parse', '1.234,50 lei', [ 'decimalSign' => 'comma' ]), $f('number_parse', '$1,234.50'), $f('number_parse', "Total: -1'234'567"),
+	    $f('number_parse', '12.'), $f('number_parse', 7), $no('number_parse', '1.234.567'), $no('number_parse', 'none'), $f('number_parse', '') ]);
+	$this->check('reformat: a number as text', [ '1,234.50', '1.234,50 EUR', '1 234,5', '€1235', '-0.13', 'EUR 5%', 'refused' ], [ $f('number_format', 1234.5), $f('number_format', '1234.5', [ 'numberStyle' => 'dot_comma', 'after' => 'EUR' ]),
+	    $f('number_format', 1234.5, [ 'numberStyle' => 'space_comma', 'decimals' => 1 ]), $f('number_format', 1234.5, [ 'numberStyle' => 'plain', 'decimals' => 0, 'before' => '€' ]), $f('number_format', -0.125), $f('number_format', 5, [ 'decimals' => 0, 'before' => 'EUR', 'after' => '%' ]), $no('number_format', '1.234,50') ]);
+	$this->check('reformat: round', [ 1.24, 1.1, 1.11, 1.1, -2, 3, 'refused' ], [ $f('number_round', 1.235), $f('number_round', 1.1, [ 'rounding' => 'up' ]), $f('number_round', 1.101, [ 'rounding' => 'up' ]), $f('number_round', 1.109, [ 'rounding' => 'down' ]),
+	    $f('number_round', -1.5, [ 'rounding' => 'down', 'decimals' => 0 ]), $f('number_round', '2.5', [ 'decimals' => 0 ]), $no('number_round', 1, [ 'decimals' => 'x' ]) ]);
+
+	$z = [ 'timezone' => 'Europe/Bucharest' ];
+	$iso = fn($v, array $o = []) => $no('date_format', $v, $o + [ 'dateFormat' => 'YYYY-MM-DD HH:mm:ss' ] + [ 'timezone' => 'Europe/Bucharest' ]);
+	$this->check('reformat: dates read', [ '2026-12-31 00:00:00', '2026-12-31 16:30:00', '2026-12-31 14:30:00', '2026-12-31 00:00:00', '2026-04-03 00:00:00', '2026-04-03 00:00:00', '2026-03-04 15:05:00', '2026-11-08 02:00:00', '2026-11-08 02:00:00', '2026-12-27 12:00:00', '2026-12-31 00:00:00' ],
+	    [ $iso('2026-12-31'), $iso('2026-12-31T14:30:00Z'), $iso('31.12.2026 14:30'), $iso('12/31/2026'), $iso('03.04.2026'), $iso('03/04/2026', [ 'dateOrder' => 'day' ]), $iso('03/04/26 3:05 PM', [ 'dateOrder' => 'month' ]),
+	    $iso(1794096000), $iso('1794096000000'), $iso('Sun, 27 Dec 2026 10:00:00 +0000'), $iso('20261231') ]);
+	$this->check('reformat: dates refused: day or month first unknown, no such day, no date', array_fill(0, 9, 'refused'), [ $iso('03/04/2026'), $iso('31.02.2026'), $iso('2026-02-31'), $iso('13/13/2026'), $iso('a'), $iso('42'), $iso('soon'), $iso('+1 day'), $iso('25:00 1.1.2026') ]);
+	$d = '2026-12-31T14:05:09+02:00';
+	$this->check('reformat: date formats, names in two languages', [ '31/12/2026', 'Thursday, 31 December 2026', 'joi, 31 decembrie 2026', '2026-12-31T14:05:09+02:00', '31 dec. 26 at 2:05 PM', '2026-12-31 12:05:09', null ],
+	    [ $f('date_format', $d, [ 'dateFormat' => 'DD/MM/YYYY' ] + $z), $f('date_format', $d, [ 'dateFormat' => 'dddd, D MMMM YYYY' ] + $z), $f('date_format', $d, [ 'dateFormat' => 'dddd, D MMMM YYYY', 'language' => 'ro' ] + $z),
+	    $f('date_format', $d, [ 'dateFormat' => 'YYYY-MM-DDTHH:mm:ssZ' ] + $z), $f('date_format', $d, [ 'dateFormat' => 'custom', 'customFormat' => 'D MMM YY [at] h:mm A', 'language' => 'ro' ] + $z),
+	    $iso($d, [ 'timezone' => 'UTC' ]), $f('date_format', '') ]);
+	$add = fn($v, $n, $unit) => $no('date_add', $v, [ 'amount' => $n, 'unit' => $unit ] + $z);
+	$this->check('reformat: added: the last day of a shorter month, a leap year, over the clock change', [ '2027-01-30', '2026-02-28', '2025-02-28', '2025-12-31', '2026-12-31T16:05:09+02:00', '2026-03-29T12:00:00+03:00', '2026-12-31T00:30:00+02:00', 'refused' ],
+	    [ $add('2026-12-31', '30', 'days'), $add('2026-01-31', 1, 'months'), $add('2024-02-29', 1, 'years'), $add('2026-01-31', -1, 'months'), $add($d, 2, 'hours'), $add('2026-03-28T12:00:00+02:00', 1, 'days'), $add('2026-12-31', 30, 'minutes'), $add($d, '1.5', 'days') ]);
+	//2026-12-31 is a Thursday
+	$this->check('reformat: working days added', [ '2027-01-01', '2027-01-04', '2027-01-07', '2027-01-08', '2026-12-30', '2026-12-25', '2027-01-04', '2027-01-08', '2027-01-11', '2027-01-01', '2026-12-28', '2027-01-02' ],
+	    [ $add('2026-12-31', 1, 'workdays'), $add('2026-12-31', 2, 'workdays'), $add('2026-12-31', 5, 'workdays'), $add('2026-12-31', 6, 'workdays'), $add('2026-12-31', -1, 'workdays'), $add('2026-12-31', -4, 'workdays'),
+	    $add('2027-01-02', 1, 'workdays'), $add('2027-01-02', 5, 'workdays'), $add('2027-01-02', 6, 'workdays'), $add('2027-01-02', -1, 'workdays'), $add('2027-01-02', -5, 'workdays'), $add('2027-01-02', 0, 'workdays') ]);
+	$diff = fn($a, $b, $unit) => $f('date_diff', $a, [ 'until' => $b, 'unit' => $unit ] + $z);
+	$this->check('reformat: time between', [ 1, -1, 1.5, 90, 1, 0, 1, -1, 2, 1, 4, -4, 0, null ], [ $diff('2026-12-30T23:00:00+02:00', '2026-12-31T01:00:00+02:00', 'days'), $diff('2026-12-31', '2026-12-30', 'days'),
+	    $diff('2026-12-31T10:00:00+02:00', '2026-12-31T11:30:00+02:00', 'hours'), $diff('2026-12-31T10:00:00+02:00', '2026-12-31T11:30:00+02:00', 'minutes'), $diff('2026-01-31', '2026-02-28', 'months'), $diff('2026-01-15', '2026-02-14', 'months'),
+	    $diff('2025-12-31', '2026-12-31', 'years'), $diff('2026-12-31', '2025-12-31', 'years'), $diff('2026-12-01', '2026-12-20', 'weeks'), $diff('2026-12-31', '2027-01-03', 'workdays'), $diff('2026-12-31', '2027-01-06', 'workdays'), $diff('2027-01-06', '2026-12-31', 'workdays'),
+	    $diff('2027-01-02', '2027-01-03', 'workdays'), $diff('2026-12-31', '', 'days') ]);
+	$this->check('reformat: a list: each item; the item that fails is named', [ [ 'A', 'B' ], [ 1.5, null ], true ], [ $f('text_case', [ 'a', 'b' ]), $f('number_parse', [ '1.5', '' ]),
+	    (function() use ($f) { try { $f('number_parse', [ '1', 'x' ]); } catch (\RuntimeException $e) { return str_contains($e->getMessage(), 'item 2'); } })() ]);
+
+	//the step
+	$n = [ self::class, 'node' ];
+	$e = [ self::class, 'edge' ];
+	$exe = $this->runFlow('reformat', [ $n('m', 'trigger::manual'),
+	    $n('a', 'app::format', [ 'operation' => 'number_format', 'value' => '{{ total }}', 'numberStyle' => 'dot_comma', 'after' => '{{ currency }}', 'variable' => 'price' ]),
+	    $n('b', 'app::format', [ 'operation' => 'date_add', 'value' => '{{ day }}', 'amount' => '{{ days }}', 'variable' => 'due' ]),
+	    $n('c', 'app::format', [ 'operation' => 'text_split', 'value' => '{{ tags }}', 'variable' => 'list' ]),
+	    $n('d', 'app::format', [ 'operation' => 'number_round', 'value' => '{{ tags }}', 'variable' => 'none', 'onError' => 'output' ]),
+	    $n('s', 'app::set', [ 'variable' => 'after', 'value' => 'error output' ]),
+	    $e('e1', 'm', 'a'), $e('e2', 'a', 'b'), $e('e3', 'b', 'c'), $e('e4', 'c', 'd'), $e('e5', 'd', 's', 1) ], [ 'total' => 1234.5, 'currency' => 'EUR', 'day' => '2026-12-31', 'days' => 30, 'tags' => 'a, b' ]);
+	$this->check('reformat: the step: expressions, the defaults, the error output', [ 'end', '1.234,50 EUR', '2027-01-30', [ 'a', 'b' ], null, 'error output' ],
+	    [ $exe?->state, $exe?->getVariable('price'), $exe?->getVariable('due'), $exe?->getVariable('list'), $exe?->getVariable('none'), $exe?->getVariable('after') ]);
+	$exe = $this->runFlow('reformat fails', [ $n('m', 'trigger::manual'), $n('a', 'app::format', [ 'operation' => 'date_format', 'value' => 'soon' ]), $e('e1', 'm', 'a') ]);
+	$this->check('reformat: the step fails, with the value', [ 'error', true ], [ $exe?->state, str_contains((string)$exe?->error, '`soon` is not a date') ]);
+	$ok = fn(array $cfg) => $this->workflow('reformat valid', [ $n('m', 'trigger::manual'), $n('a', 'app::format', $cfg), $e('e1', 'm', 'a') ])->validates();
+	$this->check('reformat: settings refused: nothing to find, no amount, a wrong zone, an empty custom format; not those of another operation', [ false, false, false, false, true ],
+	    [ $ok([ 'operation' => 'text_replace', 'value' => 'a' ]), $ok([ 'operation' => 'date_add', 'value' => 'now' ]), $ok([ 'operation' => 'date_format', 'value' => 'now', 'timezone' => 'Mars/Base' ]),
+	    $ok([ 'operation' => 'date_format', 'value' => 'now', 'dateFormat' => 'custom' ]), $ok([ 'operation' => 'text_case', 'value' => 'a', 'timezone' => 'Mars/Base' ]) ]);
     }
 
     //CLD: 2026-11-28T18:00:00+02:00: the SMTP server credential and Send email (SMTP) against app/commands/tests/SmtpTestServer.php (no security + sign-in, STARTTLS and
