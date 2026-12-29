@@ -143,8 +143,8 @@ class LangCommand extends \sys\BaseController {
 			$out['ui'][$s] ??= "$rel:{$tokens[$i + 2][2]}";
 		    continue;
 		}
-		//'label' / 'help' / 'placeholder' / 'message' => '…' [,\]] in models
-		if ($inModels && $t[0] === T_CONSTANT_ENCAPSED_STRING && in_array($t[1], [ "'label'", "'help'", "'placeholder'", "'message'" ], true)
+		//'label' / 'help' / 'placeholder' / 'message' / 'setup' (CredentialOAuth2::$oauthApp) => '…' [,\]] in models
+		if ($inModels && $t[0] === T_CONSTANT_ENCAPSED_STRING && in_array($t[1], [ "'label'", "'help'", "'placeholder'", "'message'", "'setup'" ], true)
 		    && is_array($tokens[$i + 1] ?? null) && $tokens[$i + 1][0] === T_DOUBLE_ARROW) {
 		    $s = $this->literal($tokens[$i + 2] ?? null);
 		    if ($s !== null && $s !== '' && in_array($tokens[$i + 3] ?? null, [ ',', ']' ], true))

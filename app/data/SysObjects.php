@@ -671,6 +671,10 @@ class SysObjects {
 	    'TriggerState' => [
 		'class' => 'models\TriggerState',
 	    ],
+	    //the OAuth apps the account's credentials connect through (Google, Microsoft), without the MultiTenant plugin
+	    'OAuthApp' => [
+		'class' => 'models\OAuthApp',
+	    ],
 	    //the conversations with the Assistant: not in the audit log (deleting a workflow would copy its conversation there, SOC2.md gap 11; the writes the Assistant makes are
 	    //recorded as the person's)
 	    'AssistantConversation' => [

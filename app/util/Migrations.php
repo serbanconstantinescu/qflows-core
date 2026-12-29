@@ -46,6 +46,8 @@ class Migrations {
 	[ 'id' => 'ldapPasswords', 'version' => '0.99.1097', 'label' => 'the passwords here of the LDAP users removed (accounts with the LDAP sign-in on)', 'method' => 'ldapPasswords' ],
 	//CLD: 2026-12-27T20:36:04+02:00: one app per provider, the installation's (models\credential\CredentialOAuth2): the credentials made with that same app need no Connect
 	[ 'id' => 'installationApps', 'version' => '0.99.1099', 'label' => 'the Google / Microsoft credentials with the client ID of the installation\'s app, or never connected, moved to that app', 'method' => 'installationApps' ],
+	//CLD: 2026-12-29T12:00:00+02:00: without the MultiTenant plugin the apps are the accounts' (models\OAuthApp), app.env is no longer read for them
+	[ 'id' => 'accountOAuthApps', 'version' => '0.99.1100', 'label' => 'the Google / Microsoft apps of app.env copied to the accounts\' settings (OAuth apps), without the MultiTenant plugin', 'method' => 'accountOAuthApps' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -569,9 +571,9 @@ class Migrations {
 	$tenant = fn($t) => strtolower(trim((string)$t)) ?: 'common';
 	$same = $never = $old = 0;
 	foreach($om->getVariants('Credential') as $name => $class) {
-	    if (!$class::isOAuth() || !$class::$appEnv)
+	    if (!$class::isOAuth() || !$class::$oauthApp)
 		continue;
-	    $app = $class::installationApp();
+	    $app = $class::envApp();
 	    foreach($credentials->find([ '__variant' => $name ], [ 'projection' => [ 'clientId' => 1, 'tenant' => 1, 'refresh_token' => 1 ], 'typeMap' => \sys\Mongo::TYPEMAP ]) as $c) {
 		$drop = [ 'app' => '' ];
 		$set = [];
@@ -593,5 +595,31 @@ class Migrations {
 	    }
 	}
 	return ($dryRun ? 'would move ' : 'moved ') . Format::plural($same, 'credential') . " with the installation's app, {$never} never connected; {$old} go on with an app of their own until the next Connect";
+    }
+
+    //CLD: 2026-12-29T12:00:00+02:00: the providers' apps set in app.env copied to each account that has none, so that its credentials stay connected. With the MultiTenant plugin
+    //they stay in app.env
+    protected static function accountOAuthApps($dryRun) {
+	if (!\models\OAuthApp::ofAccount())
+	    return 'nothing to copy: with the MultiTenant plugin the apps are those of app.env';
+	$om = \V::app()->om;
+	$n = 0;
+	foreach(\models\OAuthApp::providers() as $provider => $p) {
+	    $app = reset($p['types'])::envApp();
+	    if (!$app)
+		continue;
+	    foreach($om->find('Account', []) as $account) {
+		if (\models\OAuthApp::find($account->_id, $provider))
+		    continue;
+		$n++;
+		if ($dryRun)
+		    continue;
+		$o = $om->create('OAuthApp', [ 'aid' => $account->_id, 'provider' => $provider, 'clientId' => $app['id'], 'clientSecret' => $app['secret'],
+		    'settings' => array_diff_key($app, [ 'id' => 1, 'secret' => 1 ]) ]);
+		if (!$o->validates() || !$o->save())
+		    throw new \RuntimeException("the {$p['label']} app of account {$account->_id} was not saved: " . JSON::encode($o->errors()));
+	    }
+	}
+	return ($dryRun ? 'would copy ' : 'copied ') . Format::plural($n, 'app') . ' to the accounts\' settings';
     }
 }

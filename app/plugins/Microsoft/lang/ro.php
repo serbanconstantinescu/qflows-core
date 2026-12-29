@@ -432,4 +432,7 @@ return [
     '{{ ... }} for expressions' => '{{ ... }} pentru expresii',
     '{{ [ { Name: mail.from_name, Email: mail.from } ] }}' => '{{ [ { Name: mail.from_name, Email: mail.from } ] }}',
     '{{ event.id }}' => '{{ event.id }}',
+    'common' => 'common',
+    'For a single-tenant app: the tenant\'s ID or domain. Empty: any Microsoft account' => 'Pentru o aplicație single-tenant: ID-ul sau domeniul tenantului. Gol: orice cont Microsoft',
+    'In the Microsoft Entra admin center, App registrations: register an app with the platform Web, add the delegated permissions of each type you use, then create a client secret and copy its Value.' => 'În Microsoft Entra admin center, App registrations: înregistrează o aplicație cu platforma Web, adaugă permisiunile delegate ale fiecărui tip folosit, apoi creează un client secret și copiază-i valoarea (Value).',
 ];

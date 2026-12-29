@@ -92,8 +92,8 @@ class CredentialController extends \sys\SignedInController {
 
 	//CLD: 2026-11-19T12:00:00+02:00: ?inline=1: created from a step's dialog (app.credentialDialog), answered { id, label, oauth, testable } (the step's new choice)
 	$inline = !empty($req->query['inline']);
-	//CLD: 2026-12-27T20:36:04+02:00: a type that signs in through the installation's app: only Connect, or what app.env lacks
-	if ($cred::isOAuth() && $cred::$appEnv) {
+	//CLD: 2026-12-27T20:36:04+02:00: a type that signs in through the installation's app: only Connect, or what is not set yet
+	if ($cred::isOAuth() && $cred::$oauthApp) {
 	    $this->render('connect', compact('cred', 'inline'));
 	    return;
 	}
@@ -202,7 +202,7 @@ class CredentialController extends \sys\SignedInController {
 	    $nonce = (string)($req->query['nonce'] ?? '');
 	    $this->nonce = preg_match('/^[A-Za-z0-9-]{1,64}$/', $nonce) ? $nonce : '';
 	    $cred = $this->newOrError($type);
-	    if (!$cred::isOAuth() || !$cred::installationApp())
+	    if (!$cred::isOAuth() || !$cred::installationApp($this->account->_id))
 		$this->back('danger', \V::t('Not connected'), \V::t('This installation has no app for this type'));
 	} else {
 	    $cred = $this->findOrError('Credential::update');

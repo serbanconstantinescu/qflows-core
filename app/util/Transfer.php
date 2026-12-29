@@ -298,8 +298,8 @@ class Transfer {
 		$actions = self::actionsOf($existing ? [ 'replace', 'copy', 'skip' ] : [ 'create', 'skip' ]);
 	    if ($class && empty($c['secrets']) && array_diff($om->create($type, [])->encryptedFields(), $class::transferSkip()))
 		$notes[] = 'without its secrets (the file has none): enter them after the import';
-	    if ($class && $class::isOAuth() && $class::$appEnv)
-		$notes[] = 'signs in with the app of the installation' . ($class::installationApp() ? '' : ', which this server does not have (' . implode(', ', $class::appSettings()) . ' in app.env)') . '; use Connect after the import';
+	    if ($class && $class::isOAuth() && $class::$oauthApp)
+		$notes[] = ($class::installationApp($project->aid) ? 'signs in with the app of the installation' : $class::appMissing()) . '; use Connect after the import';
 	    elseif ($class && $class::isOAuth())
 		$notes[] = 'OAuth: add this server\'s redirect URI (' . $class::redirectUri() . ') to the app at the provider';
 	    $plan['credentials'][$i] = [ 'name' => (string)$c['name'], 'label' => (string)$c['name'] . ($class ? ' (' . $class::$label . ')' : ''), 'existing' => $existing,

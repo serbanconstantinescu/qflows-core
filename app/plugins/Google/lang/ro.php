@@ -194,4 +194,5 @@ return [
     '{{ event.id }}' => '{{ event.id }}',
     '{{ msg.id }}' => '{{ msg.id }}',
     '{{ row }}' => '{{ row }}',
+    'In the Google Cloud Console: enable the API of each type you use, add its scopes to the consent screen (Data access), then create an OAuth client of type Web application. An Internal app of your Google Workspace needs no verification by Google.' => 'În Google Cloud Console: activează API-ul fiecărui tip folosit, adaugă permisiunile lui la ecranul de consimțământ (Data access), apoi creează un client OAuth de tip Web application. O aplicație Internal din Google Workspace nu are nevoie de verificare de la Google.',
 ];

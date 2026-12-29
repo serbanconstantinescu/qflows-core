@@ -10,9 +10,9 @@ namespace commands\tests;
 class CredentialCheckOAuth extends \models\credential\CredentialOAuth2 {
     public static $label = 'Check (OAuth)';
     public static $provides = [ 'http' ];
-    public static $appEnv = [ 'prefix' => 'CHECKOAUTH', 'services' => [ 'one' ] ];
+    public static $oauthApp = [ 'provider' => 'checkoauth', 'label' => 'Check', 'icon' => 'bi-key', 'env' => 'CHECKOAUTH', 'services' => [ 'one' ],
+	'fields' => [ [ 'key' => 'tenant', 'label' => 'Tenant' ] ], 'hosts' => [ '*.provider.example' ], 'setup' => '', 'docs' => '' ];
     public static $appService = 'one';
-    public static $appHosts = [ '*.provider.example' ];
 
     //the test server's address
     public static $server = '';

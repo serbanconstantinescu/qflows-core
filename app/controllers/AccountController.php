@@ -4,18 +4,20 @@ namespace controllers;
 
 class AccountController extends \sys\SignedInController {
 
-    //several tabs (?__tab=), in this order: general, inbound, usage, services, mcpservers (the AI policy: AgentController::policy):
+    //several tabs (?__tab=), in this order: general, inbound, usage, services, mcpservers, oauthapps (the AI policy: AgentController::policy):
     // general (the settings, Account::update) and usage (Account::usage); the first one the user may see by default
     // services (the installation's services, util\Services): without the MultiTenant plugin, for the account's owners (with it: the super-admins' page /services/index)
     // inbound (the account's inbound mail prefix, InboundMailSettings): for who may change the account, where Haraka is found
     // api (the projects whose REST API is on, Account::api_projects): for who may change the account
     // guests (the projects whose tasks may be sent to guests by a link, Account::guest_projects): the same
     // mcpservers (the installation's MCP servers, util\mcp\Servers): without the MultiTenant plugin, for the owners (with it: /mcpservers/index)
+    // oauthapps (the OAuth apps of Google, Microsoft, ..., models\OAuthApp): the same (with it: in app.env)
     public function settings($req, $resp) {
 	$tabs = array_keys(array_filter([ 'general' => \V::app()->user->can('Account::update'), 'inbound' => \V::app()->user->can('Account::update') && \util\InboundMail::found(),
 	    'api' => \V::app()->user->can('Account::update'), 'guests' => \V::app()->user->can('Account::update'),
 	    'usage' => \V::app()->user->can('Account::usage'), 'services' => !\util\Services::adminPlugin() && \util\Services::allowed(),
-	    'mcpservers' => !\util\Services::adminPlugin() && \util\Services::allowed() ]));
+	    'mcpservers' => !\util\Services::adminPlugin() && \util\Services::allowed(),
+	    'oauthapps' => \models\OAuthApp::ofAccount() && \util\Services::ownerSignedIn() && \models\OAuthApp::providers() ]));
 	if (!$tabs)
 	    \V::app()->error(403, \V::t('Unauthorized'));
 	$tab = (string)($req->query['__tab'] ?? '');
@@ -67,6 +69,17 @@ class AccountController extends \sys\SignedInController {
 	    $open = \models\mcp\McpServerSlot::open();
 	    $enabled = \models\mcp\McpServerAccess::serversOf($this->account->_id);
 	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'servers', 'open', 'enabled'));
+	    return;
+	}
+
+	if ($tab === 'oauthapps') {
+	    //each provider with the account's app (null: not set) and its credentials: [ connected with it, with another one ]
+	    $providers = [];
+	    foreach(\models\OAuthApp::providers() as $id => $p) {
+		$app = \models\OAuthApp::find($this->account->_id, $id);
+		$providers[$id] = $p + [ 'app' => $app, 'connected' => \models\OAuthApp::connected($this->account->_id, $p['types'], (string)($app->clientId ?? '')) ];
+	    }
+	    $this->render('settings', [ 'account' => $this->account ] + compact('tab', 'tabs', 'providers'));
 	    return;
 	}
 

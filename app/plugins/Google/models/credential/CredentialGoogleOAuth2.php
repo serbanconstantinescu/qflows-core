@@ -8,10 +8,18 @@ namespace plugins\Google\models\credential;
 abstract class CredentialGoogleOAuth2 extends \models\credential\CredentialOAuth2 {
     public static $group = 'Google';
     public static $icon = 'bi-google';
-    //CLD: 2026-12-27T20:36:04+02:00: the installation's app (GOOGLE_*), for all the services unless GOOGLE_SERVICES names some (a public app needs Google's yearly security
-    //assessment for Gmail and Drive)
-    public static $appEnv = [ 'prefix' => 'GOOGLE', 'services' => [ 'mail', 'drive', 'calendar', 'sheets', 'docs' ] ];
-    public static $appHosts = [ '*.googleapis.com' ];
+    //CLD: 2026-12-29T12:00:00+02:00: the app at Google (CredentialOAuth2: $oauthApp); a public app needs Google's yearly security assessment for Gmail and Drive
+    public static $oauthApp = [
+	'provider' => 'google',
+	'label' => 'Google',
+	'icon' => 'bi-google',
+	'env' => 'GOOGLE',
+	'services' => [ 'mail', 'drive', 'calendar', 'sheets', 'docs' ],
+	'fields' => [],
+	'hosts' => [ '*.googleapis.com' ],
+	'setup' => 'In the Google Cloud Console: enable the API of each type you use, add its scopes to the consent screen (Data access), then create an OAuth client of type Web application. An Internal app of your Google Workspace needs no verification by Google.',
+	'docs' => 'building-workflows/integrations/google',
+    ];
 
     //the service scopes (space separated); openid email are added for the account address
     abstract public static function serviceScope();

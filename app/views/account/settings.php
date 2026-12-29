@@ -7,7 +7,8 @@
 $this->pageTitle = \V::t('Account settings');
 
 //the tabs besides Settings and Usage: Services (_services.php: $services) and MCP servers (_mcpservers.php: $servers, $open, $enabled)
-//without the MultiTenant plugin; Inbound mail (_inbound.php: $settings, $domain; where Haraka is found)
+//without the MultiTenant plugin; Inbound mail (_inbound.php: $settings, $domain; where Haraka is found);
+//OAuth apps (_oauthapps.php: $providers), also without that plugin
 $labels = [
     'general' => \V::t('Settings'),
     'inbound' => \V::t('Inbound mail'),
@@ -15,7 +16,8 @@ $labels = [
     'guests' => \V::t('Guest links'),
     'usage' => \V::t('Usage'),
     'services' => \V::t('Services'),
-    'mcpservers' => \V::t('MCP servers')
+    'mcpservers' => \V::t('MCP servers'),
+    'oauthapps' => \V::t('OAuth apps')
 ];
 $items = [];
 foreach($tabs as $t)

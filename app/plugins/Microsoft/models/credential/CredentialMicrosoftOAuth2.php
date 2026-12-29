@@ -8,9 +8,20 @@ namespace plugins\Microsoft\models\credential;
 abstract class CredentialMicrosoftOAuth2 extends \models\credential\CredentialOAuth2 {
     public static $group = 'Microsoft';
     public static $icon = 'bi-microsoft';
-    //CLD: 2026-12-27T17:00:00+02:00: the installation's app (AZURE_*), for all the services unless AZURE_SERVICES names some
-    public static $appEnv = [ 'prefix' => 'AZURE', 'services' => [ 'mail', 'calendar', 'files', 'teams', 'imap' ] ];
-    public static $appHosts = [ 'graph.microsoft.com' ];
+    //CLD: 2026-12-29T12:00:00+02:00: the app at Microsoft (CredentialOAuth2: $oauthApp)
+    public static $oauthApp = [
+	'provider' => 'microsoft',
+	'label' => 'Microsoft 365',
+	'icon' => 'bi-microsoft',
+	'env' => 'AZURE',
+	'services' => [ 'mail', 'calendar', 'files', 'teams', 'imap' ],
+	'fields' => [
+	    [ 'key' => 'tenant', 'label' => 'Tenant', 'placeholder' => 'common', 'help' => 'For a single-tenant app: the tenant\'s ID or domain. Empty: any Microsoft account' ],
+	],
+	'hosts' => [ 'graph.microsoft.com' ],
+	'setup' => 'In the Microsoft Entra admin center, App registrations: register an app with the platform Web, add the delegated permissions of each type you use, then create a client secret and copy its Value.',
+	'docs' => 'building-workflows/integrations/microsoft-365',
+    ];
 
     //the service scopes (space separated); offline_access openid email profile are added
     abstract public static function serviceScope();

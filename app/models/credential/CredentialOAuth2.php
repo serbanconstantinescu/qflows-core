@@ -1,9 +1,9 @@
 <?php
 
 /*
-    base of the OAuth 2.0 credential types (authorization code + PKCE). CLD: 2026-12-27T20:36:04+02:00: the OAuth app of Google and Microsoft is the installation's, one for each provider
-    ($appEnv, installationApp(): app.env; never copied into a credential, shown or exported): people only sign in. A type without $appEnv (ANAF) has the app's client id / secret in
-    each credential. A Google / Microsoft credential connected before that, through an app of its own, goes on with it (usesOldApp(): its client id is still stored, not shown)
+    base of the OAuth 2.0 credential types (authorization code + PKCE). CLD: 2026-12-29T12:00:00+02:00: the OAuth app of a provider ($oauthApp: Google, Microsoft) is the installation's, one for each
+    provider (installationApp(); never copied into a credential, shown or exported): people only sign in. It is set in app.env with the MultiTenant plugin, by the account's owners in
+    Account settings, OAuth apps without it (models\OAuthApp). A type without $oauthApp (ANAF) has the app's client id / secret in each credential. A Google / Microsoft credential connected before that, through an app of its own, goes on with it (usesOldApp(): its client id is still stored, not shown)
     until the next Connect.
     Connect (/credential/connect) sends the user to the provider,
     /credential/oauth_callback stores the tokens (secrets access_token, refresh_token, expires_at) and the account address (config `email`, from the id_token).
@@ -15,54 +15,78 @@ namespace models\credential;
 abstract class CredentialOAuth2 extends \models\Credential {
     public static $testable = true;
 
-    //CLD: 2026-12-27T20:36:04+02:00: the installation's app of the provider: [ prefix (app.env: <prefix>_CLIENT_ID, _CLIENT_SECRET, _TENANT, _SERVICES), services (those
-    //offered when _SERVICES is empty) ], null: each credential has its own app; the type's name in _SERVICES; the hosts a token of it may be sent to (HTTP Request, Download File)
-    public static $appEnv = null;
+    //CLD: 2026-12-29T12:00:00+02:00: the provider whose app the type signs in with, declared by the provider's base class (null: each credential has its own app):
+    // provider   its key in the stored settings (models\OAuthApp)
+    // label, icon
+    // env        the prefix in app.env: <env>_CLIENT_ID, _CLIENT_SECRET, _SERVICES, and one for each of `fields` (_TENANT)
+    // services   the $appService of its types, those offered when _SERVICES is empty
+    // fields     more settings of the app: [ [ key, label, help, placeholder ] ], given to oauthApp()
+    // hosts      where a token may be sent (HTTP Request, Download File)
+    // setup      what to do at the provider (a sentence, shown with the types' scopes)
+    // docs       the documentation's page: <section>/<page>/<child>
+    public static $oauthApp = null;
     public static $appService = '';
-    public static $appHosts = [];
     //what a credential with an app of its own holds: not of use with the installation's
     const OLD_APP = [ 'clientId', 'clientSecret', 'tenant' ];
 
     protected static function appSetting($name) {
-	return trim((string)\V::env(static::$appEnv['prefix'] . '_' . $name, ''));
+	return trim((string)\V::env(static::$oauthApp['env'] . '_' . $name, ''));
     }
 
-    //a type _SERVICES leaves out is not offered
+    //a type _SERVICES leaves out is not offered; an account with apps of its own has them all
     public static function available() {
-	if (!static::$appEnv)
+	if (!static::$oauthApp || \models\OAuthApp::ofAccount())
 	    return true;
-	$services = preg_split('/[\s,;]+/', strtolower(static::appSetting('SERVICES')), -1, PREG_SPLIT_NO_EMPTY) ?: static::$appEnv['services'];
+	$services = preg_split('/[\s,;]+/', strtolower(static::appSetting('SERVICES')), -1, PREG_SPLIT_NO_EMPTY) ?: static::$oauthApp['services'];
 	return in_array(static::$appService, $services, true);
     }
 
-    //[ id, secret, tenant ] of the installation's app, when it is set and offers this type; else null
-    public static function installationApp() {
-	if (!static::$appEnv || !static::available() || static::appSetting('CLIENT_ID') === '' || static::appSetting('CLIENT_SECRET') === '')
+    //the provider's app in app.env: [ id, secret, + `fields` ], null: not set
+    public static function envApp() {
+	if (!static::$oauthApp || static::appSetting('CLIENT_ID') === '' || static::appSetting('CLIENT_SECRET') === '')
 	    return null;
-	return [ 'id' => static::appSetting('CLIENT_ID'), 'secret' => static::appSetting('CLIENT_SECRET'), 'tenant' => static::appSetting('TENANT') ];
+	$app = [ 'id' => static::appSetting('CLIENT_ID'), 'secret' => static::appSetting('CLIENT_SECRET') ];
+	foreach(static::$oauthApp['fields'] as $f)
+	    $app[$f['key']] = static::appSetting(strtoupper($f['key']));
+	return $app;
+    }
+
+    //the app account $aid signs in with (as envApp()), when it is set and offers this type; else null. One source only: where the owners set it, app.env is not read
+    public static function installationApp($aid) {
+	if (!static::$oauthApp || !static::available())
+	    return null;
+	if (!\models\OAuthApp::ofAccount())
+	    return static::envApp();
+	$app = \models\OAuthApp::find($aid, static::$oauthApp['provider'])?->app();
+	return $app && $app['id'] !== '' && $app['secret'] !== '' ? $app : null;
     }
 
     //the settings of app.env the installation's app needs
     public static function appSettings() {
-	return static::$appEnv ? [ static::$appEnv['prefix'] . '_CLIENT_ID', static::$appEnv['prefix'] . '_CLIENT_SECRET' ] : [];
+	return static::$oauthApp ? [ static::$oauthApp['env'] . '_CLIENT_ID', static::$oauthApp['env'] . '_CLIENT_SECRET' ] : [];
+    }
+
+    //why there is no app: who sets it, and where
+    public static function appMissing() {
+	return \models\OAuthApp::ofAccount()
+	    ? 'no OAuth app is set for ' . static::$label . ': an owner of the account sets it in Account settings, OAuth apps'
+	    : 'this installation has no app for ' . static::$label . ': its administrator sets ' . implode(' and ', static::appSettings()) . ' in app.env';
     }
 
     //connected through an app of its own, before the installation's was the only one
     public function usesOldApp() {
-	return static::$appEnv && (string)$this->clientId !== '';
+	return static::$oauthApp && (string)$this->clientId !== '';
     }
 
     public function usesInstallationApp() {
-	return static::$appEnv && !$this->usesOldApp();
+	return static::$oauthApp && !$this->usesOldApp();
     }
 
-    //the app it signs in with: [ id, secret, tenant ]
+    //the app it signs in with: [ id, secret, + the provider's `fields` (tenant) ]
     protected function oauthApp() {
 	if (!$this->usesInstallationApp())
 	    return [ 'id' => (string)$this->clientId, 'secret' => (string)$this->clientSecret, 'tenant' => (string)$this->tenant ];
-	return static::installationApp() ?? throw new \Exception(static::available()
-	    ? 'this installation has no app for ' . static::$label . ': its administrator sets ' . implode(' and ', static::appSettings()) . ' in app.env'
-	    : 'this installation does not offer ' . static::$label);
+	return static::installationApp($this->aid) ?? throw new \Exception(static::available() ? static::appMissing() : 'this installation does not offer ' . static::$label);
     }
 
     //Connect is always through the installation's app: the credential's old one is dropped (kept in the database until the sign-in succeeds and the credential is saved)
@@ -77,7 +101,7 @@ abstract class CredentialOAuth2 extends \models\Credential {
 
     //left out of an export: another installation has its own app, the tokens work with this one's only (util\Transfer)
     public static function transferSkip() {
-	return static::$appEnv ? array_merge(self::OLD_APP, [ 'appClientId', 'access_token', 'refresh_token', 'expires_at' ]) : [];
+	return static::$oauthApp ? array_merge(self::OLD_APP, [ 'appClientId', 'access_token', 'refresh_token', 'expires_at' ]) : [];
     }
 
     //the redirect URI to register in the provider's app (same for every OAuth credential)
@@ -113,8 +137,8 @@ abstract class CredentialOAuth2 extends \models\Credential {
 
     //the OAuth app (the installation's: its client id and secret are not the credential's); the account is set from the provider (perm:update nobody)
     public function getSchema() {
-	$own = static::$appEnv ? self::HIDDEN : [ 'required' => true ];
-	return array_merge(parent::getSchema(), static::$appEnv ? [
+	$own = static::$oauthApp ? self::HIDDEN : [ 'required' => true ];
+	return array_merge(parent::getSchema(), static::$oauthApp ? [
 	    //the installation's app it signed in with: its tokens work with that one only
 	    self::HIDDEN + [ 'key' => 'appClientId', 'type' => 'text', 'label' => 'Connected app', 'default' => '' ],
 	    self::HIDDEN + [ 'key' => 'tenant', 'type' => 'text', 'label' => 'Tenant', 'default' => '' ],
@@ -174,7 +198,7 @@ abstract class CredentialOAuth2 extends \models\Credential {
     //the redirect URI to register at the provider, after the client secret (a note, not a value); with the installation's app there is nothing to register here
     public function formFields() {
 	$fields = parent::formFields();
-	if (static::$appEnv)
+	if (static::$oauthApp)
 	    return $fields;
 	$at = array_search('clientSecret', array_column($fields, 'key'), true);
 	array_splice($fields, $at === false ? count($fields) : $at + 1, 0, [ [
@@ -190,13 +214,13 @@ abstract class CredentialOAuth2 extends \models\Credential {
     }
 
     public function allowsUrlIn($projectId, $url) {
-	if ($this->usesInstallationApp() && (stripos((string)$url, 'https://') !== 0 || !self::hostIn($url, static::$appHosts)))
+	if ($this->usesInstallationApp() && (stripos((string)$url, 'https://') !== 0 || !self::hostIn($url, static::$oauthApp['hosts'])))
 	    return false;
 	return parent::hostLockedIn($projectId) ? parent::allowsUrlIn($projectId, $url) : true;
     }
 
     public function hostsMessage($projectId) {
-	return $this->usesInstallationApp() ? 'signs in with the app of this installation: it goes only to https://' . implode(', https://', static::$appHosts) . ($this->isHome($projectId) ? '' : ' (and the hosts of its share)')
+	return $this->usesInstallationApp() ? 'signs in with the app of this installation: it goes only to https://' . implode(', https://', static::$oauthApp['hosts']) . ($this->isHome($projectId) ? '' : ' (and the hosts of its share)')
 	    : parent::hostsMessage($projectId);
     }
 
@@ -248,7 +272,7 @@ abstract class CredentialOAuth2 extends \models\Credential {
     public function accessToken() {
 	$app = $this->oauthApp();
 	if ($this->usesInstallationApp() && !empty($this->refresh_token) && (string)$this->appClientId !== $app['id'])
-	    throw new \Exception('the app of this installation has changed: use Connect again on the credential');
+	    throw new \Exception('the OAuth app has changed: use Connect again on the credential');
 	if (!empty($this->access_token) && (int)$this->expires_at > time() + 60)
 	    return $this->access_token;
 	if (empty($this->refresh_token))

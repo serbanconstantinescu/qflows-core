@@ -8876,6 +8876,8 @@ class CheckCommand extends \sys\BaseController {
 	[ $port, $proc ] = $server;
 	$T::$server = "http://127.0.0.1:{$port}";
 	$om->registry['CredentialCheckOAuth'] = [ 'class' => $T, 'variant-of' => 'Credential' ];
+	//the installation's apps (app.env), as with the MultiTenant plugin; the account's own: below
+	\models\OAuthApp::$ofAccount = false;
 	$env = function(array $values) {
 	    foreach($values + [ 'CLIENT_ID' => '', 'CLIENT_SECRET' => '', 'TENANT' => '', 'SERVICES' => '' ] as $k => $v)
 		putenv("CHECKOAUTH_{$k}={$v}");
@@ -8903,9 +8905,9 @@ class CheckCommand extends \sys\BaseController {
 	    $env([]);
 	    $c = $om->create('CredentialCheckOAuth', []);
 	    $this->check('oauth: no app of the installation: none to use; Connect names the settings', [ null, true, true ],
-		[ $T::installationApp(), $T::available(), str_contains((string)json_encode($why(fn() => $new([])->authUrl('st', 'v'))), 'CHECKOAUTH_CLIENT_ID and CHECKOAUTH_CLIENT_SECRET in app.env') ]);
+		[ $T::installationApp($this->account->_id), $T::available(), str_contains((string)json_encode($why(fn() => $new([])->authUrl('st', 'v'))), 'CHECKOAUTH_CLIENT_ID and CHECKOAUTH_CLIENT_SECRET in app.env') ]);
 	    $env([ 'CLIENT_ID' => 'inst', 'CLIENT_SECRET' => 'hidden-secret', 'SERVICES' => 'two' ]);
-	    $this->check('oauth: a type the installation does not offer', [ null, false ], [ $T::installationApp(), $T::available() ]);
+	    $this->check('oauth: a type the installation does not offer', [ null, false ], [ $T::installationApp($this->account->_id), $T::available() ]);
 
 	    //the installation's
 	    $env([ 'CLIENT_ID' => 'inst', 'CLIENT_SECRET' => 'hidden-secret', 'SERVICES' => 'Two, one' ]);
@@ -8994,6 +8996,57 @@ class CheckCommand extends \sys\BaseController {
 		[ $dry, $stored($m['same']), $stored($m['never']), $stored($m['other']), $stored($m['tenant']), $om->findOne('Credential', [ '_id' => $m['same']->_id ])->accessToken() ]);
 	    $this->check('oauth: the migration says what it did', true, str_contains($said, '1 credential') && str_contains($said, '2 go on'));
 
+	    //CLD: 2026-12-29T12:00:00+02:00: the account's own app (models\OAuthApp: without the MultiTenant plugin)
+	    \models\OAuthApp::$ofAccount = true;
+	    $env([ 'CLIENT_ID' => 'inst', 'CLIENT_SECRET' => 'hidden-secret', 'TENANT' => 'acme.example', 'SERVICES' => 'two' ]);
+	    $aid = $this->account->_id;
+	    $c = $new([]);
+	    $this->check('oauth: the account\'s own app: app.env is not used, every type is offered; none set: says where', [ null, true, true ],
+		[ $T::installationApp($aid), $T::available(), str_contains((string)json_encode($why(fn() => $c->authUrl('st', 'v'))), 'Account settings, OAuth apps') ]);
+
+	    //only the made-up provider and this account
+	    $registry = $om->registry;
+	    $om->registry = array_filter($registry, fn($d, $name) => ($d['variant-of'] ?? '') !== 'Credential' || $name === 'CredentialCheckOAuth', ARRAY_FILTER_USE_BOTH);
+	    try {
+		$copy = new \ReflectionMethod(\util\Migrations::class, 'accountOAuthApps');
+		$dry = $copy->invoke(null, true);
+		$none = \models\OAuthApp::find($aid, 'checkoauth');
+		$copy->invoke(null, false);
+		$again = $copy->invoke(null, false);
+		\models\OAuthApp::$ofAccount = false;
+		$left = $copy->invoke(null, false);
+		\models\OAuthApp::$ofAccount = true;
+	    } finally {
+		$om->registry = $registry;
+	    }
+	    $this->check('oauth: the migration copies app.env\'s app to the account, once; a dry run and the MultiTenant plugin copy nothing',
+		[ true, null, [ 'id' => 'inst', 'secret' => 'hidden-secret', 'tenant' => 'acme.example' ], true, true ],
+		[ str_starts_with($dry, 'would copy '), $none, $T::installationApp($aid), str_contains($again, 'copied 0'), str_contains($left, 'nothing to copy') ]);
+
+	    $app = \models\OAuthApp::find($aid, 'checkoauth');
+	    $app->clientId = 'acc';
+	    $app->clientSecret = 'acc-secret';
+	    $app->save();
+	    $rawApp = (array)\V::app()->mongo->selectCollection(\models\OAuthApp::_database(), \models\OAuthApp::_collection())->findOne([ '_id' => $app->_id ], [ 'typeMap' => \sys\Mongo::TYPEMAP ]);
+	    $this->check('oauth: its secret is stored encrypted', [ 'acc', false ], [ $rawApp['clientId'], str_contains(json_encode($rawApp), 'acc-secret') ]);
+	    $c->exchangeCode('code4', 'v');
+	    $c->save();
+	    $c = $om->findOne('Credential', [ '_id' => $c->_id ]);
+	    $this->check('oauth: signed in with the account\'s app, its token only to the provider', [ 'acc/acc-secret/code4', 'acc', false ],
+		[ $c->accessToken(), $c->appClientId, $c->allowsUrlIn($this->project->_id, 'https://evil.example/') ]);
+	    $types = [ 'CredentialCheckOAuth' => $T ];
+	    [ $with, $other ] = \models\OAuthApp::connected($aid, $types, 'acc');
+	    $this->check('oauth: the credentials connected with it, and those with another app', [ 1, true ], [ $with, $other > 0 ]);
+	    $app->clientSecret = 'rotated';
+	    $app->save();
+	    $c->expires_at = 1;
+	    $this->check('oauth: a new secret: refreshed with it, no Connect', 'acc/rotated/again', $c->accessToken());
+	    $app->clientId = 'acc2';
+	    $app->save();
+	    $this->check('oauth: another client ID: Connect again', true, str_contains((string)json_encode($why(fn() => $c->accessToken())), 'has changed: use Connect again'));
+	    $this->check('oauth: another account has none', null, $T::installationApp(new \MongoDB\BSON\ObjectId()));
+	    \models\OAuthApp::$ofAccount = false;
+
 	    //another installation has its own app
 	    $file = \util\Transfer::export($this->project, [], [ $om->findOne('Credential', [ '_id' => $m['other']->_id ]) ], [], [], 'a long passphrase');
 	    $bundle = \util\Transfer::open($file, 'a long passphrase');
@@ -9004,7 +9057,7 @@ class CheckCommand extends \sys\BaseController {
 	    $of = [];
 	    foreach($om->getVariants('Credential') as $name => $class)
 		if (preg_match('/^CredentialGoogle|^CredentialMicrosoft/', $name) && $class::isOAuth())
-		    $of[$class::$appEnv['prefix']][in_array($class::$appService, $class::$appEnv['services'], true) ? 'on' : 'off'][] = $class::$appService;
+		    $of[$class::$oauthApp['env']][in_array($class::$appService, $class::$oauthApp['services'], true) ? 'on' : 'off'][] = $class::$appService;
 	    foreach($of as &$p) {
 		foreach($p as &$l)
 		    sort($l);
@@ -9017,6 +9070,9 @@ class CheckCommand extends \sys\BaseController {
 	} finally {
 	    foreach($saved as $c)
 		$c->delete();
+	    \models\OAuthApp::$ofAccount = null;
+	    //the migration's copies, in every account
+	    $om->deleteMany('OAuthApp', [ 'provider' => 'checkoauth' ]);
 	    unset($om->registry['CredentialCheckOAuth']);
 	    proc_terminate($proc);
 	    @unlink("{$dir}/server.err");
