@@ -3,7 +3,8 @@
 /*
     CLD: 2026-11-27T10:00:00+02:00: an entry of a project's Files: a file (File, the family's default variant: the GridFS file documents without __variant are files) or a
     folder (Folder). Both are documents of the GridFS bucket `filestore` (filestore.files); a folder has no chunks. The folder an entry is in: metadata.folder (its _id;
-    null or missing: the top level). om->find('File') / find('Folder') get only their variant; find('FileEntry') both (the Files page)
+    null or missing: the top level). om->find('File') / find('Folder') get only their variant; find('FileEntry') both (the Files page),
+    and the files the executions keep for themselves (RunFile), to be left out
 */
 
 namespace models;
@@ -48,7 +49,8 @@ class FileEntry extends \sys\BaseModel {
 
     //CLD: 2027-01-02T12:00:00Z: the entry $id of account $aid, null when it is not the account's (or not an id): every read or delete of a file whose id comes from outside
     //(a step's setting, a request, a job) starts here. The file models are global, so the account guard (sys\ObjectManager::accountQuery) does not limit them.
-    //$project: only of that project (a null one: only an entry without a project); false: any of the account. File::findOwned gives only files, Folder::findOwned folders
+    //$project: only of that project (a null one: only an entry without a project); false: any of the account. File::findOwned gives only files, Folder::findOwned folders,
+    //RunFile::findOwned an execution's own, FileEntry::findOwned files and folders
     public static function findOwned($id, $aid, $project = false) {
 	$om = \V::app()->om;
 	$oid = is_string($id) ? $om->to_oid(trim($id)) : $id;
@@ -58,6 +60,8 @@ class FileEntry extends \sys\BaseModel {
 	$query = [ '_id' => $oid, 'metadata.aid' => $aid ];
 	if ($project !== false)
 	    $query['metadata.project'] = is_string($project) ? $om->to_oid($project) : $project;
+	if (static::class === self::class)
+	    $query['__variant'] = [ '$ne' => 'RunFile' ];
 	return $om->findOne(substr(strrchr(static::class, '\\'), 1), $query);
     }
 
@@ -182,7 +186,7 @@ class FileEntry extends \sys\BaseModel {
 	if (strpos($permName, '::') === false)
 	    $permName = 'File::' . $permName;
 
-	//the user's role in the entry's project decides; a file without a project (an execution's, e.g. an AI step's approval) gives nothing here: global scope is sys\AAA's
+	//the user's role in the entry's project decides; a file without a project gives nothing here: global scope is sys\AAA's
 	$projectId = $this->metadata['project'] ?? $this->project;
 	return !empty($projectId) && (\V::app()->om->findById('Project', $projectId)?->checkAccess($userId, $permName) ?? false);
     }

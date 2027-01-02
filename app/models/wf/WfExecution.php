@@ -364,7 +364,7 @@ class WfExecution extends \sys\BaseModel {
 	    if (!$taken)
 		unset($n['task'], $n['agentWait'], $n['resume_at']);
 	    elseif (!empty($n['agentWait']['file']))
-		\V::app()->om->updateOne('File', [ '_id' => $n['agentWait']['file'], 'metadata.execution' => $from ], [ '$set' => [ 'metadata.execution' => (string)$to ] ]);
+		\V::app()->om->updateOne('RunFile', [ '_id' => $n['agentWait']['file'], 'metadata.aid' => $aid, 'metadata.execution' => $from ], [ '$set' => [ 'metadata.execution' => (string)$to ] ]);
 	}
 	if (!empty($n['child']))
 	    \V::app()->om->updateOne('WfExecution', [ '_id' => $n['child'], 'aid' => $aid, 'input.caller.execution' => $from ], [ '$set' => [ 'input.caller.execution' => (string)$to ] ]);

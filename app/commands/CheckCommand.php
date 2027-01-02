@@ -3456,7 +3456,7 @@ class CheckCommand extends \sys\BaseController {
 		return $exe;
 	    };
 	    $results = fn($exe) => array_map(fn($r) => (string)($r['content'] ?? ''), json_decode(substr((string)($exe?->getVariable('ai')['text'] ?? ''), strlen('RESULTS: ')), true) ?: []);
-	    $saved = fn($exe) => $exe ? \V::app()->om->count('File', [ 'metadata.kind' => 'ai-approval', 'metadata.execution' => (string)$exe->_id ]) : -1;
+	    $saved = fn($exe) => $exe ? \V::app()->om->count('RunFile', [ 'metadata.kind' => 'ai-approval', 'metadata.execution' => (string)$exe->_id ]) : -1;
 	    $chats = fn() => count(($aiServer['requests'])('/api/v1/chat/completions')) + count(($aiServer['requests'])('/v1/messages')) + count(($aiServer['requests'])('/api/chat'))
 		+ count(array_filter(array_map(fn($l) => json_decode($l, true)['path'] ?? '', file($aiServer['log'], FILE_IGNORE_NEW_LINES) ?: []), fn($p) => str_ends_with($p, ':generateContent')));
 
@@ -3488,6 +3488,25 @@ class CheckCommand extends \sys\BaseController {
 		    [ $exe->state, $exe->getVariable('route'), $blocked($ip), $aiVar['rounds'] ?? null, array_column($aiVar['tool_calls'] ?? [], 'error'),
 		    [ $aiVar['tool_calls'][1]['approval'] ?? null, $aiVar['tool_calls'][1]['by'] ?? null ], count($res), str_starts_with($res[1] ?? '', 'ERROR'), $saved($exe) ]);
 	    }
+
+	    //the saved conversation: only the execution's own, with its account and project; not a file of the project
+	    $files = fn() => [ $om->count('File', [ 'metadata.project' => $this->project->_id ]), \util\Tiers::filesBytes($this->account->_id)[''] ];
+	    $before = $files();
+	    $exe = $start('lemonade', [ [ [ 'fgt_addresses_block', [ 'ips' => '198.51.100.60', 'group' => 'Blocked' ] ] ] ]);
+	    $doc = $om->findOne('RunFile', [ 'metadata.execution' => (string)$exe?->_id ], [ 'arrays' => true ]);
+	    $id = (string)($doc['_id'] ?? '');
+	    $as = fn($aid, $project, $of = null) => $om->create('WfExecution', [ '_id' => $of ?? $exe->_id, 'aid' => $aid, 'project' => $project ]);
+	    $other = new \MongoDB\BSON\ObjectId();
+	    [ $aid, $project ] = [ $this->account->_id, $this->project->_id ];
+	    $this->check('agent approval: the saved conversation has the run\'s account and project; read by the run, not with its id from another account or project, nor by another run',
+		[ [ (string)$aid, (string)$project ], true, null, null, null, null ], [ [ (string)($doc['metadata']['aid'] ?? ''), (string)($doc['metadata']['project'] ?? '') ],
+		is_array($A::loadBlob($as($aid, $project), $id)), $A::loadBlob($as($other, $project), $id), $A::loadBlob($as($aid, $other), $id), $A::loadBlob($as($aid, null), $id),
+		$A::loadBlob($as($aid, $project, $other), $id) ]);
+	    $A::dropBlob($as($other, $project), $id);
+	    $A::dropSaved($as($other, $project));
+	    $this->check('agent approval: another account\'s run does not remove it; it is no file of the project (by its id, in the list, in the account\'s size)', [ 1, null, null, $before ],
+		[ $saved($exe), \models\File::findOwned($id, $aid, $project), \models\FileEntry::findOwned($id, $aid), $files() ]);
+	    $exe?->kill('check');
 
 	    foreach([ 'claude', 'openai' ] as $p) {
 		//rejected: a tool error naming who and why; nothing changed
@@ -7040,15 +7059,21 @@ class CheckCommand extends \sys\BaseController {
 		    [ [ 404, 404, 404, 404, 404 ], [ 404, 404, 404, 404, 404 ], [ 200, 200, 200, 200, 200 ] ], [ $pages($fileB), $pages($folderB->_id), $pages($own) ]);
 		$this->check('tenant: files: B\'s file and folder are still there, the own file is deleted', [ 'text of zz-b.txt', true, null ],
 		    [ $textB(), \models\Folder::findOwned($folderB->_id, $bId) !== null, $F::findOwned($own, $aId) ]);
+		//a conversation of the same project kept by an AI step waiting for approval is none of its files
+		$run = $om->create('WfExecution', [ '_id' => new \MongoDB\BSON\ObjectId(), 'aid' => $aId, 'project' => $projects['A']->_id ]);
+		$blob = (string)\models\node\NodeAppAi::saveBlob($run, [ 'state' => 'zz' ]);
+		$this->check('tenant: files: the conversation an AI step saved is not found on the Files pages, and stays', [ [ 404, 404, 404, 404, 404 ], [ 'state' => 'zz' ] ],
+		    [ $pages($blob), \models\node\NodeAppAi::loadBlob($run, $blob) ]);
+		\models\node\NodeAppAi::dropBlob($run, $blob);
 	    }
 
-	    //the rule in the code: a file is looked up, changed or deleted by its id only with its account (or the execution it is kept for)
+	    //the rule in the code: a file is looked up, changed or deleted by its id only with its account
 	    $loose = [];
 	    foreach([ 'controllers', 'models', 'util', 'plugins' ] as $dir)
 		foreach(new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(BASE . '/app/' . $dir, \FilesystemIterator::SKIP_DOTS)) as $path)
-		    if (preg_match('/\.php$/', $path) && !preg_match('~/(checks|models/(File|FileEntry|Folder))\.php$~', $path))
+		    if (preg_match('/\.php$/', $path) && !preg_match('~/(checks|models/(File|FileEntry|Folder|RunFile)|util/Migrations)\.php$~', $path))
 			foreach(file($path) as $i => $line)
-			    if (preg_match('/->(findById|findOne|findOneAndUpdate|updateOne|updateMany|replaceOne|deleteOne|deleteMany)\(\'(File|FileEntry|Folder)\'/', $line) && !preg_match('/\'metadata\.(aid|execution)\'/', $line))
+			    if (preg_match('/->(findById|findOne|findOneAndUpdate|updateOne|updateMany|replaceOne|deleteOne|deleteMany)\(\'(File|FileEntry|Folder|RunFile)\'/', $line) && !str_contains($line, '\'metadata.aid\''))
 				$loose[] = substr($path, strlen(BASE) + 5) . ':' . ($i + 1);
 	    $this->check('tenant: files: no code looks a file up by its id alone', [], $loose);
 

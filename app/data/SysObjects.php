@@ -75,6 +75,11 @@ class SysObjects {
 		'class' => 'models\Folder',
 		'variant-of' => 'FileEntry',
 	    ],
+	    //CLD: 2027-01-02T15:00:00Z: a file an execution keeps for itself (not one of the project's Files)
+	    'RunFile' => [
+		'class' => 'models\RunFile',
+		'variant-of' => 'FileEntry',
+	    ],
 	    'User' => [
 		'class' => 'models\User',
 		'userSelectable' => true,

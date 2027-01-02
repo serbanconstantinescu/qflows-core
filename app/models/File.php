@@ -133,13 +133,13 @@ class File extends FileEntry {
     }
 
     //override delete so that we let bucket do it's job
-    //CLD: 2027-01-02T12:00:00Z: by its _id and its own metadata.aid (none: a file kept without an account, NodeAppAi::saveBlob): false when there is no such file
+    //CLD: 2027-01-02T12:00:00Z: by its _id and its own metadata.aid: false when there is no such file (FileEntry: also for a RunFile)
     public function delete($options = []) {
-	if (!empty($this->_id) && \V::app()->om->count('File', [ '_id' => $this->_id, 'metadata.aid' => $this->metadata['aid'] ?? null ]) > 0) {
+	if (!empty($this->_id) && \V::app()->om->count('FileEntry', [ '_id' => $this->_id, 'metadata.aid' => $this->metadata['aid'] ?? null ]) > 0) {
 	    self::_bucket()->delete($this->_id);
 	    //CLD: 2026-12-06T12:00:00+02:00: the project's Files pages told (views/file/list.php: files::changed), at most once a second
-	    //(a step deleting files in a loop); none without a project
-	    if (!empty($this->metadata['aid']) && !empty($this->metadata['project']))
+	    //(a step deleting files in a loop); none without a project or for a RunFile (not shown there)
+	    if (static::class === self::class && !empty($this->metadata['aid']) && !empty($this->metadata['project']))
 		\util\Daemon::push('files::changed', [ 'aid' => $this->metadata['aid'], 'project' => $this->metadata['project'] ], [], 1);
 
 	    $this->_config['exists'] = false;

@@ -48,6 +48,8 @@ class Migrations {
 	[ 'id' => 'installationApps', 'version' => '0.99.1099', 'label' => 'the Google / Microsoft credentials with the client ID of the installation\'s app, or never connected, moved to that app', 'method' => 'installationApps' ],
 	//CLD: 2026-12-29T12:00:00+02:00: without the MultiTenant plugin the apps are the accounts' (models\OAuthApp), app.env is no longer read for them
 	[ 'id' => 'accountOAuthApps', 'version' => '0.99.1100', 'label' => 'the Google / Microsoft apps of app.env copied to the accounts\' settings (OAuth apps), without the MultiTenant plugin', 'method' => 'accountOAuthApps' ],
+	//CLD: 2027-01-02T15:00:00Z: the AI steps' conversations waiting for approval are models\RunFile with their account and project (NodeAppAi::blobOf reads no other)
+	[ 'id' => 'approvalFiles', 'version' => '0.99.1111', 'label' => 'the AI steps\' conversations waiting for approval given the account and project of their execution', 'method' => 'approvalFiles' ],
     ];
 
     //the states of an execution that may still run (a Wait, a Human task): it runs from its own copy of the steps
@@ -621,5 +623,23 @@ class Migrations {
 	    }
 	}
 	return ($dryRun ? 'would copy ' : 'copied ') . Format::plural($n, 'app') . ' to the accounts\' settings';
+    }
+
+    //CLD: 2027-01-02T15:00:00Z: each saved conversation made a RunFile with the account and project of its execution; one whose execution is gone is left (nothing reads it)
+    protected static function approvalFiles($dryRun) {
+	$om = \V::app()->om;
+	$n = $left = 0;
+	foreach($om->find('FileEntry', [ 'metadata.kind' => \models\node\NodeAppAi::APPROVAL_KIND, '__variant' => [ '$ne' => 'RunFile' ] ], [ 'arrays' => true, 'projection' => [ 'metadata' => 1 ] ]) as $f) {
+	    $id = (string)($f['metadata']['execution'] ?? '');
+	    $exe = Validator::rule('oid', $id) ? $om->findOne('WfExecution', [ '_id' => $id ], [ 'projection' => [ 'aid' => 1, 'project' => 1 ] ]) : null;
+	    if (!$exe) {
+		$left++;
+		continue;
+	    }
+	    $n++;
+	    if (!$dryRun)
+		$om->updateOne('FileEntry', [ '_id' => $f['_id'] ], [ '$set' => [ '__variant' => 'RunFile', 'metadata.aid' => $exe->aid, 'metadata.project' => $exe->project ] ]);
+	}
+	return ($dryRun ? 'would change ' : 'changed ') . Format::plural($n, 'conversation') . ($left ? "; {$left} without an execution left as they are" : '');
     }
 }

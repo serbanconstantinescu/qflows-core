@@ -1378,22 +1378,23 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	return implode('; ', $parts) . ($comment !== '' ? "; comment: {$comment}" : '');
     }
 
-    //the conversation of a round waiting for approval, kept apart from the execution (it may be large: files, images): GridFS (models\File's bucket; metadata kind ai-approval and
-    //the execution, no account / project: not a file of the project), serialized (the providers' state holds objects) and compressed => its id
+    //the conversation of a round waiting for approval, kept apart from the execution (it may be large: files, images): GridFS, serialized (the providers' state holds
+    //objects) and compressed => its id
+    //CLD: 2027-01-02T15:00:00Z: a models\RunFile (not a file of the project) with the execution's account and project, which every read and delete needs (blobOf)
     public static function saveBlob($exec, array $data) {
 	$stream = fopen('php://temp', 'r+');
 	fwrite($stream, gzcompress(serialize($data), 6));
 	rewind($stream);
-	$id = \models\File::createFromStream(self::APPROVAL_KIND . '-' . (string)$exec->_id . '.bin', $stream,
-	    [ 'metadata' => [ 'kind' => self::APPROVAL_KIND, 'execution' => (string)$exec->_id ] ]);
+	$id = \models\RunFile::createFromStream(self::APPROVAL_KIND . '-' . (string)$exec->_id . '.bin', $stream,
+	    [ 'metadata' => [ 'kind' => self::APPROVAL_KIND, 'execution' => (string)$exec->_id, 'aid' => $exec->aid, 'project' => $exec->project ] ]);
 	fclose($stream);
 	return $id;
     }
 
-    //CLD: 2027-01-02T12:00:00Z: the saved conversation $id of execution $exec, null when it has none with that id
+    //CLD: 2027-01-02T15:00:00Z: the saved conversation $id of execution $exec, of its account and project; null when it has none with that id
     private static function blobOf($exec, $id) {
-	return \util\Validator::rule('oid', (string)$id)
-	    ? \V::app()->om->findOne('File', [ '_id' => (string)$id, 'metadata.kind' => self::APPROVAL_KIND, 'metadata.execution' => (string)$exec->_id ]) : null;
+	$file = \models\RunFile::findOwned((string)$id, $exec->aid, $exec->project);
+	return $file && ($file->metadata['kind'] ?? null) === self::APPROVAL_KIND && ($file->metadata['execution'] ?? null) === (string)$exec->_id ? $file : null;
     }
 
     public static function loadBlob($exec, $id) {
@@ -1415,7 +1416,8 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 
     //the conversations saved by the AI steps of execution $exec (killed: WfExecution::kill)
     public static function dropSaved($exec) {
-	foreach(\V::app()->om->find('File', [ 'metadata.kind' => self::APPROVAL_KIND, 'metadata.execution' => (string)$exec->_id ], [ 'arrays' => true, 'projection' => [ '_id' => 1 ] ]) as $f)
+	$query = [ 'metadata.aid' => $exec->aid, 'metadata.kind' => self::APPROVAL_KIND, 'metadata.execution' => (string)$exec->_id ];
+	foreach(\V::app()->om->find('RunFile', $query, [ 'arrays' => true, 'projection' => [ '_id' => 1 ] ]) as $f)
 	    self::dropBlob($exec, (string)$f['_id']);
     }
 

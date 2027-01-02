@@ -22,12 +22,13 @@ class FileController extends \sys\SignedInController {
 
 	if (!empty($req->query['data'])) {
 	    $everywhere = trim((string)($req->query['__search'] ?? '')) !== '' || !empty($req->query['__filter']);
-	    $query = [ 'metadata.project' => $this->project->_id ];
+	    //CLD: 2027-01-02T15:00:00Z: not the files that executions keep for themselves (models\RunFile)
+	    $query = [ 'metadata.project' => $this->project->_id, '__variant' => [ '$ne' => 'RunFile' ] ];
 	    if (!$everywhere)
 		$query['metadata.folder'] = $folder?->_id;
 	    //the filters are on the files' fields (type, size, owner): no folders
 	    if (!empty($req->query['__filter']))
-		$query['__variant'] = [ '$ne' => 'Folder' ];
+		$query['__variant'] = [ '$nin' => [ 'Folder', 'RunFile' ] ];
 	    //folders first; by name when no column is chosen
 	    $sortFirst = [ '__variant' => -1 ] + (empty($req->query['__sortField']) ? [ 'filename' => 1 ] : []);
 	    //the paths of the folders the rows are in, once each
