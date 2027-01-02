@@ -69,11 +69,17 @@ class PhpClient extends Client {
 	    if ($caFile)
 		$ssl['cafile'] = $caFile;
 	    $context = stream_context_create([ 'ssl' => $ssl ]);
-	    $address = (strpos($host, ':') !== false ? "[{$host}]" : $host) . ':' . $port;
+	    $address = (strpos($host, ':') !== false ? "[{$host}]" : $host) . ':' . $port; // for the messages
 	    $ldaps = $this->options['encryption'] === 'ldaps';
 	    $errno = 0;
 	    $errstr = '';
-	    $socket = @stream_socket_client(($ldaps ? 'ssl://' : 'tcp://') . $address, $errno, $errstr, $this->options['timeout'], STREAM_CLIENT_CONNECT, $context);
+	    //the next address when one does not answer; the certificate is the name's (peer_name)
+	    foreach($this->addresses($host) as $ip) {
+		$remote = ($ldaps ? 'ssl://' : 'tcp://') . (strpos($ip, ':') !== false ? "[{$ip}]" : $ip) . ':' . $port;
+		$socket = @stream_socket_client($remote, $errno, $errstr, $this->options['timeout'], STREAM_CLIENT_CONNECT, $context);
+		if ($socket)
+		    break;
+	    }
 	    if (!$socket)
 		throw new LdapException(LdapException::NO_CONNECTION, "cannot connect to {$address}: " . ($errstr !== '' ? $errstr : self::lastError('no answer')));
 	    $this->socket = $socket;

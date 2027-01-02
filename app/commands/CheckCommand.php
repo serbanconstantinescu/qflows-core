@@ -15,7 +15,7 @@
 namespace commands;
 
 class CheckCommand extends \sys\BaseController {
-    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop', 'runs', 'api', 'rows', 'guests', 'reformat', 'oauth' ];
+    const SUITES = [ 'j', 'expr', 'types', 'if', 'switch', 'loop', 'credentials', 'values', 'merge', 'mcp', 'vars', 'code', 'forms', 'email', 'file', 'images', 'invite', 'urls', 'select', 'json', 'nested', 'assistant', 'localai', 'kb', 'mcpservers', 'http', 'suspend', 'markdown', 'ftp', 'ldap', 'database', 's3', 'access', 'roles', 'sharing', 'tenant', 'audit', 'signin', 'users', 'tiers', 'format', 'transfer', 'call', 'agenttools', 'agentapproval', 'agentguard', 'agenttrace', 'agentchat', 'agenteval', 'steps', 'tableexport', 'move', 'spreadsheet', 'xmljson', 'smtp', 'demo', 'ssh', 'windows', 'logpatterns', 'eventloop', 'runs', 'api', 'rows', 'guests', 'reformat', 'oauth', 'hosts' ];
     //not run unless named in --only (demo: an account made and deleted, public services called)
     const SLOW = [ 'steps', 'demo' ];
 
@@ -2354,6 +2354,7 @@ class CheckCommand extends \sys\BaseController {
 		str_contains($refused('signver', [ 'verifySignature' => 'detached', 'verifyCredential' => (string)$rawRsa->_id ]), 'Verification key'),
 		$refused('rawdet', [ 'verifySignature' => 'detached', 'verifyCredential' => (string)$verRsa->_id ]) ]);
 	    $this->check('FTP upload: a step type with its variable', [ true, true ], [ isset(\models\wf\WfNode::getAll()['app::ftp-upload']), isset($U::outputVariables([])['upload']['fields']['files']['items']['fields']['remoteName']) ]);
+	    \util\Http::$testing = [ '127.0.0.1' => [ '127.0.0.1' ] ];
 	    $exe = $this->runFlow('ftp no server', [ $n('m', 'trigger::manual'), $n('f', 'app::ftp', [ 'credential' => (string)$ftp->_id, 'onError' => 'output', 'timeout' => 5 ]),
 		$n('ok', 'app::set', [ 'variable' => 'route', 'value' => 'success' ]), $n('err', 'app::set', [ 'variable' => 'route', 'value' => 'error' ]),
 		$e('e1', 'm', 'f'), $e('e2', 'f', 'ok', 0), $e('e3', 'f', 'err', 1) ]);
@@ -2366,9 +2367,12 @@ class CheckCommand extends \sys\BaseController {
 		echo "  (real servers not checked: CHECK_FTP_SERVERS=<a JSON file>)\n";
 		return;
 	    }
-	    foreach((array)json_decode((string)file_get_contents($list), true) as $srv)
+	    foreach((array)json_decode((string)file_get_contents($list), true) as $srv) {
+		\util\Http::$testing = [ $srv['host'] => [ gethostbyname($srv['host']) ] ];
 		$this->ftpServer($srv, $cred, $work, $plain, [ 'pgp' => $pgp, 'enc' => $enc, 'pgpPub' => $pgpPub, 'cmsEnc' => $cmsEnc, 'cms' => $cms, 'pgpSign' => $pgpSign, 'rawEd' => $rawEd, 'edPub' => "{$work}/edpub.pem", 'verEd' => $verEd, 'verPgp' => $verPgp, 'verOther' => $verOther ]);
+	    }
 	} finally {
+	    \util\Http::$testing = [];
 	    foreach($creds as $c)
 		$c->delete();
 	    $D::removeDir($work);
@@ -8646,6 +8650,90 @@ class CheckCommand extends \sys\BaseController {
 	}
     }
 
+    //CLD: 2027-01-02T17:00:00+02:00: where the IMAP, FTP, SQL and LDAP credentials may connect (util\Http::serverAddresses): never this machine, a private network only when the
+    //account allows it; and that each connects to the checked address, not to what DNS says later (commands/tests/HostTestServer.php, the name given its address by Http::$testing)
+    private function suiteHosts() {
+	$om = \V::app()->om;
+	$H = \util\Http::class;
+	$restore = $this->account;
+	$account = \models\Account::create([ 'state' => 'active', 'name' => 'Check hosts ' . uniqid() ]);
+	$account->save();
+	\V::app()->var('rt.account', $account);
+	$error = function(\Closure $f) {
+	    try {
+		$f();
+		return 'connected';
+	    } catch (\Exception $e) {
+		return $e->getMessage();
+	    }
+	};
+	//not saved: only their connection is used
+	$creds = fn($host, $port = 1) => array_filter([
+	    'imap' => $om->create('CredentialImap', [ 'aid' => $account->_id, 'name' => 'x', 'host' => $host, 'port' => $port, 'security' => 'none', 'username' => 'u', 'password' => 'p' ]),
+	    'ftp' => $om->create('CredentialFtp', [ 'aid' => $account->_id, 'name' => 'x', 'protocol' => 'ftp', 'host' => $host, 'port' => $port, 'username' => 'u', 'password' => 'p' ]),
+	    'sftp' => $om->create('CredentialFtp', [ 'aid' => $account->_id, 'name' => 'x', 'protocol' => 'sftp', 'host' => $host, 'port' => $port, 'username' => 'u', 'password' => 'p' ]),
+	    'ldap' => $om->create('CredentialLdap', [ 'aid' => $account->_id, 'name' => 'x', 'hosts' => $host, 'port' => $port, 'encryption' => 'none', 'timeout' => 3 ]),
+	    'mysql' => $om->create('CredentialMysql', [ 'aid' => $account->_id, 'name' => 'x', 'host' => $host, 'port' => $port, 'username' => 'u', 'password' => 'p' ]),
+	    'pgsql' => $om->create('CredentialPostgres', [ 'aid' => $account->_id, 'name' => 'x', 'host' => $host, 'port' => $port, 'database' => 'sales', 'username' => 'u', 'password' => 'p', 'sslmode' => 'disable' ]),
+	    'mssql' => $om->create('CredentialMssql', [ 'aid' => $account->_id, 'name' => 'x', 'host' => $host, 'port' => $port, 'username' => 'u', 'password' => 'p', 'encrypt' => false ]),
+	    'firebird' => $om->create('CredentialFirebird', [ 'aid' => $account->_id, 'name' => 'x', 'host' => $host, 'port' => $port, 'database' => 'd', 'username' => 'u', 'password' => 'p' ]),
+	], fn($c) => !$c instanceof \models\credential\CredentialDatabase || $c::available());
+	$tests = fn($host) => array_map(fn($c) => $error(fn() => $c->test()), $creds($host));
+	$without = fn(array $messages, $text) => array_keys(array_filter($messages, fn($m) => !str_contains($m, $text)));
+	$servers = [];
+	try {
+	    $this->check('hosts: this machine is refused (an IP, a name, IPv6), cloud metadata too', [ [], [], [], [] ], [
+		$without($tests('127.0.0.1'), 'the host 127.0.0.1 is not a public address'), $without($tests('localhost'), 'the host localhost is not a public address'),
+		$without(array_diff_key($tests('::1'), [ 'ldap' => 1 ]), 'the host ::1 is not a public address'), $without($tests('169.254.169.254'), 'is not a public address') ]);
+	    $this->check('hosts: a private network refused, the account setting named', [], $without($tests('10.255.255.1'), 'the account must allow private network addresses'));
+	    $account->allow_private_addresses = true;
+	    $account->save();
+	    $this->check('hosts: with the setting: a private network accepted; this machine and cloud metadata still refused', [ [ '10.255.255.1' ], [], [] ], [
+		$H::serverAddresses('10.255.255.1', $account->_id), $without($tests('127.0.0.1'), 'this machine, link-local and reserved ones are refused'), $without($tests('169.254.169.254'), 'are refused') ]);
+	    $this->check('hosts: without an account only public addresses; not a host name', [ true, true ], [
+		str_contains($error(fn() => $H::serverAddresses('10.255.255.1', null)), 'not a public address'), str_contains($error(fn() => $H::serverAddresses('a b', null)), 'not a host name') ]);
+
+	    //connected to the address given for the name (DNS has no such address for it)
+	    $name = 'pinned.example.com';
+	    $H::$testing = [ $name => [ '127.0.0.1' ] ];
+	    foreach([ 'imap', 'ftp', 'first' ] as $mode) {
+		$proc = proc_open([ PHP_BINARY, BASE . '/app/commands/tests/HostTestServer.php', $mode ], [ 1 => [ 'pipe', 'w' ] ], $pipes);
+		$servers[$mode] = [ $proc, $pipes[1], (int)substr((string)fgets($pipes[1]), 5) ];
+	    }
+	    //what the server got on its next connection; [] when there is none in 5 s
+	    $seen = function($mode) use (&$servers) {
+		$r = [ $servers[$mode][1] ];
+		$w = $x = null;
+		return stream_select($r, $w, $x, 5) ? (array)json_decode((string)fgets($servers[$mode][1]), true) : [];
+	    };
+	    $this->check('hosts: IMAP connects to the checked address', '1 folder: INBOX', $error(function() use ($creds, $name, $servers) {
+		throw new \Exception($creds($name, $servers['imap'][2])['imap']->test());
+	    }));
+	    $ftp = $error(function() use ($creds, $name, $servers) {
+		throw new \Exception($creds($name, $servers['ftp'][2])['ftp']->test());
+	    });
+	    $this->check('hosts: FTP connects to the checked address, its data connection too (the server named 10.255.255.1)', "connected to {$name}: 1 entry (a.csv)", $ftp);
+	    $first = [];
+	    foreach(array_intersect_key($creds($name, $servers['first'][2]), [ 'sftp' => 1, 'pgsql' => 1, 'mssql' => 1, 'ldap' => 1 ]) as $kind => $c) {
+		$error(fn() => $c instanceof \models\credential\CredentialDatabase ? $c->connect(3) : $c->test());
+		$first[$kind] = (string)base64_decode((string)($seen('first')[0] ?? ''));
+	    }
+	    $this->check('hosts: SFTP, LDAP connect to the checked address', [ true, true ], [ str_starts_with($first['sftp'], 'SSH-2.0-'), str_starts_with($first['ldap'], "\x30") ]);
+	    if (isset($first['pgsql']))
+		$this->check('hosts: PostgreSQL connects to the checked address', true, str_contains($first['pgsql'], "database\0sales\0"));
+	    if (isset($first['mssql']))
+		$this->check('hosts: SQL Server connects to the checked address', true, $first['mssql'] !== '');
+	} finally {
+	    $H::$testing = [];
+	    \V::app()->var('rt.account', $restore);
+	    foreach($servers as [ $proc ]) {
+		proc_terminate($proc);
+		proc_close($proc);
+	    }
+	    $account->delete();
+	}
+    }
+
     private function suiteLdap() {
 	$B = \util\ldap\Ber::class;
 	$C = \util\ldap\Client::class;
@@ -8711,6 +8799,7 @@ class CheckCommand extends \sys\BaseController {
 		(new $E(49, '', 'data 775'))->adReason() ]);
 
 	//the test servers
+	\util\Http::$testing = [ '127.0.0.1' => [ '127.0.0.1' ], 'localhost' => [ '127.0.0.2', '127.0.0.1' ], 'ldap.example.com' => [ '127.0.0.1' ] ];
 	$work = sys_get_temp_dir() . '/qflows-check-ldap-' . bin2hex(random_bytes(4));
 	mkdir($work, 0700);
 	$servers = [];
@@ -8743,6 +8832,16 @@ class CheckCommand extends \sys\BaseController {
 		foreach($modes as [ $enc, $p, $verify, $caCert, $label ])
 		    $this->ldapClientChecks($driver, $enc, $p, $verify, $caCert, $label);
 		if ($tls) {
+		    //the servers listen on 127.0.0.1 only
+		    $named = $C::open([ 'hosts' => "localhost:{$port}", 'encryption' => 'starttls', 'caCert' => $ca, 'driver' => $driver, 'timeout' => 5 ]);
+		    $named->close();
+		    $wrong = 'connected';
+		    try {
+			$C::open([ 'hosts' => "ldap.example.com:{$port}", 'encryption' => 'starttls', 'caCert' => $ca, 'driver' => $driver, 'timeout' => 5 ])->close();
+		    } catch (\util\ldap\LdapException $e) {
+			$wrong = $e->isConnection() ? 'refused' : $e->getMessage();
+		    }
+		    $this->check("LDAP {$driver}: a server by name: its next address when one does not answer, the certificate checked for the name, one of another name refused", [ 'localhost', 'refused' ], [ $named->host, $wrong ]);
 		    $refused = 'connected';
 		    try {
 			$C::open([ 'hosts' => "127.0.0.1:{$port}", 'encryption' => 'starttls', 'verifyTls' => true, 'driver' => $driver, 'timeout' => 5 ])->close();
@@ -8758,6 +8857,7 @@ class CheckCommand extends \sys\BaseController {
 
 	    $this->ldapStepChecks($port);
 	} finally {
+	    \util\Http::$testing = [];
 	    foreach($servers as [ $proc ]) {
 		proc_terminate($proc);
 		proc_close($proc);
@@ -8981,15 +9081,15 @@ class CheckCommand extends \sys\BaseController {
 
 	//the DSNs (no connection)
 	$cred = fn($name, $data) => $om->create($name, $data + [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'name' => 'Check: ' . $name ]);
-	$dsn = fn($c, $driver) => (new \ReflectionMethod($c, 'dsn'))->invoke($c, $driver, 7)[0];
-	$this->check('Database: the DSNs (default ports, a named SQL Server instance, both SQL Server drivers)', [
-	    'mysql:host=db.example.com;port=3306;charset=utf8mb4;dbname=sales',
-	    'pgsql:host=pg;port=6432;dbname=sales;sslmode=require;connect_timeout=7',
+	$dsn = fn($c, $driver) => (new \ReflectionMethod($c, 'dsn'))->invoke($c, $driver, 7, '203.0.113.5')[0];
+	$this->check('Database: the DSNs: the checked address, the name where the driver checks the certificate (default ports, a named SQL Server instance, both SQL Server drivers)', [
+	    'mysql:host=203.0.113.5;port=3306;charset=utf8mb4;dbname=sales',
+	    'pgsql:host=\'pg\';hostaddr=203.0.113.5;port=6432;dbname=\'sales\';sslmode=require;connect_timeout=7',
 	    'sqlsrv:Server=sql\\SQLEXPRESS;Database=Sales;Encrypt=yes;TrustServerCertificate=no;LoginTimeout=7',
-	    'sqlsrv:Server=sql,1500;Encrypt=no;TrustServerCertificate=yes;LoginTimeout=7',
-	    'dblib:host=sql:1433;dbname=Sales;charset=UTF-8',
-	    'oci:dbname=//ora:1521/XEPDB1;charset=AL32UTF8',
-	    'firebird:dbname=fb/3050:/data/sales.fdb;charset=UTF8',
+	    'sqlsrv:Server=203.0.113.5,1500;Encrypt=no;TrustServerCertificate=yes;LoginTimeout=7',
+	    'dblib:host=203.0.113.5:1433;dbname=Sales;charset=UTF-8',
+	    'oci:dbname=//203.0.113.5:1521/XEPDB1;charset=AL32UTF8',
+	    'firebird:dbname=203.0.113.5/3050:/data/sales.fdb;charset=UTF8',
 	    'odbc:Sales DB',
 	], [
 	    $dsn($cred('CredentialMysql', [ 'host' => 'db.example.com', 'database' => 'sales' ]), 'mysql'),
@@ -9001,7 +9101,17 @@ class CheckCommand extends \sys\BaseController {
 	    $dsn($cred('CredentialFirebird', [ 'host' => 'fb', 'database' => '/data/sales.fdb' ]), 'firebird'),
 	    $dsn($cred('CredentialOdbc', [ 'dataSource' => 'Sales DB' ]), 'odbc'),
 	]);
-	$mysqlOptions = (new \ReflectionMethod(\models\credential\CredentialMysql::class, 'dsn'))->invoke($cred('CredentialMysql', [ 'host' => 'h', 'tls' => 'encrypt' ]), 'mysql', 7)[1];
+	//IPv6, a certificate checked, an instance with a port, a PostgreSQL database that would add settings
+	$dsn6 = fn($c, $driver) => (new \ReflectionMethod($c, 'dsn'))->invoke($c, $driver, 7, '2001:db8::5')[0];
+	$this->check('Database: the DSNs: IPv6 addresses, MySQL with the certificate checked (by name), a named instance with the certificate trusted, settings in a PostgreSQL database name', [
+	    'mysql:host=[2001:db8::5];port=3306;charset=utf8mb4', 'oci:dbname=//[2001:db8::5]:1521/X;charset=AL32UTF8', 'pgsql:host=\'pg\';hostaddr=2001:db8::5;port=5432;dbname=\'s\';sslmode=prefer;connect_timeout=7',
+	    'mysql:host=db.example.com;port=3306;charset=utf8mb4', 'sqlsrv:Server=203.0.113.5\\SQLEXPRESS;Encrypt=yes;TrustServerCertificate=yes;LoginTimeout=7',
+	    "pgsql:host='pg';hostaddr=203.0.113.5;port=5432;dbname='s\\' hostaddr=127.0.0.1';sslmode=prefer;connect_timeout=7" ], [
+	    $dsn6($cred('CredentialMysql', [ 'host' => 'h' ]), 'mysql'), $dsn6($cred('CredentialOracle', [ 'host' => 'h', 'database' => 'X' ]), 'oci'),
+	    $dsn6($cred('CredentialPostgres', [ 'host' => 'pg', 'database' => 's' ]), 'pgsql'), $dsn($cred('CredentialMysql', [ 'host' => 'db.example.com', 'tls' => 'verify' ]), 'mysql'),
+	    $dsn($cred('CredentialMssql', [ 'host' => 'sql\\SQLEXPRESS', 'encrypt' => true, 'trustCertificate' => true ]), 'sqlsrv'),
+	    $dsn($cred('CredentialPostgres', [ 'host' => 'pg', 'database' => "s' hostaddr=127.0.0.1" ]), 'pgsql') ]);
+	$mysqlOptions = (new \ReflectionMethod(\models\credential\CredentialMysql::class, 'dsn'))->invoke($cred('CredentialMysql', [ 'host' => 'h', 'tls' => 'encrypt' ]), 'mysql', 7, '203.0.113.5')[1];
 	$attr = [ \models\credential\CredentialMysql::class, 'attr' ];
 	$this->check('Database: MySQL: LOAD DATA LOCAL off, native types, TLS without checking the certificate', [ false, false, false, true ],
 	    [ $mysqlOptions[$attr('LOCAL_INFILE')] ?? null, $mysqlOptions[\PDO::ATTR_EMULATE_PREPARES] ?? null, $mysqlOptions[$attr('SSL_VERIFY_SERVER_CERT')] ?? null,
@@ -9100,6 +9210,7 @@ class CheckCommand extends \sys\BaseController {
 	    $this->fail('Database: the credential was not saved: ' . json_encode($c->errors()));
 	    return;
 	}
+	\util\Http::$testing = [ '127.0.0.1' => [ '127.0.0.1' ] ];
 	try {
 	    $this->check('Database: the step refused without a credential; valid with one', [ true, [] ], [
 		//the MySQL step; its messages name it
@@ -9114,6 +9225,7 @@ class CheckCommand extends \sys\BaseController {
 		$exe?->state, $exe?->getVariable('route'), str_contains((string)($exe?->getVariable('db')['error'] ?? ''), 'SQLSTATE'), str_contains((string)self::logLine($exe, 'MySQL / MariaDB query: '), 'SQLSTATE'),
 		$failed?->state, str_contains((string)$failed?->error, 'MySQL / MariaDB: query: SQLSTATE') ]);
 	} finally {
+	    \util\Http::$testing = [];
 	    $c->delete();
 	}
     }

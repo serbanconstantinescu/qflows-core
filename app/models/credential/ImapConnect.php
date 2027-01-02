@@ -6,7 +6,7 @@ namespace models\credential;
 class ImapConnect {
     //connect + sign in ($signIn($imap)); the result (ok / error) is kept on the credential
     public static function open($cred, $host, $port, $security, callable $signIn) {
-	$imap = new \util\ImapClient([ 'timeout' => 30 ]);
+	$imap = new \util\ImapClient([ 'timeout' => 30, 'aid' => $cred->aid ]);
 	try {
 	    $imap->connect($host, $port, $security);
 	    $signIn($imap);

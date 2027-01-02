@@ -170,6 +170,7 @@ trait LdapServerTrait {
 	    'caCert' => (string)$this->caCert,
 	    'timeout' => (int)$this->timeout ?: 10,
 	    'driver' => $this->ldapDriver,
+	    'aid' => $this->aid,
 	]);
     }
 

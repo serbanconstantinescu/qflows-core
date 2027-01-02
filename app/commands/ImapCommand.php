@@ -53,7 +53,8 @@ class ImapCommand extends \sys\BaseController {
 	if ($token === '' && $password === '')
 	    $this->fail('options', 'set a password or a token (placeholders in commands/ImapCommand.php, or --password= / --token=)');
 
-	$options = [ 'timeout' => 30, 'verifyPeer' => empty($p['insecure']) ];
+	//run by who administers this server: any host
+	$options = [ 'timeout' => 30, 'verifyPeer' => empty($p['insecure']), 'checkHost' => false ];
 	if (!empty($p['debug']))
 	    $options['debug'] = function($dir, $line) { echo '    ' . ($dir == 'C' ? '> ' : '< ') . mb_strimwidth($line, 0, 200, '...') . "\n"; };
 	$imap = new \util\ImapClient($options);

@@ -18,10 +18,8 @@ class CredentialFirebird extends CredentialDatabase {
 	return array_merge(parent::getSchema(), $this->serverSchema([ 'Database', true, 'Its path or alias on the server', '/data/sales.fdb' ]));
     }
 
-    protected function dsn($driver, $timeout) {
-	$host = $this->dsnValue('host');
-	if ($host === '')
-	    throw new \RuntimeException('the server is needed');
+    protected function dsn($driver, $timeout, $address) {
+	$host = self::bracketed($address);
 	return [ "firebird:dbname={$host}/" . $this->port() . ':' . $this->dsnValue('database') . ';charset=UTF8', [] ];
     }
 }

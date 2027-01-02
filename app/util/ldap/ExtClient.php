@@ -3,7 +3,9 @@
 /*
     the LDAP client through PHP's ldap extension (libldap; Client::open picks it when the extension is loaded). The TLS options are set
     on the connection (LDAP_OPT_X_TLS_NEWCTX: its own TLS context, so a CA file or "do not check" of one server does not change another's); referrals are not followed
-    (Active Directory answers searches at a domain's root with references to its other partitions: followed, they would bind there anonymously)
+    (Active Directory answers searches at a domain's root with references to its other partitions: followed, they would bind there anonymously).
+    It connects to the checked address; where the certificate is checked, to the name, after its addresses were: libldap has no other way to be told whose certificate to
+    expect (another server DNS would answer with in between has none for the name)
 */
 
 namespace util\ldap;
@@ -20,7 +22,7 @@ class ExtClient extends Client {
 	$errors = [];
 	foreach($this->options['hosts'] as [ $host, $port ]) {
 	    try {
-		$this->connectTo($host, $port);
+		$this->connectToHost($host, $port);
 		$this->host = $host;
 		$this->port = $port;
 		return;
@@ -30,6 +32,22 @@ class ExtClient extends Client {
 	    }
 	}
 	throw new LdapException(LdapException::NO_CONNECTION, implode('; ', $errors));
+    }
+
+    //the first address of $host that answers
+    protected function connectToHost($host, $port) {
+	$addresses = $this->addresses($host);
+	if ($this->options['encryption'] !== 'none' && $this->options['verifyTls'] !== false)
+	    $addresses = [ $host ];
+	foreach($addresses as $i => $address) {
+	    try {
+		return $this->connectTo($address, $port);
+	    } catch (LdapException $e) {
+		$this->close();
+		if ($i === count($addresses) - 1)
+		    throw $e;
+	    }
+	}
     }
 
     protected function connectTo($host, $port) {

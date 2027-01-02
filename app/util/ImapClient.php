@@ -5,7 +5,7 @@
     used by the IMAP credentials (models\credential\ImapConnect) to fetch raw messages (parsed by \util\MailParser).
     TLS / STARTTLS, LOGIN, AUTHENTICATE XOAUTH2 (Google, Microsoft 365),LIST, SELECT, UID SEARCH / FETCH / STORE / MOVE (COPY + delete when MOVE is missing), literals in both directions.
 
-    $imap = new \util\ImapClient([ 'timeout' => 30 ]);
+    $imap = new \util\ImapClient([ 'timeout' => 30, 'aid' => $account->_id ]);	//aid: the account whose setting allows private network addresses
     $imap->connect('imap.example.com', 993, 'ssl');		//ssl | starttls | none
     $imap->login($user, $password);				//or $imap->authenticateXoauth2($user, $accessToken)
     $box = $imap->select('INBOX');				//[ exists, uidvalidity, uidnext ]
@@ -33,6 +33,11 @@ class ImapClient {
     //verify the server's certificate (keep on; off only for test servers with self-signed certificates)
     public $verifyPeer = true;
 
+    //the account whose setting allows private network addresses; $checkHost: the host's addresses checked, and those connected to (util\Http::serverAddresses; off only
+    //for the console command)
+    public $aid = null;
+    public $checkHost = true;
+
     //optional callable($direction 'C'|'S', $line) for debugging; credentials are never passed to it
     public $debug = null;
 
@@ -45,7 +50,7 @@ class ImapClient {
     protected $secure = false;
 
     public function __construct($options = []) {
-	foreach([ 'timeout', 'verifyPeer', 'debug' ] as $key) {
+	foreach([ 'timeout', 'verifyPeer', 'aid', 'checkHost', 'debug' ] as $key) {
 	    if (array_key_exists($key, $options))
 		$this->$key = $options[$key];
 	}
@@ -67,10 +72,20 @@ class ImapClient {
 	    'peer_name' => $host,
 	] ]);
 
-	$remote = ($security === 'ssl' ? 'tls' : 'tcp') . '://' . $host . ':' . (int)$port;
+	try {
+	    $addresses = $this->checkHost ? Http::serverAddresses($host, $this->aid) : [ $host ];
+	} catch (\RuntimeException $e) {
+	    throw new ImapException("cannot connect to {$host}:{$port}: " . $e->getMessage());
+	}
 	$errno = 0;
 	$errstr = '';
-	$stream = @stream_socket_client($remote, $errno, $errstr, $this->timeout, STREAM_CLIENT_CONNECT, $ctx);
+	//the next address when one does not answer; the certificate is the name's (peer_name)
+	foreach($addresses as $address) {
+	    $remote = ($security === 'ssl' ? 'tls' : 'tcp') . '://' . (str_contains($address, ':') ? "[{$address}]" : $address) . ':' . (int)$port;
+	    $stream = @stream_socket_client($remote, $errno, $errstr, $this->timeout, STREAM_CLIENT_CONNECT, $ctx);
+	    if ($stream)
+		break;
+	}
 	if (!$stream)
 	    throw new ImapException("cannot connect to {$host}:{$port}: " . ($errstr ?: 'connection failed'));
 	$this->stream = $stream;

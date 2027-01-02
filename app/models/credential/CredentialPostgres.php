@@ -27,9 +27,16 @@ class CredentialPostgres extends CredentialDatabase {
 	]);
     }
 
-    protected function dsn($driver, $timeout) {
+    protected function dsn($driver, $timeout, $address) {
 	$mode = isset(self::SSLMODES[$this->sslmode]) ? $this->sslmode : 'prefer';
-	return [ 'pgsql:host=' . $this->dsnValue('host') . ';port=' . $this->port() . ';dbname=' . $this->dsnValue('database') . ";sslmode={$mode};connect_timeout={$timeout}", [] ];
+	//host: the name the certificate is checked for
+	return [ 'pgsql:host=' . self::quoted(trim($this->dsnValue('host'), '[]')) . ";hostaddr={$address};port=" . $this->port() . ';dbname=' . self::quoted($this->dsnValue('database'))
+	    . ";sslmode={$mode};connect_timeout={$timeout}", [] ];
+    }
+
+    //a value of libpq's settings: in quotes, for a space in it would start another setting (a database `x hostaddr=127.0.0.1`)
+    private static function quoted($value) {
+	return "'" . addcslashes($value, "\\'") . "'";
     }
 
     protected function afterConnect(\PDO $pdo, $driver, $timeout) {

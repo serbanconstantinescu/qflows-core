@@ -9,6 +9,7 @@
           'port' => null,                                          the hosts' port when they give none (empty: the encryption's)
           'verifyTls' => true, 'caCert' => '-----BEGIN ...',      check the server's certificate (against the system's CAs + caCert when given)
           'timeout' => 15,                                         seconds: to connect, and for each operation
+          'aid' => $account->_id,                                  the account whose setting allows private network addresses (addresses())
           'driver' => 'auto',                                      auto | ext | php (the check suite runs both)
       ]);
       $client->bind($dn, $password);                         \LdapException 49 when refused; an empty password is refused here (RFC 4513: it would be an
@@ -62,7 +63,7 @@ abstract class Client {
     }
 
     public static function open(array $options) {
-	$options += [ 'hosts' => '', 'encryption' => 'starttls', 'port' => null, 'verifyTls' => true, 'caCert' => '', 'timeout' => 15, 'driver' => 'auto' ];
+	$options += [ 'hosts' => '', 'encryption' => 'starttls', 'port' => null, 'verifyTls' => true, 'caCert' => '', 'timeout' => 15, 'driver' => 'auto', 'aid' => null ];
 	if (!isset(self::ENCRYPTION[$options['encryption']]))
 	    throw new \InvalidArgumentException('unknown encryption `' . $options['encryption'] . '`');
 	$options['timeout'] = max(1, min(300, (int)$options['timeout']));
@@ -99,6 +100,15 @@ abstract class Client {
 	    return self::parseHosts($text, 389) ? null : 'give at least one server';
 	} catch (\InvalidArgumentException $e) {
 	    return $e->getMessage();
+	}
+    }
+
+    //the checked addresses of server $host (util\Http::serverAddresses)
+    protected function addresses($host) {
+	try {
+	    return \util\Http::serverAddresses($host, $this->options['aid']);
+	} catch (\RuntimeException $e) {
+	    throw new LdapException(LdapException::NO_CONNECTION, "cannot connect to {$host}: " . $e->getMessage());
 	}
     }
 

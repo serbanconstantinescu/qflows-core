@@ -5,6 +5,9 @@
     CredentialFirebird, CredentialOdbc; group Database, provide `database`): the connection through PDO, the connection test, the server's fields.
     A type is offered (available()) only when this PHP has its PDO driver (util\SqlDb::TYPES); without it the credential stays, its use says which extension is missing.
     The values of the fields become the DSN: they cannot hold ; { } or line breaks (they would add DSN settings)
+    The server's addresses are checked (util\Http::serverAddresses) and the DSN names the first one; where the driver checks the server's certificate and cannot be told
+    another name for it (MySQL, SQL Server), the server's name: another server DNS would answer with in between has no certificate for it. ODBC: its data sources are the
+    administrator's, not checked
 
     $cred->connect($timeout)        a PDO (errors as exceptions, rows as arrays); $timeout: seconds to connect and, where the database has one, of each statement
     $cred->driver()                 the PDO driver used (util\SqlDb::driver)
@@ -38,8 +41,18 @@ abstract class CredentialDatabase extends \models\Credential {
 	return SqlDb::driver(static::TYPE) !== null;
     }
 
-    //[ dsn, PDO options ] for $driver
-    abstract protected function dsn($driver, $timeout);
+    //[ dsn, PDO options ] for $driver; $address: the server's checked address
+    abstract protected function dsn($driver, $timeout, $address);
+
+    //the checked address the DSN is made with
+    protected function address() {
+	return \util\Http::serverAddresses($this->dsnValue('host'), $this->aid)[0];
+    }
+
+    //$address where a port follows it: an IPv6 one in brackets
+    protected static function bracketed($address) {
+	return str_contains($address, ':') ? "[{$address}]" : $address;
+    }
 
     //after connecting: the statement time limit, where the database has one
     protected function afterConnect(\PDO $pdo, $driver, $timeout) {
@@ -53,7 +66,7 @@ abstract class CredentialDatabase extends \models\Credential {
 	$driver = $this->driver();
 	if ($driver === null)
 	    throw new \RuntimeException(SqlDb::missing(static::TYPE));
-	[ $dsn, $options ] = $this->dsn($driver, max(1, (int)$timeout));
+	[ $dsn, $options ] = $this->dsn($driver, max(1, (int)$timeout), $this->address());
 	$pdo = new \PDO($dsn, (string)$this->username !== '' ? (string)$this->username : null, (string)$this->password !== '' ? (string)$this->password : null, $options + [
 	    \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
 	    \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,

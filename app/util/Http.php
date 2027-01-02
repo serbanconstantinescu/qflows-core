@@ -195,6 +195,24 @@ class Http {
 	return [ $ips, null ];
     }
 
+    //the check suites' servers on this machine: [ host => its addresses ], not looked up and not checked
+    public static $testing = [];
+
+    //CLD: 2027-01-02T17:00:00+02:00: the addresses a server of account $aid is connected to (IMAP, FTP / SFTP, SQL, LDAP; $host: a name or an IP): all of them public, or of a private
+    //network when the account allows those; never this machine. Connect to these, not to the name: DNS may answer otherwise the next time. \RuntimeException when refused
+    public static function serverAddresses($host, $aid) {
+	$host = trim((string)$host, " []");
+	if (isset(self::$testing[$host]))
+	    return self::$testing[$host];
+	if (!\util\Validator::rule('hostname', $host) && !\util\Validator::rule('ip', $host))
+	    throw new \RuntimeException('not a host name or IP address: `' . mb_substr($host, 0, 64) . '`');
+	$account = $aid ? \V::app()->om->findById('Account', (string)$aid) : null;
+	[ $ips, $why ] = self::publicAddresses($host, (bool)($account->allow_private_addresses ?? false));
+	if (!$ips)
+	    throw new \RuntimeException($why . ($account && empty($account->allow_private_addresses) ? ' (a server on a private network: the account must allow private network addresses)' : ''));
+	return $ips;
+    }
+
     // ------------------------------------------------------------------------------------
 
     //one exchange (no redirect followed): the answer's status, error, tooLarge, headers, headerList, body, size, contentType, mime; $follow: a redirect's body is not kept (it is followed)

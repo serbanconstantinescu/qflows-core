@@ -21,6 +21,7 @@ return [
 	$restore = $this->account;
 	\V::app()->var('rt.account', $account);
 	$settings = null;
+	\util\Http::$testing = [ '127.0.0.1' => [ '127.0.0.1' ] ];
 	try {
 	    $server = self::ldapServer($work, $ca !== null ? [ "--cert={$work}/cert.pem", "--key={$work}/key.pem" ] : []);
 	    $port = $server[1];
@@ -132,6 +133,7 @@ return [
 		'hosts', 'bindPassword', 'userFilter', 'groupFilter', 'groupSource', 'domains' ], array_values(array_intersect([ 'hosts', 'bindPassword', 'userFilter', 'groupFilter', 'groupSource', 'domains' ],
 		array_keys($bad->errors()))));
 	} finally {
+	    \util\Http::$testing = [];
 	    \V::app()->var('rt.account', $restore);
 	    foreach($om->find('User', [ 'aid' => $account->_id ]) as $u)
 		$u->delete();

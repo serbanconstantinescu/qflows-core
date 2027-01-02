@@ -49,7 +49,12 @@ class CredentialOdbc extends CredentialDatabase {
 	return 'ODBC data source ' . $this->dataSource;
     }
 
-    protected function dsn($driver, $timeout) {
+    //no server of its own: the data source names it
+    protected function address() {
+	return '';
+    }
+
+    protected function dsn($driver, $timeout, $address) {
 	$name = trim((string)$this->dataSource);
 	if (preg_match('/' . self::DSN_NAME . '/', $name) !== 1)
 	    throw new \RuntimeException('the data source name is not valid (a name, not a connection string)');

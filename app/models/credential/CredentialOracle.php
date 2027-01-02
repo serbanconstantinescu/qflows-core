@@ -18,7 +18,7 @@ class CredentialOracle extends CredentialDatabase {
 	return array_merge(parent::getSchema(), $this->serverSchema([ 'Service name', true, 'The database\'s service, e.g. ORCLPDB1 or XEPDB1', 'ORCLPDB1' ]));
     }
 
-    protected function dsn($driver, $timeout) {
-	return [ 'oci:dbname=//' . $this->dsnValue('host') . ':' . $this->port() . '/' . $this->dsnValue('database') . ';charset=AL32UTF8', [] ];
+    protected function dsn($driver, $timeout, $address) {
+	return [ 'oci:dbname=//' . self::bracketed($address) . ':' . $this->port() . '/' . $this->dsnValue('database') . ';charset=AL32UTF8', [] ];
     }
 }

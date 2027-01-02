@@ -159,6 +159,7 @@ class CredentialFtp extends \models\Credential {
 	    'privateKeyFile' => $keyFile,
 	    'passphrase' => $this->usesKey() ? (string)$this->passphrase : '',
 	    'hostKey' => (string)$this->hostKey,
+	    'aid' => $this->aid,
 	    'verifyTls' => $this->verifyTls !== false,
 	    'timeout' => $timeout,
 	]);

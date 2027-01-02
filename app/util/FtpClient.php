@@ -12,6 +12,7 @@
 	Paths: `/x/y` from the server's root, `x/y` from the folder the user starts in (the home folder; FTP: the login folder)
 	SFTP: the server's key is checked against the MD5 fingerprint given (`hostKey`); without one the first connection is refused by libcurl and the fingerprint the server
 	showed is in hostKeySeen (CredentialFtp learns it: trust on first use)
+	The server's addresses are checked before the first request (util\Http::serverAddresses, option `aid`), and curl connects to those
 	Errors: \RuntimeException with curl's message
 */
 
@@ -29,11 +30,13 @@ class FtpClient {
     protected $port;
     protected $options;
     protected $ch = null;
+    //the server's checked addresses
+    protected $addresses = null;
     //SFTP: the fingerprint the server showed when it was refused (no or another fingerprint given)
     public $hostKeySeen = null;
 
     //$options: username, password, privateKeyFile (SFTP: a file with the private key), passphrase (of the key), hostKey (SFTP: MD5 fingerprint, 32 hex digits),
-    //verifyTls (FTPS: check the server's certificate, default true), timeout (seconds, of each call; default 60), connectTimeout (default 15)
+    //aid (the account whose setting allows private network addresses), verifyTls (FTPS: check the server's certificate, default true), timeout (seconds, of each call; default 60), connectTimeout (default 15)
     public function __construct($protocol, $host, $port, array $options = []) {
 	if (!in_array($protocol, self::PROTOCOLS, true))
 	    throw new \InvalidArgumentException("unknown protocol `{$protocol}`");
@@ -43,7 +46,7 @@ class FtpClient {
 	$this->protocol = $protocol;
 	$this->host = $host;
 	$this->port = (int)$port ?: self::DEFAULT_PORTS[$protocol];
-	$this->options = $options + [ 'username' => '', 'password' => '', 'privateKeyFile' => '', 'passphrase' => '', 'hostKey' => '', 'verifyTls' => true, 'timeout' => 60, 'connectTimeout' => 15 ];
+	$this->options = $options + [ 'username' => '', 'password' => '', 'privateKeyFile' => '', 'passphrase' => '', 'hostKey' => '', 'aid' => null, 'verifyTls' => true, 'timeout' => 60, 'connectTimeout' => 15 ];
     }
 
     public function isSftp() {
@@ -108,6 +111,7 @@ class FtpClient {
 
     //one request on the client's handle: [ body or true, info ]; \RuntimeException on an error
     protected function request($url, array $opts = []) {
+	$this->addresses ??= Http::serverAddresses($this->host, $this->options['aid']);
 	if (!$this->ch)
 	    $this->ch = curl_init();
 	else
@@ -120,7 +124,11 @@ class FtpClient {
 	    CURLOPT_PROTOCOLS => CURLPROTO_FTP | CURLPROTO_FTPS | CURLPROTO_SFTP,
 	    CURLOPT_USERNAME => (string)$o['username'],
 	    CURLOPT_FTP_CREATE_MISSING_DIRS => CURLFTP_CREATE_DIR_NONE,
+	    //the data connection goes to the same address, whatever the server's PASV answer says
+	    CURLOPT_FTP_SKIP_PASV_IP => true,
 	];
+	if (!\util\Validator::rule('ip', $this->host))
+	    $base[CURLOPT_RESOLVE] = [ "{$this->host}:{$this->port}:" . implode(',', array_map(fn($ip) => str_contains($ip, ':') ? "[{$ip}]" : $ip, $this->addresses)) ];
 	if ($this->isSftp()) {
 	    $base[CURLOPT_SSH_AUTH_TYPES] = (string)$o['privateKeyFile'] !== '' ? CURLSSH_AUTH_PUBLICKEY : (CURLSSH_AUTH_PASSWORD | CURLSSH_AUTH_KEYBOARD);
 	    if ((string)$o['privateKeyFile'] !== '') {

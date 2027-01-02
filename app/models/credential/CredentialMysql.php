@@ -32,8 +32,8 @@ class CredentialMysql extends CredentialDatabase {
 	return class_exists('Pdo\Mysql') ? constant("Pdo\\Mysql::ATTR_{$name}") : constant("PDO::MYSQL_ATTR_{$name}");
     }
 
-    protected function dsn($driver, $timeout) {
-	$dsn = 'mysql:host=' . $this->dsnValue('host') . ';port=' . $this->port() . ';charset=utf8mb4';
+    protected function dsn($driver, $timeout, $address) {
+	$dsn = 'mysql:host=' . ($this->tls === 'verify' ? $this->dsnValue('host') : self::bracketed($address)) . ';port=' . $this->port() . ';charset=utf8mb4';
 	if ($this->dsnValue('database') !== '')
 	    $dsn .= ';dbname=' . $this->dsnValue('database');
 	$options = [ \PDO::ATTR_TIMEOUT => $timeout, \PDO::ATTR_EMULATE_PREPARES => false, self::attr('LOCAL_INFILE') => false ];
