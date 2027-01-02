@@ -89,7 +89,8 @@ class AAA {
 		    throw new \ErrorException('AAA: ' . $permName . ': the current project ' . \V::app()->user->crtProject . ' is not found');
 		return $project->checkAccess($userId, $permName);
 	    }
-	    return $enabled;
+	    //CLD: 2027-01-02T10:00:00+02:00: the scope `own` is of the user's own object: without an object (a list: User::list) it is refused, it gave a Member all the account's users
+	    return $enabled && $scope !== 'own';
 	}
 
 	//delegate to object
