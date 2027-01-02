@@ -48,6 +48,26 @@ class DataTableRow extends \sys\BaseModel {
 	return $deleted;
     }
 
+    //CLD: 2027-01-02T20:30:00+02:00: an object column takes only an object of the row's account (as the row form offers: Field_object::objectChoices): another id (one of another account, one
+    //that does not exist) is an error of the column. Only the ids being set: a row keeps one whose object was deleted since
+    public function validates($options = []) {
+	$valid = parent::validates($options);
+	foreach($this->schema as $key => $f) {
+	    if ($f->type !== 'object')
+		continue;
+	    $ids = fn($v) => array_map('strval', array_filter($v instanceof \ArrayObject ? $v->getArrayCopy() : (is_array($v) ? $v : [ $v ])));
+	    $new = array_unique(array_diff($ids($this->data($key)), $this->exists() ? $ids($this->_odata[$key] ?? null) : []));
+	    if (!$new)
+		continue;
+	    $found = \V::app()->om->isDefined((string)$f->object) ? \V::app()->om->count((string)$f->object, [ '_id' => [ '$in' => array_values(array_map(\sys\ObjectManager::to_oid(...), $new)) ], 'aid' => $this->aid ]) : 0;
+	    if ($found < count($new)) {
+		$this->errors($key, [ \V::t('The chosen object was not found') ]);
+		$valid = false;
+	    }
+	}
+	return $valid;
+    }
+
     //sets $values (cast by the columns) and checks the column rules; \ErrorException for the user, its message starting with $prefix
     public function assignValues(array $values, $prefix = '') {
 	$this->assign($values);

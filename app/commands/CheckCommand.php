@@ -6846,6 +6846,46 @@ class CheckCommand extends \sys\BaseController {
 		[ array_column($results, 0), count(array_filter($results, fn($r) => str_contains($r[1], 'not a data table of this project'))),
 		    count(array_filter($results, fn($r) => str_contains($r[1], 'no longer in this project'))), $om->count('WfExecution', [ 'wf' => $flowB->_id ]) ]);
 
+	    //CLD: 2027-01-02T20:30:00+02:00: an object column takes only an object of the row's account (DataTableRow::validates)
+	    $inameA = 'dt_check_tenant_a_' . uniqid();
+	    $tableA = $om->create('DataTableDef', [ 'aid' => $aId, 'project' => $this->project->_id, 'name' => 'CheckTenantA', 'iname' => $inameA ]);
+	    $tableA->save([ 'validate' => false ]);
+	    $made[] = $tableA;
+	    foreach([ [ 'key' => 'name', 'type' => 'text' ], [ 'key' => 'flow', 'type' => 'object', 'object' => 'Workflow' ], [ 'key' => 'row', 'type' => 'object', 'object' => $inameA ] ] as $c) {
+		$f = \sys\fields\Field::create($c + [ 'label' => $c['key'], 'objectName' => $inameA, 'aid' => $aId ]);
+		$f->save();
+		$made[] = $f;
+	    }
+	    $om->resetCache();
+	    $flowA = $this->workflow('tenant target', [ self::node('t', 'trigger::call') ]);
+	    $flowA->save([ 'validate' => false ]);
+	    $set = function(array $values, $row = null) use ($om, $inameA, $aId) {
+		$row = $row ?: $om->create($inameA, [ 'aid' => $aId ]);
+		try {
+		    $row->assignValues($values);
+		    $row->save();
+		    return $row;
+		} catch (\ErrorException $e) {
+		    return str_contains($e->getMessage(), 'The chosen object was not found') ? 'refused' : $e->getMessage();
+		}
+	    };
+	    $good = $set([ 'name' => 'a', 'flow' => (string)$flowA->_id ]);
+	    $this->check('tenant: an object column: a workflow and a row of A are taken, empty too; B\'s workflow, an id of nothing, another kind of object are refused, also in a row made with it',
+		[ true, true, true, 'refused', 'refused', 'refused', 'refused' ],
+		[ is_object($good), is_object($set([ 'row' => (string)$good->_id ])), is_object($set([ 'name' => 'b', 'flow' => '' ])), $set([ 'flow' => (string)$flowB->_id ]),
+		    $set([ 'flow' => (string)new \MongoDB\BSON\ObjectId() ]), $set([ 'row' => (string)$flowA->_id ]), $set([ 'name' => 'c' ], $om->create($inameA, [ 'aid' => $aId, 'flow' => $flowB->_id ])) ]);
+	    $insert = fn($op, $more) => $ran('app::table', [ 'table' => (string)$tableA->_id, 'operation' => $op, 'variable' => 'r' ] + $more);
+	    $data = [ 'data' => [ [ 'column' => 'flow', 'value' => (string)$flowB->_id ] ] ];
+	    $list = '{{ [ { name: "a", flow: "' . $flowB->_id . '" } ] }}';
+	    $results = [ $insert('insert', $data), $insert('update', $data + [ 'rowId' => (string)$good->_id ]), $insert('updateMany', $data), $insert('insertMany', [ 'rows' => $list ]),
+		$insert('upsertMany', [ 'rows' => $list, 'upsertKey' => 'name' ]) ];
+	    $this->check('tenant: a Data Table step of A (insert, update, by filter, a list, an upserted list) storing the id of B\'s workflow fails; no row has it', [ [], 0 ],
+		[ array_column(array_filter($results, fn($r) => $r[0] !== 'error' || !str_contains($r[1], 'The chosen object was not found')), 1), $om->count($inameA, [ 'flow' => $flowB->_id ]) ]);
+	    $flowA->delete();
+	    $good = $om->findById($inameA, (string)$good->_id);
+	    $this->check('tenant: an object column: a row whose object was deleted can still be changed, its value sent again too', true,
+		is_object($set([ 'name' => 'a2', 'flow' => (string)$flowA->_id ], $good)));
+
 	    //the sign-in: the same email in A and B
 	    $sec = \V::app()->security;
 	    foreach([ 'A' => $aId, 'B' => $bId ] as $k => $aid) {
@@ -6866,6 +6906,8 @@ class CheckCommand extends \sys\BaseController {
 	} finally {
 	    \V::app()->config('app.mode', $mode);
 	    \V::app()->var('rt.account', $this->account);
+	    if (!empty($inameA) && $om->isDefined($inameA))
+		$om->drop($inameA);
 	    foreach(array_reverse($made) as $o)
 		$o->delete();
 	    foreach($projects as $p)

@@ -213,6 +213,7 @@ return [
     'Column created!' => 'Coloana a fost creată!',
     'Column deleted!' => 'Coloana a fost ștearsă!',
     'Column not found' => 'Coloana nu a fost găsită',
+    'The chosen object was not found' => 'Obiectul ales nu a fost găsit',
     'Column saved!' => 'Coloana a fost salvată!',
     'Column {:n}' => 'Coloana {:n}',
     'Complete' => 'Finalizează',
