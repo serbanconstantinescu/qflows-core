@@ -17,7 +17,7 @@ use util\ldap\Client;
 class LdapController extends \sys\SignedInController {
 
     //signed-in people who may change the account
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	if (!\V::app()->user->can('Account::update'))

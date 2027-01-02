@@ -348,8 +348,9 @@ class V {
 
 	$this->hooks->applyHook('on:before-action');
 
-	//CLD: 2026-12-26T23:30:00+02:00: a controller's private and protected methods are not actions (404, they were a PHP error)
-	if(method_exists($instance, $action) && (new \ReflectionMethod($instance, $action))->isPublic()) {
+	//CLD: 2027-01-03T12:00:00+02:00: the actions are the public methods of the controllers themselves: not the static ones, nor those every controller inherits (BaseController, BaseObject): 404
+	$method = method_exists($instance, $action) ? new \ReflectionMethod($instance, $action) : null;
+	if ($method && $method->isPublic() && !$method->isStatic() && !in_array($method->class, [ 'sys\\BaseController', 'sys\\BaseObject' ], true)) {
 	    $req = &\V::app()->request;
 	    $resp = &\V::app()->response;
 	    $instance->$action($req, $resp);

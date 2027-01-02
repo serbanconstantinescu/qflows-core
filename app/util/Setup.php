@@ -22,6 +22,9 @@
 namespace util;
 
 class Setup {
+    //the browser setup's steps: action of controllers\SetupController => title (views/setup/_steps.php)
+    const STEPS = [ 'index' => 'Prerequisites', 'server' => 'Server', 'account' => 'First account' ];
+
 
     //CLD: 2026-12-13T12:00:00+02:00: the plugins kept in the core's repository (app/plugins/<Name>), listed in plugins.json by default (listPlugins); MultiTenant, of its
     //own repository, is not. One per vendor: its steps, credentials, triggers and checks (in the step picker in this order, after the core's); and the sign-ins (Ldap, Saml)

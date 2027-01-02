@@ -41,7 +41,7 @@ $body = \util\VString::insert('{:warning}<div id="{:container}"></div>
     'atProvider' => \V::app()->html->escape(\V::t('At the provider')),
     'setup' => \V::app()->html->escape(\V::t($provider['setup'])),
     'docs' => $provider['docs'] === '' ? '' : \util\VString::insert('<a href="{:url}" target="_blank" no-pjax>{:text}</a>', [
-	'url' => \V::app()->html->escape(\controllers\DocsController::pageUrl(...explode('/', $provider['docs']))),
+	'url' => \V::app()->html->escape(\util\Docs::pageUrl(...explode('/', $provider['docs']))),
 	'text' => \V::app()->html->escape(\V::t('Step by step')),
     ]),
     'redirectLabel' => \V::app()->html->escape(\V::t('Redirect URI')),

@@ -21,7 +21,7 @@ class AuditController extends \sys\SignedInController {
     //?agent=1: only the tool calls of the agents (the audit log)
     private $agent = false;
 
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	if ((\V::app()->request->query['log'] ?? '') === 'execution')

@@ -11,9 +11,6 @@ namespace controllers;
 
 class SetupController extends \sys\BaseController {
 
-    //action => title (views/setup/_steps.php)
-    const STEPS = [ 'index' => 'Prerequisites', 'server' => 'Server', 'account' => 'First account' ];
-
     //step 1
     public function index($req, $resp) {
 	$this->begin();

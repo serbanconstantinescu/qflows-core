@@ -27,7 +27,7 @@ class KnowledgeController extends \sys\SignedInController {
     //files listed in the "Project files" choice at most (the newest)
     const MAX_FILE_CHOICES = 500;
 
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	$this->project = $this->currentProjectOrError();

@@ -62,16 +62,6 @@ class DocsController extends \sys\SignedInController {
 	$this->render('nav', [ 'sections' => $this->load()['sections'] ]);
     }
 
-    //the URL of a page ($child: a child page, or null)
-    public static function pageUrl($section, $page = null, $child = null) {
-	$params = [ 's' => is_array($section) ? $section['id'] : $section ];
-	if ($page !== null)
-	    $params['p'] = is_array($page) ? $page['id'] : $page;
-	if ($child !== null)
-	    $params['c'] = is_array($child) ? $child['id'] : $child;
-	return \V::app()->createUrl('/docs/index', $params);
-    }
-
     //docs.json, read once per request
     private function load() {
 	static $doc = null;
@@ -100,7 +90,7 @@ class DocsController extends \sys\SignedInController {
 	$site = rtrim((string)(defined('DOCS_SITE_URL') && DOCS_SITE_URL !== '' ? DOCS_SITE_URL : 'https://qflows.eu'), '/');
 	$html = preg_replace('~(\ssrc=")/(?:(?:library/)?docs/)?media/~i', '$1' . $site . '/library/docs/media/', (string)$html);
 	$html = preg_replace_callback('~href="/(?:(?:library/)?docs/)?([a-z0-9-]+)(?:/([a-z0-9-]+))?(?:/([a-z0-9-]+))?(#[^"]*)?"~i', function($m) {
-	    $url = self::pageUrl($m[1], ($m[2] ?? '') !== '' ? $m[2] : null, ($m[3] ?? '') !== '' ? $m[3] : null);
+	    $url = \util\Docs::pageUrl($m[1], ($m[2] ?? '') !== '' ? $m[2] : null, ($m[3] ?? '') !== '' ? $m[3] : null);
 	    return 'href="' . \V::app()->html->escape($url . ($m[4] ?? '')) . '"';
 	}, (string)$html);
 

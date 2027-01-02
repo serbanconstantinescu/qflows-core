@@ -126,7 +126,7 @@ class User extends \sys\BaseModel {
 		'showInForms' => false,
 	    ],
 	    //CLD: 2026-12-13T12:00:00+02:00: the password is a temporary one an administrator was shown (UserController::set_password, create; the installation sends
-	    //no email): the user chooses a new one at the next sign-in (SiteController::signIn, new_password) before getting in
+	    //no email): the user chooses a new one at the next sign-in (util\SignIn, SiteController::new_password) before getting in
 	    [
 		'key' => 'must_change_password',
 		'type' => 'checkbox',

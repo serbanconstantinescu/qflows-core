@@ -18,7 +18,7 @@ class APIController extends BaseController {
     //the workflow of the call, once known: refusals are written to its account's execution log
     protected $wf = null;
 
-    public function validateRequest() {
+    protected function validateRequest() {
     }
 
     //a refused call: the JSON { error } answer, and, for a known workflow, an execution log entry (unknown tokens: no account to write to)

@@ -6,7 +6,7 @@ class FileController extends \sys\SignedInController {
 
     use DataTrait;
 
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	$this->project = $this->currentProjectOrError();

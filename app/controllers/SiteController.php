@@ -8,10 +8,6 @@ class SiteController extends \sys\BaseController {
     //and how long the choice waits (seconds)
     const CHOICES = 'login_choices';
     const CHOICES_TTL = 300;
-    //CLD: 2026-12-13T12:00:00+02:00: session key of a user signing in with a temporary password (User::must_change_password: signIn, new_password), and how long the
-    //new password is waited for (seconds)
-    const PW_CHANGE = 'login_pw_change';
-    const PW_CHANGE_TTL = 600;
 
     public function login($req, $resp) {
 	$this->layout = 'bare';
@@ -38,8 +34,8 @@ class SiteController extends \sys\BaseController {
 		$identity = new \sys\Identity();
 		if ($identity->authenticate($form->username, $form->password)) {
 		    \models\user\LoginThrottle::clear($nameKey);
-		    //signIn() (the 2FA step when the user has one, the login, the audit entry; shared with the sign-up and the password reset)
-		    $this->signIn(\V::app()->om->findById('User', $identity->data()['_id']), !empty($form->rememberme));
+		    //util\SignIn (the 2FA step when the user has one, the login, the audit entry; shared with the sign-up and the password reset)
+		    \util\SignIn::complete(\V::app()->om->findById('User', $identity->data()['_id']), !empty($form->rememberme));
 		} elseif (!empty($identity->choices)) {
 		    //the name and password fit users of several accounts: the user picks one (choose_account); the password was right
 		    \models\user\LoginThrottle::clear($nameKey);
@@ -108,48 +104,23 @@ class SiteController extends \sys\BaseController {
 		$first = in_array((string)$project->_id, $ids, true) ? $project->_id : ($joined[0]->_id ?? null);
 		if ($first)
 		    $user->rememberPrefs([ 'last_project' => $first ]);
-		$this->signIn($user);
+		\util\SignIn::complete($user);
 	    }
 	}
 	$this->render('invite', [ 'form' => $form, 'invite' => $invite, 'project' => $project, 'account' => $account, 'existing' => $existing, 'token' => $token ]);
     }
 
-    //signs user $user in and goes to the app:
-    //first the 2FA step when the user has one (unless $tfaDone),
-    //CLD: 2026-12-13T12:00:00+02:00: then, for a temporary password (must_change_password), the new password (new_password: it signs in after it),
-    //else the login (persistent: $remember) and its audit entry ($details)
-    //public static: also used by the Registration plugin's sign-up (uses no controller state; $this->signIn() calls still work)
-    public static function signIn($user, $remember = false, $details = null, $tfaDone = false) {
-	if (!$tfaDone && !empty($user->tfa_secret)) {
-	    $_SESSION['tfa_user_id'] = (string)$user->_id;
-	    //carry the "remember me" choice over the 2FA step
-	    $_SESSION['tfa_remember'] = $remember;
-	    \V::app()->response->redirect('/site/tfa');
-	}
-	if (!empty($user->must_change_password)) {
-	    $_SESSION[self::PW_CHANGE] = [ 'user' => (string)$user->_id, 'remember' => $remember, 'expires' => time() + self::PW_CHANGE_TTL ];
-	    \V::app()->response->redirect('/site/new_password');
-	}
-	$identity = new \sys\Identity();
-	if (!$identity->authenticateById((string)$user->_id))
-	    \V::app()->response->redirect('/site/login');
-	\V::app()->user->login($identity, $remember);
-	\models\AuditLog::record('login', $user, $details);
-	//CLD: 2026-11-23T23:30:00+02:00: back to the page that asked for the sign-in (sys\User::loginRequired, ?return= of the sign-in page), else the home page
-	\V::app()->response->redirect(\V::app()->user->getReturnUrl('/site/index'));
-    }
-
-    //CLD: 2026-12-13T12:00:00+02:00: the new password of a user who signed in with a temporary one (signIn: PW_CHANGE, its password and 2FA already checked): twice,
+    //CLD: 2026-12-13T12:00:00+02:00: the new password of a user who signed in with a temporary one (util\SignIn: PW_CHANGE, its password and 2FA already checked): twice,
     //NewPasswordForm's rules, not the temporary one; then saved, must_change_password cleared, the user's other sessions ended, and the user signed in
     public function new_password($req, $resp) {
 	if (!\V::app()->user->isGuest)
 	    $resp->redirect('/site/index');
 	$this->layout = 'bare';
 
-	$pending = $_SESSION[self::PW_CHANGE] ?? null;
+	$pending = $_SESSION[\util\SignIn::PW_CHANGE] ?? null;
 	$user = ($pending['expires'] ?? 0) >= time() ? \V::app()->om->findOne('User', [ '_id' => (string)($pending['user'] ?? ''), 'state' => 'active' ]) : null;
 	if (!$user || empty($user->must_change_password)) {
-	    unset($_SESSION[self::PW_CHANGE]);
+	    unset($_SESSION[\util\SignIn::PW_CHANGE]);
 	    $resp->redirect('/site/login');
 	}
 
@@ -162,7 +133,7 @@ class SiteController extends \sys\BaseController {
 		$valid = false;
 	    }
 	    if ($valid) {
-		unset($_SESSION[self::PW_CHANGE]);
+		unset($_SESSION[\util\SignIn::PW_CHANGE]);
 		\V::app()->var('rt.account', \V::app()->om->findById('Account', (string)$user->aid));
 		$user->password = \V::app()->security->generatePasswordHash((string)$form->new_password);
 		$user->must_change_password = false;
@@ -172,7 +143,7 @@ class SiteController extends \sys\BaseController {
 		$user->clearPasswordReset();
 		\V::app()->session->endFor($user->_id);
 		\models\AuditLog::record('password.changed', $user, 'the temporary password replaced at sign-in; the other sessions ended', [], null, $user);
-		$this->signIn($user, !empty($pending['remember']), 'after choosing a password', true);
+		\util\SignIn::complete($user, !empty($pending['remember']), 'after choosing a password', true);
 	    }
 	}
 	$form->new_password = '';
@@ -255,7 +226,7 @@ class SiteController extends \sys\BaseController {
 		//absolute url from V::createAbsoluteUrl (app.env BASE_URL, always https://)
 		\util\EmailSend::system('password_changed', (string)$user->email, [ 'email' => (string)$user->email, 'login' => \V::app()->createAbsoluteUrl('/site/login') ],
 		    $user->language());
-		$this->signIn($user, false, 'after a password reset');
+		\util\SignIn::complete($user, false, 'after a password reset');
 	    }
 	}
 	$this->render('reset', [ 'form' => $form, 'user' => $user, 'token' => $token ]);
@@ -287,7 +258,7 @@ class SiteController extends \sys\BaseController {
 	    if (!isset($choices[$id]))
 		$resp->redirect('/site/choose_account');
 	    unset($_SESSION[self::CHOICES]);
-	    $this->signIn($choices[$id]['user'], !empty($pending['remember']), 'account chosen at sign-in');
+	    \util\SignIn::complete($choices[$id]['user'], !empty($pending['remember']), 'account chosen at sign-in');
 	}
 
 	$this->render('choose_account', [ 'choices' => $choices ]);
@@ -319,8 +290,7 @@ class SiteController extends \sys\BaseController {
 	    //a code is accepted once (User::useTfaCode); a reused one counts as wrong
 	    } elseif (!empty($user) && $user->useTfaCode($code)) {
 		\models\user\LoginThrottle::clear($tfaKey);
-		//signIn()
-		$this->signIn($user, $remember, 'with a 2FA code', true);
+		\util\SignIn::complete($user, $remember, 'with a 2FA code', true);
 	    } elseif (!empty($user)) {
 		//audit log
 		\models\AuditLog::record('login.failed', $user, 'wrong 2FA code', [], null, $user);

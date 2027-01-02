@@ -18,7 +18,7 @@ use util\mcp\Servers;
 
 class McpserversController extends \sys\SignedInController {
 
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	if (($admin = Services::admin()) !== null)

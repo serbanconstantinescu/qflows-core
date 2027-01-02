@@ -11,14 +11,14 @@ class BaseController extends \sys\BaseObject {
     //the events (e.g. toasts) of a full-page redirect, kept in the session for the next page (redirect / render)
     const FLASH_EVENTS = 'flash.events';
 
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	if (\V::app()->config('app.mode') == 'web')
-    	    \V::app()->hooks->addHook('on:before-action', [ $this, 'validateRequest' ]);
+    	    \V::app()->hooks->addHook('on:before-action', $this->validateRequest(...));
     }
 
-    public function validateRequest() {
+    protected function validateRequest() {
 	if (empty(\V::app()->csrf) || \V::app()->request->is('get'))
 	    return;
 
@@ -40,11 +40,11 @@ class BaseController extends \sys\BaseObject {
     }
 
     //--------------------------------------------------
-    public function addToast($type, $title, $body) {
+    protected function addToast($type, $title, $body) {
 	$this->events[] = [ 'type' => 'toast::add', 'data' => [ 'type' => $type, 'title' => $title, 'body' => $body ] ];
     }
 
-    public function addEvent($type, $data = []) {
+    protected function addEvent($type, $data = []) {
 	$this->events[] = [ 'type' => $type, 'data' => $data ?? [] ];
 	//CLD: 2026-11-28T10:00:00Z: what changes this sidebar (workflows, projects, members) changes the others of the account too: their open pages told (app.live: sidebar::changed)
 	if ($type === 'sidebar::refresh' && !empty(\V::app()->var('rt.account')->_id))
@@ -52,12 +52,12 @@ class BaseController extends \sys\BaseObject {
     }
 
     //send events and stop
-    public function sendEvents() {
+    protected function sendEvents() {
 	\V::app()->response->sendJSON(['meta' => $this->events]);
     }
 
     //render a template
-    public function render($template, $data = []) {
+    protected function render($template, $data = []) {
     	//should append controllerid in front of view
     	if(!empty($template) && $template[0] != '/')
     	    $template = $this->id . '/' . $template;

@@ -12,11 +12,11 @@
     <ul class="nav flex-column docs-nav-pages">
 	<?php foreach ($sec['pages'] as $pg): ?>
 	<li class="nav-item">
-	    <a href="<?= \V::app()->html->escape(\controllers\DocsController::pageUrl($sec, $pg)) ?>" class="nav-link"><?= \V::app()->html->escape($pg['title']) ?></a>
+	    <a href="<?= \V::app()->html->escape(\util\Docs::pageUrl($sec, $pg)) ?>" class="nav-link"><?= \V::app()->html->escape($pg['title']) ?></a>
 	    <?php if (!empty($pg['pages'])): ?>
 	    <ul class="nav flex-column docs-nav-children">
 		<?php foreach ($pg['pages'] as $ch): ?>
-		<li class="nav-item"><a href="<?= \V::app()->html->escape(\controllers\DocsController::pageUrl($sec, $pg, $ch)) ?>" class="nav-link"><?= \V::app()->html->escape($ch['title']) ?></a></li>
+		<li class="nav-item"><a href="<?= \V::app()->html->escape(\util\Docs::pageUrl($sec, $pg, $ch)) ?>" class="nav-link"><?= \V::app()->html->escape($ch['title']) ?></a></li>
 		<?php endforeach; ?>
 	    </ul>
 	    <?php endif; ?>

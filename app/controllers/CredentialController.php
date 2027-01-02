@@ -16,7 +16,7 @@ class CredentialController extends \sys\SignedInController {
     //CLD: 2026-12-27T17:00:00+02:00: and of a new credential: the opener's word, sent back with the answer (it has no id to know it by)
     private $nonce = '';
 
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	$this->project = $this->currentProjectOrError();

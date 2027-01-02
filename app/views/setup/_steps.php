@@ -1,10 +1,10 @@
 <?php
-//the steps of the initial setup (SetupController::STEPS) above each step's page; $crt: the current step (an action), or 'done'
-$keys = array_keys(\controllers\SetupController::STEPS);
+//the steps of the initial setup (util\Setup::STEPS) above each step's page; $crt: the current step (an action), or 'done'
+$keys = array_keys(\util\Setup::STEPS);
 $pos = $crt === 'done' ? count($keys) : array_search($crt, $keys, true);
 ?>
 <div class="d-flex align-items-center gap-2 mb-4 small">
-<?php foreach(array_values(\controllers\SetupController::STEPS) as $i => $title): ?>
+<?php foreach(array_values(\util\Setup::STEPS) as $i => $title): ?>
     <?php if ($i > 0): ?><div class="flex-fill border-top <?= $i <= $pos ? 'border-success' : '' ?>"></div><?php endif; ?>
     <div class="d-flex align-items-center gap-1 text-nowrap <?= $i === $pos ? 'fw-semibold' : ($i > $pos ? 'text-muted' : '') ?>">
 	<?php if ($i < $pos): ?>

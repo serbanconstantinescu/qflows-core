@@ -5,7 +5,7 @@
 	settings   the account's SAML settings (plugins\Saml\models\SamlSettings; posted as JSON: `settings_json`, the form's app.smartform data), the service provider's details for the IdP,
 		   the account's SSO users. Made (and saved, off) at the first visit: the SP's key pair and metadata exist before the IdP is set up
 	import     POST, JSON: the IdP's metadata (`url`, read here, or the pasted `xml`) read: { ok, values (the form's IdP fields), lines }; nothing saved
-	test       a sign-in at the IdP with the saved settings (on or off), whose result is shown instead of signing in (SsoController::begin, ::acs)
+	test       a sign-in at the IdP with the saved settings (on or off), whose result is shown instead of signing in (plugins\Saml\util\Auth::begin, SsoController::acs)
 	renew      POST: a new SP key pair (the IdP must get the new metadata / certificate)
 	unlink     POST ?id=<user>: the user is no longer an SSO user (signs in with a password of this application: "forgot password" sets one)
 */
@@ -19,7 +19,7 @@ use plugins\Saml\util\Sp;
 class SamlController extends \sys\SignedInController {
 
     //signed-in people who may change the account
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	if (!\V::app()->user->can('Account::update'))
@@ -92,7 +92,7 @@ class SamlController extends \sys\SignedInController {
 		\V::app()->error(400, \V::t('Save the identity provider\'s settings first (entity ID, sign-on URL, certificates)'));
 	}
 	\models\AuditLog::record('saml.test', $s, 'sign-in test started');
-	SsoController::begin($s, \V::app()->user->_id);
+	Auth::begin($s, \V::app()->user->_id);
     }
 
     public function renew($req, $resp) {

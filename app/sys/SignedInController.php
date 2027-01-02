@@ -14,7 +14,7 @@ class SignedInController extends BaseController {
     //the current project, for the controllers that set it
     protected $project = null;
 
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	if (\V::app()->user->isGuest)

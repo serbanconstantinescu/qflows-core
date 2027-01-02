@@ -6,6 +6,7 @@
 //                                       Link existing users is on (linked now: its password here removed), else a new user (provision), else refused. Refreshed at each
 //                                       sign-in: first / last name, email (when no other user of the account has it), the role from the groups (groupMap, else defaultRole:
 //                                       none = refused); the last Owner of an account keeps that role. $opt: dry (the settings page's test: nothing saved), trace (the steps)
+//  begin($s, $tester)                   a sign-in request sent to the account's IdP (SsoController::start; the settings page's test)
 //  claim($s, $claims, $key)             the values of the person's attribute $key (attrEmail, attrFirstname, attrLastname, attrGroups)
 //  useOnce($aid, $claims)               false when the assertion was already used (a replay), else remembered until it expires
 //  onAuthenticate / onPasswordSource    hooks identity:authenticate (the password of a name whose users are all SSO users is refused: "sign in with SSO") and
@@ -14,6 +15,7 @@
 
 namespace plugins\Saml\util;
 
+use plugins\Saml\models\SamlRequest;
 use plugins\Saml\models\SamlSettings;
 
 class Auth {
@@ -148,6 +150,20 @@ class Auth {
 	}
     }
 
+    //a request sent to the IdP of $s (a test: $tester, the user testing; nobody is signed in): its token in a cookie, the redirect
+    public static function begin(SamlSettings $s, $tester = null) {
+	[ $request, $token ] = SamlRequest::start($s->aid, $tester !== null, $tester);
+	setcookie(SamlRequest::cookieName($request->request_id), $token, [ 'expires' => time() + SamlRequest::VALID, 'path' => parse_url($s->acsUrl(), PHP_URL_PATH),
+	    'secure' => true, 'httponly' => true, 'samesite' => 'None' ]);
+	try {
+	    $url = Sp::requestUrl($s, $request->request_id);
+	} catch (SamlException $e) {
+	    \V::app()->log->error('SAML: account ' . $s->aid . ': ' . $e->getMessage());
+	    \V::app()->error(500, \V::t('The sign-in request was not made: {:error}', [ 'error' => $e->getMessage() ]));
+	}
+	\V::app()->response->redirect($url);
+    }
+
     protected static function refuse($reason = self::GENERIC) {
 	return [ 'user' => null, 'reason' => $reason ];
     }
@@ -243,7 +259,7 @@ class Auth {
 	    \models\AuditLog::record('saml.link', $user, 'linked to single sign-on: ' . $subject, [], null, $user);
 	    //signs in at the IdP only (Identity::authenticate checks the passwords of every account's users of a name); unset: an empty value keeps the password (Field_password)
 	    unset($user->password);
-	    //CLD: 2026-12-27T14:24:06+02:00: nor a temporary password to change at the sign-in (SiteController::signIn would ask for a new one, kept here)
+	    //CLD: 2026-12-27T14:24:06+02:00: nor a temporary password to change at the sign-in (util\SignIn would ask for a new one, kept here)
 	    $user->must_change_password = false;
 	}
 	$link->subject = $subject;

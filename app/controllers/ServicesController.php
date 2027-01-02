@@ -15,7 +15,7 @@ use util\Services;
 
 class ServicesController extends \sys\SignedInController {
 
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	//the administration's own check (util\Services::admin, hook services:admin)

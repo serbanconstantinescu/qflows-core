@@ -6232,6 +6232,17 @@ class CheckCommand extends \sys\BaseController {
 		[ true, false, true ], [ $member->checkAccess($user->_id, 'User::change-password'), $user->checkAccess($member->_id, 'User::change-password'),
 		    $member->checkAccess($member->_id, 'User::change-password') ]);
 
+	    //CLD: 2027-01-03T12:00:00+02:00: the public methods of the controllers (the core's, the enabled plugins') are their actions, ($req, $resp); what other classes need is not in a controller
+	    $odd = [];
+	    foreach(array_merge(glob(BASE . '/app/controllers/*Controller.php'), glob(BASE . '/app/plugins/*/controllers/*Controller.php')) as $file) {
+		$class = new \ReflectionClass(strtr(substr($file, strlen(BASE . '/app/'), -4), '/', '\\'));
+		foreach($class->getMethods(\ReflectionMethod::IS_PUBLIC) as $m) {
+		    if (!in_array($m->class, [ 'sys\BaseController', 'sys\BaseObject' ], true) && ($m->isStatic() || ($m->getParameters()[0] ?? null)?->name !== 'req'))
+			$odd[] = $m->class . '::' . $m->name;
+		}
+	    }
+	    $this->check('signin: the controllers have no public method that is not an action', [], $odd);
+
 	    //CLD: 2027-01-02T16:00:00+02:00: a changed password ends the unused reset / welcome link (SiteController::new_password, UserController::self_change_password), with real requests
 	    mkdir($work, 0700);
 	    $server = $this->startServer('signin', 'AppTestServer.php', $work);
@@ -6240,6 +6251,13 @@ class CheckCommand extends \sys\BaseController {
 		$reload = fn() => $om->findById('User', (string)$member->_id);
 		//[ the link works, the password is $password ]
 		$state = fn($token, $password) => [ \models\User::findByResetToken($token) !== null, \V::app()->security->validatePasswordHash($password, (string)$reload()->password) ];
+		//CLD: 2027-01-03T12:00:00+02:00: what is not an action of a controller is not a page: what they inherit, static methods; a post without its CSRF token is refused
+		$helpers = [ '_init', 'validateRequest', 'run', 'addToast', 'addEvent', 'sendEvents', 'render', 'redirect', 'invokeMethod', '_stop', '__get', '__construct' ];
+		$paths = array_merge(array_map(fn($m) => '/site/' . $m, $helpers), array_map(fn($m) => '/hook/' . $m, $helpers), [ '/site/signIn', '/SITE/RENDER' ]);
+		$this->check('signin: the controllers\' helpers are not pages; a page is; a post without a token is refused', [ [], 200, 401 ],
+		    [ array_filter(array_combine($paths, array_map(fn($p) => $send('guest', $p), $paths)), fn($status) => $status !== 404), $send('guest', '/site/login'),
+			$send('no token', '/site/login', [ 'username' => 'x', 'password' => 'x' ]) ]);
+
 		$link = $reload()->startPasswordReset();
 		$send('m', '/site/login');
 		$send('m', '/site/login', [ 'username' => $member->email, 'password' => $pw2 ]);

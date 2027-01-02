@@ -3,9 +3,9 @@
 /*
     the public pages of the SAML sign-in, served at /sso/<action> (the addresses the IdPs have; Plugin::route brings them here):
 	login      "Sign in with SSO": the email asked (?email=), its account found (plugins\Saml\util\Auth::accountFor), then start
-	start      /<account>: a request sent to the account's IdP (begin): a SamlRequest, the browser's token in a cookie, the redirect
+	start      /<account>: a request sent to the account's IdP (plugins\Saml\util\Auth::begin): a SamlRequest, the browser's token in a cookie, the redirect
 	acs        /<account>, POST from the IdP (no CSRF token: the response is checked instead): the response checked (plugins\Saml\util\Sp::response) against the request it
-		   answers (its cookie), used once, then the user signed in (SiteController::signIn; this application's 2FA only with askTfa). A test of the settings page shows
+		   answers (its cookie), used once, then the user signed in (util\SignIn; this application's 2FA only with askTfa). A test of the settings page shows
 		   what the sign-in would do instead (nothing saved)
 	metadata   /<account>: the service provider's metadata (XML), for the IdP
 */
@@ -21,7 +21,7 @@ class SsoController extends \sys\BaseController {
     public $layout = 'bare';
 
     //the IdP's POST carries no CSRF token (and no session cookie: SameSite=Lax)
-    public function validateRequest() {
+    protected function validateRequest() {
 	if ($this->action !== 'acs')
 	    parent::validateRequest();
     }
@@ -58,21 +58,7 @@ class SsoController extends \sys\BaseController {
 	$s = $this->settingsOf($this->getOidOrError());
 	if (!$s)
 	    $this->failed(\V::t('Single sign-on is not set up for this account'), [], 404);
-	self::begin($s);
-    }
-
-    //a request sent to the IdP of $s (a test: $tester, the user testing; nobody is signed in)
-    public static function begin($s, $tester = null) {
-	[ $request, $token ] = SamlRequest::start($s->aid, $tester !== null, $tester);
-	setcookie(SamlRequest::cookieName($request->request_id), $token, [ 'expires' => time() + SamlRequest::VALID, 'path' => parse_url($s->acsUrl(), PHP_URL_PATH),
-	    'secure' => true, 'httponly' => true, 'samesite' => 'None' ]);
-	try {
-	    $url = Sp::requestUrl($s, $request->request_id);
-	} catch (SamlException $e) {
-	    \V::app()->log->error('SAML: account ' . $s->aid . ': ' . $e->getMessage());
-	    \V::app()->error(500, \V::t('The sign-in request was not made: {:error}', [ 'error' => $e->getMessage() ]));
-	}
-	\V::app()->response->redirect($url);
+	Auth::begin($s);
     }
 
     public function acs($req, $resp) {
@@ -120,7 +106,7 @@ class SsoController extends \sys\BaseController {
 	    \V::app()->log->info('SAML: account ' . $s->aid . ': sign-in refused: ' . $r['reason'] . ' (' . $claims['nameId'] . ')');
 	    $this->failed(\V::t($r['reason']));
 	}
-	\controllers\SiteController::signIn($r['user'], false, 'with SAML single sign-on', !$s->askTfa);
+	\util\SignIn::complete($r['user'], false, 'with SAML single sign-on', !$s->askTfa);
     }
 
     public function metadata($req, $resp) {

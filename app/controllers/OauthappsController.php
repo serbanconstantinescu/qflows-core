@@ -20,7 +20,7 @@ class OauthappsController extends \sys\SignedInController {
     private $providerId = '';
     private $provider = null;
 
-    public function _init() {
+    protected function _init() {
 	parent::_init();
 
 	if (!OAuthApp::ofAccount())
