@@ -285,7 +285,7 @@ class NodeAppZendeskTickets extends NodeAppZendesk {
     //a project file uploaded (uploads.json) and added in a comment: { id, name, size, attachment }
     protected function attach($id, \Closure $text, \Closure $value) {
 	$fileId = $text('sourceFile');
-	$file = \util\Validator::rule('oid', $fileId) ? \V::app()->om->findOne('File', [ '_id' => $fileId, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+	$file = \models\File::findOwned($fileId, $this->exec->aid, $this->exec->project);
 	if (empty($file))
 	    throw new \RuntimeException('no project file `' . mb_substr($fileId, 0, 60) . '`');
 	$max = max(1, min(self::MAX_ATTACH_MB, (int)$this->cfg('maxSize', 10))) * 1024 * 1024;

@@ -155,7 +155,7 @@ return [
 		. 'from main; a release from it with generated notes; an asset; delete a file', [
 		[ '{"n": 1}', 'application/vnd.github.raw' ], [ 'a.md', 'A doc' ], [ true, '# Tuesday' ], [ false, 'Docs: the new title', sha1('# Web') ], [ 'README.md', 'docs', 'data.json', 'notes' ],
 		str_repeat('c', 40), [ 'v1.1.0', true ], [ 'dist.zip', 6 ], true ], [
-		[ $r1?->getVariable('x'), $sentR[0]['accept'] ?? null ], [ $r2?->getVariable('x')['filename'] ?? null, $savedFile ? stream_get_contents(\models\File::_bucket()->openDownloadStream($savedFile->_id)) : null ],
+		[ $r1?->getVariable('x'), $sentR[0]['accept'] ?? null ], [ $r2?->getVariable('x')['filename'] ?? null, $savedFile ? $savedFile->getContents() : null ],
 		[ $r3?->getVariable('x')['created'] ?? null, $written ],
 		[ $r4?->getVariable('x')['created'] ?? null, $sent($sentU, 'PUT', '/repos/acme/web/contents/README.md')['message'] ?? null, $sent($sentU, 'PUT', '/repos/acme/web/contents/README.md')['sha'] ?? null ],
 		array_column($r5?->getVariable('x')['items'] ?? [], 'name'), $db()['branches']['release/1.1'] ?? null,

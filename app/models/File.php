@@ -133,8 +133,9 @@ class File extends FileEntry {
     }
 
     //override delete so that we let bucket do it's job
+    //CLD: 2027-01-02T12:00:00Z: by its _id and its own metadata.aid (none: a file kept without an account, NodeAppAi::saveBlob): false when there is no such file
     public function delete($options = []) {
-	if (!empty($this->_id)) {
+	if (!empty($this->_id) && \V::app()->om->count('File', [ '_id' => $this->_id, 'metadata.aid' => $this->metadata['aid'] ?? null ]) > 0) {
 	    self::_bucket()->delete($this->_id);
 	    //CLD: 2026-12-06T12:00:00+02:00: the project's Files pages told (views/file/list.php: files::changed), at most once a second
 	    //(a step deleting files in a loop); none without a project
@@ -150,10 +151,26 @@ class File extends FileEntry {
 
     //specific to File
     public function getContents() {
+	return stream_get_contents($this->openStream());
+    }
+
+    //a stream of its bytes, closed by the caller
+    public function openStream() {
 	if (!$this->exists())
 	    throw new \ErrorException('Try to get contents on a non-existing file');
 
-	return stream_get_contents(self::_bucket()->openDownloadStream($this->_id));
+	return self::_bucket()->openDownloadStream($this->_id);
+    }
+
+    //its bytes written to the stream $to
+    public function copyTo($to) {
+	$stream = $this->openStream();
+	try {
+	    if (@stream_copy_to_stream($stream, $to) === false)
+		throw new \RuntimeException("`{$this->filename}` could not be read");
+	} finally {
+	    fclose($stream);
+	}
     }
 
     public static function createFromString($filename, $content = '', $options = []) {

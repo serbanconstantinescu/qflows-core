@@ -212,7 +212,7 @@ class PdfDocument {
     private function image($id) {
 	if (isset($this->images[$id]))
 	    return $this->images[$id];
-	$file = $this->options['aid'] ? \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $this->options['aid'], 'metadata.project' => $this->options['project'] ]) : null;
+	$file = \models\File::findOwned($id, $this->options['aid'], $this->options['project']);
 	if (!$file)
 	    throw new \RuntimeException("image `{$id}`: not a file of the project");
 	$mime = $file->imageMimeType();

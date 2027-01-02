@@ -360,15 +360,14 @@ class NodeAppOutlookMail extends NodeAppMicrosoft {
     protected function attachments(array $ids) {
 	$list = [];
 	$total = 0;
-	$om = \V::app()->om;
 	foreach($ids as $fid) {
-	    $file = \util\Validator::rule('oid', $fid) ? $om->findOne('File', [ '_id' => $fid, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+	    $file = \models\File::findOwned($fid, $this->exec->aid, $this->exec->project);
 	    if (empty($file))
 		throw new \RuntimeException('no project file `' . mb_substr((string)$fid, 0, 60) . '`');
 	    $total += (int)$file->length;
 	    if ($total > self::MAX_ATTACHMENTS)
 		throw new \RuntimeException('the attachments are larger than ' . (self::MAX_ATTACHMENTS >> 20) . ' MB in all');
-	    $stream = \models\File::_bucket()->openDownloadStream($file->_id);
+	    $stream = $file->openStream();
 	    $content = stream_get_contents($stream);
 	    fclose($stream);
 	    $ext = strtolower(pathinfo((string)$file->filename, PATHINFO_EXTENSION));

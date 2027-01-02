@@ -334,7 +334,7 @@ return [
 		\models\TriggerState::beforeWorkflowDelete($wf);
 	    foreach($files as $fid) {
 		try {
-		    \models\File::_bucket()->delete(new \MongoDB\BSON\ObjectId((string)$fid));
+		    $om->findById('File', (string)$fid)?->delete();
 		} catch (\Throwable $ex) {
 		}
 	    }

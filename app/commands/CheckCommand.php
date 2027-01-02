@@ -3456,7 +3456,7 @@ class CheckCommand extends \sys\BaseController {
 		return $exe;
 	    };
 	    $results = fn($exe) => array_map(fn($r) => (string)($r['content'] ?? ''), json_decode(substr((string)($exe?->getVariable('ai')['text'] ?? ''), strlen('RESULTS: ')), true) ?: []);
-	    $saved = fn($exe) => $exe ? iterator_count(\models\File::_bucket()->find([ 'metadata.kind' => 'ai-approval', 'metadata.execution' => (string)$exe->_id ])) : -1;
+	    $saved = fn($exe) => $exe ? \V::app()->om->count('File', [ 'metadata.kind' => 'ai-approval', 'metadata.execution' => (string)$exe->_id ]) : -1;
 	    $chats = fn() => count(($aiServer['requests'])('/api/v1/chat/completions')) + count(($aiServer['requests'])('/v1/messages')) + count(($aiServer['requests'])('/api/chat'))
 		+ count(array_filter(array_map(fn($l) => json_decode($l, true)['path'] ?? '', file($aiServer['log'], FILE_IGNORE_NEW_LINES) ?: []), fn($p) => str_ends_with($p, ':generateContent')));
 
@@ -5269,6 +5269,14 @@ class CheckCommand extends \sys\BaseController {
 	    $om->updateMany('User', [ '_id' => $other->_id ], [ '$set' => [ 'state' => 'inactive' ] ]);
 	    $seen[] = $statuses([ [ 'GET', '', null, $theirs ] ]);
 	    $this->check('api: the user is not a member; a Member; a Participant; no longer active', [ [ 403 ], [ 200, 200, 201 ], [ 403, 403, 403 ], [ 401 ] ], $seen);
+	    //CLD: 2027-01-02T12:00:00Z: the same file when it is another account's, or another project's (models\File::findOwned)
+	    $foreign = [];
+	    foreach([ 'metadata.aid' => $aid, 'metadata.project' => $pid ] as $key => $back) {
+		$om->updateOne('File', [ '_id' => $file['id'] ], [ '$set' => [ $key => new \MongoDB\BSON\ObjectId() ] ]);
+		$foreign[] = $statuses([ [ 'GET', '/files/' . $file['id'] ], [ 'GET', '/files/' . $file['id'] . '/content' ], [ 'DELETE', '/files/' . $file['id'] ] ]);
+		$om->updateOne('File', [ '_id' => $file['id'] ], [ '$set' => [ $key => $back ] ]);
+	    }
+	    $this->check('api: another account\'s or project\'s file: not found, read or deleted', [ [ 404, 404, 404 ], [ 404, 404, 404 ], 200 ], [ ...$foreign, $call('GET', '/files/' . $file['id'])[0] ]);
 	    $this->check('api: a file deleted', [ 200, 404 ], $statuses([ [ 'DELETE', '/files/' . $file['id'] ], [ 'GET', '/files/' . $file['id'] ] ]));
 	} finally {
 	    $om->updateMany('Project', [ '_id' => $pid ], [ '$set' => [ 'members' => $membersBefore ] ]);
@@ -6751,6 +6759,8 @@ class CheckCommand extends \sys\BaseController {
 	$projects = [];
 	$made = [];
 	$users = [];
+	$files = [];
+	$server = $work = null;
 	try {
 	    foreach([ 'A' => $aId, 'B' => $bId ] as $k => $aid) {
 		$projects[$k] = $om->create('Project', [ 'aid' => $aid, 'name' => "Check tenant {$k}", 'owner' => $this->project->owner, 'members' => [] ]);
@@ -6925,6 +6935,123 @@ class CheckCommand extends \sys\BaseController {
 	    $this->check('tenant: a document that is another account\'s is not written or deleted by an object of A', [ false, false, 'v3' ], [ $moved->save(), $gone->delete(), $stored($v->_id)['name'] ?? null ]);
 	    $raw(\models\datatable\DataTableView::class)->deleteOne([ '_id' => $v->_id ]);
 
+	    //CLD: 2027-01-02T12:00:00Z: a file is read and deleted only with its account (models\FileEntry::findOwned, File::delete)
+	    $save = fn($aid, $project, $name) => \models\File::createFromString($name, "text of {$name}", [ 'metadata' => [ 'aid' => $aid, 'project' => $project, 'created_at' => new \MongoDB\BSON\UTCDateTime() ] ]);
+	    $fileA = $save($aId, $this->project->_id, 'zz-a.txt');
+	    $fileB = $save($bId, $projects['B']->_id, 'zz-b.txt');
+	    $files = [ $fileA, $fileB ];
+	    $folderB = \models\Folder::add($bId, $projects['B']->_id, null, 'zz-folder-b');
+	    $F = \models\File::class;
+	    $textB = fn() => $F::findOwned($fileB, $bId, $projects['B']->_id)?->getContents();
+	    $this->check('tenant: files: an id gives the file to its own account and project only (the id as text too); nothing for another account or project, no account, not an id',
+		[ 'text of zz-a.txt', 'text of zz-a.txt', 'text of zz-b.txt', null, null, null, null, null, null, null ],
+		[ $F::findOwned((string)$fileA, (string)$aId, (string)$this->project->_id)?->getContents(), $F::findOwned($fileA, $aId)?->getContents(), $textB(), $F::findOwned($fileB, $aId),
+		    $F::findOwned($fileB, $aId, $projects['B']->_id), $F::findOwned($fileA, $aId, $projects['A']->_id), $F::findOwned($fileA, $aId, null), $F::findOwned($fileA, null), $F::findOwned('x', $aId),
+		    $F::findOwned([ '$ne' => null ], $aId) ]);
+	    $this->check('tenant: files: a folder is no file and a file no folder; FileEntry gives both', [ null, null, 'zz-folder-b', 'zz-b.txt', null ],
+		[ $F::findOwned($folderB->_id, $bId), \models\Folder::findOwned($fileB, $bId), \models\FileEntry::findOwned($folderB->_id, $bId)?->filename, \models\FileEntry::findOwned($fileB, $bId)?->filename,
+		    \models\FileEntry::findOwned($folderB->_id, $aId) ]);
+	    $two = [ $F::findOwned($fileB, $bId), $F::findOwned($fileB, $bId), \models\Folder::findOwned($folderB->_id, $bId) ];
+	    $two[0]->metadata = [ 'aid' => $aId ] + $two[0]->metadata;
+	    $two[2]->metadata = [ 'aid' => $aId ] + $two[2]->metadata;
+	    $two[2]->delete();
+	    $this->check('tenant: files: delete() by an object of another account leaves the file and the folder', [ false, 'text of zz-b.txt', true ],
+		[ $two[0]->delete(), $textB(), \models\Folder::findOwned($folderB->_id, $bId) !== null ]);
+	    $files[] = $extra = $save($bId, $projects['B']->_id, 'zz-c.txt');
+	    $two = [ $F::findOwned($extra, $bId), $F::findOwned($extra, $bId) ];
+	    $chunks = $mongo->selectCollection($mongo->database, 'filestore.chunks');
+	    $this->check('tenant: files: delete() removes the file with its bytes, once', [ 1, true, false, null, 0 ],
+		[ $chunks->countDocuments([ 'files_id' => $extra ]), $two[0]->delete(), $two[1]->delete(), $F::findOwned($extra, $bId), $chunks->countDocuments([ 'files_id' => $extra ]) ]);
+
+	    //each step that reads a project file, its method that does, called without a server: the id of B's file is refused before anything is sent, A's own gets past that
+	    //(to the client that is not there)
+	    $text = fn($id) => [ fn($k) => match($k) { 'sourceFile' => (string)$id, 'name' => 'x.txt', default => '' }, fn($k) => in_array($k, [ 'xml', 'sourceFile' ], true) ? (string)$id : '' ];
+	    $readers = [
+		'\models\node\NodeAppS3Objects' => [ 'opUpload', $text, [ 'bucket' => 'check', 'key' => 'x.txt' ] ],
+		'\plugins\GitHub\models\node\NodeAppGitHubRepository' => [ 'projectFile', fn($id) => [ (string)$id ] ],
+		'\plugins\GitLab\models\node\NodeAppGitLabRepository' => [ 'projectFile', fn($id) => [ (string)$id ] ],
+		'\plugins\Nextcloud\models\node\NodeAppNxFiles' => [ 'upload', $text ],
+		'\plugins\Microsoft\models\node\NodeAppOneDrive' => [ 'opUpload', $text ],
+		'\plugins\Microsoft\models\node\NodeAppOutlookMail' => [ 'attachments', fn($id) => [ [ (string)$id ] ] ],
+		'\plugins\Slack\models\node\NodeAppSlackFiles' => [ 'opUpload', $text ],
+		'\plugins\Google\models\node\NodeAppGoogleDrive' => [ 'opUpload', $text ],
+		'\plugins\Synology\models\node\NodeAppSynoFiles' => [ 'upload', $text ],
+		'\plugins\SAP\models\node\NodeAppSapCpiIflow' => [ 'fileContent', fn($id) => [ [ 'id' => (string)$id ], 'File' ] ],
+		'\plugins\ANAF\models\node\NodeAppRoEFactura' => [ 'xmlOf', fn($id) => [ $text($id)[1] ] ],
+		'\plugins\Brevo\models\node\NodeAppBrevoEmail' => [ 'attachmentsOf', fn($id) => [ (string)$id ] ],
+	    ];
+	    $want = $got = [];
+	    foreach($readers as $class => [ $method, $args ]) {
+		//a plugin that is not on here
+		if (!class_exists($class))
+		    continue;
+		$step = $class::create([ 'config' => ($readers[$class][2] ?? []) + [ 'source' => 'file' ] ]);
+		$step->exec = $om->create('WfExecution', [ 'aid' => $aId, 'project' => $this->project->_id ]);
+		$read = function($id) use ($step, $method, $args) {
+		    try {
+			(new \ReflectionMethod($step, $method))->invokeArgs($step, $args($id));
+		    } catch (\Throwable $e) {
+			return str_contains($e->getMessage(), 'no project file') ? 'refused' : 'read';
+		    }
+		    return 'read';
+		};
+		$short = substr(strrchr($class, '\\'), 1);
+		$want[$short] = [ 'read', 'refused' ];
+		$got[$short] = [ $read($fileA), $read($fileB) ];
+	    }
+	    $this->check('tenant: files: the steps that read a project file take A\'s own, not the id of B\'s', $want, $got);
+
+	    //whole runs of A by the daemon's worker, a server that is not there
+	    $ftp = $om->create('CredentialFtp', [ 'aid' => $aId, 'project' => $this->project->_id, 'name' => 'Check tenant', 'type' => 'ftp', 'protocol' => 'ftp', 'host' => '127.0.0.1', 'port' => 9, 'username' => 'x', 'password' => 'x' ]);
+	    $ftp->save([ 'validate' => false ]);
+	    $made[] = $ftp;
+	    $upload = fn($id) => $ran('app::ftp-upload', [ 'credential' => (string)$ftp->_id, 'source' => 'files', 'files' => (string)$id, 'variable' => 'r' ]);
+	    $toJson = fn($id) => $ran('app::xml-json', [ 'source' => 'file', 'file' => (string)$id, 'variable' => 'r' ]);
+	    [ $ownUpload, $otherUpload, $otherParse ] = [ $upload($fileA), $upload($fileB), $toJson($fileB) ];
+	    $this->check('tenant: files: a run of A naming B\'s file fails at that step (FTP / SFTP Upload, a file parsed); its own file goes on to the server', [ 'error', true, false, 'error' ],
+		[ $otherUpload[0], str_contains($otherUpload[1], 'no project file'), str_contains($ownUpload[1], 'no project file'), $otherParse[0] ]);
+	    $tool = function($name, $id) {
+		try {
+		    return \util\mcp\ServerTools::call($name, [ 'id' => (string)$id ], $this->project, false)['content'] ?? null;
+		} catch (\ErrorException $e) {
+		    return str_contains($e->getMessage(), 'no file `') ? 'refused' : $e->getMessage();
+		}
+	    };
+	    $this->check('tenant: files: the MCP tools read A\'s own file, not B\'s', [ 'text of zz-a.txt', 'refused', 'refused' ], [ $tool('read_file', $fileA), $tool('read_file', $fileB), $tool('read_image', $fileB) ]);
+
+	    //the Files pages, with real requests of an Owner of A
+	    $owner = $om->findOne('Role', [ 'aid' => $aId, 'iname' => 'owner' ]);
+	    $users['files'] = new \MongoDB\BSON\ObjectId();
+	    $mail = 'zz-files-' . uniqid() . '@example.invalid';
+	    $raw(\models\User::class)->insertOne([ '_id' => $users['files'], 'aid' => $aId, 'email' => $mail, 'firstname' => 'Zz', 'lastname' => 'F', 'state' => 'active', 'role' => $owner?->_id,
+		'password' => \V::app()->security->generatePasswordHash('Same-pass-123!'), 'prefs' => [ 'last_project' => $projects['A']->_id ] ]);
+	    $raw(\models\Project::class)->updateOne([ '_id' => $projects['A']->_id ], [ '$set' => [ 'owner' => $users['files'] ] ]);
+	    $files[] = $own = $save($aId, $projects['A']->_id, 'zz-d.txt');
+	    mkdir($work = sys_get_temp_dir() . '/check-tenant-' . bin2hex(random_bytes(6)), 0700);
+	    $server = $owner ? $this->startServer('tenant', 'AppTestServer.php', $work) : null;
+	    if ($server) {
+		$send = $this->appClient($server[0]);
+		$send('o', '/site/login');
+		$send('o', '/site/login', [ 'username' => $mail, 'password' => 'Same-pass-123!' ]);
+		$send('o', '/user/create');
+		$pages = fn($id) => [ $send('o', '/file/view?id=' . $id), $send('o', '/file/content?id=' . $id), $send('o', '/file/content?download=1&id=' . $id), $send('o', '/file/move?id=' . $id),
+		    $send('o', '/file/delete?id=' . $id, []) ];
+		$this->check('tenant: files: the Files pages (details, content, download, move, delete) of the id of B\'s file or folder are not found; the own file\'s work',
+		    [ [ 404, 404, 404, 404, 404 ], [ 404, 404, 404, 404, 404 ], [ 200, 200, 200, 200, 200 ] ], [ $pages($fileB), $pages($folderB->_id), $pages($own) ]);
+		$this->check('tenant: files: B\'s file and folder are still there, the own file is deleted', [ 'text of zz-b.txt', true, null ],
+		    [ $textB(), \models\Folder::findOwned($folderB->_id, $bId) !== null, $F::findOwned($own, $aId) ]);
+	    }
+
+	    //the rule in the code: a file is looked up, changed or deleted by its id only with its account (or the execution it is kept for)
+	    $loose = [];
+	    foreach([ 'controllers', 'models', 'util', 'plugins' ] as $dir)
+		foreach(new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(BASE . '/app/' . $dir, \FilesystemIterator::SKIP_DOTS)) as $path)
+		    if (preg_match('/\.php$/', $path) && !preg_match('~/(checks|models/(File|FileEntry|Folder))\.php$~', $path))
+			foreach(file($path) as $i => $line)
+			    if (preg_match('/->(findById|findOne|findOneAndUpdate|updateOne|updateMany|replaceOne|deleteOne|deleteMany)\(\'(File|FileEntry|Folder)\'/', $line) && !preg_match('/\'metadata\.(aid|execution)\'/', $line))
+				$loose[] = substr($path, strlen(BASE) + 5) . ':' . ($i + 1);
+	    $this->check('tenant: files: no code looks a file up by its id alone', [], $loose);
+
 	    //the sign-in: the same email in A and B
 	    $sec = \V::app()->security;
 	    foreach([ 'A' => $aId, 'B' => $bId ] as $k => $aid) {
@@ -6945,6 +7072,19 @@ class CheckCommand extends \sys\BaseController {
 	} finally {
 	    \V::app()->config('app.mode', $mode);
 	    \V::app()->var('rt.account', $this->account);
+	    if ($server)
+		proc_terminate($server[1]);
+	    if ($work) {
+		@unlink($work . '/server.err');
+		@rmdir($work);
+	    }
+	    foreach($files as $id)
+		$om->findById('File', $id)?->delete();
+	    if (!empty($folderB))
+		$om->deleteOne('Folder', [ '_id' => $folderB->_id ]);
+	    //the personal project made at the sign-in
+	    if (!empty($users['files']))
+		$raw(\models\Project::class)->deleteMany([ 'owner' => $users['files'], '_id' => [ '$ne' => $projects['A']->_id ] ]);
 	    if (!empty($inameA) && $om->isDefined($inameA))
 		$om->drop($inameA);
 	    foreach(array_reverse($made) as $o)
@@ -7163,7 +7303,7 @@ class CheckCommand extends \sys\BaseController {
 	    if ($saved)
 		$files[] = $saved;
 	    $savedFile = $saved ? $om->findOne('File', [ '_id' => $saved ]) : null;
-	    $bytes = $savedFile ? stream_get_contents(\models\File::_bucket()->openDownloadStream($savedFile->_id)) : null;
+	    $bytes = $savedFile ? $savedFile->getContents() : null;
 	    [ $d2, ] = $step($O, [ 'operation' => 'download', 'key' => 'nope.pdf', 'variable' => 'x' ]);
 	    $step($O, [ 'operation' => 'upload', 'key' => 'conf/app.json', 'source' => 'text', 'content' => '{{ conf }}', 'variable' => 'x' ], [ 'conf' => [ 'debug' => true, 'n' => 3 ] ]);
 	    [ $r1, ] = $step($O, [ 'operation' => 'read', 'key' => 'conf/app.json', 'as' => 'json', 'variable' => 'x' ]);

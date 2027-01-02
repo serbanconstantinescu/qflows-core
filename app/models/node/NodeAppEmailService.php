@@ -397,7 +397,7 @@ abstract class NodeAppEmailService extends \models\wf\WfNode {
 	    $m['html'] = $r['html'];
 	    $m['text'] = $r['text'];
 	    foreach($r['images'] as $cid => $fid) {
-		$file = \V::app()->om->findOne('File', [ '_id' => (string)$fid, 'aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]);
+		$file = \models\File::findOwned($fid, $this->exec->aid, $this->exec->project);
 		if (!$file)
 		    throw new \RuntimeException('Message: an image is no longer a file of the project');
 		$m['images'][$cid] = $file;
@@ -425,7 +425,7 @@ abstract class NodeAppEmailService extends \models\wf\WfNode {
 	    $id = is_array($p) ? (string)($p['id'] ?? '') : trim((string)$p);
 	    if ($id === '')
 		continue;
-	    $file = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+	    $file = \models\File::findOwned($id, $this->exec->aid, $this->exec->project);
 	    if (empty($file))
 		throw new \RuntimeException('Attachments: no project file `' . mb_substr($id, 0, 60) . '`');
 	    $total += (int)$file->length;

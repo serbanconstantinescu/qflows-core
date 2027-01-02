@@ -167,7 +167,7 @@ return [
 	    if ($saved)
 		$files[] = $saved;
 	    $savedFile = $saved ? $om->findOne('File', [ '_id' => $saved ]) : null;
-	    $bytes = $savedFile ? stream_get_contents(\models\File::_bucket()->openDownloadStream($savedFile->_id)) : null;
+	    $bytes = $savedFile ? $savedFile->getContents() : null;
 	    [ $f3, ] = $step($F, [ 'operation' => 'list', 'channel' => '#general', 'variable' => 'f' ]);
 	    [ $f4, ] = $step($F, [ 'operation' => 'upload', 'to' => '#general', 'source' => 'file', 'sourceFile' => '000000000000000000000000', 'variable' => 'f' ]);
 	    [ $f5, ] = $step($F, [ 'operation' => 'delete', 'file' => $fileId, 'variable' => 'f' ]);

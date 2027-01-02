@@ -50,8 +50,7 @@ class FileController extends \sys\SignedInController {
     private function folderOrError($id) {
 	if ((string)$id === '')
 	    return null;
-	$oid = \V::app()->om->to_oid($id);
-	$folder = $oid ? \V::app()->om->findOne('Folder', [ '_id' => $oid, 'metadata.aid' => $this->account->_id, 'metadata.project' => $this->project->_id ]) : null;
+	$folder = \models\Folder::findOwned($id, $this->account->_id, $this->project->_id);
 	if (empty($folder))
 	    \V::app()->error(404, \V::t('Not found'));
 	return $folder;
@@ -152,7 +151,7 @@ class FileController extends \sys\SignedInController {
     //the file or folder ?id= of the current account and project (404 otherwise), if the user has $permName on it
     private function entryOrError($permName) {
 	$oid = $this->getOidOrError();
-	$entry = \V::app()->om->findOne('FileEntry', [ '_id' => $oid, 'metadata.aid' => $this->account->_id, 'metadata.project' => $this->project->_id ]);
+	$entry = \models\FileEntry::findOwned($oid, $this->account->_id, $this->project->_id);
 	if (empty($entry))
 	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can($permName, [ 'object' => $entry ]))
@@ -212,7 +211,7 @@ class FileController extends \sys\SignedInController {
 	} catch (\util\LimitException $e) {
 	    $resp->sendJSON([ 'error' => $e->getMessage() ], true, 413);
 	}
-	\models\node\NodeTriggerFile::uploaded($file_id);
+	\models\node\NodeTriggerFile::uploaded($file_id, $this->account->_id, $this->project->_id);
 	$resp->sendJSON([ 'id' => (string)$file_id ]);
     }
 
@@ -221,11 +220,7 @@ class FileController extends \sys\SignedInController {
     private function findFileOrError($permName) {
 	$oid = $this->getOidOrError();
 
-	$file = \V::app()->om->findOne('File', [
-	    '_id' => $oid,
-	    'metadata.aid' => $this->account->_id,
-	    'metadata.project' => $this->project->_id,
-	]);
+	$file = \models\File::findOwned($oid, $this->account->_id, $this->project->_id);
 	if (empty($file))
 	    \V::app()->error(404, \V::t('Not found'));
 
@@ -252,7 +247,7 @@ class FileController extends \sys\SignedInController {
 	$name = (string)$file->filename;
 	$asciiName = preg_replace('/[^A-Za-z0-9._ -]/', '_', $name);
 
-	$stream = \models\File::_bucket()->openDownloadStream($file->_id);
+	$stream = $file->openStream();
 
 	//stream directly: no buffering of the whole file
 
@@ -275,7 +270,7 @@ class FileController extends \sys\SignedInController {
 
 	//restrict to the current account (files keep it in metadata.aid); a global-scope role passes
 	//File::delete without looking at the object, so without this a known file id from another account could be deleted
-	$entry = \V::app()->om->findOne('FileEntry', [ '_id' => $oid, 'metadata.aid' => $this->account->_id ]);
+	$entry = \models\FileEntry::findOwned($oid, $this->account->_id);
 	if (empty($entry))
 	    \V::app()->error(404, \V::t('Not found'));
 

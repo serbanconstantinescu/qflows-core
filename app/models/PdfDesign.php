@@ -146,7 +146,7 @@ class PdfDesign {
 	    foreach(self::sectionProblems($html) as $p)
 		$problems[] = "{$name}: {$p}";
 	    foreach(self::imageIds($html) as $id) {
-		$file = $wf ? \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $wf->aid, 'metadata.project' => $wf->project ]) : null;
+		$file = $wf ? \models\File::findOwned($id, $wf->aid, $wf->project) : null;
 		if ($wf && !$file)
 		    $problems[] = "{$name}: an image is not a file of this project";
 		elseif ($file && !in_array($file->imageMimeType(), self::IMAGE_TYPES, true))

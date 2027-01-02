@@ -277,13 +277,13 @@ abstract class NodeAppSap extends \models\wf\WfNode {
 	$id = is_array($v) ? (string)($v['id'] ?? $v['_id'] ?? '') : trim(\util\Expression::toText($v));
 	if ($id === '' || !\util\Validator::rule('oid', $id))
 	    throw new \RuntimeException("{$label}: a project file ({{ file }} of another step, or its id)");
-	$file = \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]);
+	$file = \models\File::findOwned($id, $this->exec->aid, $this->exec->project);
 	if (empty($file))
 	    throw new \RuntimeException("{$label}: no project file `{$id}`");
 	if ((int)$file->length > self::MAX_FILE)
 	    throw new \RuntimeException("{$label}: `{$file->filename}` is larger than " . (self::MAX_FILE >> 20) . ' MB');
 	$fh = fopen('php://temp', 'w+b');
-	\models\File::_bucket()->downloadToStream($file->_id, $fh);
+	$file->copyTo($fh);
 	rewind($fh);
 	$content = (string)stream_get_contents($fh);
 	fclose($fh);

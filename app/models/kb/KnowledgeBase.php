@@ -435,7 +435,7 @@ class KnowledgeBase extends \sys\BaseModel {
 	$now = new \MongoDB\BSON\UTCDateTime();
 	switch($type) {
 	    case 'file':
-		$f = \V::app()->om->findOne('File', [ '_id' => (string)($src['file'] ?? ''), 'metadata.aid' => $this->aid, 'metadata.project' => $this->project ]);
+		$f = \models\File::findOwned($src['file'] ?? '', $this->aid, $this->project);
 		if (!$f)
 		    throw new \ErrorException('no such file in this project');
 		[ $key, $title, $extra ] = [ (string)$f->_id, (string)$f->filename, [ 'file' => $f->_id ] ];
@@ -497,7 +497,7 @@ class KnowledgeBase extends \sys\BaseModel {
 	try {
 	    switch($src['type'] ?? '') {
 		case 'file':
-		    $f = \V::app()->om->findOne('File', [ '_id' => (string)($src['file'] ?? ''), 'metadata.aid' => $kb->aid, 'metadata.project' => $kb->project ]);
+		    $f = \models\File::findOwned($src['file'] ?? '', $kb->aid, $kb->project);
 		    if (!$f)
 			throw new \ErrorException('the file is no longer in the project');
 		    $s = self::fileSource($f);

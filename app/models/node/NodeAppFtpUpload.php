@@ -379,7 +379,7 @@ class NodeAppFtpUpload extends \models\wf\WfNode {
 	    if (count($ids) > self::MAX_FILES)
 		throw new \ErrorException('FTP / SFTP Upload: more than ' . self::MAX_FILES . ' files');
 	    foreach($ids as $id) {
-		$file = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+		$file = \models\File::findOwned($id, $this->exec->aid, $this->exec->project);
 		if (empty($file))
 		    throw new \ErrorException('FTP / SFTP Upload: no project file `' . mb_substr($id, 0, 60) . '`');
 		if ((int)$file->length > $maxBytes)
@@ -476,7 +476,7 @@ class NodeAppFtpUpload extends \models\wf\WfNode {
 	$fh = fopen($current, 'w+b');
 	try {
 	    if ($file)
-		\models\File::_bucket()->downloadToStream($file->_id, $fh);
+		$file->copyTo($fh);
 	    else
 		fwrite($fh, (string)$content);
 	} finally {

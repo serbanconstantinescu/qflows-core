@@ -344,7 +344,7 @@ class NodeAppGlpiTickets extends NodeAppGlpi {
     //a project file added as a document of the ticket (multipart: uploadManifest + filename[0]): { id (the document's), name, filename, ticket }
     protected function attach($id, \Closure $text) {
 	$fileId = $text('sourceFile');
-	$file = \util\Validator::rule('oid', $fileId) ? \V::app()->om->findOne('File', [ '_id' => $fileId, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+	$file = \models\File::findOwned($fileId, $this->exec->aid, $this->exec->project);
 	if (empty($file))
 	    throw new \RuntimeException('no project file `' . mb_substr($fileId, 0, 60) . '`');
 	$max = max(1, min(self::MAX_ATTACH_MB, (int)$this->cfg('maxSize', 10))) * 1024 * 1024;

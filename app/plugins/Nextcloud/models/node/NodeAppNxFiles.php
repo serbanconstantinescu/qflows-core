@@ -223,7 +223,7 @@ class NodeAppNxFiles extends NodeAppNextcloud {
 	    rewind($stream);
 	} else {
 	    $fileId = trim($text('sourceFile'));
-	    $file = \util\Validator::rule('oid', $fileId) ? \V::app()->om->findOne('File', [ '_id' => $fileId, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+	    $file = \models\File::findOwned($fileId, $this->exec->aid, $this->exec->project);
 	    if (empty($file))
 		throw new \RuntimeException('no project file `' . mb_substr($fileId, 0, 60) . '`');
 	    $size = (int)$file->length;
@@ -231,7 +231,7 @@ class NodeAppNxFiles extends NodeAppNextcloud {
 		throw new \RuntimeException("`{$file->filename}` is larger than " . ($maxBytes >> 20) . ' MB');
 	    if ($name === '')
 		$name = (string)$file->filename;
-	    $stream = \models\File::_bucket()->openDownloadStream($file->_id);
+	    $stream = $file->openStream();
 	}
 	try {
 	    if (str_contains($name, '/') || preg_match('/[\x00-\x1f\\\\]/', $name) || trim($name, ' .') === '')

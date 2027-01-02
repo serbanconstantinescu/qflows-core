@@ -283,13 +283,13 @@ class EmailSend {
     public static function messageOf(array $data, $from) {
 	$images = [];
 	foreach((array)($data['images'] ?? []) as $cid => $fid) {
-	    $file = \V::app()->om->findOne('File', [ '_id' => (string)$fid, 'aid' => $data['aid'] ?? null ]);
+	    $file = \models\File::findOwned($fid, $data['aid'] ?? null);
 	    if ($file)
 		$images[$cid] = $file;
 	}
 	$attachments = [];
 	foreach((array)($data['attachments'] ?? []) as $fid) {
-	    $file = \V::app()->om->findOne('File', [ '_id' => (string)$fid, 'aid' => $data['aid'] ?? null ]);
+	    $file = \models\File::findOwned($fid, $data['aid'] ?? null);
 	    if ($file) {
 		$ext = strtolower(pathinfo((string)$file->filename, PATHINFO_EXTENSION));
 		$attachments[] = [ 'name' => (string)$file->filename, 'type' => \models\File::CONTENT_TYPES[$ext] ?? 'application/octet-stream', 'content' => (string)$file->getContents() ];

@@ -111,8 +111,8 @@ class Mentions {
     }
 
     private static function file($id, $project) {
-	$f = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.project' => $project->_id ]) : null;
-	if (!$f || ($f->metadata['aid'] ?? $f->aid) != $project->aid || !\V::app()->user->can('File::read', [ 'object' => $f ]))
+	$f = \models\File::findOwned($id, $project->aid, $project->_id);
+	if (!$f || !\V::app()->user->can('File::read', [ 'object' => $f ]))
 	    throw new \ErrorException('not available');
 	return "- File `{$f->filename}` (id {$f->_id}, {$f->type}, " . (int)$f->length . ' bytes): read_file reads it';
     }

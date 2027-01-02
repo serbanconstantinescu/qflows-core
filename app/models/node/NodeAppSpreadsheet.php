@@ -228,7 +228,7 @@ class NodeAppSpreadsheet extends \models\wf\WfNode {
 		throw new \RuntimeException('Project file: no file given');
 	    if (count($ids) > 1)
 		throw new \RuntimeException('Project file: ' . count($ids) . ' files given, one expected');
-	    $file = \util\Validator::rule('oid', $ids[0]) ? \V::app()->om->findOne('File', [ '_id' => $ids[0], 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+	    $file = \models\File::findOwned($ids[0], $this->exec->aid, $this->exec->project);
 	    if (empty($file))
 		throw new \RuntimeException('no project file `' . mb_substr($ids[0], 0, 60) . '`');
 	    $ext = $file->extension();

@@ -110,13 +110,11 @@ class NodeTriggerFile extends \models\wf\WfNode {
 	return $found;
     }
 
-    //a user uploaded file $fileId (FileController::upload): one daemon job per step it starts
-    public static function uploaded($fileId) {
-	$file = \V::app()->om->findOne('File', [ '_id' => $fileId ]);
+    //a user uploaded file $fileId to project $project of account $aid (FileController::upload): one daemon job per step it starts
+    public static function uploaded($fileId, $aid, $project) {
+	$file = \models\File::findOwned($fileId, $aid, $project);
 	if (!$file)
 	    return;
-	$aid = $file->metadata['aid'] ?? null;
-	$project = $file->metadata['project'] ?? null;
 	foreach(self::stepsFor($aid, $project, $file->type, $file->folderPath()) as [ $wf, $node ]) {
 	    \models\Job::submit('\models\node\NodeTriggerFile::deliver', [
 		'wf' => (string)$wf->_id,
@@ -138,7 +136,7 @@ class NodeTriggerFile extends \models\wf\WfNode {
 	$om = \V::app()->om;
 	$wf = $om->findOne('Workflow', [ '_id' => $om->to_oid($data->wf ?? null), 'aid' => $data->aid ?? null ]);
 	$live = $wf ? $wf->liveCopy() : null;
-	$file = $live ? $om->findOne('File', [ '_id' => $om->to_oid($data->file ?? null), 'metadata.aid' => $wf->aid, 'metadata.project' => $wf->project ]) : null;
+	$file = $live ? \models\File::findOwned($data->file ?? null, $wf->aid, $wf->project) : null;
 	$node = null;
 	foreach(($file && is_array($live->nodes) ? $live->nodes : []) as $n) {
 	    if (($n['wfid'] ?? null) === ($data->node ?? null) && ($n['fqname'] ?? '') === 'trigger::file')

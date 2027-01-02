@@ -29,7 +29,9 @@ class FileEntry extends \sys\BaseModel {
 	return static::$bucketName . '.files';
     }
 
-    public static function _bucket() {
+    //CLD: 2027-01-02T12:00:00Z: protected: only the file models read or delete by _id alone; anything else finds its file first (findOwned) and uses the object
+    //(openStream, copyTo, getContents, delete)
+    protected static function _bucket() {
 	if (static::$bucket)
 	    return static::$bucket;
 
@@ -42,6 +44,21 @@ class FileEntry extends \sys\BaseModel {
 	]);
 
 	return static::$bucket;
+    }
+
+    //CLD: 2027-01-02T12:00:00Z: the entry $id of account $aid, null when it is not the account's (or not an id): every read or delete of a file whose id comes from outside
+    //(a step's setting, a request, a job) starts here. The file models are global, so the account guard (sys\ObjectManager::accountQuery) does not limit them.
+    //$project: only of that project (a null one: only an entry without a project); false: any of the account. File::findOwned gives only files, Folder::findOwned folders
+    public static function findOwned($id, $aid, $project = false) {
+	$om = \V::app()->om;
+	$oid = is_string($id) ? $om->to_oid(trim($id)) : $id;
+	$aid = is_string($aid) ? $om->to_oid($aid) : $aid;
+	if (!$oid instanceof \MongoDB\BSON\ObjectId || !$aid instanceof \MongoDB\BSON\ObjectId)
+	    return null;
+	$query = [ '_id' => $oid, 'metadata.aid' => $aid ];
+	if ($project !== false)
+	    $query['metadata.project'] = is_string($project) ? $om->to_oid($project) : $project;
+	return $om->findOne(substr(strrchr(static::class, '\\'), 1), $query);
     }
 
     public function _init() {
@@ -144,7 +161,7 @@ class FileEntry extends \sys\BaseModel {
 	$id = $this->metadata['folder'] ?? null;
 	//Folder::move never makes a cycle; the bound is for a damaged tree
 	while(!empty($id) && count($list) < Folder::MAX_DEPTH) {
-	    $folder = \V::app()->om->findOne('Folder', [ '_id' => $id, 'metadata.aid' => $this->metadata['aid'] ?? null ]);
+	    $folder = Folder::findOwned($id, $this->metadata['aid'] ?? null);
 	    if (!$folder)
 		break;
 	    array_unshift($list, $folder);

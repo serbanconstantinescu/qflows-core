@@ -325,7 +325,7 @@ class NodeAppKnowledge extends \models\wf\WfNode {
 	    throw new \ErrorException('Files: ' . count($ids) . ' files, at most ' . self::MAX_FILES);
 	$out = [];
 	foreach($ids as $id) {
-	    $f = \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]);
+	    $f = \models\File::findOwned($id, $this->exec->aid, $this->exec->project);
 	    if (!$f)
 		throw new \ErrorException("Files: no file `{$id}` in this project");
 	    try {

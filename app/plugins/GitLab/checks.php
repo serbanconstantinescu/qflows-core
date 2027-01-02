@@ -140,7 +140,7 @@ return [
 		. 'the top folder; a branch; a release; an asset (uploaded, then linked); delete a file', [
 		[ '{"n": 1}' ], [ 'a.md', 'A doc' ], [ true, '# Tuesday' ], [ false, 'Docs: the title', '# Web 2' ], [ 'README.md', 'docs', 'data.json', 'notes' ], str_repeat('c', 40), 'v1.1.0',
 		[ 'dist.zip', $G::$testing . '/-/project/7/uploads/abc/dist.zip', 'PK zip' ], true ], [
-		[ $r1?->getVariable('x') ], [ $r2?->getVariable('x')['filename'] ?? null, $savedFile ? stream_get_contents(\models\File::_bucket()->openDownloadStream($savedFile->_id)) : null ],
+		[ $r1?->getVariable('x') ], [ $r2?->getVariable('x')['filename'] ?? null, $savedFile ? $savedFile->getContents() : null ],
 		[ $r3?->getVariable('x')['created'] ?? null, $written ],
 		[ $r4?->getVariable('x')['created'] ?? null, $sent($sentU, 'PUT', '/README.md')['commit_message'] ?? null, $db()['files']['README.md'] ?? null ],
 		array_column($r5?->getVariable('x')['items'] ?? [], 'name'), $db()['branches']['release/1.1'] ?? null, $r7?->getVariable('x')['tag'] ?? null,

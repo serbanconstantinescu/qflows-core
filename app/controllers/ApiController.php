@@ -477,7 +477,7 @@ class ApiController extends \sys\APIController {
     //files
 
     private function findFile($id, $permName, $what) {
-	$file = \util\Validator::rule('oid', (string)$id) ? \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $this->project->aid, 'metadata.project' => $this->project->_id ]) : null;
+	$file = \models\File::findOwned($id, $this->project->aid, $this->project->_id);
 	if (!$file)
 	    throw new \ErrorException("no file `{$id}` in this project", 404);
 	$this->need($permName, $file, $what);
@@ -528,7 +528,7 @@ class ApiController extends \sys\APIController {
     private function content($id) {
 	$file = $this->findFile($id, 'File::read', 'read this file');
 	$name = (string)$file->filename;
-	$stream = \models\File::_bucket()->openDownloadStream($file->_id);
+	$stream = $file->openStream();
 	header('Content-Type: ' . (\models\File::CONTENT_TYPES[$file->extension()] ?? 'application/octet-stream'));
 	header('Content-Length: ' . (int)$file->length);
 	header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._ -]/', '_', $name) . "\"; filename*=UTF-8''" . rawurlencode($name));
@@ -565,8 +565,8 @@ class ApiController extends \sys\APIController {
 		throw $e;
 	    throw new \ErrorException($e->getMessage());
 	}
-	\models\node\NodeTriggerFile::uploaded($id);
-	$file = \V::app()->om->findById('File', $id);
+	\models\node\NodeTriggerFile::uploaded($id, $this->project->aid, $this->project->_id);
+	$file = \models\File::findOwned($id, $this->project->aid, $this->project->_id);
 	return [ 201, self::fileInfo($file, $file->folderPath()) ];
     }
 

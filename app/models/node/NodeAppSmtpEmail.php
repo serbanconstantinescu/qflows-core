@@ -189,7 +189,7 @@ class NodeAppSmtpEmail extends \models\wf\WfNode {
 	$out = [];
 	$total = 0;
 	foreach(\models\File::idsOf(\util\Expression::render($raw, $vars)) as $id) {
-	    $file = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+	    $file = \models\File::findOwned($id, $this->exec->aid, $this->exec->project);
 	    if (empty($file))
 		throw new \RuntimeException('Attachments: no project file `' . mb_substr($id, 0, 60) . '`');
 	    $total += (int)$file->length;

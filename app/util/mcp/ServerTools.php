@@ -640,13 +640,13 @@ class ServerTools {
 		return [ 'knowledge_base' => (string)$kb->name, 'results' => $results, 'count' => count($results) ];
 
 	    case 'list_files':
-		$query = [ 'metadata.project' => $project->_id ];
+		$query = [ 'metadata.aid' => $aid, 'metadata.project' => $project->_id ];
 		$search = trim((string)($args['search'] ?? ''));
 		if ($search !== '')
 		    $query['filename'] = new \MongoDB\BSON\Regex(preg_quote($search), 'i');
 		$list = [];
 		foreach($om->find('File', $query, [ 'sort' => [ '_id' => -1 ], 'limit' => max(1, min(200, (int)($args['limit'] ?? 50))) ]) as $f) {
-		    if (($f->metadata['aid'] ?? $f->aid) != $aid || !self::allowed($asUser, 'File::read', $f))
+		    if (!self::allowed($asUser, 'File::read', $f))
 			continue;
 		    $list[] = [ 'id' => (string)$f->_id, 'filename' => (string)$f->filename, 'size' => (int)$f->length, 'type' => (string)$f->type,
 			'created_at' => $f->value('created_at') ];
@@ -655,8 +655,8 @@ class ServerTools {
 
 	    case 'read_file':
 		$id = (string)($args['id'] ?? '');
-		$f = \util\Validator::rule('oid', $id) ? $om->findOne('File', [ '_id' => $id, 'metadata.project' => $project->_id ]) : null;
-		if (!$f || ($f->metadata['aid'] ?? $f->aid) != $aid || !self::allowed($asUser, 'File::read', $f))
+		$f = \models\File::findOwned($id, $aid, $project->_id);
+		if (!$f || !self::allowed($asUser, 'File::read', $f))
 		    throw new \ErrorException("no file `{$id}` in this project");
 		//a PDF or an Office document: its text (models\node\NodeAppAi::fileText: its own size limit)
 		if ($f->extension() === 'pdf' || \util\OfficeText::isSupported($f->extension()))
@@ -671,8 +671,8 @@ class ServerTools {
 	    //the image itself goes as image content (IMAGES)
 	    case 'read_image':
 		$id = (string)($args['id'] ?? '');
-		$f = \util\Validator::rule('oid', $id) ? $om->findOne('File', [ '_id' => $id, 'metadata.project' => $project->_id ]) : null;
-		if (!$f || ($f->metadata['aid'] ?? $f->aid) != $aid || !self::allowed($asUser, 'File::read', $f))
+		$f = \models\File::findOwned($id, $aid, $project->_id);
+		if (!$f || !self::allowed($asUser, 'File::read', $f))
 		    throw new \ErrorException("no file `{$id}` in this project");
 		return [ 'id' => (string)$f->_id, 'filename' => (string)$f->filename, self::IMAGES => [ \models\node\NodeAppAi::fileImage($f) ] ];
 

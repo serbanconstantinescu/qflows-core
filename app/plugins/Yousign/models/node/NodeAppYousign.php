@@ -243,7 +243,7 @@ abstract class NodeAppYousign extends \models\wf\WfNode {
     //a file of the project (an id, or an object { id, ... } of another step): the File
     protected function projectFile($v, $label) {
 	$id = is_array($v) ? (string)($v['id'] ?? '') : trim(\util\Expression::toText($v));
-	$file = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+	$file = \models\File::findOwned($id, $this->exec->aid, $this->exec->project);
 	if (empty($file))
 	    throw new \RuntimeException("{$label}: no project file `" . mb_substr($id, 0, 60) . '`');
 	return $file;

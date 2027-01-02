@@ -79,7 +79,7 @@ class NodeAppInfobipEmail extends NodeAppInfobip {
 	    $parts[] = [ 'notifyContentType', 'application/json' ];
 	$file = null;
 	if (($fid = $text('sourceFile')) !== '') {
-	    $file = \util\Validator::rule('oid', $fid) ? \V::app()->om->findOne('File', [ '_id' => $fid, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+	    $file = \models\File::findOwned($fid, $this->exec->aid, $this->exec->project);
 	    if (empty($file))
 		throw new \RuntimeException('no project file `' . mb_substr($fid, 0, 60) . '`');
 	    if ((int)$file->length > self::MAX_ATTACH_MB * 1024 * 1024)

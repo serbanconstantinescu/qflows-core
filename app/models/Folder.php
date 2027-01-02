@@ -46,7 +46,7 @@ class Folder extends FileEntry {
 	if (($problem = self::checkName($aid, $project, $parent, $name)) !== null)
 	    throw new \RuntimeException($problem);
 	if (!empty($parent)) {
-	    $above = \V::app()->om->findOne('Folder', [ '_id' => $parent, 'metadata.aid' => $aid, 'metadata.project' => $project ]);
+	    $above = self::findOwned($parent, $aid, $project);
 	    if (!$above)
 		throw new \RuntimeException('The folder it goes in is gone');
 	    if (count($above->folders()) + 2 > self::MAX_DEPTH)
@@ -74,7 +74,7 @@ class Folder extends FileEntry {
 	//CLD: 2026-12-06T12:00:00+02:00: the project's Files pages told (views/file/list.php: files::changed), at most once a second (a step making folders in a loop)
 	if (!empty($aid) && !empty($project))
 	    \util\Daemon::push('files::changed', [ 'aid' => $aid, 'project' => $project ], [], 1);
-	return \V::app()->om->findOne('Folder', [ '_id' => $id ]);
+	return self::findOwned($id, $aid, $project);
     }
 
     //the _id of the folder at $path (e.g. `Invoices/2026`, from the top level) of project $project, made with the ones above it when missing; null for '' (the top level).
@@ -156,7 +156,7 @@ class Folder extends FileEntry {
 	$n = \V::app()->om->count('FileEntry', [ 'metadata.aid' => $this->metadata['aid'] ?? null, 'metadata.folder' => $this->_id ]);
 	if ($n > 0)
 	    throw new \RuntimeException('The folder is not empty (' . \util\Format::plural($n, 'item') . '): move or delete what is in it first');
-	\V::app()->om->deleteOne('Folder', [ '_id' => $this->_id ]);
+	\V::app()->om->deleteOne('Folder', [ '_id' => $this->_id, 'metadata.aid' => $this->metadata['aid'] ?? null ]);
 	//CLD: 2026-12-06T12:00:00+02:00: the project's Files pages told (views/file/list.php: files::changed)
 	if (!empty($this->metadata['aid']) && !empty($this->metadata['project']))
 	    \util\Daemon::push('files::changed', [ 'aid' => $this->metadata['aid'], 'project' => $this->metadata['project'] ], []);

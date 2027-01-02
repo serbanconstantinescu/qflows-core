@@ -43,13 +43,13 @@ abstract class NodeAppAnaf extends \models\node\NodeAppOperations {
 	$v = $value($key);
 	$id = is_array($v) ? (string)($v['id'] ?? '') : trim(\util\Expression::toText($v));
 	if ($id !== '' && \util\Validator::rule('oid', $id)) {
-	    $file = \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]);
+	    $file = \models\File::findOwned($id, $this->exec->aid, $this->exec->project);
 	    if (empty($file))
 		throw new \RuntimeException("{$label}: no project file `{$id}`");
 	    if ((int)$file->length > self::MAX_XML)
 		throw new \RuntimeException("{$label}: `{$file->filename}` is larger than " . (self::MAX_XML >> 20) . ' MB');
 	    $fh = fopen('php://temp', 'w+b');
-	    \models\File::_bucket()->downloadToStream($file->_id, $fh);
+	    $file->copyTo($fh);
 	    rewind($fh);
 	    $xml = (string)stream_get_contents($fh);
 	    fclose($fh);

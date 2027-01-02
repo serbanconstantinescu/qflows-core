@@ -80,7 +80,7 @@ class NodeAppGitHubRepository extends NodeAppGitHub {
     //a project file of the run's project
     private function projectFile($id) {
 	$id = trim((string)$id);
-	$file = \util\Validator::rule('oid', $id) ? \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $this->exec->aid, 'metadata.project' => $this->exec->project ]) : null;
+	$file = \models\File::findOwned($id, $this->exec->aid, $this->exec->project);
 	if (empty($file))
 	    throw new \RuntimeException('no project file `' . mb_substr($id, 0, 60) . '`');
 	if ((int)$file->length > self::MAX_FILE_MB * 1024 * 1024)
@@ -133,7 +133,7 @@ class NodeAppGitHubRepository extends NodeAppGitHub {
 		$branch = self::ref($value('branch'));
 		if ($this->cfg('source', 'text') === 'file') {
 		    $file = $this->projectFile($text('sourceFile'));
-		    $bytes = stream_get_contents(\models\File::_bucket()->openDownloadStream($file->_id));
+		    $bytes = $file->getContents();
 		} else {
 		    $c = $value('content');
 		    $bytes = is_array($c) ? json_encode($c, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE) . "\n" : \util\Expression::toText($c);
@@ -227,7 +227,7 @@ class NodeAppGitHubRepository extends NodeAppGitHub {
 		$file = $this->projectFile($text('sourceFile'));
 		$name = $text('assetName') !== '' ? $text('assetName') : (string)$file->filename;
 		$ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-		$stream = \models\File::_bucket()->openDownloadStream($file->_id);
+		$stream = $file->openStream();
 		try {
 		    $a = $this->gh->request('POST', $this->gh->uploads() . "/repos/{$repo}/releases/{$release['id']}/assets", [ 'name' => $name ], null,
 			[ 'upload' => [ $stream, (int)$file->length, \models\File::CONTENT_TYPES[$ext] ?? 'application/octet-stream' ] ]);

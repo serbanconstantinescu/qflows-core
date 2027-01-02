@@ -145,7 +145,7 @@ class NodeTriggerEmail extends \models\wf\WfNode {
 	$om = \V::app()->om;
 	//CLD: 2026-12-01T12:00:00Z: the workflow whose published trigger has the address's token (Workflow.live_trigger)
 	$wf = $om->findOne('Workflow', [ 'live_trigger.fqname' => 'trigger::email', 'live_trigger.token' => (string)($data['token'] ?? '') ]);
-	$file = $wf ? $om->findOne('File', [ '_id' => (string)($data['file'] ?? ''), 'aid' => $wf->aid ]) : null;
+	$file = $wf ? \models\File::findOwned($data['file'] ?? '', $wf->aid) : null;
 	if (!$wf || !$file)
 	    throw new \ErrorException('Email inbound: no step for ' . ($data['rcpt'] ?? '?') . ', or the message file is missing');
 	\V::app()->var('rt.account', $om->findById('Account', $wf->aid));
@@ -251,7 +251,7 @@ class NodeTriggerEmail extends \models\wf\WfNode {
 	$id = (string)($exe->input['raw_file'] ?? '');
 	if ($exe->trigger !== 'email' || $id === '')
 	    return;
-	$file = \V::app()->om->findOne('File', [ '_id' => $id, 'aid' => $exe->aid ]);
+	$file = \models\File::findOwned($id, $exe->aid);
 	if ($file)
 	    $file->delete();
     }

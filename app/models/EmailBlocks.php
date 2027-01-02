@@ -120,7 +120,7 @@ class EmailBlocks {
 		foreach(\util\Expression::check($t) as $p)
 		    if ($p['severity'] === 'error')
 			$problems[] = 'block ' . ($i + 1) . ': ' . $p['message'];
-	    $file = $b['type'] === 'image' && $b['file'] !== '' && $wf ? \V::app()->om->findOne('File', [ '_id' => $b['file'], 'aid' => $wf->aid, 'metadata.project' => $wf->project ]) : null;
+	    $file = $b['type'] === 'image' && $b['file'] !== '' && $wf ? \models\File::findOwned($b['file'], $wf->aid, $wf->project) : null;
 	    if ($b['type'] === 'image' && $b['file'] !== '' && !$file)
 		$problems[] = 'block ' . ($i + 1) . ': the image is not a file of this project';
 	    elseif ($file && !in_array($file->imageMimeType(), self::IMAGE_TYPES, true))

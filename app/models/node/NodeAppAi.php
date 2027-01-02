@@ -1081,7 +1081,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	$kinds = [];
 	$size = 0;
 	foreach(array_keys($ids) as $id) {
-	    $f = \V::app()->om->findOne('File', [ '_id' => $id, 'metadata.aid' => $project->aid, 'metadata.project' => $project->_id ]);
+	    $f = \models\File::findOwned($id, $project->aid, $project->_id);
 	    if (!$f)
 		throw new \ErrorException("Files: no file `{$id}` in this project");
 	    $name = (string)$f->filename;
@@ -1246,7 +1246,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	    'due_at' => $due,
 	]);
 	if (!$task->save()) {
-	    self::dropBlob($file);
+	    self::dropBlob($exec, $file);
 	    throw new \ErrorException('the approval task could not be saved: ' . json_encode($task->errors(), JSON_UNESCAPED_UNICODE));
 	}
 	//CLD: 2026-11-28T10:00:00Z: the open pages of the account (My tasks, its badge, the Overview); the chat page of its conversation (waiting for approval)
@@ -1282,7 +1282,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 
     //the saved round (saveBlob) and its task => [ state, round, answer, results, pending, calls, usage, guard, task ]
     protected function loadWait() {
-	$saved = self::loadBlob((string)($this->agentWait['file'] ?? ''));
+	$saved = self::loadBlob($this->exec, (string)($this->agentWait['file'] ?? ''));
 	if (!is_array($saved))
 	    throw new \ErrorException('the conversation saved while waiting for approval is gone');
 	$saved['task'] = \V::app()->om->findOne('WfTask', [ '_id' => (string)($this->agentWait['task'] ?? ''), 'aid' => $this->exec->aid ]);
@@ -1344,7 +1344,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
     protected function dropWait() {
 	if (empty($this->agentWait))
 	    return;
-	self::dropBlob((string)($this->agentWait['file'] ?? ''));
+	self::dropBlob($this->exec, (string)($this->agentWait['file'] ?? ''));
 	$this->agentWait = null;
 	$this->resume_at = null;
     }
@@ -1384,17 +1384,21 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	$stream = fopen('php://temp', 'r+');
 	fwrite($stream, gzcompress(serialize($data), 6));
 	rewind($stream);
-	$id = \models\File::_bucket()->uploadFromStream(self::APPROVAL_KIND . '-' . (string)$exec->_id . '.bin', $stream,
+	$id = \models\File::createFromStream(self::APPROVAL_KIND . '-' . (string)$exec->_id . '.bin', $stream,
 	    [ 'metadata' => [ 'kind' => self::APPROVAL_KIND, 'execution' => (string)$exec->_id ] ]);
 	fclose($stream);
 	return $id;
     }
 
-    public static function loadBlob($id) {
-	if (!\util\Validator::rule('oid', (string)$id))
-	    return null;
+    //CLD: 2027-01-02T12:00:00Z: the saved conversation $id of execution $exec, null when it has none with that id
+    private static function blobOf($exec, $id) {
+	return \util\Validator::rule('oid', (string)$id)
+	    ? \V::app()->om->findOne('File', [ '_id' => (string)$id, 'metadata.kind' => self::APPROVAL_KIND, 'metadata.execution' => (string)$exec->_id ]) : null;
+    }
+
+    public static function loadBlob($exec, $id) {
 	try {
-	    $raw = stream_get_contents(\models\File::_bucket()->openDownloadStream(new \MongoDB\BSON\ObjectId((string)$id)));
+	    $raw = self::blobOf($exec, $id)?->getContents() ?? false;
 	} catch (\Exception $e) {
 	    return null;
 	}
@@ -1402,11 +1406,9 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	return $raw === false ? null : unserialize($raw, [ 'allowed_classes' => [ 'stdClass' ] ]);
     }
 
-    public static function dropBlob($id) {
-	if (!\util\Validator::rule('oid', (string)$id))
-	    return;
+    public static function dropBlob($exec, $id) {
 	try {
-	    \models\File::_bucket()->delete(new \MongoDB\BSON\ObjectId((string)$id));
+	    self::blobOf($exec, $id)?->delete();
 	} catch (\Exception $e) {
 	}
     }
@@ -1414,7 +1416,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
     //the conversations saved by the AI steps of execution $exec (killed: WfExecution::kill)
     public static function dropSaved($exec) {
 	foreach(\V::app()->om->find('File', [ 'metadata.kind' => self::APPROVAL_KIND, 'metadata.execution' => (string)$exec->_id ], [ 'arrays' => true, 'projection' => [ '_id' => 1 ] ]) as $f)
-	    self::dropBlob((string)$f['_id']);
+	    self::dropBlob($exec, (string)$f['_id']);
     }
 
     protected function closeClient($client) {
