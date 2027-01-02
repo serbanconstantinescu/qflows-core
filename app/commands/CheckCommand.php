@@ -1743,6 +1743,13 @@ class CheckCommand extends \sys\BaseController {
 	    array_map(fn($fq) => [ $defs[$fq]['audience'] ?? null, $defs[$fq]['category'] ?? null ], [ 'app::http', 'app::download', 'app::webpage', 'trigger::webhook', 'app::ollama', 'core::if' ]));
 	$this->check('http: public addresses', [ true, true, false, false, false, false, false, false, false, false ], array_map([ \util\Ip::class, 'isPublic' ],
 	    [ '8.8.8.8', '2606:4700::1111', '127.0.0.1', '10.1.2.3', '192.168.0.1', '100.64.0.1', '169.254.169.254', '::1', '::ffff:127.0.0.1', '64:ff9b::7f00:1' ]));
+	//CLD: 2027-01-02T15:00:00+02:00: what PHP's own range check accepts; this machine's addresses, its public ones too, also as NAT64
+	$this->check('http: not public: multicast, site-local, IPv6 forms of an IPv4 address', [], array_values(array_filter(
+	    [ '224.0.0.1', '239.1.1.1', 'ff02::1', 'ff0e::1', 'fec0::1', '::ffff:0:7f00:1', '::7f00:1', '64:ff9b:1::7f00:1', '64:ff9b::e000:1' ], [ \util\Ip::class, 'isPublic' ])));
+	$own = \util\Ip::ownAddresses();
+	$this->check('http: not public: this machine\'s own addresses, also as NAT64; another NAT64 address still is', [ true, [], [], true ],
+	    [ count($own) > 0, array_values(array_filter($own, [ \util\Ip::class, 'isPublic' ])),
+		array_values(array_filter(array_map(fn($a) => '64:ff9b::' . $a, array_filter($own, fn($a) => !str_contains($a, ':'))), [ \util\Ip::class, 'isPublic' ])), \util\Ip::isPublic('64:ff9b::808:808') ]);
 	$this->check('http: a host of this machine is not public', [ [], 'the host localhost is not a public address' ], $H::publicAddresses('localhost'));
 	$this->check('http: the guard before any connection; https only', [ 'the host 127.0.0.1 is not a public address', 'not an https:// address' ],
 	    [ $H::request('GET', 'http://127.0.0.1:1/', [ 'public' => true ])['error'], $H::request('GET', 'http://example.com/', [ 'https' => true ])['error'] ]);

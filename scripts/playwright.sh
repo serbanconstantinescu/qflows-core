@@ -7,7 +7,7 @@
 #  - port: --port, else PLAYWRIGHT_MCP_PORT of app.env, else 8931; on 127.0.0.1 only (Streamable HTTP: http://localhost:<port>/mcp), headless,
 #    a fresh in-memory browser profile per session; --allowed-hosts takes localhost:<port> and 127.0.0.1:<port> (otherwise 403 for 127.0.0.1)
 #  - firewall table qflows_playwright (nftables, /etc/qflows-playwright/egress.nft): the user's new connections to private, loopback and
-#    link-local addresses (169.254.169.254 too) are refused, the browser reaches only the public internet (Playwright's --blocked-origins is not
+#    link-local addresses (169.254.169.254 too), and to this machine's own ones, public too, are refused, the browser reaches only the public internet (Playwright's --blocked-origins is not
 #    a security boundary: a second layer only)
 #  - the @playwright/mcp package and the Chromium its Playwright was built for (in /opt/playwright/browsers), with its system libraries
 #install also (the polkit rule of scripts/daemon.sh lets the Services page control the unit): the server in mcp.json
@@ -127,8 +127,10 @@ write_nft() {
         echo "        type filter hook output priority 0; policy accept;"
         [ -n "$dns4" ] && echo "        meta skuid \"$SVC_USER\" ip daddr { $dns4 } meta l4proto { tcp, udp } th dport 53 accept"
         [ -n "$dns6" ] && echo "        meta skuid \"$SVC_USER\" ip6 daddr { $dns6 } meta l4proto { tcp, udp } th dport 53 accept"
+        #CLD: 2027-01-02T15:00:00+02:00: this machine's addresses, the public ones too (as util\Ip::isPublic): looked up at each connection, so an address added later counts
+        echo "        meta skuid \"$SVC_USER\" ct state new fib daddr type local reject"
         echo "        meta skuid \"$SVC_USER\" ct state new ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } reject"
-        echo "        meta skuid \"$SVC_USER\" ct state new ip6 daddr { ::/128, ::1/128, ::ffff:0:0/96, 64:ff9b::/96, fc00::/7, fe80::/10, ff00::/8 } reject"
+        echo "        meta skuid \"$SVC_USER\" ct state new ip6 daddr { ::/96, ::ffff:0:0/96, ::ffff:0:0:0/96, 64:ff9b::/96, 64:ff9b:1::/48, fc00::/7, fe80::/10, fec0::/10, ff00::/8 } reject"
         echo "    }"
         echo "}"
     } > "$NFT_FILE"

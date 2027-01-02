@@ -4,7 +4,7 @@
 	addresses()         a list of IP addresses (v4 or v6) from a list or a text, each checked: FortiGate, Sophos Firewall, Checkmk steps
 	network()           an IP or a network (CIDR, IPv4 "address mask") parsed: FortiGate addresses, Sophos Firewall hosts
 	range()             "start-end" of one family parsed
-	isPublic()          an address of the internet (util\Http's public-address guard)
+	isPublic()          an address of the internet, not this machine's (util\Http's public-address guard)
 	isPrivateNetwork()  an address of a private network, not this machine's (the guard's `private`)
 	ownAddresses()      this machine's addresses
 */
@@ -105,13 +105,19 @@ class Ip {
 	return $own;
     }
 
-    //an address of the internet (not this machine, a private network, link-local, reserved, ...); NAT64 (64:ff9b::/96) by the IPv4 address it holds
+    //CLD: 2027-01-02T15:00:00+02:00: not public, though PHP's FILTER_FLAG_GLOBAL_RANGE accepts them: multicast, the old site-local IPv6, and IPv6 forms that hold an IPv4 address
+    //(::a.b.c.d, ::ffff:0:a.b.c.d, the local NAT64 prefix), which may be a private one
+    const NOT_PUBLIC = [ '224.0.0.0/4', 'ff00::/8', 'fec0::/10', '::/96', '::ffff:0:0:0/96', '64:ff9b:1::/48' ];
+
+    //an address of the internet (not this machine, also its public addresses, a private network, link-local, multicast, reserved, ...); NAT64 (64:ff9b::/96) by the IPv4 address it holds
     public static function isPublic($ip) {
 	if (!\util\Validator::rule('ip', $ip, 'any', [ 'flags' => FILTER_FLAG_GLOBAL_RANGE ]))
 	    return false;
 	$bin = @inet_pton($ip);
 	if (strlen((string)$bin) === 16 && str_starts_with($bin, hex2bin('0064ff9b0000000000000000')))
 	    return self::isPublic(inet_ntop(substr($bin, 12)));
-	return true;
+	if (array_filter(self::NOT_PUBLIC, fn($cidr) => self::inNetwork($bin, $cidr)))
+	    return false;
+	return !in_array(inet_ntop($bin), self::ownAddresses(), true);
     }
 }
