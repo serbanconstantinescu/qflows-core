@@ -28,7 +28,7 @@ use sys\J\Runtime\Values;
  *  - Only \Closure values become callable; string/array callables are rejected, so
  *    'system' or ['Foo', 'bar'] can never be invoked from a script.
  *  - No prototypes, no `this`, no `new`, no classes, no modules, no eval.
- *  - Step, time, call-depth, string-length and array-length limits.
+ *  - Step, time, memory, call-depth, nesting-depth, string-length and array-length limits.
  */
 final class Interpreter
 {
@@ -37,9 +37,15 @@ final class Interpreter
     private const CONTINUE = 2;
     private const RETURN = 3;
 
+    /** levels of lists / objects inside one another (nest()) */
+    public const MAX_DEPTH = 10_000;
+    /** bytes from which building a text or a list checks the time and the memory first */
+    private const LARGE = 4096;
+
     private int $maxSteps;
     private int $maxCallDepth;
     private float $timeLimit;
+    private int $maxMemory;
     private int $maxStringLength;
     private int $maxArrayLength;
     private bool $wrapHostExceptions;
@@ -55,6 +61,11 @@ final class Interpreter
     private int $steps = 0;
     private int $callDepth = 0;
     private float $deadline = 0.0;
+    //memory_get_usage() may not pass $memoryCeiling (none outside limited()); $memoryRoom: what the run may use, for the message
+    private int $memoryCeiling = PHP_INT_MAX;
+    private int $memoryRoom = 0;
+    private int $polls = 0;
+    private bool $running = false;
     private mixed $returnValue = null;
     private mixed $completion = null;
     private int $offset = 0;
@@ -66,6 +77,7 @@ final class Interpreter
      *   maxSteps?: int,            // statements + calls per run (default 1,000,000)
      *   maxCallDepth?: int,        // default 200
      *   timeLimit?: float,         // seconds, 0 = none (default 5.0)
+     *   maxMemory?: int,           // bytes a run may add (default 256 MB; never over 3/4 of what PHP's memory_limit leaves, 0 = only that)
      *   maxStringLength?: int,     // bytes (default 10 MB)
      *   maxArrayLength?: int,      // default 1,000,000
      *   wrapHostExceptions?: bool, // PHP exceptions from host functions become catchable JS Errors (default true)
@@ -80,6 +92,7 @@ final class Interpreter
         $this->maxSteps = $options['maxSteps'] ?? 1_000_000;
         $this->maxCallDepth = $options['maxCallDepth'] ?? 200;
         $this->timeLimit = (float) ($options['timeLimit'] ?? 5.0);
+        $this->maxMemory = $options['maxMemory'] ?? 256 * 1024 * 1024;
         $this->maxStringLength = $options['maxStringLength'] ?? 10 * 1024 * 1024;
         $this->maxArrayLength = $options['maxArrayLength'] ?? 1_000_000;
         $this->wrapHostExceptions = $options['wrapHostExceptions'] ?? true;
@@ -97,11 +110,13 @@ final class Interpreter
      */
     public function globals(): array
     {
-        $out = [];
-        foreach ($this->globalScope?->vars ?? [] as $name => $value) {
-            $out[$name] = $this->toPhp($value);
-        }
-        return $out;
+        return $this->limited(function () {
+            $out = [];
+            foreach ($this->globalScope?->vars ?? [] as $name => $value) {
+                $out[$name] = $this->toPhp($value);
+            }
+            return $out;
+        });
     }
 
     // ================================================================ public API
@@ -113,15 +128,21 @@ final class Interpreter
      *
      * @param array<string, mixed> $context host variables visible to the script (read-only bindings)
      * @throws ScriptError   uncaught script exception or syntax errors
-     * @throws LimitExceeded step/time limit hit
+     * @throws LimitExceeded step/time/memory limit hit
      */
     public function run(ParseResult|array $program, array $context = []): mixed
     {
-        return $this->toPhp($this->execute($program, $context));
+        return $this->start($program, $context, true);
     }
 
     /** Same as run() but returns the raw JS value (JsObject, JsArray, Undefined, ...). */
     public function execute(ParseResult|array $program, array $context = []): mixed
+    {
+        return $this->start($program, $context, false);
+    }
+
+    //runs $program; $php: the result as a PHP value, converted within the run's limits (a small script can give a value that is huge once copied)
+    private function start(ParseResult|array $program, array $context, bool $php): mixed
     {
         $parsed = $program instanceof ParseResult ? $program : null;
         $ast = $parsed?->ast ?? $program;
@@ -156,13 +177,49 @@ final class Interpreter
         $scope = new Scope($globals);
         $this->globalScope = $globals;
 
-        $this->steps = 0;
-        $this->callDepth = 0;
         $this->output = [];
-        $this->deadline = $this->timeLimit > 0 ? microtime(true) + $this->timeLimit : 0.0;
         $this->completion = Undefined::value();
         $this->offset = 0;
 
+        return $this->limited(function () use ($ast, $parsed, $scope, $php) {
+            $value = $this->runAst($ast, $parsed, $scope);
+            return $php ? $this->toPhp($value) : $value;
+        });
+    }
+
+    //CLD: 2027-01-02T12:00:00+02:00: $work within the limits: steps, time and memory counted from here (a call inside a run is under the run's). The memory is what the process
+    //uses over what it used at the start: at most maxMemory, and 3/4 of what memory_limit leaves, so a script stops before PHP's fatal error ends the worker
+    private function limited(\Closure $work): mixed
+    {
+        if ($this->running) {
+            return $work();
+        }
+        $base = memory_get_usage();
+        $limit = trim((string) ini_get('memory_limit'));
+        $max = (int) $limit * match (strtolower(substr($limit, -1))) { 'g' => 1 << 30, 'm' => 1 << 20, 'k' => 1 << 10, default => 1 };
+        $this->memoryRoom = $this->maxMemory > 0 ? $this->maxMemory : PHP_INT_MAX - $base;
+        if ($max > 0) {
+            $this->memoryRoom = min($this->memoryRoom, intdiv(max(0, $max - $base), 4) * 3);
+        }
+        $this->memoryCeiling = $base + $this->memoryRoom;
+        $this->deadline = $this->timeLimit > 0 ? microtime(true) + $this->timeLimit : 0.0;
+        $this->steps = 0;
+        $this->callDepth = 0;
+        $this->running = true;
+        $outer = Values::$vm;
+        Values::$vm = $this;
+        try {
+            return $work();
+        } finally {
+            Values::$vm = $outer;
+            $this->running = false;
+            $this->deadline = 0.0;
+            $this->memoryCeiling = PHP_INT_MAX;
+        }
+    }
+
+    private function runAst(array $ast, ?ParseResult $parsed, Scope $scope): mixed
+    {
         try {
             if ($ast['type'] === 'Template') {
                 return $this->evalTemplate($ast, $scope);
@@ -208,22 +265,82 @@ final class Interpreter
                 continue;
             }
             //a date as its ISO text (as in JSON)
-            $out .= $value instanceof JsDate ? (string) $this->toPhp($value)
-                : ($value instanceof JsArray || $value instanceof JsObject
-                ? Values::json($this->toPhp($value)) //util\JSON
-                : Values::toString($value));
-            $this->checkString($out);
+            if ($value instanceof JsArray || $value instanceof JsObject) {
+                $value = $this->toPhp($value);
+                $bytes = 0;
+                array_walk_recursive($value, function ($x) use (&$bytes) {
+                    $bytes += is_string($x) ? Values::jsonLength($x) : 1;
+                });
+                $this->checkLength(strlen($out) + $bytes);
+                $text = Values::json($value); //util\JSON
+            } else {
+                $text = $value instanceof JsDate ? (string) $this->toPhp($value) : Values::toString($value);
+            }
+            $this->checkLength(strlen($out) + strlen($text));
+            $out .= $text;
         }
         return $out;
     }
 
-    //for long native work (a regular expression): the time limit, checked at once
+    //the time and the memory of the run, checked at once (tick() does it only every 1024 steps); $bytes: about to be allocated. No limits outside a run
     /** @throws LimitExceeded */
-    public function checkTime(): void
+    public function checkLimits(int|float $bytes = 0): void
     {
         if ($this->deadline > 0 && microtime(true) > $this->deadline) {
             throw new LimitExceeded("Time limit of {$this->timeLimit}s exceeded");
         }
+        if (memory_get_usage() + $bytes > $this->memoryCeiling) {
+            gc_collect_cycles(); // lists / objects that refer to each other, dropped by the script but not freed yet
+            if (memory_get_usage() + $bytes > $this->memoryCeiling) {
+                throw new LimitExceeded('Memory limit of ' . round($this->memoryRoom / 1048576) . ' MB exceeded');
+            }
+        }
+    }
+
+    //CLD: 2027-01-02T12:00:00+02:00: called for each item by the loops and recursions of the built-ins: the limits, checked every 16 calls
+    /** @throws LimitExceeded */
+    public function poll(): void
+    {
+        if ((++$this->polls & 15) === 0) {
+            $this->checkLimits();
+        }
+    }
+
+    //CLD: 2027-01-02T12:00:00+02:00: to be called before $value is put into $into: refuses lists / objects nested deeper than MAX_DEPTH. Only the two are looked at: $into knows
+    //how deep it was put ($level), $value how much is in it ($height); neither gets smaller when something is taken out again
+    public function nest(JsArray|JsObject $into, mixed $value): void
+    {
+        if ((!$value instanceof JsArray && !$value instanceof JsObject) || $value === $into) {
+            return;
+        }
+        if ($into->level + $value->height >= self::MAX_DEPTH) {
+            throw $this->error('RangeError', 'Lists / objects nested deeper than ' . self::MAX_DEPTH . ' levels');
+        }
+        $into->height = max($into->height, $value->height + 1);
+        $value->level = max($value->level, $into->level + 1);
+    }
+
+    //a list of $items, nest() done for each
+    /** @param list<mixed> $items */
+    public function newArray(array $items): JsArray
+    {
+        $arr = new JsArray($items);
+        foreach ($items as $v) {
+            if (is_object($v)) {
+                $this->nest($arr, $v);
+            }
+        }
+        return $arr;
+    }
+
+    //the characters of $s, refused before they are built when they are too many for a list
+    /** @return list<string> */
+    public function chars(string $s): array
+    {
+        $n = mb_strlen($s, 'UTF-8');
+        $this->checkArrayLength($n);
+        $this->checkLimits($n * 48); // a list item and a short text each
+        return mb_str_split($s, 1, 'UTF-8');
     }
 
     /** Lines written with console.log() during the last run. */
@@ -243,7 +360,9 @@ final class Interpreter
         if ($fn instanceof NativeFunction) {
             $this->tick();
             try {
-                return ($fn->fn)($args, $this);
+                $result = ($fn->fn)($args, $this);
+                $this->checkLimits(); // one step, but possibly a long or large one
+                return $result;
             } catch (JsThrow | LimitExceeded | ChainShortCircuit $e) {
                 throw $e;
             } catch (\Throwable $e) {
@@ -279,7 +398,7 @@ final class Interpreter
                         $scope->vars[$p['left']['name']] = $v;
                         break;
                     case 'RestElement':
-                        $scope->vars[$p['argument']['name']] = new JsArray(array_slice($args, $i));
+                        $scope->vars[$p['argument']['name']] = $this->newArray(array_slice($args, $i));
                         break;
                     default:
                         throw $this->error('SyntaxError', 'Unsupported parameter');
@@ -314,18 +433,27 @@ final class Interpreter
         return $s;
     }
 
-    /** Call BEFORE building a string of $bytes bytes. */
-    public function checkLength(int|float $bytes): void
+    /** Call BEFORE building a string of $bytes bytes ($new: the bytes added now, when it is counted part by part). */
+    public function checkLength(int|float $bytes, ?int $new = null): void
     {
         if ($bytes > $this->maxStringLength) {
             throw $this->error('RangeError', 'Invalid string length');
         }
+        $bytes = $new ?? $bytes;
+        if ($bytes > self::LARGE) {
+            $this->checkLimits($bytes);
+        }
     }
 
-    public function checkArrayLength(int $n): void
+    /** Call BEFORE building a list of $n items ($new: how many of them are added, when the list is there already). */
+    public function checkArrayLength(int $n, ?int $new = null): void
     {
         if ($n > $this->maxArrayLength) {
             throw $this->error('RangeError', 'Invalid array length');
+        }
+        $bytes = ($new ?? $n) * 16;
+        if ($bytes > self::LARGE) {
+            $this->checkLimits($bytes);
         }
     }
 
@@ -383,6 +511,7 @@ final class Interpreter
         if ($depth > 64) {
             throw new \RuntimeException('Value is nested too deeply (or cyclic)');
         }
+        $this->poll();
         if ($v instanceof Undefined) {
             return null;
         }
@@ -406,7 +535,8 @@ final class Interpreter
         if ($v instanceof JsFunction || $v instanceof NativeFunction) {
             return function (mixed ...$args) use ($v) {
                 $jsArgs = array_map(fn ($a) => $this->toJs($a), array_values($args));
-                return $this->toPhp($this->callFunction($v, $jsArgs));
+                //called after the run: with limits of its own
+                return $this->limited(fn () => $this->toPhp($this->callFunction($v, $jsArgs)));
             };
         }
         return $v;
@@ -427,8 +557,8 @@ final class Interpreter
         if (++$this->steps > $this->maxSteps) {
             throw new LimitExceeded("Step limit of {$this->maxSteps} exceeded");
         }
-        if ($this->deadline > 0 && ($this->steps & 1023) === 0 && microtime(true) > $this->deadline) {
-            throw new LimitExceeded("Time limit of {$this->timeLimit}s exceeded");
+        if (($this->steps & 1023) === 0) {
+            $this->checkLimits();
         }
     }
 
@@ -631,7 +761,7 @@ final class Interpreter
                 return self::NORMAL;
             }
             if (is_string($right)) {
-                $values = mb_str_split($right, 1, 'UTF-8');
+                $values = $this->chars($right);
             } else {
                 throw $this->error('TypeError', Values::typeOf($right) . ' is not iterable');
             }
@@ -639,7 +769,7 @@ final class Interpreter
             $values = match (true) {
                 $right instanceof JsObject => array_map('strval', array_keys($right->props)),
                 $right instanceof JsArray => array_map('strval', array_keys($right->items)),
-                is_string($right) => array_map('strval', array_keys(mb_str_split($right, 1, 'UTF-8'))),
+                is_string($right) => array_map('strval', array_keys($this->chars($right))),
                 default => [],
             };
         }
@@ -772,9 +902,11 @@ final class Interpreter
             case 'TemplateLiteral':
                 $s = $n['quasis'][0]['value']['cooked'];
                 foreach ($n['expressions'] as $i => $e) {
-                    $s .= Values::toString(Values::toPrimitive($this->evalNode($e, $scope))) . $n['quasis'][$i + 1]['value']['cooked'];
+                    $part = Values::toString(Values::toPrimitive($this->evalNode($e, $scope))) . $n['quasis'][$i + 1]['value']['cooked'];
+                    $this->checkLength(strlen($s) + strlen($part));
+                    $s .= $part;
                 }
-                return $this->checkString($s);
+                return $s;
 
             case 'BinaryExpression':
                 return $this->binary($n['operator'], $this->evalNode($n['left'], $scope), $this->evalNode($n['right'], $scope));
@@ -824,13 +956,15 @@ final class Interpreter
                     if ($el === null) {
                         $items[] = Undefined::value();
                     } elseif ($el['type'] === 'SpreadElement') {
-                        array_push($items, ...$this->iterate($this->evalNode($el['argument'], $scope)));
+                        $more = $this->iterate($this->evalNode($el['argument'], $scope));
+                        $this->checkArrayLength(count($items) + count($more));
+                        array_push($items, ...$more);
                     } else {
                         $items[] = $this->evalNode($el, $scope);
                     }
                 }
                 $this->checkArrayLength(count($items));
-                return new JsArray($items);
+                return $this->newArray($items);
 
             case 'ObjectExpression':
                 return $this->objectLiteral($n, $scope);
@@ -921,19 +1055,13 @@ final class Interpreter
         foreach ($n['properties'] as $p) {
             if ($p['type'] === 'SpreadElement') {
                 $src = $this->evalNode($p['argument'], $scope);
-                if ($src instanceof JsObject) {
-                    foreach ($src->props as $k => $v) {
-                        $obj->props[$k] = $v;
-                    }
-                } elseif ($src instanceof JsArray) {
-                    foreach ($src->items as $k => $v) {
-                        $obj->props[$k] = $v;
-                    }
-                } elseif (is_string($src)) {
-                    foreach (mb_str_split($src, 1, 'UTF-8') as $k => $v) {
-                        $obj->props[$k] = $v;
-                    }
-                }
+                $props = match (true) {
+                    $src instanceof JsObject => $src->props,
+                    $src instanceof JsArray => $src->items,
+                    is_string($src) => $this->chars($src),
+                    default => [],
+                };
+                $this->addProps($obj, $props);
                 continue;
             }
             $key = $p['computed']
@@ -943,9 +1071,21 @@ final class Interpreter
             if ($value instanceof JsFunction && $value->name === '') {
                 $value->name = $key;
             }
+            $this->nest($obj, $value);
             $obj->props[$key] = $value;
         }
         return $obj;
+    }
+
+    //$props copied into $obj ({...x}, Object.assign)
+    /** @param array<string|int, mixed> $props */
+    public function addProps(JsObject $obj, array $props): void
+    {
+        $this->checkLimits(count($props) * 32);
+        foreach ($props as $k => $v) {
+            $this->nest($obj, $v);
+            $obj->props[$k] = $v;
+        }
     }
 
     /** Spreads an iterable (array or string) into a PHP list. */
@@ -955,7 +1095,7 @@ final class Interpreter
             return $v->items;
         }
         if (is_string($v)) {
-            return mb_str_split($v, 1, 'UTF-8');
+            return $this->chars($v);
         }
         throw $this->error('TypeError', Values::typeOf($v) . ' is not iterable');
     }
@@ -979,7 +1119,9 @@ final class Interpreter
         $args = [];
         foreach ($n['arguments'] as $a) {
             if ($a['type'] === 'SpreadElement') {
-                array_push($args, ...$this->iterate($this->evalNode($a['argument'], $scope)));
+                $more = $this->iterate($this->evalNode($a['argument'], $scope));
+                $this->checkArrayLength(count($args) + count($more));
+                array_push($args, ...$more);
             } else {
                 $args[] = $this->evalNode($a, $scope);
             }
@@ -1122,7 +1264,10 @@ final class Interpreter
                 $a = Values::toPrimitive($a);
                 $b = Values::toPrimitive($b);
                 if (is_string($a) || is_string($b)) {
-                    return $this->checkString(Values::toString($a) . Values::toString($b));
+                    $a = Values::toString($a);
+                    $b = Values::toString($b);
+                    $this->checkLength(strlen($a) + strlen($b));
+                    return $a . $b;
                 }
                 return Values::toNumber($a) + Values::toNumber($b);
             case '-':
@@ -1218,6 +1363,9 @@ final class Interpreter
             return Builtins::arrayMethod($k, $obj) ?? Undefined::value();
         }
         if (is_string($obj)) {
+            if (strlen($obj) > self::LARGE) {
+                $this->checkLimits(); // characters are counted from the start of the text
+            }
             $idx = Values::toArrayIndex($key);
             if ($idx !== null) {
                 $ch = mb_substr($obj, $idx, 1, 'UTF-8');
@@ -1275,6 +1423,7 @@ final class Interpreter
     public function setProperty(mixed $obj, mixed $key, mixed $value): void
     {
         if ($obj instanceof JsObject) {
+            $this->nest($obj, $value);
             $obj->props[Values::toPropertyKey($key)] = $value;
             return;
         }
@@ -1286,7 +1435,8 @@ final class Interpreter
         if ($obj instanceof JsArray) {
             $idx = Values::toArrayIndex($key);
             if ($idx !== null) {
-                $this->checkArrayLength($idx + 1);
+                $this->checkArrayLength($idx + 1, max(0, $idx + 1 - count($obj->items)));
+                $this->nest($obj, $value);
                 for ($n = count($obj->items); $n < $idx; $n++) {
                     $obj->items[] = Undefined::value();
                 }
@@ -1298,7 +1448,7 @@ final class Interpreter
                 if (!is_int($len) || $len < 0) {
                     throw $this->error('RangeError', 'Invalid array length');
                 }
-                $this->checkArrayLength($len);
+                $this->checkArrayLength($len, max(0, $len - count($obj->items)));
                 if ($len < count($obj->items)) {
                     $obj->items = array_slice($obj->items, 0, $len);
                 } else {

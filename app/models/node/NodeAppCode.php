@@ -105,6 +105,7 @@ class NodeAppCode extends \models\wf\WfNode {
 		$context[$name] = \util\Expression::hostValue($value, true);
 	    try {
 		$vm->run($parsed, $context);
+		$globals = $vm->globals(); //within limits too: a value may be huge once copied out of J
 	    } finally {
 		$lines = $vm->getOutput();
 		foreach(array_slice($lines, 0, self::MAX_LOG_LINES) as $line)
@@ -124,7 +125,7 @@ class NodeAppCode extends \models\wf\WfNode {
 
 	//the changed / new top-level names become workflow variables (functions are not values)
 	$set = [];
-	foreach($vm->globals() as $name => $value) {
+	foreach($globals as $name => $value) {
 	    if ($name === \models\credential\CredentialVariable::EXPRESSION_NAME || $value instanceof \Closure)
 		continue;
 	    //compared with the value as J gives it back (a date is text then)

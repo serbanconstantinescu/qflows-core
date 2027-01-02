@@ -779,6 +779,11 @@ class CheckCommand extends \sys\BaseController {
 	$t = microtime(true);
 	$exe = $this->runFlow('code timeout', $flow('while (true) { n = 1; }', [ 'timeout' => 1 ]), []);
 	$this->check('the time limit stops it', [ 'error', true, true ], [ $exe?->state, str_contains((string)$exe?->error, 'Code:'), microtime(true) - $t < 5 ]);
+	//CLD: 2027-01-02T12:00:00+02:00: a few small lists that are 2^40 items once copied out of J: stopped as the code is, the error output taken
+	$t = microtime(true);
+	$exe = $this->runFlow('code huge variable', $flow('let a = [1]; for (let i = 0; i < 40; i++) a = [a, a]; x = a;', [ 'timeout' => 1, 'onError' => 'output' ]), []);
+	$this->check('a variable too large to give back: the error output, in time', [ 'end', 'error', true, true ],
+	    [ $exe?->state, $exe?->getVariable('route'), str_contains((string)$exe?->getVariable('error'), 'limit of'), microtime(true) - $t < 5 ]);
 
 	$this->check('save refuses a syntax error', true, (bool)array_filter($this->errorsOf('code syntax', $flow('let x = ;')), fn($m) => str_starts_with($m, 'c: Code:')));
 	$this->check('save refuses an empty code', [ 'c: Code: This field is required' ], $this->errorsOf('code empty', $flow('')));

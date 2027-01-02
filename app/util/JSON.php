@@ -16,8 +16,8 @@ class JSON {
     //$text (JSON written by people) as a PHP array (an object or a list); tolerates keys without quotes, strings in single
     //quotes, a comma after the last item, // and /* */ comments, True / False / None; anything else that is not JSON, or not an object / list, throws \ErrorException
     //$objects: objects as \stdClass (else arrays: `{}` and `[]` are the same); $any: any value at the top (a number, text, true / false / null;
-    //else an object or a list only) - for J's JSON.parse
-    public static function json_decode($text, $objects = false, $any = false) {
+    //else an object or a list only) - for J's JSON.parse; $tick: called at each value (J's limits), may throw
+    public static function json_decode($text, $objects = false, $any = false, ?\Closure $tick = null) {
 	if (!is_string($text) || trim($text) === '')
 	    throw new \ErrorException('JSON: empty text');
 	if (!mb_check_encoding($text, 'UTF-8'))
@@ -26,7 +26,7 @@ class JSON {
 	$i = self::skip($text, 0);
 	if (!$any && !in_array($text[$i] ?? '', [ '{', '[' ], true))
 	    throw new \ErrorException('JSON: not an object or a list');
-	$value = self::parseValue($text, $i, 0, $objects);
+	$value = self::parseValue($text, $i, 0, $objects, $tick);
 	$i = self::skip($text, $i);
 	if ($i < strlen($text))
 	    throw new \ErrorException('JSON: text after the end at ' . self::position($text, $i));
@@ -37,14 +37,16 @@ class JSON {
     const MAX_DEPTH = 128;
 
     //the value at $i (white space and comments skipped first); $i is moved past it
-    private static function parseValue($text, &$i, $depth, $objects = false) {
+    private static function parseValue($text, &$i, $depth, $objects = false, $tick = null) {
+	if ($tick)
+	    $tick();
 	$i = self::skip($text, $i);
 	$c = $text[$i] ?? '';
 
 	if ($c === '{' || $c === '[') {
 	    if ($depth >= self::MAX_DEPTH)
 		throw new \ErrorException('JSON: nested deeper than ' . self::MAX_DEPTH . ' at ' . self::position($text, $i));
-	    return $c === '{' ? self::parseObject($text, $i, $depth + 1, $objects) : self::parseList($text, $i, $depth + 1, $objects);
+	    return $c === '{' ? self::parseObject($text, $i, $depth + 1, $objects, $tick) : self::parseList($text, $i, $depth + 1, $objects, $tick);
 	}
 
 	if ($c === '"' || $c === "'")
@@ -69,7 +71,7 @@ class JSON {
     }
 
     //{ key: value, ... } at $i: a key in quotes or a word; a comma after the last member
-    private static function parseObject($text, &$i, $depth, $objects = false) {
+    private static function parseObject($text, &$i, $depth, $objects = false, $tick = null) {
 	$object = [];
 	$i++;
 	while (true) {
@@ -93,7 +95,7 @@ class JSON {
 	    if (($text[$i] ?? '') !== ':')
 		throw new \ErrorException("JSON: `:` is expected after the key `{$key}` at " . self::position($text, $i));
 	    $i++;
-	    $object[$key] = self::parseValue($text, $i, $depth, $objects);
+	    $object[$key] = self::parseValue($text, $i, $depth, $objects, $tick);
 
 	    $i = self::skip($text, $i);
 	    $c = $text[$i] ?? '';
@@ -106,7 +108,7 @@ class JSON {
     }
 
     //[ value, ... ] at $i; a comma after the last item
-    private static function parseList($text, &$i, $depth, $objects = false) {
+    private static function parseList($text, &$i, $depth, $objects = false, $tick = null) {
 	$list = [];
 	$i++;
 	while (true) {
@@ -116,7 +118,7 @@ class JSON {
 		return $list;
 	    }
 
-	    $list[] = self::parseValue($text, $i, $depth, $objects);
+	    $list[] = self::parseValue($text, $i, $depth, $objects, $tick);
 
 	    $i = self::skip($text, $i);
 	    $c = $text[$i] ?? '';

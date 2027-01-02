@@ -11,7 +11,7 @@ use sys\J\LimitExceeded;
 /**
  * A JavaScript RegExp, run by PCRE. The pattern is translated from JS syntax (only JS syntax is accepted: no PCRE-only groups, verbs or
  * escapes) and always matched on code points (PCRE `u`), as J strings count code points. `$` without the m flag matches only at the end (PCRE `D`).
- * Each PCRE call runs with a lowered backtracking limit (catastrophic patterns stop with LimitExceeded) and checks the run's time limit.
+ * Each PCRE call runs with a lowered backtracking limit (catastrophic patterns stop with LimitExceeded) and checks the run's time and memory.
  */
 final class JsRegExp
 {
@@ -304,9 +304,9 @@ final class JsRegExp
     // ============================================================ matching
 
     /**
-     * Runs a PCRE call with the backtracking limit, then checks the run's time limit.
+     * Runs a PCRE call with the backtracking limit, then checks the run's time and memory.
      *
-     * @throws LimitExceeded the pattern backtracks too much (or the time is up)
+     * @throws LimitExceeded the pattern backtracks too much (or the time or the memory is used up)
      */
     public static function guard(Interpreter $vm, \Closure $call): mixed
     {
@@ -326,7 +326,7 @@ final class JsRegExp
                 throw $vm->error('TypeError', 'Regular expression failed: ' . preg_last_error_msg());
             }
         }
-        $vm->checkTime();
+        $vm->checkLimits();
         return $r;
     }
 
@@ -351,12 +351,16 @@ final class JsRegExp
      */
     public function matchAll(string $s, Interpreter $vm): array
     {
+        //preg_replace_callback finds the same matches as preg_match_all, but gives them one by one, so the limits are checked between them
         $all = [];
-        self::guard($vm, function () use ($s, &$all) {
-            return preg_match_all($this->pcre, $s, $all, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL);
-        });
-        $vm->checkArrayLength(count($all));
-        return array_map(fn ($m) => $this->raw($m), $all);
+        $each = function ($m) use (&$all, $vm) {
+            $vm->checkArrayLength(count($all) + 1, 1);
+            $vm->poll();
+            $all[] = $this->raw($m);
+            return '';
+        };
+        self::guard($vm, fn () => preg_replace_callback($this->pcre, $each, $s, -1, $count, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL));
+        return $all;
     }
 
     /** @return array{start: int, end: int, captures: list<?string>, spans: list<?array{0: int, 1: int}>, named: array<string, ?string>} */

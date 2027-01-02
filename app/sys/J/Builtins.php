@@ -44,7 +44,7 @@ final class Builtins
             ))),
         ]));
 
-        $parseInt = self::fn('parseInt', fn (array $a) => self::parseInt(Values::toString(self::arg($a, 0)), self::arg($a, 1)));
+        $parseInt = self::fn('parseInt', fn (array $a, Interpreter $vm) => self::parseInt(Values::toString(self::arg($a, 0)), self::arg($a, 1), $vm));
         $parseFloat = self::fn('parseFloat', fn (array $a) => self::parseFloat(Values::toString(self::arg($a, 0))));
         self::define($scope, 'parseInt', $parseInt);
         self::define($scope, 'parseFloat', $parseFloat);
@@ -153,7 +153,9 @@ final class Builtins
     private static function logFn(string $prefix): NativeFunction
     {
         return self::fn('log', function (array $a, Interpreter $vm) use ($prefix) {
-            $vm->log($prefix . implode(' ', array_map(fn ($v) => Values::inspect($v), $a)));
+            $parts = array_map(fn ($v) => Values::inspect($v), $a);
+            $vm->checkLength(array_sum(array_map('strlen', $parts)));
+            $vm->log($prefix . implode(' ', $parts));
             return Undefined::value();
         });
     }
@@ -192,9 +194,10 @@ final class Builtins
         $props['hypot'] = self::fn('hypot', fn (array $a) => Values::num(sqrt(array_sum(array_map(fn ($v) => ((float) Values::toNumber($v)) ** 2, $a)))));
         $props['random'] = self::fn('random', fn () => mt_rand() / (mt_getrandmax() + 1));
         foreach (['min' => INF, 'max' => -INF] as $name => $init) {
-            $props[$name] = self::fn($name, function (array $a) use ($name, $init) {
+            $props[$name] = self::fn($name, function (array $a, Interpreter $vm) use ($name, $init) {
                 $best = $init;
                 foreach ($a as $v) {
+                    $vm->poll();
                     $n = Values::toNumber($v);
                     if (is_float($n) && is_nan($n)) {
                         return NAN;
@@ -225,39 +228,44 @@ final class Builtins
                 }
                 $stack = [];
                 $out = self::jsonEncode(self::arg($a, 0), $indent, '', $stack, $vm);
-                return $out === null ? Undefined::value() : $vm->checkString($out);
+                return $out ?? Undefined::value();
             }),
             'parse' => self::fn('parse', function (array $a, Interpreter $vm) {
                 $text = Values::toString(self::arg($a, 0));
                 //util\JSON (the app's tolerant parser: comments, single quotes, keys without quotes, a last comma)
                 try {
-                    $decoded = \util\JSON::json_decode($text, true, true);
+                    $decoded = \util\JSON::json_decode($text, true, true, $vm->poll(...));
                 } catch (\ErrorException $e) {
                     throw $vm->error('SyntaxError', 'JSON.parse: ' . preg_replace('/^JSON: /', '', $e->getMessage()));
                 }
-                return self::fromJson($decoded);
+                return self::fromJson($decoded, $vm);
             }),
         ]);
     }
 
-    private static function fromJson(mixed $v): mixed
+    private static function fromJson(mixed $v, Interpreter $vm): mixed
     {
+        $vm->poll();
         if (is_array($v)) {
-            return new JsArray(array_map(fn ($x) => self::fromJson($x), $v));
+            return $vm->newArray(array_map(fn ($x) => self::fromJson($x, $vm), $v));
         }
         if ($v instanceof \stdClass) {
-            $props = [];
+            $obj = new JsObject();
             foreach (get_object_vars($v) as $k => $x) {
-                $props[(string) $k] = self::fromJson($x);
+                $x = self::fromJson($x, $vm);
+                $vm->nest($obj, $x);
+                $obj->props[(string) $k] = $x;
             }
-            return new JsObject($props);
+            return $obj;
         }
         return is_float($v) ? Values::num($v) : $v;
     }
 
+    //the length of the text is checked while it grows, before its parts are joined; the time and the memory at each value
     /** @param array<int, true> $stack */
     private static function jsonEncode(mixed $v, string $indent, string $cur, array &$stack, Interpreter $vm): ?string
     {
+        $vm->poll();
         if ($v instanceof Undefined || $v instanceof JsFunction || $v instanceof NativeFunction) {
             return null;
         }
@@ -283,6 +291,7 @@ final class Builtins
         }
         if (is_string($v)) {
             //util\JSON (the app's escaping: < > & ' " as \u00XX, safe in HTML; invalid UTF-8 dropped)
+            $vm->checkLength(Values::jsonLength($v));
             return Values::json($v);
         }
 
@@ -290,24 +299,34 @@ final class Builtins
         if (isset($stack[$id])) {
             throw $vm->error('TypeError', 'Converting circular structure to JSON');
         }
+        if (count($stack) >= Interpreter::MAX_DEPTH) {
+            throw $vm->error('RangeError', 'Nested too deeply for JSON');
+        }
         $stack[$id] = true;
         $inner = $cur . $indent;
         $nl = $indent === '' ? '' : "\n";
         $parts = [];
+        $length = 2 + 2 * strlen($nl) + strlen($cur); // of the brackets and their lines
         try {
             if ($v instanceof JsArray) {
                 foreach ($v->items as $item) {
-                    $parts[] = $inner . (self::jsonEncode($item, $indent, $inner, $stack, $vm) ?? 'null');
+                    $part = $inner . (self::jsonEncode($item, $indent, $inner, $stack, $vm) ?? 'null');
+                    $vm->checkLength($length += strlen($part) + 1 + strlen($nl), strlen($part));
+                    $parts[] = $part;
                 }
+                $vm->checkLength($length);
                 return $parts === [] ? '[]' : '[' . $nl . implode(',' . $nl, $parts) . $nl . $cur . ']';
             }
             foreach ($v->props as $k => $item) {
                 $enc = self::jsonEncode($item, $indent, $inner, $stack, $vm);
                 if ($enc !== null) {
                     $key = Values::json((string) $k); //util\JSON
-                    $parts[] = $inner . $key . ($indent === '' ? ':' : ': ') . $enc;
+                    $part = $inner . $key . ($indent === '' ? ':' : ': ') . $enc;
+                    $vm->checkLength($length += strlen($part) + 1 + strlen($nl), strlen($part));
+                    $parts[] = $part;
                 }
             }
+            $vm->checkLength($length);
             return $parts === [] ? '{}' : '{' . $nl . implode(',' . $nl, $parts) . $nl . $cur . '}';
         } finally {
             unset($stack[$id]);
@@ -320,14 +339,17 @@ final class Builtins
     {
 
         return self::fn('Object', fn () => new JsObject(), [
-            'keys' => self::fn('keys', fn (array $a) => new JsArray(self::keysOf(self::arg($a, 0)))),
-            'values' => self::fn('values', fn (array $a) => new JsArray(self::valuesOf(self::arg($a, 0)))),
-            'entries' => self::fn('entries', function (array $a) {
+            'keys' => self::fn('keys', fn (array $a, Interpreter $vm) => new JsArray(self::keysOf(self::arg($a, 0), $vm))),
+            'values' => self::fn('values', fn (array $a, Interpreter $vm) => $vm->newArray(self::valuesOf(self::arg($a, 0), $vm))),
+            'entries' => self::fn('entries', function (array $a, Interpreter $vm) {
                 $o = self::arg($a, 0);
-                return new JsArray(array_map(
-                    fn ($k, $v) => new JsArray([$k, $v]),
-                    self::keysOf($o),
-                    self::valuesOf($o),
+                return $vm->newArray(array_map(
+                    function ($k, $v) use ($vm) {
+                        $vm->poll();
+                        return $vm->newArray([$k, $v]);
+                    },
+                    self::keysOf($o, $vm),
+                    self::valuesOf($o, $vm),
                 ));
             }),
             'assign' => self::fn('assign', function (array $a, Interpreter $vm) {
@@ -336,14 +358,8 @@ final class Builtins
                     throw $vm->error('TypeError', 'Object.assign target must be an object');
                 }
                 foreach (array_slice($a, 1) as $src) {
-                    if ($src instanceof JsObject) {
-                        foreach ($src->props as $k => $v) {
-                            $target->props[$k] = $v;
-                        }
-                    } elseif ($src instanceof JsArray) {
-                        foreach ($src->items as $k => $v) {
-                            $target->props[$k] = $v;
-                        }
+                    if ($src instanceof JsObject || $src instanceof JsArray) {
+                        $vm->addProps($target, $src instanceof JsObject ? $src->props : $src->items);
                     }
                 }
                 return $target;
@@ -358,6 +374,8 @@ final class Builtins
                     if (!$entry instanceof JsArray) {
                         throw $vm->error('TypeError', 'Iterator value is not an entry object');
                     }
+                    $vm->poll();
+                    $vm->nest($obj, self::arg($entry->items, 1));
                     $obj->props[Values::toPropertyKey(self::arg($entry->items, 0))] = self::arg($entry->items, 1);
                 }
                 return $obj;
@@ -366,23 +384,26 @@ final class Builtins
     }
 
     //the keys of $o (an object's, an array's indexes, a string's positions) as strings
-    private static function keysOf(mixed $o): array
+    private static function keysOf(mixed $o, Interpreter $vm): array
     {
+        if ($o instanceof JsObject || $o instanceof JsArray) {
+            $vm->checkLimits(count($o instanceof JsObject ? $o->props : $o->items) * 48); // a list item and a short text each
+        }
         return match (true) {
             $o instanceof JsObject => array_map('strval', array_keys($o->props)),
             $o instanceof JsArray => array_map('strval', array_keys($o->items)),
-            is_string($o) => array_map('strval', array_keys(mb_str_split($o, 1, 'UTF-8'))),
+            is_string($o) => array_map('strval', array_keys($vm->chars($o))),
             default => [],
         };
     }
 
     //the values of $o (an object's, an array's items, a string's characters)
-    private static function valuesOf(mixed $o): array
+    private static function valuesOf(mixed $o, Interpreter $vm): array
     {
         return match (true) {
             $o instanceof JsObject => array_values($o->props),
             $o instanceof JsArray => $o->items,
-            is_string($o) => mb_str_split($o, 1, 'UTF-8'),
+            is_string($o) => $vm->chars($o),
             default => [],
         };
     }
@@ -414,15 +435,15 @@ final class Builtins
                 $vm->checkArrayLength($n);
                 return new JsArray($n === 0 ? [] : array_fill(0, $n, Undefined::value()));
             }
-            return new JsArray($a);
+            return $vm->newArray($a);
         }, [
             'isArray' => self::fn('isArray', fn (array $a) => self::arg($a, 0) instanceof JsArray),
-            'of' => self::fn('of', fn (array $a) => new JsArray($a)),
+            'of' => self::fn('of', fn (array $a, Interpreter $vm) => $vm->newArray($a)),
             'from' => self::fn('from', function (array $a, Interpreter $vm) {
                 $src = self::arg($a, 0);
                 $items = match (true) {
                     $src instanceof JsArray => $src->items,
-                    is_string($src) => mb_str_split($src, 1, 'UTF-8'),
+                    is_string($src) => $vm->chars($src),
                     $src instanceof JsObject && isset($src->props['length']) => array_fill(0, min(
                         max(0, Values::toInteger($src->props['length'])),
                         1_000_000,
@@ -436,7 +457,7 @@ final class Builtins
                     }
                 }
                 $vm->checkArrayLength(count($items));
-                return new JsArray(array_values($items));
+                return $vm->newArray(array_values($items));
             }),
         ]);
     }
@@ -449,71 +470,84 @@ final class Builtins
         }
         $impl = match ($name) {
             'push' => function (array $a, Interpreter $vm) use ($arr) {
-                $vm->checkArrayLength(count($arr->items) + count($a));
+                $vm->checkArrayLength(count($arr->items) + count($a), count($a));
+                foreach ($a as $v) {
+                    $vm->nest($arr, $v);
+                }
                 array_push($arr->items, ...$a);
                 return count($arr->items);
             },
             'pop' => fn () => $arr->items === [] ? Undefined::value() : array_pop($arr->items),
             'shift' => fn () => $arr->items === [] ? Undefined::value() : array_shift($arr->items),
             'unshift' => function (array $a, Interpreter $vm) use ($arr) {
-                $vm->checkArrayLength(count($arr->items) + count($a));
+                $vm->checkArrayLength(count($arr->items) + count($a), count($a));
+                foreach ($a as $v) {
+                    $vm->nest($arr, $v);
+                }
                 array_unshift($arr->items, ...$a);
                 return count($arr->items);
             },
-            'slice' => function (array $a) use ($arr) {
+            'slice' => function (array $a, Interpreter $vm) use ($arr) {
                 $len = count($arr->items);
                 $s = self::relIndex(self::arg($a, 0), $len, 0);
                 $e = self::relIndex(self::arg($a, 1), $len, $len);
-                return new JsArray($e > $s ? array_slice($arr->items, $s, $e - $s) : []);
+                return $vm->newArray($e > $s ? array_slice($arr->items, $s, $e - $s) : []);
             },
             'splice' => function (array $a, Interpreter $vm) use ($arr) {
                 $len = count($arr->items);
                 $s = self::relIndex(self::arg($a, 0), $len, 0);
                 $del = count($a) < 2 ? $len - $s : max(0, min(Values::toInteger($a[1]), $len - $s));
                 $insert = array_slice($a, 2);
-                $vm->checkArrayLength($len - $del + count($insert));
-                return new JsArray(array_splice($arr->items, $s, $del, $insert));
+                $vm->checkArrayLength($len - $del + count($insert), count($insert));
+                foreach ($insert as $v) {
+                    $vm->nest($arr, $v);
+                }
+                return $vm->newArray(array_splice($arr->items, $s, $del, $insert));
             },
             'concat' => function (array $a, Interpreter $vm) use ($arr) {
                 $items = $arr->items;
                 foreach ($a as $v) {
                     if ($v instanceof JsArray) {
+                        $vm->checkArrayLength(count($items) + count($v->items));
                         array_push($items, ...$v->items);
                     } else {
                         $items[] = $v;
                     }
                 }
                 $vm->checkArrayLength(count($items));
-                return new JsArray($items);
+                return $vm->newArray($items);
             },
             'join' => function (array $a, Interpreter $vm) use ($arr) {
                 $sep = self::arg($a, 0);
-                return $vm->checkString(Values::join($arr, $sep instanceof Undefined ? ',' : Values::toString($sep)));
+                return Values::join($arr, $sep instanceof Undefined ? ',' : Values::toString($sep));
             },
             'toString' => fn () => Values::join($arr, ','),
             'reverse' => function () use ($arr) {
                 $arr->items = array_reverse($arr->items);
                 return $arr;
             },
-            'indexOf' => function (array $a) use ($arr) {
+            'indexOf' => function (array $a, Interpreter $vm) use ($arr) {
                 $from = self::relIndex(self::arg($a, 1), count($arr->items), 0);
                 for ($i = $from, $n = count($arr->items); $i < $n; $i++) {
+                    $vm->poll();
                     if (Values::strictEquals($arr->items[$i], self::arg($a, 0))) {
                         return $i;
                     }
                 }
                 return -1;
             },
-            'lastIndexOf' => function (array $a) use ($arr) {
+            'lastIndexOf' => function (array $a, Interpreter $vm) use ($arr) {
                 for ($i = count($arr->items) - 1; $i >= 0; $i--) {
+                    $vm->poll();
                     if (Values::strictEquals($arr->items[$i], self::arg($a, 0))) {
                         return $i;
                     }
                 }
                 return -1;
             },
-            'includes' => function (array $a) use ($arr) {
+            'includes' => function (array $a, Interpreter $vm) use ($arr) {
                 foreach ($arr->items as $v) {
+                    $vm->poll();
                     if (Values::sameValueZero($v, self::arg($a, 0))) {
                         return true;
                     }
@@ -525,7 +559,8 @@ final class Builtins
                 $i = $i < 0 ? count($arr->items) + $i : $i;
                 return $i >= 0 && $i < count($arr->items) ? $arr->items[$i] : Undefined::value();
             },
-            'fill' => function (array $a) use ($arr) {
+            'fill' => function (array $a, Interpreter $vm) use ($arr) {
+                $vm->nest($arr, self::arg($a, 0));
                 $len = count($arr->items);
                 $s = self::relIndex(self::arg($a, 1), $len, 0);
                 $e = self::relIndex(self::arg($a, 2), $len, $len);
@@ -573,7 +608,10 @@ final class Builtins
                         return $r < 0 ? -1 : ($r > 0 ? 1 : 0);
                     });
                 } elseif ($cmp instanceof Undefined) {
-                    usort($defined, fn ($x, $y) => strcmp(Values::toString($x), Values::toString($y)));
+                    usort($defined, function ($x, $y) use ($vm) {
+                        $vm->poll();
+                        return strcmp(Values::toString($x), Values::toString($y));
+                    });
                 } else {
                     throw $vm->error('TypeError', 'The comparison function must be either a function or undefined');
                 }
@@ -582,26 +620,31 @@ final class Builtins
             },
             'flat' => function (array $a, Interpreter $vm) use ($arr) {
                 $depth = self::arg($a, 0) instanceof Undefined ? 1 : Values::toInteger($a[0]);
-                $items = self::flatten($arr->items, $depth);
-                $vm->checkArrayLength(count($items));
-                return new JsArray($items);
+                $items = [];
+                self::flatten($arr->items, $depth, $items, $vm);
+                return $vm->newArray($items);
             },
             default => null,
         };
         return $impl === null ? null : self::fn($name, $impl);
     }
 
-    private static function flatten(array $items, int $depth): array
+    //$items added to $out, the lists in them opened down to $depth ($level: how deep this one is). A list that contains itself opens again and again: the time,
+    //the memory and the length of $out are checked on the way
+    private static function flatten(array $items, int $depth, array &$out, Interpreter $vm, int $level = 1): void
     {
-        $out = [];
+        if ($level > Interpreter::MAX_DEPTH) {
+            throw $vm->error('RangeError', 'Nested too deeply for flat()');
+        }
         foreach ($items as $v) {
+            $vm->poll();
             if ($v instanceof JsArray && $depth > 0) {
-                array_push($out, ...self::flatten($v->items, $depth - 1));
+                self::flatten($v->items, $depth - 1, $out, $vm, $level + 1);
             } else {
                 $out[] = $v;
+                $vm->checkArrayLength(count($out), 1);
             }
         }
-        return $out;
     }
 
     private static function iterateArray(string $name, JsArray $arr, array $a, Interpreter $vm): mixed
@@ -628,6 +671,7 @@ final class Builtins
                     break;
                 case 'flatMap':
                     if ($r instanceof JsArray) {
+                        $vm->checkArrayLength(count($out) + count($r->items), count($r->items));
                         array_push($out, ...$r->items);
                     } else {
                         $out[] = $r;
@@ -658,7 +702,7 @@ final class Builtins
             }
         }
         return match ($name) {
-            'map', 'filter', 'flatMap' => new JsArray($out),
+            'map', 'filter', 'flatMap' => $vm->newArray($out),
             'find', 'findLast', 'forEach' => Undefined::value(),
             'findIndex', 'findLastIndex' => -1,
             'some' => false,
@@ -745,11 +789,16 @@ final class Builtins
                     $parts = [$s];
                 } else {
                     $sep = Values::toString($sep);
-                    $parts = $sep === '' ? mb_str_split($s, 1, 'UTF-8') : explode($sep, $s);
+                    if ($sep === '') {
+                        $parts = $vm->chars($s);
+                    } else {
+                        $n = min($limit, substr_count($s, $sep) + 1);
+                        $vm->checkArrayLength($n);
+                        $vm->checkLimits(strlen($s) + $n * 48); // a list item and a text each
+                        $parts = explode($sep, $s, $n + 1); // + 1: what is after the limit, dropped below
+                    }
                 }
-                $parts = array_slice($parts, 0, $limit);
-                $vm->checkArrayLength(count($parts));
-                return new JsArray($parts);
+                return new JsArray(array_slice($parts, 0, $limit));
             },
             'replace', 'replaceAll' => function (array $a, Interpreter $vm) use ($s, $name) {
                 //by a regular expression; a replacement text may use $& $1 $<name> $` $' $$ (self::substitute)
@@ -762,6 +811,7 @@ final class Builtins
                 $out = '';
                 $pos = 0;
                 while (true) {
+                    $vm->poll();
                     $found = strpos($s, $search, $pos);
                     if ($found === false) {
                         break;
@@ -803,7 +853,10 @@ final class Builtins
                 }
                 $re = self::toRegExp($arg, 'g', $vm);
                 $index = JsRegExp::indexer($s);
-                return new JsArray(array_map(fn ($m) => self::matchResult($re, $s, $m, $index), $re->matchAll($s, $vm)));
+                return new JsArray(array_map(function ($m) use ($re, $s, $index, $vm) {
+                    $vm->poll();
+                    return self::matchResult($re, $s, $m, $index);
+                }, $re->matchAll($s, $vm)));
             },
             'search' => function (array $a, Interpreter $vm) use ($s) {
                 $m = self::toRegExp(self::arg($a, 0), '', $vm)->matchAt($s, 0, $vm);
@@ -829,7 +882,11 @@ final class Builtins
                 $pad = mb_substr(str_repeat($fill, (int) ceil($missing / mb_strlen($fill, 'UTF-8'))), 0, $missing, 'UTF-8');
                 return $vm->checkString($name === 'padStart' ? $pad . $s : $s . $pad);
             },
-            'concat' => fn (array $a, Interpreter $vm) => $vm->checkString($s . implode('', array_map([Values::class, 'toString'], $a))),
+            'concat' => function (array $a, Interpreter $vm) use ($s) {
+                $parts = array_map([Values::class, 'toString'], $a);
+                $vm->checkLength(strlen($s) + array_sum(array_map('strlen', $parts)));
+                return $s . implode('', $parts);
+            },
             'localeCompare' => fn (array $a) => strcmp($s, Values::toString(self::arg($a, 0))) <=> 0,
             'toString', 'valueOf' => fn () => $s,
             default => null,
@@ -1095,6 +1152,7 @@ final class Builtins
         $out = '';
         $pos = 0;
         foreach ($matches as $m) {
+            $vm->poll();
             $out .= substr($s, $pos, $m['start'] - $pos) . self::replacement($replacement, $s, $m, $index, $vm, $re->names !== []);
             $vm->checkString($out);
             $pos = $m['end'];
@@ -1106,7 +1164,7 @@ final class Builtins
     private static function replacement(mixed $replacement, string $s, array $m, \Closure $index, Interpreter $vm, bool $named): string
     {
         if (!Values::isCallable($replacement)) {
-            return self::substitute(Values::toString($replacement), $s, $m);
+            return self::substitute(Values::toString($replacement), $s, $m, $vm);
         }
         $args = array_map(fn ($c) => $c ?? Undefined::value(), $m['captures']);
         $args[] = $index($m['start']);
@@ -1118,14 +1176,17 @@ final class Builtins
     }
 
     /** GetSubstitution: $$ is $, $& the match, $` / $' the text before / after it, $1..$99 a group, $<name> a named group. */
-    private static function substitute(string $replacement, string $s, array $m): string
+    private static function substitute(string $replacement, string $s, array $m, Interpreter $vm): string
     {
         if (!str_contains($replacement, '$')) {
             return $replacement;
         }
         $count = count($m['captures']) - 1;
-        return (string) preg_replace_callback('/\$(\$|&|`|\'|\d{1,2}|<([^>]*)>)/', function ($x) use ($s, $m, $count) {
+        $length = 0;
+        return (string) preg_replace_callback('/\$(\$|&|`|\'|\d{1,2}|<([^>]*)>)/', function ($x) use ($s, $m, $count, $vm, &$length) {
             $t = $x[1];
+            //$` and $' are (nearly) the whole text each time
+            $vm->checkLength($length += match ($t[0]) { '`' => $m['start'], "'" => strlen($s) - $m['end'], '$' => 1, default => strlen($m['captures'][0]) });
             switch ($t[0]) {
                 case '$': return '$';
                 case '&': return $m['captures'][0];
@@ -1158,6 +1219,7 @@ final class Builtins
         $out = [];
         $p = 0;
         foreach ($re->matchAll($s, $vm) as $m) {
+            $vm->poll();
             if ($m['start'] >= strlen($s)) {
                 break;
             }
@@ -1179,7 +1241,7 @@ final class Builtins
 
     // ========================================================== parse helpers
 
-    private static function parseInt(string $s, mixed $radixArg): int|float
+    private static function parseInt(string $s, mixed $radixArg, Interpreter $vm): int|float
     {
         $s = Values::trim($s, true, false);
         $sign = 1;
@@ -1204,6 +1266,9 @@ final class Builtins
         $any = false;
         $l = strlen($s);
         for ($i = 0; $i < $l; $i++) {
+            if (($i & 4095) === 4095) {
+                $vm->checkLimits();
+            }
             $c = strtolower($s[$i]);
             $d = ctype_digit($c) ? ord($c) - 48 : (ctype_lower($c) ? ord($c) - 87 : 99);
             if ($d >= $radix) {

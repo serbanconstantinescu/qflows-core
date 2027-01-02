@@ -62,7 +62,11 @@ Literals (`/(\d+)-(\d+)/g`) and `RegExp(pattern, flags?)` (called without `new`;
 - Only `\Closure` values become callable. Strings like `'system'` and array callables stay plain data, so a script can never call a PHP function by name.
 - Objects have no prototypes, so there is no prototype pollution and no route to anything you didn't expose.
 - Allowed host values: scalars, arrays, `stdClass`, `Closure`, `JsonSerializable`, `DateTimeInterface` (as a `Date`), backed enums. Anything else is rejected with `InvalidArgumentException` — deliberately, so arbitrary PHP objects are never exposed.
-- Limits: `maxSteps`, `timeLimit`, `maxCallDepth`, `maxStringLength`, `maxArrayLength`. Hitting step/time limits throws `LimitExceeded`, which script `try/catch` cannot intercept.
+- Limits: `maxSteps`, `timeLimit`, `maxMemory`, `maxCallDepth`, `maxStringLength`, `maxArrayLength`. Hitting the step, time or memory limit throws `LimitExceeded`, which script `try/catch` cannot intercept; the others are catchable `RangeError`s.
+- `maxMemory` (default 256 MB) is what the PHP process may use over what it used when the run started, never more than 3/4 of what `memory_limit` leaves then: the script stops, not the process.
+- Time and memory are checked every 1024 steps, after each call of a built-in or host function, before a text or a list over 4 KB is built, and inside the built-ins that loop or recurse (`Interpreter::poll`, `checkLimits`; call them from your own long built-ins). A single PHP call (e.g. `toUpperCase` of a 10 MB text, one regular expression match, a host function) is not interrupted.
+- The result's conversion to PHP (`run()`, `globals()`) is under the limits too, and a script's function called by the host after the run has limits of its own.
+- Lists / objects nest `Interpreter::MAX_DEPTH` (10,000) levels at most; a deeper one is a `RangeError` when it is put in. The levels are counted as things are put in and do not go down when they are taken out, so e.g. a queue of linked objects (`tail.next = node`) is refused after 10,000 nodes even when its head is dropped. Parts nested already before they are put together are not recounted; freeing them is safe at any depth (`Runtime\Release`).
 - Exceptions thrown by host closures become catchable JS `Error`s (set `wrapHostExceptions => false` to let them propagate to PHP).
 
 ## For the IDE

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace sys\J\Runtime;
 
+use sys\J\Interpreter;
+
 /**
  * JavaScript value semantics on top of PHP values.
  *
@@ -39,6 +41,25 @@ final class Values
     {
         return (string) \util\JSON::encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
+
+    //CLD: 2027-01-02T12:00:00+02:00: the length of json($s) at most, counted before it is built: an escaped character takes up to 6 bytes
+    public static function jsonLength(string $s): int
+    {
+        $length = strlen($s) + 2;
+        if ($length > 4096) { // a short text cannot grow to anything that matters
+            foreach (count_chars($s, 1) as $byte => $n) {
+                $length += match (true) {
+                    in_array($byte, [8, 9, 10, 12, 13, 92], true) => $n, // \b \t \n \f \r \\
+                    $byte < 32, in_array($byte, [34, 38, 39, 60, 62], true) => 5 * $n, // \u00XX
+                    default => 0,
+                };
+            }
+        }
+        return $length;
+    }
+
+    //CLD: 2027-01-02T12:00:00+02:00: the interpreter that is running (Interpreter::limited), for the limits inside join() and inspect(); null outside a run
+    public static ?Interpreter $vm = null;
 
     /** @var array<int, true> objects currently being stringified (cycle guard) */
     private static array $joinStack = [];
@@ -266,12 +287,21 @@ final class Values
         if (isset(self::$joinStack[$id])) {
             return ''; // cyclic: JS also prints an empty string
         }
+        if (self::$vm !== null && count(self::$joinStack) >= Interpreter::MAX_DEPTH) {
+            throw self::$vm->error('RangeError', 'Nested too deeply for a text');
+        }
         self::$joinStack[$id] = true;
         try {
+            //the length is checked while it grows, before the parts are joined
             $parts = [];
+            $length = 0;
             foreach ($arr->items as $item) {
-                $parts[] = self::isNullish($item) ? '' : self::toString($item);
+                self::$vm?->poll();
+                $parts[] = $part = self::isNullish($item) ? '' : self::toString($item);
+                $length += strlen($part) + strlen($sep);
+                self::$vm?->checkLength($length - strlen($sep), strlen($part));
             }
+            self::$vm?->checkLength($length);
             return implode($sep, $parts);
         } finally {
             unset(self::$joinStack[$id]);
@@ -382,6 +412,7 @@ final class Values
     /** Human-readable rendering used by console.log and error messages. */
     public static function inspect(mixed $v, int $depth = 0, bool $top = true): string
     {
+        self::$vm?->poll();
         if (is_string($v)) {
             return $top ? $v : self::json($v); //util\JSON
         }
@@ -401,6 +432,7 @@ final class Values
                 return '[Array]';
             }
             $parts = array_map(fn ($x) => self::inspect($x, $depth + 1, false), $v->items);
+            self::$vm?->checkLength(array_sum(array_map('strlen', $parts)) + 2 * count($parts));
             return '[' . implode(', ', $parts) . ']';
         }
         if ($v instanceof JsObject) {
@@ -416,6 +448,7 @@ final class Values
                 $key = preg_match('/^[A-Za-z_$][\w$]*$/', $k) ? $k : self::json($k); //util\JSON
                 $parts[] = $key . ': ' . self::inspect($x, $depth + 1, false);
             }
+            self::$vm?->checkLength(array_sum(array_map('strlen', $parts)) + 2 * count($parts));
             return '{ ' . implode(', ', $parts) . ' }';
         }
         return self::toString($v);
