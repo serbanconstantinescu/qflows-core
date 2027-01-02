@@ -57,7 +57,7 @@ class ChatLoop {
     public $rates = null;
     public $credits = 0.0;
 
-    //CLD: 2027-01-03T00:30:00+02:00: keeps the credits reserved for this request while it runs (renewal()), before each next round: fn() => those it still has, the new $budget; null: unchanged
+    //CLD: 2027-01-03T00:30:00+02:00: keeps the credits reserved for this request while it runs (renewal()), after each turn and before the next round: fn() => those it still has, the new $budget; null: unchanged
     public $renew = null;
 
     //the call to the API: fn(array $headers, ?array $body (null: GET), string $path (/v1/messages, /chat/completions, /models)) => object (the decoded answer);
@@ -218,10 +218,10 @@ class ChatLoop {
 	return [ $hold[1], $rates, $system, $hold ];
     }
 
-    //CLD: 2027-01-03T00:30:00+02:00: $renew of the loop of a request reserved as $reserved (reserve()); null: no credits reserved, or a System provider that does not renew
-    public static function renewal($aid, array $reserved) {
+    //CLD: 2027-01-03T00:30:00+02:00: $renew of $loop, whose request for $ref (as settle()) was reserved as $reserved (reserve()); null: no credits reserved, or a System provider that does not renew
+    public static function renewal($aid, array $reserved, $loop, $ref = '') {
 	[ , , $system, $hold ] = $reserved;
-	return $hold !== null && $system !== null && method_exists($system, 'renew') ? fn() => $system->renew($aid, $hold) : null;
+	return $hold !== null && $system !== null && method_exists($system, 'renew') ? fn() => $system->renew($aid, $hold, $loop, (string)$ref) : null;
     }
 
     //after a request of account $aid: what $loop spent (null: no model answered) added to the account's month (AssistantUsage), the reservation of $reserved (reserve())
@@ -316,6 +316,9 @@ class ChatLoop {
 	    if ($round > $rounds)
 		throw new \ErrorException(($o['who'] ?? 'the model') . " did not finish in {$rounds} rounds: ask for {$smaller}");
 	    $turn = $this->turn($messages, $tools, $system);
+	    //what it used is noted at once: charged also when the process is killed
+	    if ($this->renew !== null)
+		$this->budget = ($this->renew)() ?? $this->budget;
 	    if ($turn['text'] !== '' && isset($o['text']))
 		$o['text']($turn['text']);
 	    if ($turn['stop'] === 'cut' && !$turn['calls'])

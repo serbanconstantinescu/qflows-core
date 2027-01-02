@@ -8,7 +8,8 @@
 	credits($rates, array $usage)             the credits a turn's usage (tokens) costs
 	reserve($aid, $cap)                       credits reserved for a request: [ hold, credits left ], null when none are left (within the account's monthly limit $cap);
 	                                          \ErrorException when it cannot
-	renew($aid, $hold)                        (optional) the reservation kept while the request runs, before each round => the credits it holds now; null: unchanged
+	renew($aid, $hold, $assistant, $wfid)     (optional) the reservation kept while the request runs, after each turn and before the next, with what $assistant used so far
+	                                          (charged should the request be killed) => the credits it may use in all; null: unchanged
 	settle($aid, $hold, $assistant, $wfid)    the reservation settled with what $assistant (util\ai\ChatLoop) used => [ credits charged, credits left (null: unknown) ]
 	settingsHtml($settings)                   the System part of the Assistant's settings page (the model, the credits, the account's monthly limit)
 */
