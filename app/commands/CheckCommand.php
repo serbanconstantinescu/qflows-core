@@ -7237,6 +7237,19 @@ class CheckCommand extends \sys\BaseController {
 	    $this->check('roles: no object: account Member, project Participant: refused', [ false, false ], [ $auth->checkAccess($uid, 'DataTable::create'), $auth->checkAccess($uid, 'File::create') ]);
 	    $allowed('owner', 'participant');
 	    $this->check('roles: no object: account Owner: allowed; a permission of the account too', [ true, true ], [ $auth->checkAccess($uid, 'DataTable::create'), $auth->checkAccess($uid, 'Project::create') ]);
+
+	    //CLD: 2027-01-02T12:00:00+02:00: a permission on users turned off in a custom role gives nothing, whatever scope the role keeps for it (models\User::checkAccess)
+	    $other = $om->create('User', [ '_id' => new \MongoDB\BSON\ObjectId(), 'aid' => $aid ]);
+	    $self = $om->create('User', [ '_id' => $uid, 'aid' => $aid ]);
+	    //[ another user, themselves ] for User::update as $permission
+	    $onUsers = function($permission) use ($om, $auth, $aid, $uid, $other, $self) {
+		$auth->userRoles[(string)$uid] = $om->create('Role', [ 'aid' => $aid, 'name' => 'Check custom', 'permissions' => [ 'User::update' => $permission ] ]);
+		return array_map(fn($o) => $auth->checkAccess($uid, 'User::update', [ 'object' => $o ]), [ $other, $self ]);
+	    };
+	    $this->check('roles: custom role, User::update off with the scope global: refused on another user and on themselves', [ false, false ], $onUsers([ 'enabled' => false, 'scope' => 'global' ]));
+	    $this->check('roles: custom role, User::update off with the scope own: refused on themselves too', [ false, false ], $onUsers([ 'enabled' => false, 'scope' => 'own' ]));
+	    $this->check('roles: custom role, User::update on: global: every user; own: themselves only', [ [ true, true ], [ false, true ] ],
+		[ $onUsers([ 'enabled' => true, 'scope' => 'global' ]), $onUsers([ 'enabled' => true, 'scope' => 'own' ]) ]);
 	} finally {
 	    \V::app()->config('app.mode', $mode);
 	    unset($auth->userRoles[(string)$uid]);

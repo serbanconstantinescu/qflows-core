@@ -314,12 +314,10 @@ class User extends \sys\BaseModel {
 	if (strpos($permName, '::') === false)
 	    $permName = $this->getObjectName() . '::' . $permName;
 
-	//check if the user has permission
-	if (!isset($role->permissions[$permName]))
+	//CLD: 2027-01-02T12:00:00+02:00: the scope of an enabled permission only (null when it is off): a role keeps the scope of a permission turned off, which gave it still
+	$scope = $role->getPermissionScope($permName);
+	if ($scope === null)
 	    return false;
-
-	//now get the permission scope
-	$scope = $role->permissions[$permName]['scope'] ?? 'none';
 
 	if ($scope == 'own' && $userId == $this->_id)
 	    return true;
