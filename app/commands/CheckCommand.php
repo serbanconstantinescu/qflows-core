@@ -6886,6 +6886,45 @@ class CheckCommand extends \sys\BaseController {
 	    $this->check('tenant: an object column: a row whose object was deleted can still be changed, its value sent again too', true,
 		is_object($set([ 'name' => 'a2', 'flow' => (string)$flowA->_id ], $good)));
 
+	    //CLD: 2027-01-02T21:30:00+02:00: BaseModel save() / delete() write only a document of the object's own account
+	    $stored = fn($id) => (array)$raw(\models\datatable\DataTableView::class)->findOne([ '_id' => $id ]);
+	    $view = function($name) use ($om, $aId, $tableA, &$made) {
+		$v = $om->create('DataTableView', [ 'aid' => $aId, 'project' => $this->project->_id, 'table' => $tableA->_id, 'name' => $name ]);
+		$v->save();
+		$made[] = $v;
+		return $v;
+	    };
+	    $refusedWith = function($text, $fn) {
+		try {
+		    $fn();
+		    return 'done';
+		} catch (\ErrorException $e) {
+		    return str_contains($e->getMessage(), $text) ? 'refused' : $e->getMessage();
+		}
+	    };
+	    $v = $view('v1');
+	    $v->name = 'v2';
+	    $v->aid = $aId;
+	    $this->check('tenant: an object is saved and changed in its account, its own aid given again', [ true, 'v2' ], [ $v->save(), $stored($v->_id)['name'] ?? null ]);
+	    $v = $view('v3');
+	    $moved = $om->findById('DataTableView', (string)$v->_id);
+	    $gone = $om->findById('DataTableView', (string)$v->_id);
+	    $v->aid = $bId;
+	    $none = $om->findById('DataTableView', (string)$v->_id);
+	    unset($none->aid);
+	    $null = $om->findById('DataTableView', (string)$v->_id);
+	    $null->aid = null;
+	    $this->check('tenant: save() refuses to change the aid of an object, to remove it, and a new object without one', [ 'refused', 'refused', 'refused', 'refused', (string)$aId ],
+		[ $refusedWith('aid cannot be changed', fn() => $v->save()), $refusedWith('aid cannot be changed', fn() => $none->save()), $refusedWith('aid cannot be changed', fn() => $null->save()),
+		    $refusedWith('no aid', fn() => $om->create('DataTableView', [ 'name' => 'v4' ])->save()), (string)($stored($v->_id)['aid'] ?? '') ]);
+	    $part = fn() => $om->findOne('DataTableView', [ '_id' => $v->_id ], [ 'projection' => [ 'name' => 1 ] ]);
+	    $this->check('tenant: an object loaded without its aid is not written or deleted: an error, not a document gone', [ 'refused', 'refused', 'v3' ],
+		[ $refusedWith('loaded without its aid', function() use ($part) { $o = $part(); $o->name = 'x'; $o->save(); }), $refusedWith('loaded without its aid', fn() => $part()->delete()), $stored($v->_id)['name'] ?? null ]);
+	    $raw(\models\datatable\DataTableView::class)->updateOne([ '_id' => $v->_id ], [ '$set' => [ 'aid' => $bId ] ]);
+	    $moved->name = 'x';
+	    $this->check('tenant: a document that is another account\'s is not written or deleted by an object of A', [ false, false, 'v3' ], [ $moved->save(), $gone->delete(), $stored($v->_id)['name'] ?? null ]);
+	    $raw(\models\datatable\DataTableView::class)->deleteOne([ '_id' => $v->_id ]);
+
 	    //the sign-in: the same email in A and B
 	    $sec = \V::app()->security;
 	    foreach([ 'A' => $aId, 'B' => $bId ] as $k => $aid) {

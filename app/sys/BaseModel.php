@@ -563,6 +563,23 @@ class BaseModel {
 	}
     }
 
+    //CLD: 2027-01-02T21:30:00+02:00: the account of a stored object, added to the query save() and delete() write with (not of a `global` model): its `aid` as loaded, so a document of
+    //another account, or moved to one meanwhile, is not written. Loaded without it (a projection): looked for without one (null), refused by notOfAccount() when not found
+    protected function accountFilter() {
+	return !empty($this->_config['global']) ? [] : [ 'aid' => $this->_odata['aid'] ?? null ];
+    }
+
+    //no document matched: an object loaded without its `aid` is an error of the code (false would pass for a document gone)
+    private function notOfAccount($method) {
+	if (empty($this->_config['global']) && empty($this->_odata['aid']))
+	    $this->refuseWrite("{$method}: {$this->getObjectName()} {$this->_data['_id']}: loaded without its aid, or gone");
+    }
+
+    private function refuseWrite($message) {
+	\V::app()->log->error($message);
+	throw new \ErrorException($message);
+    }
+
     public function save($options = [] ) {
 	$options += [ 'fsync' => false ];
 
@@ -591,6 +608,10 @@ class BaseModel {
 
 	    if (empty($__update))
 		return true;
+	    //CLD: 2027-01-02T21:30:00+02:00: an object stays in its account
+	    if (empty($this->_config['global']) && (isset($__update['$unset']['aid'])
+		|| (array_key_exists('aid', $__update['$set'] ?? []) && !empty($this->_odata['aid']) && (string)$__update['$set']['aid'] !== (string)$this->_odata['aid'])))
+		$this->refuseWrite(__METHOD__ . ": {$this->getObjectName()} {$this->_data['_id']}: its aid cannot be changed");
 	    //CLD: 2027-01-02T17:00:00+02:00: before any write, also ObjectManager's ([ object name ]): a hook may refuse it (plugins\MultiTenant: "view as" is read-only)
 	    \V::app()->hooks->applyHook('model:before-write', [ $this->getObjectName() ]);
 
@@ -606,7 +627,7 @@ class BaseModel {
 	    //update
 	    try {
 		//CLD: 2026-12-12T12:00:00Z: $options['filter']: what the document must match too (e.g. WfExecution: not cancelled meanwhile); not matched: false, as a document gone
-		$result = $coll->updateOne([ '_id' => $this->_data['_id'] ] + (array)($options['filter'] ?? []), $__update, [ 'upsert' => false ]);
+		$result = $coll->updateOne([ '_id' => $this->_data['_id'] ] + $this->accountFilter() + (array)($options['filter'] ?? []), $__update, [ 'upsert' => false ]);
 
 		if ($result->getMatchedCount() == 1) {
 		    $this->_updated = [];
@@ -622,10 +643,14 @@ class BaseModel {
 		\V::app()->log->debug('QModel::save: error: data:' . print_r($this->_updated, true));
 		throw new \ErrorException($e->getMessage());
 	    }
+	    $this->notOfAccount(__METHOD__);
 	    //the document is gone
 	    return false;
 	} else {
 	    //insert
+	    //CLD: 2027-01-02T21:30:00+02:00: save() does not validate: an object of an account is not stored without it
+	    if (empty($this->_config['global']) && empty($this->_data['aid']))
+		$this->refuseWrite(__METHOD__ . ": {$this->getObjectName()}: no aid");
 	    \V::app()->hooks->applyHook('model:before-write', [ $this->getObjectName() ]);
 	    $this->_data['created_at'] = new \MongoDB\BSON\UTCDateTime();
 	    try {
@@ -668,7 +693,7 @@ class BaseModel {
 	$database = $this->_config['database'] ?? static::_database();
 
 	$coll = \V::app()->mongo->selectCollection($database, $collection);
-	$result = $coll->deleteOne( [ '_id' => $id ], $options);
+	$result = $coll->deleteOne([ '_id' => $id ] + $this->accountFilter(), $options);
 
 	if ($result->getDeletedCount() == 1) {
 	    //the deleted document for the model:after-delete hook (e.g. the audit log): [ $this, its data ]
@@ -679,6 +704,7 @@ class BaseModel {
 	    return true;
 	}
 
+	$this->notOfAccount(__METHOD__);
 	return false;
     }
 
