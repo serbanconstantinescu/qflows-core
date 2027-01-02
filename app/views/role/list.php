@@ -3,7 +3,7 @@
 $this->pageTitle = \V::t('Roles');
 
 $createBtn = '';
-if (\V::app()->user->can('Role::create')) {
+if (\V::app()->user->can('Role::create') && \V::app()->user->can('Account::manage')) {
     $createBtn = \V::app()->html->link(
 	\V::t('Create'),
 	\V::app()->createUrl('/role/create'),

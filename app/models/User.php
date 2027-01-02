@@ -310,6 +310,10 @@ class User extends \sys\BaseModel {
 	if (empty($role))
 	    return false;
 
+	//CLD: 2027-01-02T13:00:00+02:00: the fields of a user being made ask for User::create: a role with Create users only could not fill in the form
+	if ($permName === 'update' && !$this->exists())
+	    $permName = 'create';
+
 	//build full permission name
 	if (strpos($permName, '::') === false)
 	    $permName = $this->getObjectName() . '::' . $permName;

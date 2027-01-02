@@ -7681,6 +7681,8 @@ class CheckCommand extends \sys\BaseController {
 		foreach($made as $id)
 		    $om->deleteOne('AssistantConversation', [ '_id' => $id, 'aid' => $account->_id ]);
 	    }
+
+	    $this->accessOwnerRole();
 	} finally {
 	    $account->mcp_projects = $mcpBefore;
 	    $account->save();
@@ -7690,6 +7692,130 @@ class CheckCommand extends \sys\BaseController {
 		$setData($dataBefore);
 	    $token?->delete();
 	    $variable?->delete();
+	}
+    }
+
+    //CLD: 2027-01-02T13:00:00+02:00: only an Owner gives the Owner role and makes or edits roles (UserController, RoleController; Account::manage): real requests to this code,
+    //served by PHP's built-in server (commands/tests/AppTestServer.php), signed in as users of an account made for the check: custom roles with Create users, Edit users, Create / Edit roles, and an Owner
+    private function accessOwnerRole() {
+	$om = \V::app()->om;
+	$restore = \V::app()->config('rt.account');
+	$account = \models\Account::create([ 'state' => 'active', 'name' => 'Check owner role ' . uniqid() ]);
+	$account->save();
+	\V::app()->var('rt.account', $account);
+	$users = [];
+	$server = null;
+	$work = sys_get_temp_dir() . '/nfn-check-owner-' . getmypid();
+	mkdir($work, 0700);
+	try {
+	    $roles = $account->setupRoles();
+	    $on = [ 'enabled' => true, 'scope' => 'global' ];
+	    $off = [ 'enabled' => false, 'scope' => 'global' ];
+	    //Account::manage stored as on: still the Owner role's only (models\Role)
+	    foreach([ 'creator' => [ 'User::create' => $on, 'User::update' => $off ], 'admin' => [ 'User::create' => $on, 'User::read' => $on, 'User::update' => $on, 'User::change-password' => $on, 'Role::create' => $on,
+		'Role::read' => $on, 'Role::update' => $on, 'Account::manage' => $on ] ] as $name => $permissions) {
+		$roles[$name] = $om->create('Role', [ 'aid' => $account->_id, 'name' => $name, 'permissions' => $permissions, 'override' => [] ]);
+		$roles[$name]->save();
+	    }
+	    $password = 'Chk-' . bin2hex(random_bytes(8));
+	    $id = uniqid();
+	    $mail = fn($name) => "chk-{$name}-{$id}@example.invalid";
+	    foreach([ 'creator' => 'creator', 'admin' => 'admin', 'owner' => 'owner', 'target' => 'member' ] as $name => $role) {
+		$users[$name] = $om->create('User', [ 'aid' => $account->_id, 'email' => $mail($name), 'firstname' => 'C', 'lastname' => 'K', 'state' => 'active',
+		    'password' => \V::app()->security->generatePasswordHash($password), 'role' => $roles[$role]->_id ]);
+		$users[$name]->save();
+	    }
+	    //a request of user $as: the status; a POST ($data) with the CSRF token of the session's page
+	    $server = $this->startServer('access: Owner role', 'AppTestServer.php', $work);
+	    if (!$server)
+		return;
+	    //the session cookie is Secure: kept by hand, this server has no TLS
+	    $tokens = $cookies = [];
+	    $send = function($as, $path, $data = null) use ($server, &$cookies, &$tokens) {
+		$ch = curl_init("http://127.0.0.1:{$server[0]}{$path}");
+		curl_setopt_array($ch, [ CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_COOKIE => $cookies[$as] ?? '', CURLOPT_HEADERFUNCTION => function($ch, $line) use ($as, &$cookies) {
+		    if (preg_match('~^Set-Cookie:\s*(NFNSID=[^;]+)~i', $line, $m))
+			$cookies[$as] = $m[1];
+		    return strlen($line);
+		} ]);
+		if ($data !== null)
+		    curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data + [ '_csrf' => $tokens[$as] ?? '' ]));
+		$text = (string)curl_exec($ch);
+		$status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+		curl_close($ch);
+		if (preg_match('~<input[^>]*name=["\']_csrf["\'][^>]*>~', $text, $m) && preg_match('~value=["\']([0-9a-f]{64})~', $m[0], $m))
+		    $tokens[$as] = $m[1];
+		return $status;
+	    };
+	    $signedIn = [];
+	    foreach([ 'creator', 'admin', 'owner' ] as $as) {
+		$send($as, '/site/login');
+		$send($as, '/site/login', [ 'username' => $mail($as), 'password' => $password ]);
+		//a page with a form: the session's new token
+		$signedIn[] = $send($as, '/user/create');
+	    }
+	    $this->check('access: Owner role: the check\'s users are signed in', [ 200, 200, 200 ], $signedIn);
+	    //the role of user $name as stored: its name; null: no such user
+	    $roleOf = function($name) use ($om, $account, $mail) {
+		$u = $om->findOne('User', [ 'aid' => $account->_id, 'email' => $mail($name) ]);
+		return $u ? (string)$om->findById('Role', (string)$u->role) : null;
+	    };
+	    $create = function($as, $name, $role) use ($send, $mail, $roles, $roleOf) {
+		$send($as, '/user/create', [ 'firstname' => 'N', 'lastname' => 'N', 'email' => $mail($name), 'role' => (string)$roles[$role]->_id ]);
+		return $roleOf($name);
+	    };
+	    $this->check('access: Create users (without Edit users): makes a Member, not an Owner', [ 'Member', null ], [ $create('creator', 'n1', 'member'), $create('creator', 'n2', 'owner') ]);
+	    $this->check('access: Create users and Edit roles: makes a Member, not an Owner; an Owner makes one', [ 'Member', null, 'Owner' ],
+		[ $create('admin', 'n3', 'member'), $create('admin', 'n4', 'owner'), $create('owner', 'n5', 'owner') ]);
+
+	    $edit = function($as, $name, $role) use ($send, $mail, $roles, $roleOf, $om, $account) {
+		$u = $om->findOne('User', [ 'aid' => $account->_id, 'email' => $mail($name) ]);
+		$send($as, '/user/update?id=' . $u->_id, [ 'firstname' => 'Edited', 'lastname' => 'K', 'email' => $mail($name), 'role' => (string)$roles[$role]->_id, 'state' => 'active' ]);
+		return [ $roleOf($name), (string)$om->findOne('User', [ '_id' => $u->_id, 'aid' => $account->_id ])->firstname ];
+	    };
+	    $this->check('access: Edit users: gives another role, not Owner (nothing saved); an Owner gives it',
+		[ [ 'Member', 'C' ], [ 'Participant', 'Edited' ], [ 'Owner', 'Edited' ] ],
+		[ $edit('admin', 'target', 'owner'), $edit('admin', 'target', 'participant'), $edit('owner', 'target', 'owner') ]);
+
+	    //[ the edit page, a sign-in link, a temporary password ]: the statuses, and whether the password changed
+	    $touch = function($as, $name) use ($send, $mail, $om, $account) {
+		$u = $om->findOne('User', [ 'aid' => $account->_id, 'email' => $mail($name) ]);
+		$statuses = [ $send($as, '/user/update?id=' . $u->_id), $send($as, '/user/send_link?id=' . $u->_id, []), $send($as, '/user/set_password?id=' . $u->_id, []) ];
+		return [ $statuses, (string)$om->findOne('User', [ '_id' => $u->_id, 'aid' => $account->_id ])->password !== (string)$u->password ];
+	    };
+	    $this->check('access: Edit users and Change password: nothing on an Owner (edit, other role, sign-in link, temporary password), all on a Member; an Owner does it on an Owner',
+		[ [ 'Owner', 'N' ], [ 'Owner', 'N' ], [ [ 403, 403, 403 ], false ], [ [ 200, 302, 200 ], true ], [ 'Owner', 'Edited' ], [ [ 200, 302, 200 ], true ] ],
+		[ $edit('admin', 'n5', 'owner'), $edit('admin', 'n5', 'member'), $touch('admin', 'n5'), $touch('admin', 'n3'), $edit('owner', 'n5', 'owner'), $touch('owner', 'n5') ]);
+
+	    //roles: [ status, the role's Delete users as stored ]
+	    $stored = fn() => $om->findOne('Role', [ '_id' => $roles['admin']->_id, 'aid' => $account->_id ])->getPermissionScope('User::delete');
+	    $grant = function($as) use ($send, $roles, $stored) {
+		return [ $send($as, '/role/update?id=' . $roles['admin']->_id, [ 'permissions' => [ 'User::delete' => [ 'enabled' => 1, 'scope' => 'global' ] ] ]), $stored() ];
+	    };
+	    $count = fn() => $om->count('Role', [ 'aid' => $account->_id ]);
+	    $before = $count();
+	    $this->check('access: Create / Edit roles: a role that is not Owner sees a role, changes and makes none', [ 200, [ 403, null ], 403, 0 ],
+		[ $send('admin', '/role/update?id=' . $roles['admin']->_id), $grant('admin'), $send('admin', '/role/create', []), $count() - $before ]);
+	    $send('owner', '/role/create', []);
+	    $this->check('access: Create / Edit roles: an Owner does both', [ [ 200, 'global' ], 1 ], [ $grant('owner'), $count() - $before ]);
+	} finally {
+	    if ($server) {
+		proc_terminate($server[1]);
+		proc_close($server[1]);
+	    }
+	    array_map('unlink', glob("{$work}/*"));
+	    rmdir($work);
+	    foreach($users as $u)
+		$om->deleteMany('WebSession', [ 'user.id' => (string)$u->_id ]);
+	    \V::app()->var('rt.account', $restore);
+	    $om->acrossAccounts(function() use ($om, $account) {
+		foreach([ 'User', 'Role', 'Project', 'AuditLog' ] as $name) {
+		    $class = $om->getObjectClass($name);
+		    \V::app()->mongo->selectCollection($class::_database(), $class::_collection())->deleteMany([ 'aid' => $account->_id ]);
+		}
+		$om->deleteOne('AuditSeal', [ '_id' => $account->_id ]);
+		\V::app()->mongo->selectCollection(\models\Account::_database(), \models\Account::_collection())->deleteOne([ '_id' => $account->_id ]);
+	    });
 	}
     }
 

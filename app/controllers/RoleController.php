@@ -23,7 +23,8 @@ class RoleController extends \sys\SignedInController {
     public function create($req, $resp) {
 	if (!$req->is('post'))
 	    \V::app()->error(405, \V::t('Method not allowed'));
-	if (!\V::app()->user->can('Role::create'))
+	//CLD: 2027-01-02T13:00:00+02:00: Owners only (Account::manage): who could make or edit a role could give themselves any permission
+	if (!\V::app()->user->can('Role::create') || !\V::app()->user->can('Account::manage'))
 	    \V::app()->error(403, \V::t('Unauthorized'));
 	$permissions = [];
 	foreach(\data\SysPermissions::get() as $objectName => $perms) {
@@ -49,7 +50,9 @@ class RoleController extends \sys\SignedInController {
 	if (!\V::app()->user->can('Role::read', [ 'object' => $role ]))
 	    \V::app()->error(403, \V::t('Unauthorized'));
 
-	if ($req->is('post') && !\V::app()->user->can('Role::update', [ 'object' => $role ]))
+	//CLD: 2027-01-02T13:00:00+02:00: Owners only (Account::manage), as create
+	$canUpdate = \V::app()->user->can('Role::update', [ 'object' => $role ]) && \V::app()->user->can('Account::manage');
+	if ($req->is('post') && !$canUpdate)
 	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//apply overrides
@@ -91,6 +94,6 @@ class RoleController extends \sys\SignedInController {
 	    }
 	}
 
-	$this->render('update', compact('role'));
+	$this->render('update', compact('role', 'canUpdate'));
     }
 }

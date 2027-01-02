@@ -457,6 +457,8 @@ return [
     'One per line, <code>Name: value</code>; sent with each request.' => 'Câte unul pe rând, <code>Nume: valoare</code>; trimise cu fiecare cerere.',
     'One per line. Empty: all the tools the server lists. Test shows them.' => 'Câte unul pe rând. Gol: toate instrumentele listate de server. Testul le arată.',
     'Only an empty project can be deleted. This one still has {:left}: move workflows, credentials and data tables to another project (Move to project), and delete the rest.' => 'Doar un proiect gol poate fi șters. Acesta mai are {:left}: mutați fluxurile, credențialele și tabelele de date în alt proiect (Mută în proiect) și ștergeți restul.',
+    'Only an Owner can change an Owner' => 'Doar un Proprietar poate modifica un Proprietar',
+    'Only an Owner can give the Owner role' => 'Doar un Proprietar poate da rolul Proprietar',
     'Only an empty project can be deleted; it still has {:left}' => 'Doar un proiect gol poate fi șters; acesta mai are {:left}',
     'Only executions of the draft can be deleted' => 'Doar execuțiile ciornei pot fi șterse',
     'Other projects can no longer call it until it is published again' => 'Alte proiecte nu îl mai pot apela până nu este publicat din nou',

@@ -23,6 +23,11 @@ class SysPermissions {
 		'scopes' => [ 'global' ],
 		'desc' => 'Update account settings'
 	    ],
+	    //CLD: 2027-01-02T13:00:00+02:00: what only the built-in Owner role may do (edit roles, give the Owner role): models\Role sets it, whatever is stored; no desc: not on a role's page
+	    [
+		'name' => 'Account::manage',
+		'scopes' => [ 'global' ],
+	    ],
 	    //the usage page (AccountController::usage): what the account uses of its tier's limits, in all and per project; owners (also the roles already stored)
 	    [
 		'name' => 'Account::usage',

@@ -70,6 +70,10 @@ class UserController extends \sys\SignedInController {
 		$user->errors('role', 'The account needs an active Owner: give another user the Owner role first');
 		$valid = false;
 	    }
+	    if ($valid && !$this->canGiveRole($user)) {
+		$user->errors('role', \V::t('Only an Owner can give the Owner role'));
+		$valid = false;
+	    }
 
 	    if ($valid) {
 		$user->save();
@@ -155,6 +159,9 @@ class UserController extends \sys\SignedInController {
 	    \V::app()->error(404, \V::t('Not found'));
 	if (!\V::app()->user->can('User::update', [ 'object' => $user ]))
 	    \V::app()->error(403, \V::t('Unauthorized'));
+	//CLD: 2027-01-02T14:00:00+02:00: an Owner is changed by Owners only (Account::manage): another email and a sign-in link, or a temporary password, would give their account away
+	if (!$this->canGiveRole($user))
+	    \V::app()->error(403, \V::t('Only an Owner can change an Owner'));
 	return $user;
     }
 
@@ -164,6 +171,11 @@ class UserController extends \sys\SignedInController {
 	    return false;
 	$role = \V::app()->om->findById('Role', $roleId);
 	return ($role->iname ?? null) === 'owner';
+    }
+
+    //CLD: 2027-01-02T13:00:00+02:00: whether the signed-in user may give $user the role it has now, or change a user who has it: the built-in Owner role only for an Owner (Account::manage)
+    protected function canGiveRole($user) {
+	return (\V::app()->om->findById('Role', (string)$user->role)->iname ?? null) !== 'owner' || \V::app()->user->can('Account::manage');
     }
 
     //the account's active users with the Owner role, other than $exceptId
@@ -187,7 +199,13 @@ class UserController extends \sys\SignedInController {
 	    if (!empty($user->role) && empty(\V::app()->om->findOne('Role', [ '_id' => $user->role ])))
 		\V::app()->error(400, \V::t('malformed request: unknown role'));
 
-	    if ($user->validates()) {
+	    $valid = $user->validates();
+	    if ($valid && !$this->canGiveRole($user)) {
+		$user->errors('role', \V::t('Only an Owner can give the Owner role'));
+		$valid = false;
+	    }
+
+	    if ($valid) {
 		$user->save();
 		//CLD: 2026-12-13T12:00:00+02:00: the new user gets a link to choose a password; when the installation sends no email, a temporary password shown
 		//once to its creator, if they may change other users' passwords (User::change-password, scope global), else none yet (one is set later from Edit)

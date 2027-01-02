@@ -48,7 +48,9 @@ foreach(\data\SysPermissions::get() as $name => $permissions) {
 		<span class="text-muted"><?= \V::t('All permissions for this role') ?></span>
 	    </div>
 	    <div class="flex-fill"></div>
+	    <?php if ($canUpdate): ?>
 	    <button type="submit" class="btn btn-primary"><?= \V::t('Save') ?></button>
+	    <?php endif; ?>
 	</div>
 
 	<div class="pt-4"></div>
