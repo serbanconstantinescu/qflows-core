@@ -113,7 +113,7 @@ class UserController extends \sys\SignedInController {
 	if ($password === false)
 	    throw new \ErrorException('set_password: the password was not saved: ' . json_encode($user->errors()));
 	\V::app()->session->endFor($user->_id);
-	\models\AuditLog::record('user.password.set', $user, 'a temporary password, to be changed at the next sign-in; the user\'s sessions ended');
+	\models\AuditLog::record('user.password.set', $user, 'a temporary password, to be changed at the next sign-in; the user\'s sessions ended, their MCP server tokens revoked');
 	$this->render('password', [ 'user' => $user, 'password' => $password, 'created' => false ]);
     }
 

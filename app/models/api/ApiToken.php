@@ -2,7 +2,7 @@
 
 /*
     CLD: 2026-12-26T23:30:00+02:00: an access token of the project's REST API (controllers\ApiController, /api/v1), made in the project (menu: REST API): see models\AccessToken.
-    `scopes` say what the token may do, on top of its user's permissions; it stops working after the day `expires_at` (none: it does not expire)
+    `scopes` say what the token may do, on top of its user's permissions
 */
 
 namespace models\api;
@@ -33,33 +33,8 @@ class ApiToken extends \models\AccessToken {
 		'choices' => self::SCOPES,
 		'default' => [ self::READ ],
 	    ],
-	    [
-		'key' => 'expires_at',
-		'type' => 'date',
-		'label' => 'Expires',
-		'help' => 'The last day it works; empty: it does not expire',
-	    ],
 	]);
 	return $fields;
-    }
-
-    //a new token's last day is not over
-    public function validates($options = []) {
-	$valid = parent::validates($options);
-	if (!$this->exists() && $this->isExpired()) {
-	    $this->errors('expires_at', \V::t('This day has passed'));
-	    $valid = false;
-	}
-	return $valid;
-    }
-
-    //whether day $day (a Date field's value: its midnight) is over
-    private static function isPast($day) {
-	return $day->toDateTime()->setTimezone(new \DateTimeZone(date_default_timezone_get()))->modify('+1 day')->getTimestamp() <= time();
-    }
-
-    public function isExpired() {
-	return $this->expires_at instanceof \MongoDB\BSON\UTCDateTime && self::isPast($this->expires_at);
     }
 
     public function allows($scope) {

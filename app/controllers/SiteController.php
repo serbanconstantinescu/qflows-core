@@ -224,7 +224,7 @@ class SiteController extends \sys\BaseController {
 	$this->render('forgot', compact('form', 'sent', 'noMail'));
     }
 
-    //the link of a "forgot" email: a new password (twice; NewPasswordForm's rules); then the user's other sessions are ended, the user's links are used up, a
+    //the link of a "forgot" email: a new password (twice; NewPasswordForm's rules); then the user's other sessions are ended, their links are used up, their MCP server tokens revoked, a
     //"password changed" email is sent, and the user is signed in here (2FA still asked when set)
     public function reset($req, $resp) {
 	if (!\V::app()->user->isGuest)
@@ -249,8 +249,9 @@ class SiteController extends \sys\BaseController {
 		    throw new \ErrorException('reset: the password was not saved: ' . json_encode($user->errors()));
 		//User::clearPasswordReset
 		$user->clearPasswordReset();
+		$revoked = $user->revokeMcpTokens();
 		\V::app()->session->endFor($user->_id);
-		\models\AuditLog::record('password.reset', $user, 'with a "forgot" link; the other sessions ended', [], null, $user);
+		\models\AuditLog::record('password.reset', $user, 'with a "forgot" link; the other sessions ended' . ($revoked ? ", MCP server tokens revoked: {$revoked}" : ''), [], null, $user);
 		//absolute url from V::createAbsoluteUrl (app.env BASE_URL, always https://)
 		\util\EmailSend::system('password_changed', (string)$user->email, [ 'email' => (string)$user->email, 'login' => \V::app()->createAbsoluteUrl('/site/login') ],
 		    $user->language());

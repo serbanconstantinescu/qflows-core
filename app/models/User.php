@@ -264,7 +264,7 @@ class User extends \sys\BaseModel {
 
     //CLD: 2026-12-13T12:00:00+02:00: a temporary password for the user (the installation sends no email: an administrator gives it): 16 characters, letters of both
     //cases, digits and symbols (NewPasswordForm's isComplex), none that look alike (0 O 1 l I); saved with must_change_password (a new one chosen at the next sign-in),
-    //the user's "forgot password" link used up. Returns it, to be shown once; false when not saved
+    //the user's "forgot password" link used up, their MCP server tokens revoked. Returns it, to be shown once; false when not saved
     public function setTemporaryPassword() {
 	$sets = [ 'abcdefghijkmnopqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789', '!@#%+=?-' ];
 	$all = implode('', $sets);
@@ -284,12 +284,19 @@ class User extends \sys\BaseModel {
 	if (!$this->save())
 	    return false;
 	$this->clearPasswordReset();
+	$this->revokeMcpTokens();
 	return $password;
     }
 
     //the user's "forgot password" link used up (after the new password is set)
     public function clearPasswordReset() {
 	\V::app()->om->updateOne('User', [ '_id' => $this->_id ], [ '$unset' => [ 'reset_token_hash' => '', 'reset_expires_at' => '', 'reset_ip' => '' ] ]);
+    }
+
+    //CLD: 2027-01-02T22:00:00+02:00: the user's MCP server tokens revoked, in every project: after a password reset (a "forgot" link, a temporary password), when someone else may have had access.
+    //Returns how many
+    public function revokeMcpTokens() {
+	return \V::app()->om->deleteMany('McpToken', [ 'aid' => $this->aid, 'user' => [ '$in' => [ $this->_id, (string)$this->_id ] ] ]);
     }
 
     //2FA code $code of $secret (default: the user's own) accepted only once: refused when its time window is not newer than the last one accepted

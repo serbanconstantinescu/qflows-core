@@ -37,9 +37,11 @@ class McpController extends \sys\APIController {
 	$token = preg_match('/^Bearer\s+(\S+)$/i', trim((string)($req->headers['authorization'] ?? '')), $m) ? \models\mcp\McpToken::findByToken($m[1]) : null;
 	$project = $token ? \V::app()->om->findOne('Project', [ '_id' => $token->project, 'aid' => $token->aid ]) : null;
 	$identity = new \sys\Identity();
-	if (!$token || !$project || !$identity->authenticateById($token->user)) {
+	//CLD: 2027-01-02T22:00:00+02:00: a token past its last day (models\AccessToken::isExpired), as the REST API's
+	$expired = $token && $token->isExpired();
+	if (!$token || $expired || !$project || !$identity->authenticateById($token->user)) {
 	    $resp->addHeader('WWW-Authenticate', 'Bearer realm="qflows MCP", error="invalid_token"');
-	    $resp->sendJSON($this->fail(null, -32000, 'A valid token is required (Authorization: Bearer <token>)'), true, 401, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+	    $resp->sendJSON($this->fail(null, -32000, $expired ? 'The token has expired' : 'A valid token is required (Authorization: Bearer <token>)'), true, 401, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 	}
 	//only for a project whose MCP server is on (Account::mcpEnabled)
 	//checked before the sign-in (its hooks, the session's start): the token's account, read here

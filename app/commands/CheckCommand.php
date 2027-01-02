@@ -6203,7 +6203,24 @@ class CheckCommand extends \sys\BaseController {
 	    $member->save();
 	    $member->startPasswordReset();
 	    $member = $om->findById('User', (string)$member->_id);
+	    //CLD: 2027-01-02T22:00:00+02:00: the MCP server tokens: the last day, refused once over; a temporary password revokes the user's, not another's
+	    $mcpToken = function($uid, $expires) use ($om, $account) {
+		$t = $om->create('McpToken', [ 'aid' => $account->_id, 'project' => $this->project->_id, 'name' => 'Check: ' . uniqid(), 'user' => $uid, 'expires_at' => $expires ]);
+		$t->generate();
+		return $t;
+	    };
+	    $day = fn($when) => new \MongoDB\BSON\UTCDateTime(strtotime($when) * 1000);
+	    $states = array_map(fn($when) => $mcpToken($member->_id, $when ? $day($when) : null)->isExpired(), [ 'yesterday', 'today', null ]);
+	    $late = $mcpToken($member->_id, $day('yesterday'));
+	    $late->validates();
+	    $tokens = [ $mcpToken($member->_id, $day('tomorrow')), $mcpToken($user->_id, $day('tomorrow')) ];
+	    foreach($tokens as $t)
+		$t->save([ 'validate' => false ]);
 	    $pw = $member->setTemporaryPassword();
+	    $left = array_map(fn($t) => $om->count('McpToken', [ '_id' => $t->_id, 'aid' => $account->_id ]), $tokens);
+	    $om->deleteMany('McpToken', [ '_id' => $tokens[1]->_id, 'aid' => $account->_id ]);
+	    $this->check('signin: an MCP token expires after its last day (none: never), a new one needs a day not over; a temporary password revokes the user\'s tokens only',
+		[ [ true, false, false ], true, [ 0, 1 ] ], [ $states, !empty($late->errors()['expires_at']), $left ]);
 	    $pw2 = $om->findById('User', (string)$member->_id)->setTemporaryPassword();
 	    $stored = $om->findById('User', (string)$member->_id);
 	    $complex = is_string($pw) && preg_match('/[a-z]/', $pw) && preg_match('/[A-Z]/', $pw) && preg_match('/[0-9]/', $pw) && preg_match('/[^\w]/', $pw);
@@ -8008,6 +8025,11 @@ class CheckCommand extends \sys\BaseController {
 		if ($onStatus === 0) {
 		    echo "  skipped: the MCP endpoint (this installation's web server cannot be reached from here)\n";
 		} else {
+		    //CLD: 2027-01-02T22:00:00+02:00: past its last day: 401, then working again without one
+		    $om->updateOne('McpToken', [ '_id' => $token->_id, 'aid' => $account->_id ], [ '$set' => [ 'expires_at' => new \MongoDB\BSON\UTCDateTime(strtotime('yesterday') * 1000) ] ]);
+		    [ $lateStatus, $lateAnswer ] = $post();
+		    $om->updateOne('McpToken', [ '_id' => $token->_id, 'aid' => $account->_id ], [ '$unset' => [ 'expires_at' => '' ] ]);
+		    $this->check('access: /mcp refuses a token past its last day', [ 401, 'The token has expired' ], [ $lateStatus, $lateAnswer['error']['message'] ?? null ]);
 		    $account->mcp_projects = [];
 		    $account->save();
 		    [ $offStatus, $offAnswer ] = $post();

@@ -4,6 +4,7 @@
     CLD: 2026-12-26T23:30:00+02:00: what the access tokens have in common (models\mcp\McpToken: the project's MCP server; models\api\ApiToken: its REST API).
     Made in the project; the token itself is shown once, only its SHA-256 hash is kept (token_hash) with its first characters (token_prefix) to recognise it.
     A call with the token acts as the user who made it (`user`), within that user's permissions, on this project's data only.
+    It stops working after the day `expires_at` (none: it does not expire; the forms offer DEFAULT_VALID).
     last_used_at is written directly (om->updateMany: not an audit entry)
 */
 
@@ -15,6 +16,9 @@ abstract class AccessToken extends \sys\BaseModel {
     const OBJECT = '';
     const PREFIX = '';
     const NAME_HELP = false;
+
+    //the last day a new token's form offers, from today
+    const DEFAULT_VALID = '+1 year';
 
     //tokens of a project; a token by its hash (created by `v sys::indexes`)
     public static $indexes = [
@@ -33,6 +37,12 @@ abstract class AccessToken extends \sys\BaseModel {
 		'validate' => [
 		    [ 'uniqueInProject', 'message' => 'This name already exists', 'collection' => static::_collection() ],
 		],
+	    ],
+	    [
+		'key' => 'expires_at',
+		'type' => 'date',
+		'label' => 'Expires',
+		'help' => 'The last day it works; empty: it does not expire',
 	    ],
 	    [
 		'key' => 'token_prefix',
@@ -93,7 +103,26 @@ abstract class AccessToken extends \sys\BaseModel {
 	return $token;
     }
 
-    //the token record of $token, or null
+    //a new token's last day is not over
+    public function validates($options = []) {
+	$valid = parent::validates($options);
+	if (!$this->exists() && $this->isExpired()) {
+	    $this->errors('expires_at', \V::t('This day has passed'));
+	    $valid = false;
+	}
+	return $valid;
+    }
+
+    //whether day $day (a Date field's value: its midnight) is over
+    private static function isPast($day) {
+	return $day->toDateTime()->setTimezone(new \DateTimeZone(date_default_timezone_get()))->modify('+1 day')->getTimestamp() <= time();
+    }
+
+    public function isExpired() {
+	return $this->expires_at instanceof \MongoDB\BSON\UTCDateTime && self::isPast($this->expires_at);
+    }
+
+    //the token record of $token, or null (also an expired one: the caller checks isExpired())
     public static function findByToken($token) {
 	$token = (string)$token;
 	if (!str_starts_with($token, static::PREFIX) || !\util\Validator::rule('hex', substr($token, strlen(static::PREFIX)), 'any', [ 'length' => 40, 'lower' => true ]))

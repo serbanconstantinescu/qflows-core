@@ -38,8 +38,7 @@ class ApitokenController extends \sys\SignedInController {
 	    \V::app()->error(403, \V::t('Unauthorized'));
 
 	//unsaved until it is valid
-	//a year by default
-	$token = \V::app()->om->create('ApiToken', [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'expires_at' => date('Y-m-d', strtotime('+1 year')) ]);
+	$token = \V::app()->om->create('ApiToken', [ 'aid' => $this->account->_id, 'project' => $this->project->_id, 'expires_at' => date('Y-m-d', strtotime(\models\api\ApiToken::DEFAULT_VALID)) ]);
 
 	if ($req->is('post')) {
 	    $token->assign($req->data, true);

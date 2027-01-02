@@ -1,8 +1,9 @@
 <?php
-//create an MCP server token (modal: its name)
+//create an MCP server token (modal: its name and last day)
 $form_begin = \V::app()->form->create($token, [ 'action' => \V::app()->createUrl('/token/create') ]);
-$body = \util\VString::insert('{:name}<div class="form-text">The token acts as you ({:user}), within your permissions, on this project only. It is shown once.</div>', [
+$body = \util\VString::insert('{:name}{:expires}<div class="form-text">The token acts as you ({:user}), within your permissions, on this project only. It is shown once.</div>', [
     'name' => $token->schema['name']->input(),
+    'expires' => $token->schema['expires_at']->input(),
     'user' => \V::app()->html->escape((string)\V::app()->user->name),
 ]);
 $form_end = \V::app()->form->end();
