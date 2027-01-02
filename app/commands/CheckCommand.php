@@ -6733,6 +6733,13 @@ class CheckCommand extends \sys\BaseController {
     //the account guard of sys\ObjectManager (web requests: an account's objects only, a query for another account refused, acrossAccounts,
     //global models and the console not limited) and the sign-in of a name used in two accounts (sys\Identity::authenticate: the password picks the user, several fit: choices).
     //Account B and the users are written directly (no model hooks) and removed at the end
+    //CLD: 2027-01-02T19:30:00+02:00: a job run by do_job() for the suite tenant: what $jobProbe returns is kept in $jobResult
+    private static $jobProbe = null;
+    private static $jobResult = null;
+    public static function jobProbe($data) {
+	self::$jobResult = (self::$jobProbe)($data);
+    }
+
     private function suiteTenant() {
 	$om = \V::app()->om;
 	$mongo = \V::app()->mongo;
@@ -6742,6 +6749,7 @@ class CheckCommand extends \sys\BaseController {
 	$raw(\models\Account::class)->insertOne([ '_id' => $bId, 'name' => 'Check tenant B', 'state' => 'active' ]);
 	$mode = \V::app()->config('app.mode');
 	$projects = [];
+	$made = [];
 	$users = [];
 	try {
 	    foreach([ 'A' => $aId, 'B' => $bId ] as $k => $aid) {
@@ -6785,6 +6793,59 @@ class CheckCommand extends \sys\BaseController {
 	    \V::app()->config('app.mode', $mode);
 	    $this->check('tenant: the console is not limited', 'Check tenant B', (string)($om->findById('Project', $pb)->name ?? ''));
 
+	    //CLD: 2027-01-02T19:30:00+02:00: a daemon job (DaemonCommand::do_job): limited to its account; the worker itself and a job without an account are not
+	    $worker = new \commands\DaemonCommand();
+	    $job = function($probe, $aid) use ($om, $worker) {
+		self::$jobProbe = $probe;
+		self::$jobResult = null;
+		$job = $om->create('Job', [ 'job_spec' => '\commands\CheckCommand::jobProbe', 'job_data' => [], 'aid' => $aid ]);
+		try {
+		    $worker->do_job($job);
+		} catch (\Throwable $e) {
+		    return $e->getMessage();
+		}
+		return self::$jobResult;
+	    };
+	    $name = fn() => $om->findById('Project', $pb)->name ?? null;
+	    $this->check('tenant: a daemon job of A: B\'s project is not found by id, listed, changed or removed; A\'s is; acrossAccounts reaches B\'s, the guard is back after it',
+		[ null, [ $pa ], 0, 0, 'Check tenant A', 'Check tenant B', null ],
+		$job(fn() => [ $name(), array_map(fn($p) => (string)$p->_id, $om->find('Project', [ 'name' => [ '$in' => [ 'Check tenant A', 'Check tenant B' ] ] ])->toArray()),
+		    $om->updateOne('Project', [ '_id' => $pb ], [ '$set' => [ 'name' => 'changed' ] ]), $om->deleteOne('Project', [ '_id' => $pb ]),
+		    $om->findById('Project', $pa)->name ?? null, $om->acrossAccounts($name), $name() ], $aId));
+	    $this->check('tenant: a daemon job naming another account in a query is refused; the worker is not limited after it', [ true, 'Check tenant B' ],
+		[ str_contains((string)$job(fn() => $om->findOne('Project', [ '_id' => $pb, 'aid' => $bId ]), $aId), 'outside the current account'), $name() ]);
+	    $this->check('tenant: the next job, of B, is limited to B; one without an account is not limited', [ [ null, 'Check tenant B' ], [ 'Check tenant A', 'Check tenant B' ] ],
+		[ $job(fn() => [ $om->findById('Project', $pa)->name ?? null, $name() ], $bId), $job(fn() => [ $om->findById('Project', $pa)->name ?? null, $name() ], null) ]);
+	    \V::app()->var('rt.account', $this->account);
+
+	    //a workflow of A, run by the daemon, whose steps name B's objects: the steps fail, B's rows and runs stay as they are
+	    $iname = 'dt_check_tenant_' . uniqid();
+	    $tableB = $om->create('DataTableDef', [ 'aid' => $bId, 'project' => $projects['B']->_id, 'name' => 'CheckTenantB', 'iname' => $iname ]);
+	    $tableB->save([ 'validate' => false ]);
+	    $made[] = $tableB;
+	    $flowB = $om->create('Workflow', [ 'aid' => $bId, 'project' => $projects['B']->_id, 'name' => 'Check tenant B flow', 'nodes' => [ 't' => self::node('t', 'trigger::call') ] ]);
+	    $flowB->save([ 'validate' => false ]);
+	    $made[] = $flowB;
+	    $ran = function($fqname, array $config) use ($om, $worker, $aId, &$made) {
+		$wf = $this->workflow('tenant ' . $fqname, [ self::node('t', 'trigger::manual'), self::node('s', $fqname, $config), self::edge('e', 't', 's') ]);
+		$wf->save([ 'validate' => false ]);
+		$made[] = $wf;
+		$exe = \models\wf\WfExecution::startFor($wf, 'console', []);
+		$exe->save();
+		$made[] = $exe;
+		$job = $om->create('Job', [ 'job_spec' => '\util\Scheduler::start', 'job_data' => [ 'exe' => (string)$exe->_id ], 'aid' => $aId ]);
+		$worker->do_job($job);
+		$exe = $om->findById('WfExecution', (string)$exe->_id);
+		return [ $exe->state, (string)$exe->error ];
+	    };
+	    $table = fn($op, $more = []) => $ran('app::table', [ 'operation' => $op, 'table' => (string)$tableB->_id, 'variable' => 'r' ] + $more);
+	    $results = [ $table('query'), $table('schema'), $table('insert', [ 'values' => [] ]), $table('deleteMany'), $ran('app::workflow', [ 'workflow' => (string)$flowB->_id, 'mode' => 'wait' ]),
+		$ran('app::workflow', [ 'workflow' => (string)$flowB->_id, 'mode' => 'start' ]) ];
+	    $this->check('tenant: a run of A whose Data Table or Run a workflow step names B\'s table or workflow fails at that step; nothing of B is run',
+		[ [ 'error', 'error', 'error', 'error', 'error', 'error' ], 4, 2, 0 ],
+		[ array_column($results, 0), count(array_filter($results, fn($r) => str_contains($r[1], 'not a data table of this project'))),
+		    count(array_filter($results, fn($r) => str_contains($r[1], 'no longer in this project'))), $om->count('WfExecution', [ 'wf' => $flowB->_id ]) ]);
+
 	    //the sign-in: the same email in A and B
 	    $sec = \V::app()->security;
 	    foreach([ 'A' => $aId, 'B' => $bId ] as $k => $aid) {
@@ -6804,6 +6865,9 @@ class CheckCommand extends \sys\BaseController {
 		[ (string)$aId, (string)$bId, 'refused' ], [ $signedIn('Same-pass-123!'), $signedIn('Other-pass-456!'), $signedIn('Wrong-pass-789!') ]);
 	} finally {
 	    \V::app()->config('app.mode', $mode);
+	    \V::app()->var('rt.account', $this->account);
+	    foreach(array_reverse($made) as $o)
+		$o->delete();
 	    foreach($projects as $p)
 		$p->delete();
 	    $raw(\models\User::class)->deleteMany([ '_id' => [ '$in' => array_values($users) ] ]);

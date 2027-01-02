@@ -1040,7 +1040,14 @@ class DaemonCommand extends \sys\BaseController {
 	\models\wf\WfNode::resetCache();
 	//...and without the data tables / columns cached by an earlier one (another process may have changed them)
 	\V::app()->om->resetCache();
-	$job_class::$job_method($job_data);
+	//CLD: 2027-01-02T19:30:00+02:00: a job of a known account reaches only that account's objects (sys\ObjectManager: the account guard); off again after it: the worker's own queries
+	//(its jobs) and a job without an account are not limited
+	\V::app()->var('rt.account_guard', $account !== null);
+	try {
+	    $job_class::$job_method($job_data);
+	} finally {
+	    \V::app()->var('rt.account_guard', false);
+	}
     }
 
     //one line from the master: NEWJOB:<id> or PONG

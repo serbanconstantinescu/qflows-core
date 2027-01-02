@@ -188,10 +188,11 @@ class ObjectManager {
 
 
     // =========================================================================================
-    //the account guard: in a web request whose account is known (rt.account), the reads, updates and deletes of the objects
+    //the account guard: in a web request, or a daemon job, whose account is known (rt.account), the reads, updates and deletes of the objects
     //of an account (models that are not `global`) are limited to that account: a query without `aid` gets the account's, a query for another account is refused. Was: each
     //query had to add its `aid`, and one that did not reached every account's objects. Code that must reach other accounts (e.g. a sign-in, a token of another account)
-    //runs inside acrossAccounts(). The console (daemon, checks, commands) is not limited
+    //runs inside acrossAccounts(). The console (the daemon's master, checks, migrations, commands) is not limited, though it may set rt.account too
+    //CLD: 2027-01-02T19:30:00+02:00: a daemon job is limited too, so a workflow's steps do not rely on each naming its `aid`: DaemonCommand::do_job sets rt.account_guard around it
 
     //nesting depth of acrossAccounts()
     protected $acrossAccounts = 0;
@@ -224,7 +225,7 @@ class ObjectManager {
 
     //$query limited to the current account (see above); $method names the caller in the refusal
     protected function accountQuery($objectName, $objectClass, array $query, $method) {
-	if ($this->acrossAccounts > 0 || \V::app()->config('app.mode') != 'web')
+	if ($this->acrossAccounts > 0 || (\V::app()->config('app.mode') != 'web' && !\V::app()->config('rt.account_guard')))
 	    return $query;
 	$account = \V::app()->config('rt.account');
 	if (empty($account->_id) || $this->isGlobal($objectName, $objectClass))
