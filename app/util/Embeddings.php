@@ -128,7 +128,8 @@ class Embeddings {
 
     //$method $url ($body as JSON): the decoded answer; \ErrorException when there is no answer, an HTTP error (with the server's message) or no JSON
     private static function request($method, $url, array $headers, ?array $body, $timeout, $provider) {
-	$o = [ 'headers' => $headers, 'timeout' => max(5, (int)$timeout), 'maxBytes' => self::MAX_RESPONSE ];
+	//CLD: 2027-01-02T20:00:00+02:00: the account's server: public addresses, or those the installation allows
+	$o = \util\Http::aiGuard() + [ 'headers' => $headers, 'timeout' => max(5, (int)$timeout), 'maxBytes' => self::MAX_RESPONSE ];
 	if ($body !== null)
 	    $o['json'] = $body;
 	$r = \util\Http::json($method, $url, $o);

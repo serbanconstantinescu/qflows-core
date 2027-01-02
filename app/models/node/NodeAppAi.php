@@ -722,6 +722,9 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	return [ $summary, [ 'turns' => count($context['older']), 'tokens' => [ 'input' => $usage[0], 'output' => $usage[1] ] ] ];
     }
 
+    //CLD: 2027-01-02T20:00:00+02:00: whether this run's server is the installation's (System AI), else a credential's: public addresses only, or those the installation allows (util\Http::aiGuard)
+    protected $installation = false;
+
     //the agent loop; $clients gets the MCP clients opened (closed by execute())
     protected function run(array &$clients) {
 	//the visit's trace, the first thing: a visit that fails at once has one too
@@ -734,6 +737,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
 	    if ($system === null)
 		throw new \ErrorException('this installation\'s System AI is no longer available for ' . static::PROVIDER . ' steps: choose a credential of the project');
 	    $cred = ($system['credential'])();
+	    $this->installation = true;
 	} else {
 	    $cred = $this->usableCredential('credential', static::CAPABILITY);
 	}
@@ -1442,7 +1446,7 @@ abstract class NodeAppAi extends \models\wf\WfNode {
     protected function postJson($url, array $headers, array $body, $assoc = true) {
 	//the step's limits (static::)
 	$timeout = max(5, min(static::MAX_TIMEOUT, (int)$this->cfg('timeout', static::DEFAULT_TIMEOUT)));
-	$r = \util\Http::json('POST', $url, [ 'headers' => $headers, 'json' => $body, 'timeout' => $timeout, 'maxBytes' => self::MAX_RESPONSE ]);
+	$r = \util\Http::json('POST', $url, \util\Http::aiGuard($this->installation) + [ 'headers' => $headers, 'json' => $body, 'timeout' => $timeout, 'maxBytes' => self::MAX_RESPONSE ]);
 	if ($r['tooLarge'])
 	    throw new \ErrorException('the answer is larger than ' . (self::MAX_RESPONSE / 1048576) . ' MB');
 	if ($r['error'] !== null)

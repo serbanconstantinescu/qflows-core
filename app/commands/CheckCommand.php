@@ -1759,6 +1759,13 @@ class CheckCommand extends \sys\BaseController {
 	$this->check('http: the guard before any connection; https only', [ 'the host 127.0.0.1 is not a public address', 'not an https:// address' ],
 	    [ $H::request('GET', 'http://127.0.0.1:1/', [ 'public' => true ])['error'], $H::request('GET', 'http://example.com/', [ 'https' => true ])['error'] ]);
 
+	//CLD: 2027-01-02T20:00:00+02:00: the list of the AI servers' guard (app.env AI_ALLOW_HOSTS): names, addresses, networks, a port
+	$allowed = fn($host, $port, $allow) => $H::publicAddresses($host, false, $allow, $port)[1] === null;
+	$this->check('http: the allowed hosts: none; a name, an address, a network; only its port; another name, address or network is not', [ false, true, true, true, true, true, true, false, false, false, false ], [
+	    $allowed('127.0.0.1', 11434, []), $allowed('localhost', 11434, [ 'LOCALHOST' ]), $allowed('127.0.0.1', 11434, [ '127.0.0.1:11434' ]), $allowed('10.1.2.3', 80, [ 'x', '10.0.0.0/8' ]),
+	    $allowed('10.1.2.3', 80, [ '10.0.0.0/8:80' ]), $allowed('::1', 80, [ '[::1]:80' ]), $allowed('fd00::5', 80, [ 'fd00::/8' ]), $allowed('127.0.0.1', 27017, [ '127.0.0.1:11434' ]),
+	    $allowed('169.254.169.254', 80, [ '10.0.0.0/8', 'localhost' ]), $allowed('127.0.0.1', 80, [ 'localhost' ]), $allowed('::ffff:127.0.0.1', 80, [ '10.0.0.0/8' ]) ]);
+
 	$dir = sys_get_temp_dir() . '/qflows-check-http-' . uniqid();
 	@mkdir($dir, 0700, true);
 	$server = $this->startServer('http', 'HttpTestServer.php', $dir);
@@ -1962,7 +1969,10 @@ class CheckCommand extends \sys\BaseController {
 	    }
 	    return $list;
 	};
-	return [ 'port' => $port, 'log' => $log, 'requests' => $requests, 'proc' => $proc, 'dir' => $dir ];
+	//CLD: 2027-01-02T20:00:00+02:00: the AI credentials may reach it (util\Http::aiGuard), until stopAiServer()
+	$allowed = \V::app()->config('ai.allow_hosts');
+	\V::app()->config('ai.allow_hosts', [ "127.0.0.1:{$port}" ]);
+	return [ 'port' => $port, 'log' => $log, 'requests' => $requests, 'proc' => $proc, 'dir' => $dir, 'allowed' => $allowed ];
     }
 
     //a test server of commands/tests ($script, PHP's built-in server on a free port of 127.0.0.1, its errors in $dir/server.err,
@@ -2020,6 +2030,7 @@ class CheckCommand extends \sys\BaseController {
     }
 
     private function stopAiServer(array $server) {
+	\V::app()->config('ai.allow_hosts', $server['allowed']);
 	proc_terminate($server['proc']);
 	proc_close($server['proc']);
 	@unlink($server['log']);
@@ -6403,7 +6414,7 @@ class CheckCommand extends \sys\BaseController {
 	    echo "  (no web browser in mcp.json: sudo scripts/playwright.sh install)\n";
 	    return;
 	}
-	$c = new \util\mcp\Client($pw['url'], (array)($pw['headers'] ?? []), 90);
+	$c = new \util\mcp\Client($pw['url'], (array)($pw['headers'] ?? []), 90, true);
 	try {
 	    $c->initialize();
 	} catch (\Exception $e) {

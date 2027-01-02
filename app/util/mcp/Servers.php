@@ -166,7 +166,7 @@ class Servers {
 
     //whether server $s answers: [ ok, text ]
     public static function ping(array $s, $timeout = 10) {
-	$c = new Client((string)$s['url'], (array)($s['headers'] ?? []), $timeout);
+	$c = new Client((string)$s['url'], (array)($s['headers'] ?? []), $timeout, true);
 	try {
 	    $info = $c->initialize();
 	    $c->close();
@@ -180,7 +180,7 @@ class Servers {
     public static function test(array $s, $timeout = 90) {
 	$lines = [];
 	$failed = 0;
-	$c = new Client((string)$s['url'], (array)($s['headers'] ?? []), $timeout);
+	$c = new Client((string)$s['url'], (array)($s['headers'] ?? []), $timeout, true);
 	try {
 	    $info = $c->initialize();
 	    $tools = array_column($c->listTools(), 'name');

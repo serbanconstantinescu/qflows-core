@@ -146,7 +146,7 @@ class NodeAppOpenAI extends NodeAppAi {
     //the model's context_length in the server's model list (GET <base URL>/models) => tokens, null when not listed or the list cannot be read (the call then goes unchecked)
     protected function contextLength($cred, $model) {
 	if (!array_key_exists($model, $this->context)) {
-	    $r = \util\Http::json('GET', rtrim((string)$cred->baseUrl, '/') . '/models', [ 'headers' => $cred->httpAuth()['headers'], 'timeout' => 10 ]);
+	    $r = \util\Http::json('GET', rtrim((string)$cred->baseUrl, '/') . '/models', \util\Http::aiGuard($this->installation) + [ 'headers' => $cred->httpAuth()['headers'], 'timeout' => 10 ]);
 	    $this->context[$model] = null;
 	    foreach((array)(is_array($r['data']) ? ($r['data']['data'] ?? []) : []) as $m)
 		if (is_array($m) && (string)($m['id'] ?? '') === $model && (int)($m['context_length'] ?? 0) > 0)

@@ -43,6 +43,8 @@ class ChatLoop {
     protected $model;
     protected $effort;
     protected $provider;
+    //CLD: 2027-01-02T20:00:00+02:00: whether the server is the installation's (System), else the account's: public addresses only, or those the installation allows (util\Http::aiGuard)
+    protected $installation = false;
     //the API the provider speaks: anthropic | openai; the prices [ input, output, cache read ] USD per 1M tokens (null: not known)
     protected $protocol;
     protected $prices;
@@ -65,6 +67,7 @@ class ChatLoop {
 	$this->aid = $aid;
 	$settings = $settings ?? \V::app()->om->findOne('AssistantSettings', [ 'aid' => $aid ]);
 	//System: the installation's server
+	$this->installation = self::providerOf($settings) === 'system';
 	$settings = self::resolve($settings);
 
 	$this->provider = self::providerOf($settings);
@@ -143,6 +146,7 @@ class ChatLoop {
     //order; Gemini's ids come as models/<id>: listed without the prefix (its chat completions take both). \ErrorException when it cannot be reached or refuses the key.
     //$transport: as the instances' (the checks)
     public static function models($settings, $transport = null) {
+	$installation = self::providerOf($settings) === 'system';
 	$settings = self::resolve($settings);
 	$provider = self::providerOf($settings);
 	$protocol = \data\AiProviders::DATA[$provider]['protocol'];
@@ -150,7 +154,7 @@ class ChatLoop {
 	$path = $protocol === 'anthropic' ? '/v1/models?limit=1000' : '/models';
 	$headers = $cred->httpAuth()['headers'];
 	$r = $transport !== null ? $transport($headers, null, $path)
-	    : self::http(rtrim((string)$cred->baseUrl, '/') . $path, $headers, null, self::nameOf($provider), self::MODELS_TIMEOUT);
+	    : self::http(rtrim((string)$cred->baseUrl, '/') . $path, $headers, null, self::nameOf($provider), self::MODELS_TIMEOUT, $installation);
 	$r = json_decode(\util\JSON::encode($r), true);
 	$models = [];
 	foreach((array)($r['data'] ?? []) as $m) {
@@ -460,12 +464,12 @@ class ChatLoop {
     protected function request($path, array $headers, $body) {
 	if ($this->transport !== null)
 	    return ($this->transport)($headers, $body, $path);
-	return self::http(rtrim((string)$this->cred->baseUrl, '/') . $path, $headers, $body, self::nameOf($this->provider));
+	return self::http(rtrim((string)$this->cred->baseUrl, '/') . $path, $headers, $body, self::nameOf($this->provider), self::TIMEOUT, $this->installation);
     }
 
-    //$body null: GET (the server's models); $name: who answers, in messages; $timeout (s)
-    protected static function http($url, array $headers, ?array $body, $name, $timeout = self::TIMEOUT) {
-	$o = [ 'headers' => $headers + [ 'Content-Type' => 'application/json', 'Accept' => 'application/json' ], 'timeout' => $timeout, 'maxBytes' => self::MAX_RESPONSE ];
+    //$body null: GET (the server's models); $name: who answers, in messages; $timeout (s); $installation: the installation's server
+    protected static function http($url, array $headers, ?array $body, $name, $timeout = self::TIMEOUT, $installation = false) {
+	$o = \util\Http::aiGuard($installation) + [ 'headers' => $headers + [ 'Content-Type' => 'application/json', 'Accept' => 'application/json' ], 'timeout' => $timeout, 'maxBytes' => self::MAX_RESPONSE ];
 	if ($body !== null)
 	    $o['json'] = $body;
 	$r = \util\Http::request($body !== null ? 'POST' : 'GET', $url, $o);

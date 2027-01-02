@@ -100,6 +100,9 @@ function get_config($mode = 'web') {
 	//the HTTP Request and Download File steps may call this machine and its network (private / internal addresses): HTTP_STEPS_ALLOW_PRIVATE in app.env
 	//(default false: public addresses only, checked by util\Http for each redirect too)
 	'http.steps.allow_private' => defined('HTTP_STEPS_ALLOW_PRIVATE') && filter_var(HTTP_STEPS_ALLOW_PRIVATE, FILTER_VALIDATE_BOOLEAN),
+	//CLD: 2027-01-02T20:00:00+02:00: the hosts and networks that are not public which the accounts' AI servers and MCP servers may be on: AI_ALLOW_HOSTS in app.env (default none:
+	//public addresses only; util\Http::aiGuard)
+	'ai.allow_hosts' => defined('AI_ALLOW_HOSTS') ? preg_split('/[\s,;]+/', (string)AI_ALLOW_HOSTS, -1, PREG_SPLIT_NO_EMPTY) : [],
 	'app.base_url' => defined('BASE_URL') ? BASE_URL : null,
 	/*
 	    the System AI (the MultiTenant plugin, option system_ai: the server this installation offers to every account, for the Assistant's provider System and the AI steps;

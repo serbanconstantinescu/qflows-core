@@ -28,7 +28,7 @@ class Session extends Client {
 	    McpServerSlot::free([ $mine ]);
 	    throw new \ErrorException("the server is busy ({$all} session(s) open): try again later");
 	}
-	$c = new static((string)$s['url'], (array)($s['headers'] ?? []), $timeout);
+	$c = new static((string)$s['url'], (array)($s['headers'] ?? []), $timeout, true);
 	$c->slots = [ $mine, $shared ];
 	$c->renewed = time();
 	//freed also when the process ends without close() (an error, exit)

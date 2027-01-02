@@ -29,13 +29,17 @@ class Client {
     public $protocolVersion = null;
     public $instructions = null;
 
+    //CLD: 2027-01-02T20:00:00+02:00: a server of the installation (mcp.json: may be on this machine); false: an account's, public addresses only or those the installation allows (util\Http::aiGuard)
+    protected $installation;
+
     protected $sessionId = null;
     protected $nextId = 1;
 
-    public function __construct($url, array $headers = [], $timeout = 30) {
+    public function __construct($url, array $headers = [], $timeout = 30, $installation = false) {
 	$this->url = (string)$url;
 	$this->headers = $headers;
 	$this->timeout = (int)$timeout;
+	$this->installation = (bool)$installation;
     }
 
     //the handshake: initialize + notifications/initialized; returns the initialize result
@@ -163,7 +167,7 @@ class Client {
 	    $lines[] = $name . ': ' . str_replace([ "\r", "\n" ], ' ', (string)$value);
 
 	//through util\Http
-	$o = [ 'headers' => $lines, 'timeout' => $this->timeout, 'maxBytes' => self::MAX_RESPONSE ];
+	$o = \util\Http::aiGuard($this->installation) + [ 'headers' => $lines, 'timeout' => $this->timeout, 'maxBytes' => self::MAX_RESPONSE ];
 	if ($msg !== null)
 	    $o['json'] = $msg;
 	$r = \util\Http::request($method, $this->url, $o);

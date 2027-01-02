@@ -24,6 +24,7 @@
 	public          the public-address guard
 	private         with `public`: addresses of a private network (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7) are accepted too; never this machine (its own
 	                addresses, loopback), link-local or reserved ones on-premises servers, e.g. a GravityZone console: the account's allow_private_addresses)
+	allow           with `public`: hosts and networks accepted though not public, this machine too (isAllowed's entries; aiGuard())
 	insecure        the server's TLS certificate is not checked (a self-signed one)
 	auth            [ 'ntlm' | 'basic', user, password ]: curl signs in (NTLM: its challenge / response, e.g. Windows Remote Management); not sent to another host after a redirect
 	clientCert      a client certificate (PEM, its chain may follow) with clientKey (its PEM private key, unencrypted): TLS client authentication (mTLS), from memory
@@ -124,7 +125,8 @@ class Http {
 		//auth, for the first host only
 		isset($o['auth']) && $hop > 0 && parse_url($r['url'], PHP_URL_HOST) !== parse_url($url, PHP_URL_HOST) ? null : ($o['auth'] ?? null),
 		//the client certificate, for the first host only
-		$hop > 0 && parse_url($r['url'], PHP_URL_HOST) !== parse_url($url, PHP_URL_HOST) ? [ 'caFile' => $tls['caFile'] ?? null ] : $tls);
+		$hop > 0 && parse_url($r['url'], PHP_URL_HOST) !== parse_url($url, PHP_URL_HOST) ? [ 'caFile' => $tls['caFile'] ?? null ] : $tls,
+		isset($o['allow']) ? (array)$o['allow'] : null);
 	    $location = $answer['headers']['location'] ?? null;
 	    $r = array_merge($r, $answer);
 	    if ($answer['error'] !== null || $location === null || !in_array($answer['status'], self::REDIRECT_STATUSES, true) || !$follow)
@@ -175,8 +177,8 @@ class Http {
     }
 
     //the addresses $host resolves to, when all are public: [ ips, null ]; else [ [], the reason ]
-    //$private: addresses of a private network accepted too (util\Ip::isPrivateNetwork)
-    public static function publicAddresses($host, $private = false) {
+    //$private: addresses of a private network accepted too (util\Ip::isPrivateNetwork); $allow: what isAllowed() accepts, for a connection to $port, too
+    public static function publicAddresses($host, $private = false, array $allow = [], $port = null) {
 	$host = trim((string)$host, '[]');
 	if ($host === '')
 	    return [ [], 'no host' ];
@@ -189,10 +191,34 @@ class Http {
 		return [ [], "the host {$host} is not found" ];
 	}
 	foreach($ips as $ip) {
-	    if (!Ip::isPublic($ip) && !($private && Ip::isPrivateNetwork($ip)))
+	    if (!Ip::isPublic($ip) && !($private && Ip::isPrivateNetwork($ip)) && !self::isAllowed($host, $ip, $port, $allow))
 		return [ [], "the host {$host} is not " . ($private ? 'a public or private network address (this machine, link-local and reserved ones are refused)' : 'a public address') ];
 	}
 	return [ $ips, null ];
+    }
+
+    //CLD: 2027-01-02T20:00:00+02:00: whether $host (as the URL names it), resolved to $ip, is in the list $allow: a host name (whatever it resolves to), an IP address or a network (CIDR),
+    //each for every port, or for one: name:port, 10.0.0.0/8:port, [IPv6]:port
+    protected static function isAllowed($host, $ip, $port, array $allow) {
+	foreach($allow as $entry) {
+	    $name = strtolower(trim((string)$entry));
+	    $only = null;
+	    if (preg_match('~^\[([^\]]+)\](?::(\d+))?$~', $name, $m) || preg_match('~^([^:]+):(\d+)$~', $name, $m)) {
+		$name = $m[1];
+		$only = $m[2] ?? null;
+	    }
+	    if ($only !== null && (int)$only !== (int)$port)
+		continue;
+	    if ($name !== '' && ($name === strtolower((string)$host) || Ip::isIn($ip, $name)))
+		return true;
+	}
+	return false;
+    }
+
+    //CLD: 2027-01-02T20:00:00+02:00: the options of the requests to the servers the accounts name for AI (the AI steps, the Assistant, embeddings, MCP servers, the tests of their credentials): public
+    //addresses only, and those the installation allows (app.env AI_ALLOW_HOSTS). $installation: a server the installation itself names (the System AI, mcp.json): not checked
+    public static function aiGuard($installation = false) {
+	return $installation ? [] : [ 'public' => true, 'allow' => (array)\V::app()->config('ai.allow_hosts') ];
     }
 
     //the check suites' servers on this machine: [ host => its addresses ], not looked up and not checked
@@ -217,8 +243,8 @@ class Http {
 
     //one exchange (no redirect followed): the answer's status, error, tooLarge, headers, headerList, body, size, contentType, mime; $follow: a redirect's body is not kept (it is followed)
     //$public: false, 'public' or 'private' (private network addresses accepted too); $insecure: the certificate not checked; $auth: [ ntlm | basic, user, password ] or null
-    //$tls: [ cert, key (PEM: a client certificate), caFile (the CAs trusted) ]
-    protected static function once($method, $url, array $headers, $body, $upload, $sink, $maxBytes, $https, $public, $compressed, $timeoutMs, $connectTimeout, $follow, $insecure = false, $auth = null, array $tls = []) {
+    //$tls: [ cert, key (PEM: a client certificate), caFile (the CAs trusted) ]; $allow: with $public, what isAllowed() accepts too (the error names the setting)
+    protected static function once($method, $url, array $headers, $body, $upload, $sink, $maxBytes, $https, $public, $compressed, $timeoutMs, $connectTimeout, $follow, $insecure = false, $auth = null, array $tls = [], ?array $allow = null) {
 	$r = [ 'status' => 0, 'reason' => '', 'error' => null, 'tooLarge' => false, 'headers' => [], 'headerList' => [], 'body' => '', 'size' => 0, 'contentType' => '', 'mime' => '' ];
 	$parts = parse_url($url);
 	$scheme = strtolower((string)($parts['scheme'] ?? ''));
@@ -236,16 +262,15 @@ class Http {
 	];
 	if ($public) {
 	    //the address checked is the one connected to (pinned: no second lookup)
-	    [ $ips, $why ] = self::publicAddresses($parts['host'], $public === 'private');
+	    $port = (int)($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+	    [ $ips, $why ] = self::publicAddresses($parts['host'], $public === 'private', $allow ?? [], $port);
 	    if ($why !== null) {
-		$r['error'] = $why;
+		$r['error'] = $why . ($allow !== null && !str_ends_with($why, 'is not found') ? ' (the installation\'s administrator may allow it: AI_ALLOW_HOSTS in app.env)' : '');
 		return $r;
 	    }
 	    $host = trim($parts['host'], '[]');
-	    if (!\util\Validator::rule('ip', $host)) {
-		$port = (int)($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+	    if (!\util\Validator::rule('ip', $host))
 		$opts[CURLOPT_RESOLVE] = [ "{$host}:{$port}:" . (str_contains($ips[0], ':') ? '[' . $ips[0] . ']' : $ips[0]) ];
-	    }
 	}
 	if ($compressed)
 	    $opts[CURLOPT_ENCODING] = '';

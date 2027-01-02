@@ -278,9 +278,9 @@ class Credential extends \sys\BaseModel {
     }
 
     //for the connection tests of HTTP API credentials (AI servers): GET $url with $headers (name => value) through util\Http, the decoded JSON
-    //answer; an exception when there is no answer, the status is 400 or more (with the server's error message when it gives one) or the answer is not JSON
+    //answer; public addresses only, or those the installation allows (util\Http::aiGuard); an exception when there is no answer, the status is 400 or more (with the server's error message when it gives one) or the answer is not JSON
     protected static function getJson($url, array $headers = [], $timeout = 15) {
-	$r = \util\Http::json('GET', $url, [ 'headers' => $headers, 'timeout' => $timeout ]);
+	$r = \util\Http::json('GET', $url, \util\Http::aiGuard() + [ 'headers' => $headers, 'timeout' => $timeout ]);
 	if ($r['error'] !== null)
 	    throw new \Exception('no answer from ' . \util\Http::shown($url) . ": {$r['error']}");
 	$status = $r['status'];

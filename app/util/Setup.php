@@ -275,6 +275,10 @@ class Setup {
 	    '#the HTTP Request and Download File steps may call this machine and its network (localhost, 10.x, 192.168.x, ...): true / false',
 	    'HTTP_STEPS_ALLOW_PRIVATE=false',
 	    '',
+	    //CLD: 2027-01-02T20:00:00+02:00: AI_ALLOW_HOSTS (written empty: public addresses only)
+	    '#the hosts and networks, not public, that the AI servers and MCP servers of the accounts may be on, e.g. localhost:11434,10.0.5.0/24 (empty: public addresses only)',
+	    'AI_ALLOW_HOSTS=',
+	    '',
 	    //APP_DEBUG (written false: no error details)
 	    '#development mode: error details on the pages: true / false',
 	    'APP_DEBUG=false',

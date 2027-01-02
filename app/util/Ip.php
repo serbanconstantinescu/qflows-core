@@ -5,6 +5,7 @@
 	network()           an IP or a network (CIDR, IPv4 "address mask") parsed: FortiGate addresses, Sophos Firewall hosts
 	range()             "start-end" of one family parsed
 	isPublic()          an address of the internet, not this machine's (util\Http's public-address guard)
+	isIn()              whether an address is in a network, or is the address given
 	isPrivateNetwork()  an address of a private network, not this machine's (the guard's `private`)
 	ownAddresses()      this machine's addresses
 */
@@ -71,6 +72,15 @@ class Ip {
 	if (!array_filter([ '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', 'fc00::/7' ], fn($cidr) => self::inNetwork($bin, $cidr)))
 	    return false;
 	return !in_array(inet_ntop($bin), self::ownAddresses(), true);
+    }
+
+    //CLD: 2027-01-02T20:00:00+02:00: whether address $ip is $net, or in the network $net (network()'s forms); false when $net is none of these (a host name)
+    public static function isIn($ip, $net) {
+	$n = self::network($net);
+	$bin = @inet_pton((string)$ip);
+	if ($n === null || $n['mask'] !== null && $n['bits'] === null || $bin === false)
+	    return false;
+	return self::inNetwork($bin, $n['ip'] . '/' . ($n['bits'] ?? ($n['v6'] ? 128 : 32)));
     }
 
     //whether address $bin (inet_pton) is in network $cidr
