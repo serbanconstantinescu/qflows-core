@@ -1991,6 +1991,29 @@ class CheckCommand extends \sys\BaseController {
 	return [ $port, $proc ];
     }
 
+    //CLD: 2027-01-02T16:00:00+02:00: requests to AppTestServer.php on port $port: a function (who, path, data: a POST, with the CSRF token of the last page with a form) => the status;
+    //each `who` has its own session
+    private function appClient($port) {
+	//the session cookie is Secure: kept by hand, this server has no TLS
+	$tokens = $cookies = [];
+	return function($as, $path, $data = null) use ($port, &$cookies, &$tokens) {
+	    $ch = curl_init("http://127.0.0.1:{$port}{$path}");
+	    curl_setopt_array($ch, [ CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_COOKIE => $cookies[$as] ?? '', CURLOPT_HEADERFUNCTION => function($ch, $line) use ($as, &$cookies) {
+		if (preg_match('~^Set-Cookie:\s*(NFNSID=[^;]+)~i', $line, $m))
+		    $cookies[$as] = $m[1];
+		return strlen($line);
+	    } ]);
+	    if ($data !== null)
+		curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data + [ '_csrf' => $tokens[$as] ?? '' ]));
+	    $text = (string)curl_exec($ch);
+	    $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+	    curl_close($ch);
+	    if (preg_match('~<input[^>]*name=["\']_csrf["\'][^>]*>~', $text, $m) && preg_match('~value=["\']([0-9a-f]{64})~', $m[0], $m))
+		$tokens[$as] = $m[1];
+	    return $status;
+	};
+    }
+
     private function stopAiServer(array $server) {
 	proc_terminate($server['proc']);
 	proc_close($server['proc']);
@@ -6085,6 +6108,8 @@ class CheckCommand extends \sys\BaseController {
 	\V::app()->var('rt.account', $account);
 	$T = \models\user\LoginThrottle::class;
 	$keys = [];
+	$server = null;
+	$work = sys_get_temp_dir() . '/nfn-check-signin-' . getmypid();
 	try {
 	    $roles = $account->setupRoles();
 	    $totp = new \util\TOTP();
@@ -6142,12 +6167,51 @@ class CheckCommand extends \sys\BaseController {
 	    $this->check('signin: a temporary password is set by an Owner (change-password, all users), not by a Member on another user; a Member on itself (own) only',
 		[ true, false, true ], [ $member->checkAccess($user->_id, 'User::change-password'), $user->checkAccess($member->_id, 'User::change-password'),
 		    $member->checkAccess($member->_id, 'User::change-password') ]);
+
+	    //CLD: 2027-01-02T16:00:00+02:00: a changed password ends the unused reset / welcome link (SiteController::new_password, UserController::self_change_password), with real requests
+	    mkdir($work, 0700);
+	    $server = $this->startServer('signin', 'AppTestServer.php', $work);
+	    if ($server) {
+		$send = $this->appClient($server[0]);
+		$reload = fn() => $om->findById('User', (string)$member->_id);
+		//[ the link works, the password is $password ]
+		$state = fn($token, $password) => [ \models\User::findByResetToken($token) !== null, \V::app()->security->validatePasswordHash($password, (string)$reload()->password) ];
+		$link = $reload()->startPasswordReset();
+		$send('m', '/site/login');
+		$send('m', '/site/login', [ 'username' => $member->email, 'password' => $pw2 ]);
+		$send('m', '/site/new_password');
+		$before = $state($link, $pw2);
+		$send('m', '/site/new_password', [ 'new_password' => 'Chk-First-1x', 'cfm_password' => 'Chk-First-1x' ]);
+		$this->check('signin: a temporary password replaced at sign-in: the unused reset link stops working', [ [ true, true ], [ false, true ] ], [ $before, $state($link, 'Chk-First-1x') ]);
+
+		$link = $reload()->startPasswordReset(null, \data\Constants::WELCOME_VALID);
+		$change = function($current) use ($send) {
+		    $send('m', '/user/self_change_password');
+		    $send('m', '/user/self_change_password', [ 'crt_password' => $current, 'new_password' => 'Chk-Second-2x', 'cfm_password' => 'Chk-Second-2x' ]);
+		};
+		$change('Wrong-pass-0x');
+		$refused = $state($link, 'Chk-First-1x');
+		$change('Chk-First-1x');
+		$this->check('signin: one\'s password changed: the unused welcome link stops working (not when the current password is wrong)', [ [ true, true ], [ false, true ] ],
+		    [ $refused, $state($link, 'Chk-Second-2x') ]);
+	    }
 	} finally {
+	    if ($server) {
+		proc_terminate($server[1]);
+		proc_close($server[1]);
+	    }
+	    if (is_dir($work)) {
+		array_map('unlink', glob("{$work}/*"));
+		rmdir($work);
+	    }
 	    foreach($keys as $k)
 		$T::clear($k);
 	    \V::app()->var('rt.account', $restore);
+	    foreach($om->acrossAccounts(fn() => iterator_to_array($om->find('User', [ 'aid' => $account->_id ]), false)) as $u)
+		$om->deleteMany('WebSession', [ 'user.id' => (string)$u->_id ]);
 	    $om->acrossAccounts(function() use ($om, $account) {
-		foreach([ 'User', 'Role' ] as $name) {
+		$om->deleteOne('AuditSeal', [ '_id' => $account->_id ]);
+		foreach([ 'User', 'Role', 'Project', 'AuditLog' ] as $name) {
 		    $class = $om->getObjectClass($name);
 		    \V::app()->mongo->selectCollection($class::_database(), $class::_collection())->deleteMany([ 'aid' => $account->_id ]);
 		}
@@ -7736,24 +7800,7 @@ class CheckCommand extends \sys\BaseController {
 	    $server = $this->startServer('access: Owner role', 'AppTestServer.php', $work);
 	    if (!$server)
 		return;
-	    //the session cookie is Secure: kept by hand, this server has no TLS
-	    $tokens = $cookies = [];
-	    $send = function($as, $path, $data = null) use ($server, &$cookies, &$tokens) {
-		$ch = curl_init("http://127.0.0.1:{$server[0]}{$path}");
-		curl_setopt_array($ch, [ CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_COOKIE => $cookies[$as] ?? '', CURLOPT_HEADERFUNCTION => function($ch, $line) use ($as, &$cookies) {
-		    if (preg_match('~^Set-Cookie:\s*(NFNSID=[^;]+)~i', $line, $m))
-			$cookies[$as] = $m[1];
-		    return strlen($line);
-		} ]);
-		if ($data !== null)
-		    curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data + [ '_csrf' => $tokens[$as] ?? '' ]));
-		$text = (string)curl_exec($ch);
-		$status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-		curl_close($ch);
-		if (preg_match('~<input[^>]*name=["\']_csrf["\'][^>]*>~', $text, $m) && preg_match('~value=["\']([0-9a-f]{64})~', $m[0], $m))
-		    $tokens[$as] = $m[1];
-		return $status;
-	    };
+	    $send = $this->appClient($server[0]);
 	    $signedIn = [];
 	    foreach([ 'creator', 'admin', 'owner' ] as $as) {
 		$send($as, '/site/login');

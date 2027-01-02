@@ -168,6 +168,8 @@ class SiteController extends \sys\BaseController {
 		$user->must_change_password = false;
 		if (!$user->save())
 		    throw new \ErrorException('new_password: the password was not saved: ' . json_encode($user->errors()));
+		//CLD: 2027-01-02T16:00:00+02:00: an unused "forgot password" or welcome link no longer works
+		$user->clearPasswordReset();
 		\V::app()->session->endFor($user->_id);
 		\models\AuditLog::record('password.changed', $user, 'the temporary password replaced at sign-in; the other sessions ended', [], null, $user);
 		$this->signIn($user, !empty($pending['remember']), 'after choosing a password', true);

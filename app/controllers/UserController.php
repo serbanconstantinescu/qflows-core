@@ -251,6 +251,8 @@ class UserController extends \sys\SignedInController {
 	    if ($form->validates()) {
 		$user->password = \V::app()->security->generatePasswordHash($form->new_password);
 		$user->save();
+		//CLD: 2027-01-02T16:00:00+02:00: an unused "forgot password" or welcome link no longer works
+		$user->clearPasswordReset();
 		\V::app()->session->endFor($user->_id);
 		$this->addToast('success', \V::t('OK'), \V::t('Password changed!'));
 		$this->redirect('/user/profile');
