@@ -57,6 +57,9 @@ class ChatLoop {
     public $rates = null;
     public $credits = 0.0;
 
+    //CLD: 2027-01-03T00:30:00+02:00: keeps the credits reserved for this request while it runs (renewal()), before each next round: fn() => those it still has, the new $budget; null: unchanged
+    public $renew = null;
+
     //the call to the API: fn(array $headers, ?array $body (null: GET), string $path (/v1/messages, /chat/completions, /models)) => object (the decoded answer);
     //null = HTTP (the checks give their own)
     public $transport = null;
@@ -215,6 +218,12 @@ class ChatLoop {
 	return [ $hold[1], $rates, $system, $hold ];
     }
 
+    //CLD: 2027-01-03T00:30:00+02:00: $renew of the loop of a request reserved as $reserved (reserve()); null: no credits reserved, or a System provider that does not renew
+    public static function renewal($aid, array $reserved) {
+	[ , , $system, $hold ] = $reserved;
+	return $hold !== null && $system !== null && method_exists($system, 'renew') ? fn() => $system->renew($aid, $hold) : null;
+    }
+
     //after a request of account $aid: what $loop spent (null: no model answered) added to the account's month (AssistantUsage), the reservation of $reserved (reserve())
     //settled for $ref (the workflow's id, '' for none) => [ credits charged, credits left (null: unknown) ]
     public static function settle($aid, array $reserved, $loop, $ref = '') {
@@ -298,6 +307,8 @@ class ChatLoop {
 	for($round = $o['round'] ?? 1; ; $round++) {
 	    if (isset($o['stop']) && $o['stop']())
 		return [ 'end' => 'stopped', 'round' => $round - 1 ];
+	    if ($round > 1 && $this->renew !== null)
+		$this->budget = ($this->renew)() ?? $this->budget;
 	    //the budget (with credits: those reserved for the request) spent: no more turns (the last turn's calls ran)
 	    if ($round > 1 && $this->spent())
 		return [ 'end' => 'spent', 'round' => $round - 1,

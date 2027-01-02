@@ -146,6 +146,7 @@ class Agent {
 	    $reserved = $check ? [ $check['budget'] ?? null, $check['rates'] ?? null, null, null ] : ChatLoop::reserve($conv['aid'], $settings);
 	    $this->loop = new ChatLoop($conv['aid'], $settings);
 	    [ $this->loop->budget, $this->loop->rates ] = $reserved;
+	    $this->loop->renew = ChatLoop::renewal($conv['aid'], $reserved);
 	    $this->loop->transport = $check['transport'] ?? null;
 	    if ($this->wf) {
 		$canvas = is_array($conv['canvas'] ?? null) ? $conv['canvas'] : [];
