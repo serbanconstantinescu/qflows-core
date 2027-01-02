@@ -406,6 +406,7 @@ class ObjectManager {
     //removes every object of $objectName by dropping its collection (e.g. the rows of a deleted data table). Not for a variant or a family with
     //variants (they share one collection); objects are not loaded, so no model hooks run (no audit entries per object)
     public function drop($objectName) {
+	\V::app()->hooks->applyHook('model:before-write', [ $objectName ]);
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
@@ -427,6 +428,7 @@ class ObjectManager {
     //are not loaded, so no model hooks or checks run (e.g. re-dating immutable log entries). Returns the number of objects changed
     //$options (the driver's, e.g. writeConcern)
     public function updateMany($objectName, array $query, array $update, array $options = []) {
+	\V::app()->hooks->applyHook('model:before-write', [ $objectName ]);
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
@@ -455,6 +457,7 @@ class ObjectManager {
     //inserted (0 / 1). No model hooks or checks run for the change; a duplicate key (e.g. an upsert on a taken _id) throws as the driver does. An _id that is not an ObjectId
     //(e.g. a string key) is given as [ '$eq' => $id ] (a plain _id is converted)
     public function updateOne($objectName, array $query, array $update, array $options = []) {
+	\V::app()->hooks->applyHook('model:before-write', [ $objectName ]);
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
@@ -482,6 +485,7 @@ class ObjectManager {
     //deletes ONE object of $objectName matching $query, without loading it (no model hooks: no beforeDelete, no audit entry); returns the number
     //deleted (0 / 1). _id as in updateOne
     public function deleteOne($objectName, array $query) {
+	\V::app()->hooks->applyHook('model:before-write', [ $objectName ]);
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
@@ -508,6 +512,7 @@ class ObjectManager {
     //deletes every object of $objectName matching $query, without loading them (no model hooks: no beforeDelete, no audit entry; e.g. a
     //retention pass, the parts of a removed object); returns the number deleted. _id as in updateOne
     public function deleteMany($objectName, array $query) {
+	\V::app()->hooks->applyHook('model:before-write', [ $objectName ]);
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
@@ -534,6 +539,7 @@ class ObjectManager {
     //upsert, returnDocument (after | before). No model hooks or checks run for the change
     //option 'arrays' => true: the document as an array, not a model
     public function findOneAndUpdate($objectName, array $query, array $update, array $options = []) {
+	\V::app()->hooks->applyHook('model:before-write', [ $objectName ]);
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
@@ -578,6 +584,7 @@ class ObjectManager {
     //replaces ONE object of $objectName matching $query by $model's data as save() stores it (storageDocument; no created_at
     //added); options: upsert. No model hooks run. Returns the number replaced or inserted (0 / 1). _id as in updateOne
     public function replaceOne($objectName, array $query, $model, array $options = []) {
+	\V::app()->hooks->applyHook('model:before-write', [ $objectName ]);
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
@@ -608,6 +615,7 @@ class ObjectManager {
     //when it has one)
     //CLD: 2026-12-13T12:00:00Z: $model may also be a document built already (an array: stored as given, no created_at added; e.g. a Folder's GridFS-shaped document)
     public function insertOne($objectName, $model) {
+	\V::app()->hooks->applyHook('model:before-write', [ $objectName ]);
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
@@ -638,6 +646,7 @@ class ObjectManager {
     //Option 'ignoreDuplicates' => true: written unordered, a document whose _id (or unique key) is taken already is not stored and not an error (a write retried); any other
     //failure throws as the driver does
     public function insertMany($objectName, array $models, array $options = []) {
+	\V::app()->hooks->applyHook('model:before-write', [ $objectName ]);
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");
@@ -684,6 +693,7 @@ class ObjectManager {
     //number of objects inserted, changed, upserted or deleted; option 'matched' => true: those matched by the updates and replaces instead (changed or not; e.g. a Data
     //Table upsert's updated rows)
     public function bulkWrite($objectName, array $ops, array $options = []) {
+	\V::app()->hooks->applyHook('model:before-write', [ $objectName ]);
 	$objDef = $this->getObjectDef($objectName);
 	if (empty($objDef))
 	    throw new \ErrorException(__METHOD__ . ": unknown object: $objectName");

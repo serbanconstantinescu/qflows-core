@@ -591,6 +591,8 @@ class BaseModel {
 
 	    if (empty($__update))
 		return true;
+	    //CLD: 2027-01-02T17:00:00+02:00: before any write, also ObjectManager's ([ object name ]): a hook may refuse it (plugins\MultiTenant: "view as" is read-only)
+	    \V::app()->hooks->applyHook('model:before-write', [ $this->getObjectName() ]);
 
 	    //the values before the change of the changed keys (model:after-save hook, e.g. the audit log)
 	    $before = [];
@@ -624,6 +626,7 @@ class BaseModel {
 	    return false;
 	} else {
 	    //insert
+	    \V::app()->hooks->applyHook('model:before-write', [ $this->getObjectName() ]);
 	    $this->_data['created_at'] = new \MongoDB\BSON\UTCDateTime();
 	    try {
 		//stored forms of the values (e.g. encrypted fields)
@@ -658,6 +661,7 @@ class BaseModel {
 	//a string _id that is not an ObjectId is kept (ObjectManager::keyIdQuery)
 	$id = \sys\ObjectManager::keyIdQuery([ '_id' => $this->_data['_id'] ], __METHOD__)['_id'];
 
+	\V::app()->hooks->applyHook('model:before-write', [ $this->getObjectName() ]);
 	$this->beforeDelete();
 
 	$collection = $this->_config['collection'] ?? static::_collection();

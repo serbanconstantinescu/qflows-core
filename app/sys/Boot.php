@@ -211,14 +211,18 @@ class Boot {
 	if (empty(\V::app()->user->crtProject)) {
 	    $uid = \V::app()->user->_id;
 	    $personal = \V::app()->om->findOne('Project', [ 'aid' => $account->_id, 'owner' => $uid, 'personal' => true ]);
-	    if (empty($personal)) {
+	    //CLD: 2027-01-02T17:00:00+02:00: a super-admin viewing the account (session `impersonator`) changes nothing in it: no personal project made, another project of the account then
+	    $viewing = !empty($_SESSION['impersonator']);
+	    if (empty($personal) && !$viewing) {
 		$personal = \V::app()->om->create('Project', [ 'aid' => $account->_id, 'name' => 'Personal', 'owner' => $uid, 'personal' => true,
 		    'members' => [ (string)$uid => [ 'role' => \V::app()->user->role ] ] ]);
 		$personal->save();
 	    }
 	    $project = empty($prefs['last_project']) ? null : \V::app()->om->findOne('Project', [ '_id' => $prefs['last_project'], 'aid' => $account->_id,
 		'$or' => [ [ 'owner' => $uid ], [ 'members.' . (string)$uid => [ '$exists' => true ] ] ] ]);
-	    \V::app()->user->crtProject = ($project ?: $personal)->_id;
+	    if (empty($project) && empty($personal) && $viewing)
+		$project = \V::app()->om->findOne('Project', [ 'aid' => $account->_id ], [ 'sort' => [ '_id' => 1 ] ]);
+	    \V::app()->user->crtProject = ($project ?: $personal)?->_id;
 	}
 	//a signed-in user always has a current project: what asks of it (sys\AAA, the controllers) relies on it
 	if (empty(\V::app()->user->crtProject))

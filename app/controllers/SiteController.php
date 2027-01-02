@@ -598,7 +598,9 @@ class SiteController extends \sys\BaseController {
 
 	\V::app()->user->crtProject = $project->_id;
 	//the next session starts on this project (Boot)
-	\V::app()->var('rt.user')->rememberPrefs([ 'last_project' => $project->_id ]);
+	//CLD: 2027-01-02T17:00:00+02:00: not while a super-admin views the account (session `impersonator`): only this session switches, the user's own choice stays
+	if (empty($_SESSION['impersonator']))
+	    \V::app()->var('rt.user')->rememberPrefs([ 'last_project' => $project->_id ]);
 
 	$resp->redirect('/site/index');
     }
